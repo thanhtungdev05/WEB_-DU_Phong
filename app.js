@@ -2189,12 +2189,13 @@
     fetchCurrentUser();
   }
 
-  function redirectToLogin() {
+  function redirectToLogin(errorCode) {
     const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
     if (isLocalHost) {
       window.location.replace('/api/index.php/dev/bypass?next=' + encodeURIComponent(window.location.origin + '/portal.html'));
     } else {
-      window.location.replace('/login/index.html');
+      const suffix = errorCode ? '?error=' + encodeURIComponent(errorCode) : '';
+      window.location.replace('/login/index.html' + suffix);
     }
   }
 
@@ -2359,7 +2360,10 @@
         activateGuestGuideMode();
         return null;
       }
-      redirectToLogin();
+      const code = error && error.code === 'auth/account-inactive'
+        ? 'auth/account-inactive'
+        : '';
+      redirectToLogin(code);
       return null;
     });
   }
@@ -2414,6 +2418,9 @@
       if (!user && sessionHeartbeatInterval) {
         clearInterval(sessionHeartbeatInterval);
         sessionHeartbeatInterval = null;
+      }
+      if (!user && statusText) {
+        statusText.textContent = 'Phiên đăng nhập đã hết hạn — vui lòng đăng nhập lại';
       }
     }).catch(function (error) {
       console.warn('[Auth] Chưa thể gia hạn phiên đăng nhập:', error);
@@ -2498,8 +2505,44 @@
       })
       .catch(function (error) {
         console.warn('[Tracking] Không thể lấy thông tin user từ API:', error);
-        return enterGuestModeOrRedirect(error);
+        // Only an explicit 401/403 means "not signed in". Network errors, timeouts
+        // and 5xx must not eject a user who may hold a valid session.
+        if (error && (error.status === 401 || error.status === 403)) {
+          return enterGuestModeOrRedirect(error);
+        }
+        return isDatabaseUnavailableForGuestMode(error).then(function (databaseUnavailable) {
+          if (databaseUnavailable) {
+            activateGuestGuideMode();
+            return null;
+          }
+          showSessionCheckError(error);
+          return null;
+        });
       });
+  }
+
+  function showSessionCheckError(error) {
+    if (statusText) statusText.textContent = 'Không kiểm tra được phiên đăng nhập';
+    const section = document.getElementById('user-profile-section');
+    if (!section) return;
+    const box = document.createElement('div');
+    box.className = 'auth-container';
+    box.setAttribute('role', 'alert');
+    const text = document.createElement('span');
+    text.className = 'auth-role';
+    const status = error && error.status ? ` (HTTP ${error.status})` : '';
+    text.textContent = `Không kết nối được máy chủ${status}. Bạn vẫn đang đăng nhập.`;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn-auth btn-login';
+    retry.textContent = 'Thử lại';
+    retry.addEventListener('click', function () {
+      retry.disabled = true;
+      retry.textContent = 'Đang thử...';
+      fetchCurrentUser();
+    });
+    box.append(text, retry);
+    section.replaceChildren(box);
   }
 
   // ── Device Selection ─────────────────────────────────────────────
@@ -4704,7 +4747,7 @@
       retry.textContent = recoveryAction === 'login' ? 'Đăng nhập lại' : 'Thử lưu lại';
       retry.addEventListener('click', function () {
         if (recoveryAction === 'login') {
-          redirectToLogin();
+          redirectToLogin('session-expired');
           return;
         }
         sendTrackingTimer(_lastEvalResult, _lastSubmitDurationSec, _lastTrackingPayload);

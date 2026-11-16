@@ -722,7 +722,7 @@ function iam_identity(array $profile): array
         );
     } catch (InvalidArgumentException $exception) {
         report_exception($exception, 'iam-profile-validation');
-        fail(400, 'iam/invalid-profile', 'IAM profile is missing required identity claims.');
+        fail_or_redirect_iam_callback(400, 'iam/invalid-profile', 'IAM profile is missing required identity claims.');
     }
 }
 
@@ -730,7 +730,7 @@ function upsert_iam_user(array $profile): array
 {
     $identity = iam_identity($profile);
     if ($identity['employee_id'] !== null && strlen($identity['employee_id']) > 20) {
-        fail(400, 'iam/invalid-profile', 'IAM employee_id exceeds the supported length.');
+        fail_or_redirect_iam_callback(400, 'iam/invalid-profile', 'IAM employee_id exceeds the supported length.');
     }
 
     $emailUser = find_user($identity['email']);
@@ -738,7 +738,7 @@ function upsert_iam_user(array $profile): array
         ? find_user_by_employee_id($identity['employee_id'])
         : null;
     if ($emailUser && $employeeUser && $emailUser['user_id'] !== $employeeUser['user_id']) {
-        fail(409, 'iam/identity-conflict', 'IAM email and employee_id belong to different users.');
+        fail_or_redirect_iam_callback(409, 'iam/identity-conflict', 'IAM email and employee_id belong to different users.');
     }
     if (
         $emailUser
@@ -746,7 +746,7 @@ function upsert_iam_user(array $profile): array
         && !empty($emailUser['employee_id'])
         && $emailUser['employee_id'] !== $identity['employee_id']
     ) {
-        fail(409, 'iam/identity-conflict', 'IAM employee_id does not match the employee assigned to this email.');
+        fail_or_redirect_iam_callback(409, 'iam/identity-conflict', 'IAM employee_id does not match the employee assigned to this email.');
     }
     $existing = $emailUser ?: $employeeUser;
     $profileJson = json_encode($profile, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -800,7 +800,7 @@ function upsert_iam_user(array $profile): array
     ]);
     $newUser = $stmt->fetch();
     if (!$newUser) {
-        fail(500, 'iam/upsert-failed', 'Failed to create user from IAM profile.');
+        fail_or_redirect_iam_callback(500, 'iam/upsert-failed', 'Failed to create user from IAM profile.');
     }
     return $newUser;
 }

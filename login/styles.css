@@ -267,3 +267,22 @@ h1 {
     transition: none;
   }
 }
+
+.login-error {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #f0b4b4;
+  border-radius: 10px;
+  background: #fff1f1;
+  color: #9b1c1c;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.login-error small {
+  display: block;
+  margin-top: 4px;
+  color: #b45454;
+  font-size: 12px;
+}
