@@ -870,6 +870,8 @@ html, body {
   position: relative;
   width: 100%;
   max-width: 640px;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   background: #ffffff;
   border-radius: 16px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2), 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -936,7 +938,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-height: 600px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -1157,6 +1160,11 @@ html, body {
   padding: 16px 24px;
   background: #f8fafc;
   border-top: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.gm-header {
+  flex-shrink: 0;
 }
 
 .btn-modal {

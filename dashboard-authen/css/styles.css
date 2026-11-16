@@ -8624,16 +8624,6 @@ select:not(.searchable-select-source):focus-visible {
     color: #64748b;
 }
 
-.sub-modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 12px;
-    padding-top: 12px;
-    margin-top: 4px;
-    border-top: 1px solid var(--border);
-    flex-shrink: 0;
-}
-
 .class-config-modal-footer {
     display: flex;
     justify-content: flex-end;

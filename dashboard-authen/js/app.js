@@ -9688,7 +9688,6 @@ function initSubModalEvents() {
     if (closeBtn) {
         closeBtn.addEventListener('click', closeDeviceSubModal);
     }
-    ['subModalBackBtn', 'subModalDoneBtn'].forEach(id => document.getElementById(id)?.addEventListener('click', closeDeviceSubModal));
 
     document.querySelectorAll('.sub-filter-btn').forEach(btn => {
         btn.addEventListener('click', () => {
