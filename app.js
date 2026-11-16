@@ -4524,8 +4524,9 @@
             btnModalRetry.innerHTML = '<span>↩ Quay lại làm từ đầu</span>';
           }
         }
+        // CHUA DAT: an nut "Hoan tat", chi giu nut sua loi / lam lai
+        if (btnModalClose) btnModalClose.style.display = 'none';
       }
-      if (btnModalClose) btnModalClose.style.display = 'none';
 
     // Render danh sách checklist — chỉ hiện tiêu chí SAI, giữ header phân biệt phần
     if (gmChecklistBody) {
