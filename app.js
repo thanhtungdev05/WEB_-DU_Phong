@@ -2363,6 +2363,7 @@
       const btnIamLogout = document.getElementById('btn-iam-logout');
       if (btnIamLogout) {
         btnIamLogout.addEventListener('click', function () {
+          try { sessionStorage.removeItem('ftc_challenge_guide_seen'); } catch (_) { }
           fetch('/api/index.php/auth/logout', { method: 'POST', credentials: 'include' })
             .then(function () {
               window.location.href = '/login/index.html';
@@ -2409,7 +2410,60 @@
       const canAccessMeshLab = Boolean(_currentUser && role === 'DEV');
       btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
     }
+    if (_currentUser) showChallengeGuideOnce(_currentUser.technician_id);
     return _currentUser;
+  }
+
+  // ── Popup hướng dẫn thực hiện Challenge (hiện 1 lần mỗi phiên đăng nhập) ──
+  function showChallengeGuideOnce(userId) {
+    const CHALLENGE_GUIDE_KEY = 'ftc_challenge_guide_seen';
+    const CHALLENGE_GUIDE_IMG = '/assets/challenge-guide.jpg';
+    const marker = String(userId || 'user');
+    try {
+      if (sessionStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) return;
+      sessionStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
+    } catch (_) { /* storage bị chặn: vẫn hiển thị */ }
+    if (document.getElementById('challenge-guide-modal')) return;
+
+    const previousFocus = document.activeElement;
+    const overlay = document.createElement('div');
+    overlay.id = 'challenge-guide-modal';
+    overlay.className = 'challenge-guide-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Hướng dẫn cách thức thực hiện challenge');
+    overlay.innerHTML = `
+      <div class="challenge-guide-box">
+        <button type="button" class="challenge-guide-close" aria-label="Đóng hướng dẫn">&times;</button>
+        <img src="${CHALLENGE_GUIDE_IMG}" alt="Cách thức thực hiện challenge" class="challenge-guide-img">
+        <div class="challenge-guide-actions">
+          <button type="button" class="challenge-guide-ok">Đã hiểu, bắt đầu</button>
+        </div>
+      </div>`;
+
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        try { previousFocus.focus(); } catch (_) { }
+      }
+    }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    overlay.querySelector('.challenge-guide-close').addEventListener('click', close);
+    overlay.querySelector('.challenge-guide-ok').addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    // portal.html dùng viewport cố định 1280px nên trên điện thoại trang bị thu nhỏ.
+    // Tính hệ số bù để nút/chữ của popup vẫn đủ lớn (~44px+) và ảnh phủ gần hết bề rộng màn hình.
+    const deviceWidth = Math.min(window.screen.width || 0, window.screen.height || 0) || window.innerWidth;
+    if (deviceWidth <= 820) {
+      const boost = Math.max(1, window.innerWidth / deviceWidth);
+      overlay.classList.add('is-mobile');
+      overlay.style.setProperty('--cg-boost', boost.toFixed(2));
+    }
+    document.body.appendChild(overlay);
+    overlay.querySelector('.challenge-guide-ok').focus();
   }
 
   function requestCurrentUserSession() {
