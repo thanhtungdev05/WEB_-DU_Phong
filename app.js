@@ -2452,7 +2452,25 @@
 
     overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
     overlay.querySelector('.challenge-guide-close').addEventListener('click', close);
-    overlay.querySelector('.challenge-guide-ok').addEventListener('click', close);
+    overlay.querySelector('.challenge-guide-ok').addEventListener('click', function () {
+      // Chuyển thẳng vào thiết bị ONT AX3000HV2 (không đổi nếu đang làm bài dở và người dùng từ chối rời đi).
+      const target = 'ax3000hv2';
+      const alreadyThere = normalizeDeviceId(currentDeviceId) === target;
+      if (!alreadyThere && confirmLeavePracticeSession()) {
+        if (practiceScreen && practiceScreen.classList.contains('visible')) backToLesson();
+        selectDevice(target);
+        // Danh mục thiết bị có thể chưa tải xong: thử lại ngắn nếu chưa chuyển được.
+        let retries = 20;
+        const timer = setInterval(function () {
+          if (normalizeDeviceId(currentDeviceId) === target || --retries <= 0) {
+            clearInterval(timer);
+            return;
+          }
+          selectDevice(target);
+        }, 500);
+      }
+      close();
+    });
     document.addEventListener('keydown', onKey);
     // portal.html dùng viewport cố định 1280px nên trên điện thoại trang bị thu nhỏ.
     // Tính hệ số bù để nút/chữ của popup vẫn đủ lớn (~44px+) và ảnh phủ gần hết bề rộng màn hình.
