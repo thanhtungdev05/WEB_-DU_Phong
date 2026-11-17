@@ -1733,3 +1733,9 @@ html.mobile-device-mode #device-iframe {
 .challenge-guide-overlay.is-mobile .challenge-guide-close{top:calc(10px*var(--cg-boost,1));right:calc(10px*var(--cg-boost,1));width:calc(44px*var(--cg-boost,1));height:calc(44px*var(--cg-boost,1));font-size:calc(30px*var(--cg-boost,1))}
 .challenge-guide-overlay.is-mobile .challenge-guide-ok{width:100%;min-height:calc(48px*var(--cg-boost,1));font-size:calc(16px*var(--cg-boost,1));border-radius:calc(10px*var(--cg-boost,1))}
 @media (max-width:820px){.challenge-guide-overlay{padding:8px}.challenge-guide-box{max-width:100%;max-height:100%}.challenge-guide-ok{width:100%}}
+
+/* Desktop: ảnh vừa khít khung nhìn, không phải cuộn */
+.challenge-guide-overlay:not(.is-mobile) .challenge-guide-box{width:fit-content;max-width:min(1100px,94vw);max-height:94vh;overflow:hidden}
+.challenge-guide-overlay:not(.is-mobile) .challenge-guide-img{width:auto;max-width:100%;max-height:calc(94vh - 100px);margin:0 auto;object-fit:contain}
+.challenge-guide-overlay:not(.is-mobile) .challenge-guide-ok{min-width:260px}
+@media (max-width:820px){.challenge-guide-overlay:not(.is-mobile) .challenge-guide-ok{width:auto}}

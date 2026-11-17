@@ -2475,7 +2475,8 @@
     // portal.html dùng viewport cố định 1280px nên trên điện thoại trang bị thu nhỏ.
     // Tính hệ số bù để nút/chữ của popup vẫn đủ lớn (~44px+) và ảnh phủ gần hết bề rộng màn hình.
     const deviceWidth = Math.min(window.screen.width || 0, window.screen.height || 0) || window.innerWidth;
-    if (deviceWidth <= 820) {
+    const isTouchPhone = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (isTouchPhone && deviceWidth <= 820) {
       const boost = Math.max(1, window.innerWidth / deviceWidth);
       overlay.classList.add('is-mobile');
       overlay.style.setProperty('--cg-boost', boost.toFixed(2));
