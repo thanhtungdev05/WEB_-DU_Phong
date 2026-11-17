@@ -2417,7 +2417,7 @@
   // ── Popup hướng dẫn thực hiện Challenge (hiện 1 lần mỗi phiên đăng nhập) ──
   function showChallengeGuideOnce(userId) {
     const CHALLENGE_GUIDE_KEY = 'ftc_challenge_guide_seen';
-    const CHALLENGE_GUIDE_IMG = '/assets/challenge-guide.jpg';
+    const CHALLENGE_GUIDE_IMG = '/assets/challenge-guide.png';
     const marker = String(userId || 'user');
     try {
       if (sessionStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) return;
