@@ -366,6 +366,12 @@ function formatDayMonthShort(dateValue) {
     return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
+function formatDayFull(dateValue) {
+    const date = parseDate(dateValue);
+    if (Number.isNaN(date.getTime()) || date.getTime() === 0) return '—';
+    return `${formatDayMonthShort(date)}/${date.getFullYear()}`;
+}
+
 function formatWeekRangeLabel(startValue, endValue, referenceYear = new Date().getFullYear()) {
     const start = parseDate(startValue);
     const end = parseDate(endValue);
@@ -398,7 +404,8 @@ function getRelativeWeekDisplayLabel(startValue, endValue, { lowercase = false, 
 
 function syncOverviewPeriodCopy() {
     const isWeekMode = state.overviewViewMode === 'week' || (state.overviewPeriodMode === 'week' && isFullCalendarWeek(state.overviewStartDate || state.startDate, state.overviewEndDate || state.endDate));
-    const unitWord = isWeekMode ? 'tuần' : 'tháng';
+    const isDayMode = state.overviewPeriodMode === 'day';
+    const unitWord = isDayMode ? 'khoảng thời gian' : (isWeekMode ? 'tuần' : 'tháng');
     const activityTitle = document.getElementById('activityKpiGroupTitle');
     if (activityTitle) activityTitle.textContent = `Hoạt động trong ${unitWord}`;
     const guideLabel = document.getElementById('kpiGuideSessionsLabel');
@@ -610,7 +617,7 @@ function getKpiComparisonPeriodsFor(startDate, endDate, periodMode = 'month') {
         const currentStart = parseDate(startDate || endDate);
         const currentEnd = parseDate(endDate || startDate);
 
-        if (periodMode !== 'week' && isFullCalendarMonth(startDate, endDate)) {
+        if (periodMode !== 'week' && periodMode !== 'day' && isFullCalendarMonth(startDate, endDate)) {
             const year = currentStart.getFullYear();
             const month = currentStart.getMonth();
             const previousMonth = new Date(year, month - 1, 1);
@@ -624,7 +631,7 @@ function getKpiComparisonPeriodsFor(startDate, endDate, periodMode = 'month') {
             };
         }
 
-        if (periodMode !== 'week' && isFullCalendarMonthRange(startDate, endDate)) {
+        if (periodMode !== 'week' && periodMode !== 'day' && isFullCalendarMonthRange(startDate, endDate)) {
             const monthCount = ((currentEnd.getFullYear() - currentStart.getFullYear()) * 12)
                 + currentEnd.getMonth() - currentStart.getMonth() + 1;
             const previousStart = new Date(
@@ -643,7 +650,7 @@ function getKpiComparisonPeriodsFor(startDate, endDate, periodMode = 'month') {
             };
         }
 
-        if (isFullCalendarWeek(startDate, endDate)) {
+        if (periodMode !== 'day' && isFullCalendarWeek(startDate, endDate)) {
             const currentWeek = getWeekBounds(startDate);
             const prevDay = new Date(currentWeek.monday.getFullYear(), currentWeek.monday.getMonth(), currentWeek.monday.getDate() - 7);
             const previousWeek = getWeekBounds(prevDay);
@@ -665,10 +672,10 @@ function getKpiComparisonPeriodsFor(startDate, endDate, periodMode = 'month') {
             };
         }
 
-        const periodLengthMs = Math.max(0, currentEnd.getTime() - currentStart.getTime());
-        const previousEnd = new Date(currentStart);
-        previousEnd.setDate(previousEnd.getDate() - 1);
-        const previousStart = new Date(previousEnd.getTime() - periodLengthMs);
+        // Khoảng ngày tuỳ chọn: so sánh với kỳ liền trước có đúng số ngày bằng nhau.
+        const periodLengthDays = Math.max(0, Math.round((currentEnd.getTime() - currentStart.getTime()) / 86400000));
+        const previousEnd = new Date(currentStart.getFullYear(), currentStart.getMonth(), currentStart.getDate() - 1);
+        const previousStart = new Date(previousEnd.getFullYear(), previousEnd.getMonth(), previousEnd.getDate() - periodLengthDays);
 
         return {
             currentStart: toDateKey(currentStart),
@@ -676,7 +683,9 @@ function getKpiComparisonPeriodsFor(startDate, endDate, periodMode = 'month') {
             previousStart: toDateKey(previousStart),
             previousEnd: toDateKey(previousEnd),
             currentLabel: `${formatDate(currentStart)} - ${formatDate(currentEnd)}`,
-            previousLabel: 'kỳ liền trước'
+            previousLabel: periodMode === 'day'
+                ? `kỳ liền trước (${formatDate(previousStart)} - ${formatDate(previousEnd)})`
+                : 'kỳ liền trước'
         };
     }
 
@@ -8116,6 +8125,14 @@ function initDateRangePicker() {
         const weekApplyButton = document.getElementById('overviewWeekApply');
         const weekCancelButton = document.getElementById('overviewWeekCancel');
         const weekThisWeekButton = document.getElementById('overviewWeekThisWeek');
+        const periodTabDay = document.getElementById('overviewPeriodTabDay');
+        const dayModePane = document.getElementById('overviewDayModePane');
+        const dayPresetsContainer = document.getElementById('overviewDayPresets');
+        const dayFromInput = document.getElementById('overviewDayFrom');
+        const dayToInput = document.getElementById('overviewDayTo');
+        const daySummary = document.getElementById('overviewDaySummary');
+        const dayApplyButton = document.getElementById('overviewDayApply');
+        const dayCancelButton = document.getElementById('overviewDayCancel');
         const yearSelect = document.getElementById('overviewYearSelect');
         const monthGrid = document.getElementById('overviewMonthGrid');
         const summary = document.getElementById('overviewMonthSummary');
@@ -8126,9 +8143,13 @@ function initDateRangePicker() {
         let draftStartMonth = String(state.overviewStartDate || state.startDate || '').slice(0, 7);
         let draftEndMonth = String(state.overviewEndDate || state.endDate || state.startDate || '').slice(0, 7);
         let draftSelectionStarted = false;
-        let draftPeriodMode = (state.overviewViewMode === 'week' || state.overviewPeriodMode === 'week') ? 'week' : 'month';
+        let draftPeriodMode = state.overviewPeriodMode === 'day'
+            ? 'day'
+            : ((state.overviewViewMode === 'week' || state.overviewPeriodMode === 'week') ? 'week' : 'month');
         let draftWeekStart = state.selectedWeekMonday || formatDateISO(getMondayOfWeek(today));
         let weekCalendarCursor = new Date(today.getFullYear(), today.getMonth(), 1);
+        let draftDayFrom = '';
+        let draftDayTo = '';
 
         if (panel) {
             panel.classList.add('portal');
@@ -8159,6 +8180,13 @@ function initDateRangePicker() {
         const updateCommittedLabel = () => {
             const activeStart = state.overviewStartDate || state.startDate;
             const activeEnd = state.overviewEndDate || state.endDate || state.startDate;
+            if (state.overviewPeriodMode === 'day') {
+                const dayStart = formatDayFull(activeStart);
+                const dayEnd = formatDayFull(activeEnd);
+                if (label) label.textContent = activeStart === activeEnd ? dayStart : `${dayStart} – ${dayEnd}`;
+                monthInput.value = `day:${activeStart}:${activeEnd}`;
+                return;
+            }
             if ((state.overviewViewMode === 'week' || state.overviewPeriodMode === 'week') && isFullCalendarWeek(activeStart, activeEnd)) {
                 const sDate = parseDate(activeStart);
                 const eDate = parseDate(activeEnd);
@@ -8195,15 +8223,23 @@ function initDateRangePicker() {
         };
 
         const setPeriodTabMode = (mode) => {
-            draftPeriodMode = mode === 'week' ? 'week' : 'month';
+            draftPeriodMode = mode === 'week' ? 'week' : (mode === 'day' ? 'day' : 'month');
             const isMonth = draftPeriodMode === 'month';
+            const isWeek = draftPeriodMode === 'week';
+            const isDay = draftPeriodMode === 'day';
             periodTabMonth?.classList.toggle('active', isMonth);
             periodTabMonth?.setAttribute('aria-selected', String(isMonth));
-            periodTabWeek?.classList.toggle('active', !isMonth);
-            periodTabWeek?.setAttribute('aria-selected', String(!isMonth));
+            periodTabWeek?.classList.toggle('active', isWeek);
+            periodTabWeek?.setAttribute('aria-selected', String(isWeek));
+            periodTabDay?.classList.toggle('active', isDay);
+            periodTabDay?.setAttribute('aria-selected', String(isDay));
             if (monthModePane) monthModePane.hidden = !isMonth;
-            if (weekModePane) weekModePane.hidden = isMonth;
-            if (!isMonth) {
+            if (weekModePane) weekModePane.hidden = !isWeek;
+            if (dayModePane) dayModePane.hidden = !isDay;
+            if (isDay) {
+                renderDayModePane();
+            }
+            if (isWeek) {
                 if (!draftWeekStart) {
                     draftWeekStart = state.selectedWeekMonday || formatDateISO(getMondayOfWeek(today));
                 }
@@ -8265,6 +8301,102 @@ function initDateRangePicker() {
             updateCommittedLabel();
             syncOverviewPeriodCopy();
             renderWeekModePane();
+            if (closePanel) {
+                panel?.classList.remove('open');
+                trigger?.setAttribute('aria-expanded', 'false');
+                trigger?.focus();
+            }
+            reloadDashboardReport('overview');
+        };
+
+        // ── Lọc theo ngày: chọn từ ngày … đến ngày … ─────────────────
+        const MAX_DAY_RANGE = 366;
+        const isDateKey = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+        const todayKeyNow = () => toDateKey(new Date());
+        const shiftDateKey = (key, offsetDays) => {
+            const base = parseDate(key);
+            return toDateKey(new Date(base.getFullYear(), base.getMonth(), base.getDate() + offsetDays));
+        };
+        const countDaysInclusive = (fromKey, toKey) => (
+            Math.round((parseDate(toKey).getTime() - parseDate(fromKey).getTime()) / 86400000) + 1
+        );
+        const validateDayDraft = () => {
+            if (!isDateKey(draftDayFrom) || !isDateKey(draftDayTo)) {
+                return { valid: false, message: 'Chọn đủ "Từ ngày" và "Đến ngày".' };
+            }
+            if (draftDayFrom > draftDayTo) {
+                return { valid: false, message: '"Từ ngày" không được sau "Đến ngày".' };
+            }
+            if (draftDayTo > todayKeyNow()) {
+                return { valid: false, message: 'Không thể chọn ngày trong tương lai.' };
+            }
+            const count = countDaysInclusive(draftDayFrom, draftDayTo);
+            if (count > MAX_DAY_RANGE) {
+                return { valid: false, message: `Khoảng ngày tối đa ${MAX_DAY_RANGE} ngày (đang chọn ${count} ngày).` };
+            }
+            return { valid: true, count };
+        };
+
+        const renderDayModePane = () => {
+            const todayKey = todayKeyNow();
+            if (dayFromInput) {
+                dayFromInput.value = draftDayFrom || '';
+                dayFromInput.max = draftDayTo && draftDayTo < todayKey ? draftDayTo : todayKey;
+            }
+            if (dayToInput) {
+                dayToInput.value = draftDayTo || '';
+                dayToInput.max = todayKey;
+                if (draftDayFrom) dayToInput.min = draftDayFrom;
+                else dayToInput.removeAttribute('min');
+            }
+            const result = validateDayDraft();
+            if (daySummary) {
+                daySummary.textContent = result.valid
+                    ? `Đã chọn: từ ${formatDayFull(draftDayFrom)} đến ${formatDayFull(draftDayTo)} (${result.count} ngày). Bấm Áp dụng để xem.`
+                    : result.message;
+                daySummary.classList.toggle('is-error', !result.valid && Boolean(draftDayFrom || draftDayTo));
+            }
+            if (dayApplyButton) dayApplyButton.disabled = !result.valid;
+            dayPresetsContainer?.querySelectorAll('[data-day-preset]').forEach(button => {
+                const preset = button.dataset.dayPreset;
+                const days = preset === 'today' ? 1 : Number(preset);
+                const isActive = result.valid && draftDayTo === todayKey
+                    && draftDayFrom === shiftDateKey(todayKey, -(days - 1));
+                button.classList.toggle('selected', isActive);
+                button.setAttribute('aria-pressed', String(isActive));
+            });
+        };
+
+        const seedDayDraftFromState = () => {
+            const todayKey = todayKeyNow();
+            const activeStart = state.overviewStartDate || state.startDate;
+            const activeEnd = state.overviewEndDate || state.endDate || activeStart;
+            if (isDateKey(activeStart) && isDateKey(activeEnd)) {
+                draftDayFrom = activeStart;
+                draftDayTo = activeEnd > todayKey ? todayKey : activeEnd;
+                if (draftDayFrom > draftDayTo) draftDayFrom = draftDayTo;
+            } else {
+                draftDayTo = todayKey;
+                draftDayFrom = shiftDateKey(todayKey, -6);
+            }
+        };
+
+        const applySelectedDay = (closePanel = true) => {
+            const result = validateDayDraft();
+            if (!result.valid) {
+                renderDayModePane();
+                return;
+            }
+            state.overviewPeriodMode = 'day';
+            state.overviewViewMode = 'month';
+            draftPeriodMode = 'day';
+            state.overviewStartDate = draftDayFrom;
+            state.overviewEndDate = draftDayTo;
+            state.regionUsageYear = parseDate(draftDayFrom).getFullYear();
+            state.dashboardReportStatus = 'loading';
+            updateCommittedLabel();
+            syncOverviewPeriodCopy();
+            renderMonthGrid(Number(yearSelect?.value) || state.regionUsageYear);
             if (closePanel) {
                 panel?.classList.remove('open');
                 trigger?.setAttribute('aria-expanded', 'false');
@@ -8455,7 +8587,7 @@ function initDateRangePicker() {
 
         const renderMonthGrid = (year = Number(yearSelect?.value) || today.getFullYear()) => {
             if (!monthGrid) return;
-            const isMonthActive = state.overviewPeriodMode !== 'week';
+            const isMonthActive = state.overviewPeriodMode === 'month';
             monthGrid.innerHTML = Array.from({ length: 12 }, (_, monthIndex) => {
                 const key = monthKey(year, monthIndex);
                 const isFuture = year > today.getFullYear()
@@ -8509,6 +8641,33 @@ function initDateRangePicker() {
 
         periodTabMonth?.addEventListener('click', () => setPeriodTabMode('month'));
         periodTabWeek?.addEventListener('click', () => setPeriodTabMode('week'));
+        periodTabDay?.addEventListener('click', () => {
+            if (!draftDayFrom || !draftDayTo) seedDayDraftFromState();
+            setPeriodTabMode('day');
+        });
+        dayFromInput?.addEventListener('change', () => {
+            draftDayFrom = dayFromInput.value;
+            renderDayModePane();
+        });
+        dayToInput?.addEventListener('change', () => {
+            draftDayTo = dayToInput.value;
+            renderDayModePane();
+        });
+        dayPresetsContainer?.querySelectorAll('[data-day-preset]').forEach(button => {
+            button.addEventListener('click', () => {
+                const preset = button.dataset.dayPreset;
+                const days = preset === 'today' ? 1 : Number(preset);
+                draftDayTo = todayKeyNow();
+                draftDayFrom = shiftDateKey(draftDayTo, -(days - 1));
+                renderDayModePane();
+            });
+        });
+        dayApplyButton?.addEventListener('click', () => applySelectedDay(true));
+        dayCancelButton?.addEventListener('click', () => {
+            panel?.classList.remove('open');
+            trigger?.setAttribute('aria-expanded', 'false');
+            trigger?.focus();
+        });
         weekCalPrev?.addEventListener('click', () => {
             weekCalendarCursor = new Date(weekCalendarCursor.getFullYear(), weekCalendarCursor.getMonth() - 1, 1);
             renderWeekModePane();
@@ -8530,7 +8689,10 @@ function initDateRangePicker() {
                 if (yearSelect) yearSelect.value = draftStartMonth.slice(0, 4);
                 const activeStart = state.overviewStartDate || state.startDate;
                 const activeEnd = state.overviewEndDate || state.endDate;
-                const activeMode = (state.overviewViewMode === 'week' || state.overviewPeriodMode === 'week') ? 'week' : 'month';
+                const activeMode = state.overviewPeriodMode === 'day'
+                    ? 'day'
+                    : ((state.overviewViewMode === 'week' || state.overviewPeriodMode === 'week') ? 'week' : 'month');
+                seedDayDraftFromState();
                 draftWeekStart = state.selectedWeekMonday || (activeMode === 'week' ? activeStart : formatDateISO(getMondayOfWeek(today)));
                 if (draftWeekStart) {
                     const startD = parseDate(draftWeekStart);
@@ -8540,6 +8702,10 @@ function initDateRangePicker() {
                 renderMonthGrid(Number(yearSelect?.value) || today.getFullYear());
                 positionMonthPanel();
                 window.requestAnimationFrame(() => {
+                    if (activeMode === 'day') {
+                        (dayFromInput || periodTabDay)?.focus();
+                        return;
+                    }
                     if (activeMode === 'week') {
                         const selectedPreset = weekPresetsContainer?.querySelector('.overview-week-preset-option.selected')
                             || weekPresetsContainer?.querySelector('.overview-week-preset-option');

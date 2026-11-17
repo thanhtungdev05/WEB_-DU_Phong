@@ -301,6 +301,29 @@ class DashboardUnifiedControlsContractTests(unittest.TestCase):
         self.assertIn(".overview-week-day.in-selected-week", self.css)
         self.assertIn(':root[data-theme="dark"] .overview-week-preset-option', self.professional_css)
 
+    def test_overview_supports_custom_day_range_filter(self):
+        for element_id in (
+            "overviewPeriodTabDay",
+            "overviewDayModePane",
+            "overviewDayPresets",
+            "overviewDayFrom",
+            "overviewDayTo",
+            "overviewDaySummary",
+            "overviewDayApply",
+            "overviewDayCancel",
+        ):
+            self.assertIn(f'id="{element_id}"', self.html)
+        self.assertIn('type="date" id="overviewDayFrom"', self.html)
+        self.assertIn('type="date" id="overviewDayTo"', self.html)
+        self.assertIn("const applySelectedDay", self.javascript)
+        self.assertIn("state.overviewPeriodMode = 'day'", self.javascript)
+        self.assertIn("const MAX_DAY_RANGE = 366", self.javascript)
+        self.assertIn("draftDayFrom > draftDayTo", self.javascript)
+        self.assertIn("draftDayTo > todayKeyNow()", self.javascript)
+        self.assertIn("periodMode !== 'day'", self.javascript)
+        self.assertIn(".overview-day-input", self.css)
+        self.assertIn(':root[data-theme="dark"] .overview-day-input', self.professional_css)
+
     def test_class_report_uses_compact_master_detail_overview(self):
         overview = self.html.index('id="classOverviewCard"')
         detail = self.html.index('id="classDetailCard"')

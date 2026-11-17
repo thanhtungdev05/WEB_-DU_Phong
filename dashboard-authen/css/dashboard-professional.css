@@ -3306,3 +3306,36 @@ body.report-export-open {
         max-width: none;
     }
 }
+
+
+:root[data-theme="dark"] .overview-day-preset {
+    background: #162238 !important;
+    border-color: #24334a !important;
+    color: #f1f5f9 !important;
+}
+
+:root[data-theme="dark"] .overview-day-preset:hover {
+    background: #1e2d4a !important;
+    border-color: #3b5278 !important;
+}
+
+:root[data-theme="dark"] .overview-day-preset.selected {
+    background: rgba(47, 111, 237, 0.35) !important;
+    border-color: #3b82f6 !important;
+    color: #bfdbfe !important;
+}
+
+:root[data-theme="dark"] .overview-day-input {
+    background: #18253d !important;
+    color: #f1f5f9 !important;
+    border-color: #2a3a54 !important;
+    color-scheme: dark;
+}
+
+:root[data-theme="dark"] .overview-day-field {
+    color: #94a3b8 !important;
+}
+
+:root[data-theme="dark"] .overview-day-summary.is-error {
+    color: #fda29b !important;
+}

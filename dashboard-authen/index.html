@@ -26,8 +26,8 @@
             document.documentElement.style.colorScheme = resolved;
         })();
     </script>
-<link rel="stylesheet" href="css/styles.css?v=e70990a4c9f554f5">
-    <link rel="stylesheet" href="css/dashboard-professional.css?v=42e2d05a6a8cdbe2">
+<link rel="stylesheet" href="css/styles.css?v=a20b539c026749fc">
+    <link rel="stylesheet" href="css/dashboard-professional.css?v=78810bfc63e2bb32">
 </head>
 
 <body>
@@ -289,6 +289,9 @@
                                             <button type="button" class="overview-period-tab" id="overviewPeriodTabWeek"
                                                 data-period-mode="week" role="tab" aria-selected="false"
                                                 aria-controls="overviewWeekModePane">Theo tuần</button>
+                                            <button type="button" class="overview-period-tab" id="overviewPeriodTabDay"
+                                                data-period-mode="day" role="tab" aria-selected="false"
+                                                aria-controls="overviewDayModePane">Theo ngày</button>
                                         </div>
                                         <div class="overview-period-pane" id="overviewMonthModePane" role="tabpanel"
                                             aria-labelledby="overviewPeriodTabMonth">
@@ -328,6 +331,32 @@
                                                 <button type="button" class="overview-current-month" id="overviewWeekThisWeek">Tuần này</button>
                                                 <button type="button" class="button secondary" id="overviewWeekCancel">Hủy</button>
                                                 <button type="button" class="button" id="overviewWeekApply">Áp dụng</button>
+                                            </div>
+                                        </div>
+                                        <div class="overview-period-pane overview-day-pane" id="overviewDayModePane"
+                                            role="tabpanel" aria-labelledby="overviewPeriodTabDay" hidden>
+                                            <div class="overview-day-presets" id="overviewDayPresets" role="group"
+                                                aria-label="Chọn nhanh khoảng ngày">
+                                                <button type="button" class="overview-day-preset" data-day-preset="today">Hôm nay</button>
+                                                <button type="button" class="overview-day-preset" data-day-preset="7">7 ngày qua</button>
+                                                <button type="button" class="overview-day-preset" data-day-preset="30">30 ngày qua</button>
+                                            </div>
+                                            <div class="overview-day-fields">
+                                                <label class="overview-day-field" for="overviewDayFrom">
+                                                    <span>Từ ngày</span>
+                                                    <input type="date" id="overviewDayFrom" class="overview-day-input">
+                                                </label>
+                                                <label class="overview-day-field" for="overviewDayTo">
+                                                    <span>Đến ngày</span>
+                                                    <input type="date" id="overviewDayTo" class="overview-day-input">
+                                                </label>
+                                            </div>
+                                            <p class="overview-month-summary overview-day-summary" id="overviewDaySummary"
+                                                aria-live="polite"></p>
+                                            <div class="overview-month-actions overview-day-actions">
+                                                <span></span>
+                                                <button type="button" class="button secondary" id="overviewDayCancel">Hủy</button>
+                                                <button type="button" class="button" id="overviewDayApply">Áp dụng</button>
                                             </div>
                                         </div>
                                     </div>
@@ -1765,7 +1794,7 @@
 
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-<script src="js/app.js?v=ee6b0897dc80ac8d"></script>
+<script src="js/app.js?v=4b3104d9bcfe433f"></script>
     <script src="js/system_monitor.js?v=33a329e800f1874c"></script>
 </body>
 
