@@ -6,10 +6,17 @@ if (!window.TOOLTIPS_AX3000S_AP) window.TOOLTIPS_AX3000S_AP = {};
 
 window.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_02'] = [
   {
-    selector: "#Sky_WLAN li, #Sky_WLAN span, #Sky_WLAN, #nav-layer1 a[href*='/wlan'] li, a[href*='/wlan'] span, a[href*='/wlan']",
+    selector: "#Sky_WLAN li, #Sky_WLAN span, #Sky_WLAN, a[href*='/wlan'] li, a[href*='/wlan'] span, a[href*='/wlan']",
     text: 'Bước 1: Chọn WLAN',
     position: 'bottom',
     hideOnPage: 'wlan'
+  },
+  {
+    selector: '#Sky_wlanBasicSetting2g_title, #layer2-leaf-wlangband .dt, #layer2-leaf-wlangband',
+    text: 'Bước phụ: Chọn Basic Settings (2.4G)',
+    position: 'right',
+    page: 'wlan',
+    hideOnPage: 'wlanBasicSetting2g'
   },
   {
     selector: '#Txt_SSID',

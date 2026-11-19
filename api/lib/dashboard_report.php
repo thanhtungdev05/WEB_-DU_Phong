@@ -558,6 +558,7 @@ WITH roster_people AS (
            COALESCE(NULLIF(roster.branch_name, ''), NULLIF(roster.unit_name, ''), 'FTC') AS branch_name
       FROM v_ktv_directory roster
      WHERE roster.is_terminated = FALSE
+       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'
 ),
 firebase_ktv_people AS (
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
@@ -579,8 +580,10 @@ firebase_ktv_people AS (
        AND NULLIF(event.normalized_email, '') IS NOT NULL
        AND NOT COALESCE(timer.is_mock, FALSE)
        AND NOT EXISTS (
-           SELECT 1 FROM roster_people roster
-            WHERE LOWER(roster.email) = LOWER(event.normalized_email)
+           SELECT 1
+             FROM v_ktv_directory roster
+            WHERE roster.is_terminated = FALSE
+              AND LOWER(roster.email) = LOWER(event.normalized_email)
        )
      GROUP BY LOWER(event.normalized_email)
 ),
@@ -835,6 +838,7 @@ people_locations AS (
            ) AS region
       FROM v_ktv_directory roster
      WHERE roster.is_terminated = FALSE
+       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'
     UNION ALL
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
            'FTC' AS region
@@ -938,6 +942,7 @@ people_locations AS (
            ) AS region
       FROM v_ktv_directory roster
      WHERE roster.is_terminated = FALSE
+       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'
     UNION ALL
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
            'FTC' AS region

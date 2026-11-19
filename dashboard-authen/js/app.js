@@ -2324,10 +2324,14 @@ function buildDetailReportIndex(rows) {
     return index;
 }
 
+function isExcludedFromKtvReportDenominator(item) {
+    return String(item?.jobTitle || item?.job_title || '').trim() === 'Đội trưởng Triển khai bảo trì';
+}
+
 function getDetailReportEligibleLearners(regionKeys) {
     const regions = new Set(regionKeys);
     return new Set(technicianCatalog
-        .filter(item => !item.isTerminated && item.email && regions.has(item.dashboardRegion))
+        .filter(item => !item.isTerminated && !isExcludedFromKtvReportDenominator(item) && item.email && regions.has(item.dashboardRegion))
         .map(item => item.email));
 }
 
@@ -2508,7 +2512,7 @@ function getRegionUsageSeries(year) {
         }
     });
     technicianCatalog
-        .filter(technician => !technician.isTerminated && (technician.email || technician.employeeId))
+        .filter(technician => !technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId))
         .forEach(technician => {
             const region = technician.dashboardRegion || 'FTC';
             headcountByRegion.set(region, Math.max(headcountByRegion.get(region) || 0, (headcountByRegion.get(region) || 0) + 1));
@@ -2574,7 +2578,7 @@ function getRegionUsageSeries(year) {
 
     const activeLearnerIdentities = new Set(sessions.map(s => String(s.learner || s.technicianId || '').trim().toLowerCase()).filter(Boolean));
     technicianCatalog
-        .filter(technician => !technician.isTerminated && (technician.email || technician.employeeId))
+        .filter(technician => !technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId))
         .forEach(technician => {
             const region = technician.dashboardRegion || 'FTC';
             headcountByRegion.set(region, (headcountByRegion.get(region) || 0) + 1);
@@ -2742,7 +2746,7 @@ function getRegionUsageWeekSeries(mondayDateStr) {
 
     const headcountByRegion = new Map();
     technicianCatalog
-        .filter(technician => !technician.isTerminated && (technician.email || technician.employeeId))
+        .filter(technician => !technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId))
         .forEach(technician => {
             const region = technician.dashboardRegion || 'FTC';
             headcountByRegion.set(region, (headcountByRegion.get(region) || 0) + 1);

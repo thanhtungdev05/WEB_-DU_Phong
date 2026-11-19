@@ -6,31 +6,33 @@ if (!window.TOOLTIPS_AX3000S_AP) window.TOOLTIPS_AX3000S_AP = {};
 
 window.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_06'] = [
   {
-    selector: "a[href*='/advanced'], #Sky_Advanced span, #Sky_Advanced",
+    selector: "#Sky_Advanced li, #Sky_Advanced span, #Sky_Advanced, a[href*='/advanced']",
     text: 'Bước 1: Chọn Advanced',
     position: 'bottom',
     hideOnPage: 'advanced'
   },
   {
-    selector: "a[href*='/portforward'], a[href*='/nat'], #layer2-leaf-nat .dt, #layer2-leaf-nat",
-    text: 'Bước 2: Chọn NAT',
+    selector: '#layer2-leaf-nat .dt, #layer2-leaf-nat',
+    text: 'Bước phụ: Chọn NAT',
     position: 'right',
+    page: 'advanced',
     hideOnPage: 'nat'
   },
   {
-    selector: "a[href*='/portforward'], #Sky_Port_Forwarding, #layer2-leaf-nat #Sky_Port_Forwarding",
-    text: 'Bước 3: Chọn Port Forwarding',
-    position: 'bottom',
-    page: 'dmz'
+    selector: "#Sky_Port_Forwarding, #layer2-leaf-nat #Sky_Port_Forwarding, a[href*='/portforward']",
+    text: 'Bước 2: Chọn Port Forwarding',
+    position: 'right',
+    page: 'nat',
+    hideOnPage: 'portforward'
   },
   {
     selector: 'button[onclick="add_vircfg()"]',
-    text: 'Bước 4: Nhấn Add',
+    text: 'Bước 3: Nhấn Add',
     position: 'bottom',
     page: 'portforward'
   },
   {
-    selector: '#VirEnable, label[for="enableVir"]',
+    selector: '#VirEnable, label[for="enableVir"], #enableVir',
     text: 'Bước phụ: Bật Enable (nếu đang tắt)',
     position: 'top',
     page: 'portforward',
@@ -41,49 +43,49 @@ window.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_06'] = [
   },
   {
     selector: '#cusSrvName',
-    text: 'Bước 5: Nhập Tên dịch vụ (VD: NAT FPT)',
+    text: 'Bước 4: Nhập Tên dịch vụ (VD: NAT FPT)',
     position: 'right',
     page: 'portforward',
     expected: 'NAT FPT'
   },
   {
     selector: '#sIp',
-    text: 'Bước 6: Nhập Internal IP 192.168.1.100',
+    text: 'Bước 5: Nhập Internal IP 192.168.1.100',
     position: 'right',
     page: 'portforward',
     expected: '192.168.1.100'
   },
   {
     selector: '#leasetime',
-    text: 'Bước 7: Nhập giá trị 0',
+    text: 'Bước 6: Nhập giá trị 0',
     position: 'right',
     page: 'portforward',
     expected: '0'
   },
   {
     selector: '#Proto',
-    text: 'Bước 8: Chọn Protocol TCP/UDP',
+    text: 'Bước 7: Chọn Protocol TCP/UDP',
     position: 'right',
     page: 'portforward',
     expected: '0'
   },
   {
     selector: '#ex_port',
-    text: 'Bước 9: Nhập External Port (WAN) 8080',
+    text: 'Bước 8: Nhập External Port (WAN) 8080',
     position: 'right',
     page: 'portforward',
     expected: '8080'
   },
   {
     selector: '#in_port',
-    text: 'Bước 10: Nhập Internal Port (LAN) 8080',
+    text: 'Bước 9: Nhập Internal Port (LAN) 8080',
     position: 'right',
     page: 'portforward',
     expected: '8080'
   },
   {
     selector: '#addPortApply_btn',
-    text: 'Bước 11: Nhấn Save & Apply',
+    text: 'Bước 10: Nhấn Save & Apply',
     position: 'top',
     page: 'portforward'
   }

@@ -34,11 +34,12 @@ const expectedScripts = [
   'devices/ax3000s_ap/data.js'
 ];
 
-// 1. Verify script tags, ordering before devices/index.js, and 16-hex hashes in portal.html
+// 1. Verify script tags appear exactly once, ordering before devices/index.js, and 16-hex hashes in portal.html
 const positions = expectedScripts.map((rel) => {
   const expectedHash = fileHashPrefix16(rel);
-  const re = new RegExp(`<script\\s+src="${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\?v=${expectedHash}"`);
-  assert.match(portal, re, `portal.html must include ${rel} with matching hash ${expectedHash}`);
+  const re = new RegExp(`<script\\s+src="${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\?v=${expectedHash}"`, 'g');
+  const matches = portal.match(re) || [];
+  assert.equal(matches.length, 1, `portal.html must include ${rel} exactly once with matching hash ${expectedHash}`);
   return portal.indexOf(rel);
 });
 for (let i = 1; i < positions.length; i++) {
@@ -93,12 +94,93 @@ lessons.forEach((l, i) => {
   assert.ok(Array.isArray(ctx.TOOLTIPS_AX3000S_AP[l.id]) && ctx.TOOLTIPS_AX3000S_AP[l.id].length > 0, `${l.id} needs tooltips`);
 });
 
-// 3. Verify tooltip selectors match real ax3000s_ap LuCI DOM IDs
+// 3. Verify tooltip selectors and continuous step numbering match real ax3000s_ap LuCI DOM
 assert.ok(Array.isArray(ctx.TOOLTIPS_AX3000S_AP._common_login) && ctx.TOOLTIPS_AX3000S_AP._common_login.length === 2);
 assert.match(ctx.TOOLTIPS_AX3000S_AP._common_login[0].selector, /#luci_username/);
 assert.match(ctx.TOOLTIPS_AX3000S_AP._common_login[1].selector, /#luci_password/);
 assert.match(ctx.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_01'][0].selector, /#Sky_network_title/);
 assert.match(ctx.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_01'][1].selector, /#Sky_wancfg_title/);
+
+const expectedStepCounts = {
+  LAB_AX3000S_AP_01: 5,
+  LAB_AX3000S_AP_02: 5,
+  LAB_AX3000S_AP_03: 8,
+  LAB_AX3000S_AP_04: 7,
+  LAB_AX3000S_AP_05: 8,
+  LAB_AX3000S_AP_06: 10
+};
+
+for (const [lessonId, totalSteps] of Object.entries(expectedStepCounts)) {
+  const list = ctx.TOOLTIPS_AX3000S_AP[lessonId];
+  assert.ok(Array.isArray(list), `${lessonId} tooltips must be an array`);
+  const stepNums = [];
+  for (const item of list) {
+    const mainMatch = /^Bước (\d+):/.exec(item.text);
+    if (mainMatch) {
+      stepNums.push(Number(mainMatch[1]));
+    } else {
+      assert.match(item.text, /^Bước phụ:/, `${lessonId} non-numbered tooltip must use "Bước phụ:": ${item.text}`);
+    }
+  }
+  assert.deepEqual(
+    stepNums,
+    Array.from({ length: totalSteps }, (_, idx) => idx + 1),
+    `${lessonId} must number main steps consecutively 1..${totalSteps}`
+  );
+}
+
+// 3a. Bai 1: direct edit TR069_INTERNET (no #btn_add, hide WAN Configuration helper on wancfg)
+const tips1 = ctx.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_01'];
+assert.ok(!tips1.some((t) => String(t.selector).includes('#btn_add')), 'LAB_AX3000S_AP_01 must not have #btn_add');
+const wanHelperTip = tips1.find((t) => String(t.selector).includes('#Sky_wancfg_title'));
+assert.ok(wanHelperTip);
+assert.match(wanHelperTip.text, /^Bước phụ:/);
+assert.equal(wanHelperTip.page, 'network');
+assert.equal(wanHelperTip.hideOnPage, 'wancfg');
+assert.ok(tips1[2].selector.startsWith('#pppoeMode'), 'PPPoE tooltip must anchor visible #pppoeMode first');
+
+// 3b. Bai 3: Band Steering is Bước 5; 2.4GHz Enable is conditional Bước phụ; Advance hides when submenu open
+const tips3 = ctx.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_03'];
+const advanceTip3 = tips3.find((t) => /^Bước 2:/.test(t.text));
+assert.ok(advanceTip3 && typeof advanceTip3.condition === 'function');
+assert.equal(advanceTip3.condition({
+  querySelector: () => ({}),
+  defaultView: { getComputedStyle: () => ({ display: 'none' }) }
+}), true);
+assert.equal(advanceTip3.condition({
+  querySelector: () => ({}),
+  defaultView: { getComputedStyle: () => ({ display: 'block' }) }
+}), false);
+const bsTip3 = tips3.find((t) => t.text.includes('Tắt Band Steering'));
+assert.ok(bsTip3 && bsTip3.text.startsWith('Bước 5:'));
+const enable2gTip3 = tips3.find((t) => String(t.selector).includes('Chk_SsidEnable_2G_3'));
+assert.ok(enable2gTip3 && enable2gTip3.text.startsWith('Bước phụ:') && typeof enable2gTip3.condition === 'function');
+assert.equal(enable2gTip3.condition({ querySelector: () => ({ checked: true }) }), false);
+assert.equal(enable2gTip3.condition({ querySelector: () => ({ checked: false }) }), true);
+
+// 3c. Bai 4 & Bai 5: IPv4 Configuration helper is Bước phụ (only shown on lancfgv6, hidden on lancfgv4)
+for (const lid of ['LAB_AX3000S_AP_04', 'LAB_AX3000S_AP_05']) {
+  const tips = ctx.TOOLTIPS_AX3000S_AP[lid];
+  const ipv4Tip = tips.find((t) => String(t.selector).includes('#Sky_IPv4_Configuration'));
+  assert.ok(ipv4Tip, `${lid} needs #Sky_IPv4_Configuration helper`);
+  assert.match(ipv4Tip.text, /^Bước phụ:/);
+  assert.equal(ipv4Tip.page, 'lancfgv6');
+  assert.equal(ipv4Tip.hideOnPage, 'lancfgv4');
+}
+
+// 3d. Bai 6: NAT helper is Bước phụ; Port Forwarding is Bước 2 across nat subpages
+const tips6 = ctx.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_06'];
+const natHelper6 = tips6.find((t) => String(t.selector).includes('#layer2-leaf-nat'));
+assert.ok(natHelper6);
+assert.match(natHelper6.text, /^Bước phụ:/);
+assert.equal(natHelper6.page, 'advanced');
+assert.equal(natHelper6.hideOnPage, 'nat');
+const pfStep6 = tips6.find((t) => String(t.selector).includes('#Sky_Port_Forwarding'));
+assert.ok(pfStep6);
+assert.match(pfStep6.text, /^Bước 2:/);
+assert.equal(pfStep6.position, 'right');
+assert.equal(pfStep6.page, 'nat');
+assert.equal(pfStep6.hideOnPage, 'portforward');
 
 // 4. Verify database migration 067
 assert.match(migrationSql, /'DEV_AX3000S_AP',\s*'AX3000S',\s*'AP AX3000S'/);

@@ -6,17 +6,23 @@ if (!window.TOOLTIPS_AX3000S_AP) window.TOOLTIPS_AX3000S_AP = {};
 
 window.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_03'] = [
   {
-    selector: "#Sky_WLAN span, #Sky_WLAN, a[href*='/wlan']",
+    selector: "#Sky_WLAN li, #Sky_WLAN span, #Sky_WLAN, a[href*='/wlan']",
     text: 'Bước 1: Chọn WLAN',
     position: 'bottom',
     hideOnPage: 'wlan'
   },
   {
-    selector: "#layer2-leaf-advance .dt, #layer2-leaf-advance",
+    selector: '#layer2-leaf-advance .dt, #layer2-leaf-advance',
     text: 'Bước 2: Chọn Advance',
     position: 'right',
     page: 'wlan',
-    hideOnPage: 'wlanMapSettingAll'
+    hideOnPage: 'wlanMapSettingAll',
+    condition: function(doc) {
+      const submenu = doc.querySelector('#layer2-leaf-advance .layer3-menu');
+      if (!submenu) return true;
+      const style = doc.defaultView ? doc.defaultView.getComputedStyle(submenu) : null;
+      return !style || style.display === 'none';
+    }
   },
   {
     selector: '#layer2-leaf-advance #Sky_Multiple_SSID, #Sky_Multiple_SSID',
@@ -32,21 +38,21 @@ window.TOOLTIPS_AX3000S_AP['LAB_AX3000S_AP_03'] = [
     page: 'wlanMapSettingAll'
   },
   {
-    selector: 'div.collapsible:nth-of-type(2) .active + .collapsible-content label[for="Chk_BandSteeringEnable_3"]',
-    text: 'Bước phụ: Tắt Band Steering (để tách riêng 2.4GHz)',
+    selector: 'div.collapsible:nth-of-type(2) .active + .collapsible-content label[for="Chk_BandSteeringEnable_3"], div.collapsible:nth-of-type(2) .active + .collapsible-content #Chk_BandSteeringEnable_3',
+    text: 'Bước 5: Tắt Band Steering (để tách riêng 2.4GHz)',
     position: 'right',
-    page: 'wlanMapSettingAll',
-    condition: function(doc) {
-      const chk = doc.querySelector('#Chk_BandSteeringEnable_3');
-      return chk && chk.checked;
-    }
+    page: 'wlanMapSettingAll'
   },
   {
-    selector: 'div.collapsible:nth-of-type(2) .active + .collapsible-content label[for="Chk_SsidEnable_2G_3"]',
-    text: 'Bước 5: Tick chọn Enable (Bật 2.4GHz)',
+    selector: 'div.collapsible:nth-of-type(2) .active + .collapsible-content label[for="Chk_SsidEnable_2G_3"], div.collapsible:nth-of-type(2) .active + .collapsible-content #Chk_SsidEnable_2G_3',
+    text: 'Bước phụ: Tick chọn Enable (Bật 2.4GHz nếu đang tắt)',
     position: 'right',
     page: 'wlanMapSettingAll',
-    expected: 'on'
+    expected: 'on',
+    condition: function(doc) {
+      const chk = doc.querySelector('#Chk_SsidEnable_2G_3');
+      return chk && !chk.checked;
+    }
   },
   {
     selector: 'div.collapsible:nth-of-type(2) .active + .collapsible-content #Txt_SSID_2G_3',

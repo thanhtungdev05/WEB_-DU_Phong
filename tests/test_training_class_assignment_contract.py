@@ -294,6 +294,25 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
         self.assertRegex(dashboard_html, r'assets/personal-dashboard\.js\?v=[a-f0-9]{16}')
         self.assertRegex(dashboard_html, r'/assets/logoFPT\.png\?v=[a-f0-9]{16}')
 
+    def test_report_denominator_excludes_maintenance_team_leaders(self):
+        report = (ROOT / "api" / "lib" / "dashboard_report.php").read_text(encoding="utf-8")
+        dashboard = (ROOT / "dashboard-authen" / "js" / "app.js").read_text(encoding="utf-8")
+
+        self.assertEqual(
+            report.count("COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'"),
+            3,
+        )
+        self.assertNotIn("SELECT 1 FROM roster_people roster", report)
+        self.assertIn("function isExcludedFromKtvReportDenominator(item)", dashboard)
+        self.assertIn(
+            "!item.isTerminated && !isExcludedFromKtvReportDenominator(item) && item.email && regions.has(item.dashboardRegion)",
+            dashboard,
+        )
+        self.assertEqual(
+            dashboard.count("!technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId)"),
+            3,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
