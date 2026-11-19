@@ -1,0 +1,220 @@
+{
+  "view": "wlanBasicSetting5g",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanBasicSetting5g.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanBasicSetting5g.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g",
+      "route": "wlan/wlanaband/wlanBasicSetting5g",
+      "title": "Basic Settings",
+      "view": "wlanBasicSetting5g",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "wlanBasicSetting5g"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 22,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_RadioEnable",
+      "name": "Chk_RadioEnable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_SsidEnable",
+      "name": "Chk_SsidEnable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID",
+      "name": "Txt_SSID"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AuthMode",
+      "name": "Sel_AuthMode"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk",
+      "name": "Pwd_WpaPsk"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_Encryption",
+      "name": "Sel_Encryption"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_HideEnable",
+      "name": "Chk_HideEnable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_PhyMode",
+      "name": "Sel_PhyMode"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_BandWidth",
+      "name": "Sel_BandWidth"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_DFSEnable",
+      "name": "Chk_DFSEnable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_Channel",
+      "name": "Sel_Channel"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_acsTime",
+      "name": "Txt_acsTime"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_guardInterval",
+      "name": "Sel_guardInterval"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_TxPower",
+      "name": "Sel_TxPower"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "DMUOFDMA_Enable",
+      "name": "DMUOFDMA_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "UMUOFDMA_Enable",
+      "name": "UMUOFDMA_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "DMUMIMO_Enable",
+      "name": "DMUMIMO_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "UMUMIMO_Enable",
+      "name": "UMUMIMO_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "WMM_Enable",
+      "name": "WMM_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Control_Enable",
+      "name": "Control_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "client_num",
+      "name": "client_num"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_apply",
+      "name": "button_apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanMLOGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanInfoGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "wlanMeshGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanGlobalGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanApClientGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBandSteeringGet",
+      "args_expr": "{\"index\":1}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioGet",
+      "args_expr": "{\"band\":\"5G\"}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicGet",
+      "args_expr": "{\"band\":\"5G\",\"index\":15}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet_encrypt",
+      "args_expr": "{\"bss\":data}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "reload",
+      "args_expr": "{\"band\":5}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet",
+      "args_expr": "{\"bss\":basicData}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioSet",
+      "args_expr": "{\"radios\":data}"
+    }
+  ],
+  "cgi_endpoints": []
+}

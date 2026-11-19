@@ -1,0 +1,62 @@
+{
+  "view": "igmpproxy",
+  "htm": "/luci-static/resources/view/skgwfpt/igmpproxy.htm",
+  "js": "/luci-static/resources/view/skgwfpt/igmpproxy.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/iptv/igmpproxy",
+      "route": "advanced/iptv/igmpproxy",
+      "title": "Proxy",
+      "view": "igmpproxy",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "path": "igmpproxy",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 3,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "igmpproxy_selInterface",
+      "name": "igmpproxy_selInterface"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "igmpproxy_chkProxy",
+      "name": "igmpproxy_chkProxy"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "iptvProxySave_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.iptv",
+      "method": "getIptvInfo",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.iptv",
+      "method": "setIptvConf",
+      "args_expr": "{\"wanname\":wan_name,\"proxy_enable\":enable}"
+    }
+  ],
+  "cgi_endpoints": []
+}

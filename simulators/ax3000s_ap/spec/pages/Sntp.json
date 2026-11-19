@@ -1,0 +1,93 @@
+{
+  "view": "Sntp",
+  "htm": "/luci-static/resources/view/skgwfpt/Sntp.htm",
+  "js": "/luci-static/resources/view/skgwfpt/Sntp.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/ntp",
+      "route": "network/ntp",
+      "title": "SNTP",
+      "view": "Sntp",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "path": "Sntp",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 9,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-synctime-enable",
+      "name": "at-synctime-enable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-system-time",
+      "name": "at-system-time"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "at-prim-sntp-server",
+      "name": "at-prim-sntp-server"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-prim-sntp-serverother",
+      "name": "at-prim-sntp-serverother"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "at-secd-sntp-server",
+      "name": "at-secd-sntp-server"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-secd-sntp-serverother",
+      "name": "at-secd-sntp-serverother"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "skg_sntp_daylight_enable",
+      "name": "skg_sntp_daylight_enable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "at-time-zone",
+      "name": "at-time-zone"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "at-sntp-button-apply",
+      "name": "at-sntp-button-apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.ntp",
+      "method": "getNtp",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.ntp",
+      "method": "setNtp",
+      "args_expr": "sntpInfo"
+    }
+  ],
+  "cgi_endpoints": []
+}

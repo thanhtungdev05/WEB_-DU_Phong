@@ -1,0 +1,353 @@
+{
+  "view": "qos",
+  "htm": "/luci-static/resources/view/skgwfpt/qos.htm",
+  "js": "/luci-static/resources/view/skgwfpt/qos.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/qos",
+      "route": "network/qos",
+      "title": "QoS",
+      "view": "qos",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "path": "qos",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 34,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "QosMode",
+      "name": "QosMode"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "QoS_Flag"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "QosEnable",
+      "name": "QosEnable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "QosUpBandwidth",
+      "name": "QosUpBandwidth"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "QosPlanPQ",
+      "name": "QosPlan"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "QosPlanWRR",
+      "name": "QosPlan"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "QosEnableDSCPMark",
+      "name": "QosEnableDSCPMark"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "QosEnable8021P",
+      "name": "QosEnable8021P"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q1Enable",
+      "name": "Q1Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q2Enable",
+      "name": "Q2Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q3Enable",
+      "name": "Q3Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q4Enable",
+      "name": "Q4Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q5Enable",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q1Weight",
+      "name": "Q1Weight"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q6Enable",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q2Weight",
+      "name": "Q2Weight"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q7Enable",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q3Weight",
+      "name": "Q3Weight"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q8Enable",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q4Weight",
+      "name": "Q4Weight"
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q1Car",
+      "name": "Q1Car"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q9Enable",
+      "name": "Q9Enable"
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q2Car",
+      "name": "Q2Car"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q10Enable",
+      "name": "Q10Enable"
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q3Car",
+      "name": "Q3Car"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q11Enable",
+      "name": "Q11Enable"
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q4Car",
+      "name": "Q4Car"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q12Enable",
+      "name": "Q12Enable"
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q5Car",
+      "name": "Q5Car"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q13Enable",
+      "name": "Q13Enable"
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Q6Car",
+      "name": "Q6Car"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Q14Enable",
+      "name": "Q14Enable"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "AddCls",
+      "name": "AddCls"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "QosSave",
+      "name": "apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qoscom_get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qospolicer_get",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"index\":1}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"index\":2}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"index\":3}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"index\":4}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qospolicer_set",
+      "args_expr": "{\"index\":1}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qospolicer_set",
+      "args_expr": "{\"index\":1,\"enable\":policer_enable,\"cmitrate\":UpBandwidth}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qoscom_set",
+      "args_expr": "{\"enable\":Qos_Enable,\"applist\":TempleteString,\"defethpri\":ethprienable,\"defdscp\":ori_def_DSCP,}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"enable\":Q1EnableFlag,\"schduler_alg\":schduler_alg,\"index\":1}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"enable\":Q2EnableFlag,\"schduler_alg\":schduler_alg,\"index\":2}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"enable\":Q3EnableFlag,\"schduler_alg\":schduler_alg,\"index\":3}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"enable\":Q4EnableFlag,\"schduler_alg\":schduler_alg,\"index\":4}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"enable\":Q1EnableFlag,\"index\":1,\"schduler_alg\":schduler_alg,\"weight\":parseInt(getObj('Q1Weight'"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"enable\":Q2EnableFlag,\"index\":2,\"schduler_alg\":schduler_alg,\"weight\":parseInt(getObj('Q2Weight'"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"enable\":Q3EnableFlag,\"index\":3,\"schduler_alg\":schduler_alg,\"weight\":parseInt(getObj('Q3Weight'"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"enable\":Q4EnableFlag,\"index\":4,\"schduler_alg\":schduler_alg,\"weight\":parseInt(getObj('Q4Weight'"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qoscom_set",
+      "args_expr": "{\"rule_modle\":template}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qoscom_set",
+      "args_expr": "{\"enable\":enable}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"index\":1,\"schduler_alg\":schduler_alg}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"index\":2,\"schduler_alg\":schduler_alg}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"index\":3,\"schduler_alg\":schduler_alg}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosqueue_set",
+      "args_expr": "{\"index\":4,\"schduler_alg\":schduler_alg}"
+    }
+  ],
+  "cgi_endpoints": []
+}

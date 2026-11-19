@@ -1,0 +1,58 @@
+{
+  "view": "antidos",
+  "htm": "/luci-static/resources/view/skgwfpt/antidos.htm",
+  "js": "/luci-static/resources/view/skgwfpt/antidos.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/firewall/antidos",
+      "route": "security/firewall/antidos",
+      "title": "Dos Settings",
+      "view": "antidos",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "antidos",
+        "apply": false
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 3,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dosprotect0",
+      "name": "dosprotect"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dosprotect1",
+      "name": "dosprotect"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "dosprotect_save",
+      "name": "apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.firewall",
+      "method": "getFwLevel",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.firewall",
+      "method": "setFwLevel",
+      "args_expr": "{\"antidos\":antidos}"
+    }
+  ],
+  "cgi_endpoints": []
+}

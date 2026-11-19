@@ -189,6 +189,7 @@ try:
     import simulators.mikrotik_hexs.src.server as mikrotik_hexs
     import simulators.ac1000cv2.src.server as ac1000cv2
     import simulators.ax1800gz.src.server as ax1800gz
+    import simulators.ax3000s_ap.src.server as ax3000s_ap
 finally:
     sys.argv = _orig_argv
 
@@ -209,7 +210,8 @@ SIM_MODULES = {
     'sim_mikrotik_hexs': mikrotik_hexs,
     'sim_ac1000cv2': ac1000cv2,
     'sim_ac1000z': ac1000z,
-    'sim_ax1800gz': ax1800gz
+    'sim_ax1800gz': ax1800gz,
+    'sim_ax3000s_ap': ax3000s_ap
 }
 
 # Các class Handler của từng thiết bị
@@ -229,7 +231,8 @@ SIM_HANDLERS = {
     'sim_mikrotik_hexs': mikrotik_hexs.H,
     'sim_ac1000cv2': ac1000cv2.H,
     'sim_ac1000z': ac1000z.RouterHandler,
-    'sim_ax1800gz': ax1800gz.ZteF6600Handler
+    'sim_ax1800gz': ax1800gz.ZteF6600Handler,
+    'sim_ax3000s_ap': ax3000s_ap.AX3000SHandler
 }
 
 # File/thư mục Portal luôn do Portal phục vụ (chống bị 'cướp' bởi Referer/Cookie)
@@ -605,6 +608,29 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 # Ho tro khi referer chua ten simulator trong query hoac duong dan long nhau
                 if ('/' + sim_id + '/') in referer or ('/' + sim_id + '?') in referer or referer.endswith('/' + sim_id):
                     return sim_id
+
+        # 2b. Ưu tiên AP AX3000S khi cookie/Referer đang trỏ tới sim_ax3000s_ap
+        # trước các fallback cứng của sim_ax3000c (/ubus) và sim_ax3000s (/luci-static/*)
+        _cookie_hdr = self.headers.get('Cookie', '')
+        _cookie_sim = None
+        if _cookie_hdr:
+            _cm = re.search(r'(?:current_sim|active_sim|sim_id)=(sim_[a-zA-Z0-9_]+)', _cookie_hdr)
+            if _cm:
+                _cookie_sim = _cm.group(1)
+        _referer_hdr = self.headers.get('Referer', '')
+        if (
+            _cookie_sim == 'sim_ax3000s_ap'
+            or '/sim_ax3000s_ap/' in _referer_hdr
+            or _referer_hdr.rstrip('/').endswith('/sim_ax3000s_ap')
+        ) and not is_portal_path(path):
+            if (
+                path == '/ubus'
+                or path.startswith('/luci-static/')
+                or path.startswith('/cgi-bin/luci')
+                or path.startswith('/cgi-bin/cgi-')
+                or path.startswith('/__sim/')
+            ):
+                return 'sim_ax3000s_ap'
 
         # 3. Ngoại lệ cho AX3000CV2 (fw 0.5.3) khi không có Referer hoặc Referer trỏ tới sim_ax3000c:
         # 1. Các asset tĩnh Vue Webpack (/js/, /css/, /fonts/, /img/, /views/, /icons/, /i18n/, /logo-fpt.ico)

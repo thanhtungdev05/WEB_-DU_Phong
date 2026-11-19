@@ -1,11 +1,14 @@
 import gzip
 import hashlib
 import http.client
+import json
+import re
 import sys
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlencode
 
 # Some legacy simulator modules read sys.argv[1] as a port at import time.
 # Isolate the dispatcher import from unittest's module/discovery arguments.
@@ -34,13 +37,13 @@ class DispatcherSecurityTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(timeout=5)
 
-    def request(self, path, method='GET', headers=None):
+    def request(self, path, method='GET', headers=None, body=None):
         connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
         try:
-            connection.request(method, path, headers=headers or {})
+            connection.request(method, path, body=body, headers=headers or {})
             response = connection.getresponse()
-            body = response.read()
-            return response.status, dict(response.getheaders()), body
+            resp_body = response.read()
+            return response.status, dict(response.getheaders()), resp_body
         finally:
             connection.close()
 
@@ -58,6 +61,7 @@ class DispatcherSecurityTests(unittest.TestCase):
             '/dashboard/js/system_monitor.js',
             '/dashboard-authen/js/system_monitor.js',
             '/devices/ax3000s/data.js',
+            '/devices/ax3000s_ap/data.js',
             '/sim_be6500c/login.html',
             '/sim_ONT_be6500c/login.html',
             '/sim_ONT_be6500c/wifi__general.html',
@@ -90,6 +94,7 @@ class DispatcherSecurityTests(unittest.TestCase):
             '/sim_ax3000gz/cgi-bin/luci/admin/internet/wan',
             '/sim_ax3000hv2/cgi-bin/index.asp?page=home_wan.asp',
             '/sim_ax3000s/app.html',
+            '/sim_ax3000s_ap/cgi-bin/luci/',
             '/sim_ac1000HI/cgi-bin/index.asp?page=home_wan.asp',
             '/sim_be6500c/advanced__wan.html',
             '/sim_ONT_be6500c/advanced__wan.html',
@@ -332,6 +337,91 @@ class DispatcherSecurityTests(unittest.TestCase):
         wb_headers_lower = {k.lower(): v for k, v in wb_headers.items()}
         self.assertEqual(wb_status, 200)
         self.assertNotIn('content-encoding', wb_headers_lower)
+
+    def test_ax3000s_ap_dispatcher_routing_login_ubus_and_reset(self):
+        ktv_id = 'disp-ax3000s-ap-test-1'
+        base_cookie = f'ktv_client_id={ktv_id}; current_sim=sim_ax3000s_ap'
+
+        # 1. Login page served via dispatcher prefix
+        st_login, _, body_login = self.request('/sim_ax3000s_ap/cgi-bin/luci/', headers={'Cookie': base_cookie})
+        self.assertEqual(st_login, 200)
+        self.assertIn(b'id="fLogin"', body_login)
+        self.assertIn(b'id="luci_username"', body_login)
+
+        # 2. Authenticate via POST /sim_ax3000s_ap/cgi-bin/luci -> 302 Location + sysauth cookie
+        form = urlencode({'luci_username': 'admin', 'luci_password': 'admin'})
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        try:
+            conn.request(
+                'POST',
+                '/sim_ax3000s_ap/cgi-bin/luci',
+                body=form,
+                headers={
+                    'Cookie': base_cookie,
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+            )
+            resp_post = conn.getresponse()
+            resp_post.read()
+            st_post = resp_post.status
+            loc = resp_post.getheader('Location', '')
+            set_cookies = resp_post.headers.get_all('Set-Cookie', [])
+        finally:
+            conn.close()
+        self.assertEqual(st_post, 302)
+        self.assertIn('/sim_ax3000s_ap/cgi-bin/luci/', loc)
+        joined_cookies = '; '.join(set_cookies)
+        m_sid = re.search(r'sysauth=([a-fA-F0-9]{32})', joined_cookies)
+        self.assertIsNotNone(m_sid, f'Expected 32-hex sysauth cookie, got {set_cookies!r}')
+        sid = m_sid.group(1)
+
+        auth_cookie = f'{base_cookie}; sysauth={sid}'
+        st_main, _, body_main = self.request('/sim_ax3000s_ap/cgi-bin/luci/', headers={'Cookie': auth_cookie})
+        self.assertEqual(st_main, 200)
+        self.assertIn(b'ftc-ax3000s-ap-portal-shim', body_main)
+
+        # 3. Direct /ubus request with current_sim=sim_ax3000s_ap cookie routes to sim_ax3000s_ap (not ax3000c)
+        rpc_set = json.dumps({
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'call',
+            'params': [sid, 'rtweb.wifi', 'wlanBasicSet', {'bss': [{'band': '2.4G', 'index': 1, 'ssid': 'FPT_AP_DISP_TEST'}]}],
+        })
+        st_ubus, _, body_ubus = self.request(
+            '/ubus',
+            method='POST',
+            headers={'Cookie': auth_cookie, 'Content-Type': 'application/json'},
+            body=rpc_set,
+        )
+        self.assertEqual(st_ubus, 200)
+        self.assertEqual(json.loads(body_ubus.decode('utf-8'))['result'][0], 0)
+
+        rpc_get = json.dumps({
+            'jsonrpc': '2.0',
+            'id': 2,
+            'method': 'call',
+            'params': [sid, 'rtweb.wifi', 'wlanBasicGet', {'band': '2.4G'}],
+        })
+        st_get, _, body_get = self.request(
+            '/ubus',
+            method='POST',
+            headers={'Cookie': auth_cookie, 'Content-Type': 'application/json'},
+            body=rpc_get,
+        )
+        self.assertEqual(st_get, 200)
+        self.assertEqual(json.loads(body_get.decode('utf-8'))['result'][1]['bss'][0]['ssid'], 'FPT_AP_DISP_TEST')
+
+        # 4. Reset endpoint restores factory store for this KTV client
+        st_rst, _, _ = self.request('/sim_ax3000s_ap/api/reset', method='POST', headers={'Cookie': base_cookie})
+        self.assertEqual(st_rst, 200)
+        st_get_after, _, body_get_after = self.request(
+            '/ubus',
+            method='POST',
+            headers={'Cookie': base_cookie, 'Content-Type': 'application/json'},
+            body=rpc_get,
+        )
+        self.assertEqual(st_get_after, 200)
+        self.assertNotEqual(json.loads(body_get_after.decode('utf-8'))['result'][1]['bss'][0]['ssid'], 'FPT_AP_DISP_TEST')
 
 
 if __name__ == '__main__':

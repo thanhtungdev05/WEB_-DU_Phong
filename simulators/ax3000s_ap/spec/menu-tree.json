@@ -1,0 +1,1725 @@
+{
+  "device": "Mesh Router AX3000S",
+  "firmware": "V2.0.4",
+  "total_routes": 59,
+  "total_sub_views": 5,
+  "total_views": 64,
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/devinfo",
+      "route": "status/devinfo",
+      "title": "Device lnfo",
+      "view": "devinfo",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "devinfo"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/waninfo",
+      "route": "status/waninfo",
+      "title": "WAN Info",
+      "view": "waninfo",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "waninfo"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/laninfo/lanEthInfo",
+      "route": "status/laninfo/lanEthInfo",
+      "title": "LAN Ethernet Info",
+      "view": "lanEthInfo",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "lanEthInfo"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/laninfo/wlanInfo",
+      "route": "status/laninfo/wlanInfo",
+      "title": "WLAN Basic Info",
+      "view": "wlanInfo",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "wlanInfo"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/laninfo/lanStaInfo",
+      "route": "status/laninfo/lanStaInfo",
+      "title": "IPv4 Connected Device",
+      "view": "lanStaInfo",
+      "hidden": false,
+      "order": 25,
+      "action": {
+        "type": "skview",
+        "path": "lanStaInfo"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/laninfo/lanStaInfov6",
+      "route": "status/laninfo/lanStaInfov6",
+      "title": "IPv6 Connected Device",
+      "view": "lanStaInfov6",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "lanStaInfov6"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/Tr069Sta",
+      "route": "status/Tr069Sta",
+      "title": "TR-069 Status",
+      "view": "Tr069Sta",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "path": "Tr069Sta",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/Guide",
+      "route": "status/Guide",
+      "title": "Download User Guide",
+      "view": "guidebook",
+      "hidden": false,
+      "order": 55,
+      "action": {
+        "type": "skview",
+        "path": "guidebook"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wizard",
+      "route": "wizard",
+      "title": "Wizard",
+      "view": "quickset",
+      "hidden": true,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "hidden": 1,
+        "path": "quickset"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/wancfg",
+      "route": "network/wancfg",
+      "title": "WAN Configuration",
+      "view": "wancfg",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "path": "wancfg",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/lancfg/lancfgv4",
+      "route": "network/lancfg/lancfgv4",
+      "title": "IPv4 Configuration",
+      "view": "lancfgv4",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "lancfgv4"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/lancfg/lancfgv6",
+      "route": "network/lancfg/lancfgv6",
+      "title": "IPv6 Configuration",
+      "view": "lancfgv6",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "lancfgv6"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/speedlimitcfg",
+      "route": "network/speedlimitcfg",
+      "title": "Speed Limit Configuration",
+      "view": "speedLimitCfg",
+      "hidden": false,
+      "order": 25,
+      "action": {
+        "type": "skview",
+        "path": "speedLimitCfg"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/staticroute",
+      "route": "network/staticroute",
+      "title": "Static Route",
+      "view": "staticroute",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "path": "staticroute",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/ntp",
+      "route": "network/ntp",
+      "title": "SNTP",
+      "view": "Sntp",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "path": "Sntp",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/qos",
+      "route": "network/qos",
+      "title": "QoS",
+      "view": "qos",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "path": "qos",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/qos/qosclass",
+      "route": "network/qos/qosclass",
+      "title": "QoSClass",
+      "view": "qosclass",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "path": "qosclass",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g",
+      "route": "wlan/wlangband/wlanBasicSetting2g",
+      "title": "Basic Settings",
+      "view": "wlanBasicSetting2g",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "wlanBasicSetting2g"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlangband/wlanWpsConfig2g",
+      "route": "wlan/wlangband/wlanWpsConfig2g",
+      "title": "WPS",
+      "view": "wlanWpsConfig2g",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "wlanWpsConfig2g"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlangband/wlanNeighborAp2g",
+      "route": "wlan/wlangband/wlanNeighborAp2g",
+      "title": "Neighboring AP",
+      "view": "wlanNeighborAp2g",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "wlanNeighborAp2g"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g",
+      "route": "wlan/wlanaband/wlanBasicSetting5g",
+      "title": "Basic Settings",
+      "view": "wlanBasicSetting5g",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "wlanBasicSetting5g"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlanaband/wlanWpsConfig5g",
+      "route": "wlan/wlanaband/wlanWpsConfig5g",
+      "title": "WPS",
+      "view": "wlanWpsConfig5g",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "wlanWpsConfig5g"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlanaband/wlanNeighborAp5g",
+      "route": "wlan/wlanaband/wlanNeighborAp5g",
+      "title": "Neighboring AP",
+      "view": "wlanNeighborAp5g",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "wlanNeighborAp5g"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlanmesh",
+      "route": "wlan/wlanmesh",
+      "title": "Mesh",
+      "view": "wlanMesh",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "path": "wlanMesh",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/advance/scheduler",
+      "route": "wlan/advance/scheduler",
+      "title": "Scheduler",
+      "view": "scheduler",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "scheduler"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/advance/wlanAccessControl",
+      "route": "wlan/advance/wlanAccessControl",
+      "title": "Access Control",
+      "view": "wlanAccessControl",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "wlanAccessControl"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/advance/wlanBandsteering",
+      "route": "wlan/advance/wlanBandsteering",
+      "title": "Band Steering",
+      "view": "wlanBandsteering",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "type": "skview",
+        "path": "wlanBandsteering"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/advance/wlanMapSettingAll",
+      "route": "wlan/advance/wlanMapSettingAll",
+      "title": "Multiple SSID",
+      "view": "wlanMapSettingAll",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "type": "skview",
+        "path": "wlanMapSettingAll"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/firewall/fwlevel",
+      "route": "security/firewall/fwlevel",
+      "title": "Firewall Level",
+      "view": "fwlevel",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "fwlevel",
+        "apply": false
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/firewall/antidos",
+      "route": "security/firewall/antidos",
+      "title": "Dos Settings",
+      "view": "antidos",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "antidos",
+        "apply": false
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/parentalcontrol/macfilter",
+      "route": "security/parentalcontrol/macfilter",
+      "title": "MAC Filter",
+      "view": "macfilter",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "macfilter",
+        "apply": false
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/parentalcontrol/urlfilter",
+      "route": "security/parentalcontrol/urlfilter",
+      "title": "URL Filter",
+      "view": "urlfilter",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "urlfilter",
+        "apply": false
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/parentalcontrol/ipfilter",
+      "route": "security/parentalcontrol/ipfilter",
+      "title": "IP Filter",
+      "view": "ipfilter",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "ipfilter",
+        "apply": false
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/acl",
+      "route": "security/acl",
+      "title": "ACL",
+      "view": "acl",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "path": "acl",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/admin",
+      "route": "system/admin",
+      "title": "User Management",
+      "view": "useradmin",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "useradmin"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/Tr069Inform",
+      "route": "system/Diagnostic/Tr069Inform",
+      "title": "TR069 Inform",
+      "view": "Tr069Inform",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "path": "Tr069Inform",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/DnsLookup",
+      "route": "system/Diagnostic/DnsLookup",
+      "title": "DNS Lookup",
+      "view": "DnsLookup",
+      "hidden": false,
+      "order": 25,
+      "action": {
+        "type": "skview",
+        "path": "DnsLookup"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/pingtest",
+      "route": "system/Diagnostic/pingtest",
+      "title": "Ping Test",
+      "view": "pingtest",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "path": "pingtest",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/traceroutetest",
+      "route": "system/Diagnostic/traceroutetest",
+      "title": "Traceroute Test",
+      "view": "traceroutetest",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "path": "traceroutetest",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/speedtest",
+      "route": "system/Diagnostic/speedtest",
+      "title": "Speed Test",
+      "view": "speedtest",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "path": "speedtest",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/pktcapture",
+      "route": "system/Diagnostic/pktcapture",
+      "title": "Packet Capture",
+      "view": "pktcapture",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "path": "pktcapture",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/pktmirror",
+      "route": "system/Diagnostic/pktmirror",
+      "title": "Packet Mirror",
+      "view": "pktmirror",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "type": "skview",
+        "path": "pktmirror"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/skDiagLog",
+      "route": "system/Diagnostic/skDiagLog",
+      "title": "Diagnostic Log",
+      "view": "skDiagLog",
+      "hidden": false,
+      "order": 70,
+      "action": {
+        "type": "skview",
+        "path": "skDiagLog"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/reboot",
+      "route": "system/reboot",
+      "title": "Reboot",
+      "view": "skgReboot",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "skgReboot"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/restore",
+      "route": "system/restore",
+      "title": "Backup & Restore",
+      "view": "skgRestore",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "skgRestore"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/upgrade",
+      "route": "system/upgrade",
+      "title": "Firmware Upgrade",
+      "view": "skgupgrade",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "path": "skgupgrade",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/syslog",
+      "route": "system/syslog",
+      "title": "System Log",
+      "view": "skgsyslog",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "type": "skview",
+        "path": "skgsyslog"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/led",
+      "route": "system/led",
+      "title": "LED Control",
+      "view": "skgLedCtrl",
+      "hidden": true,
+      "order": 70,
+      "action": {
+        "type": "skview",
+        "hidden": 1,
+        "path": "skgLedCtrl"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/nat/dmz",
+      "route": "advanced/nat/dmz",
+      "title": "DMZ",
+      "view": "dmz",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "dmz"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/nat/alg",
+      "route": "advanced/nat/alg",
+      "title": "ALG",
+      "view": "alg",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "alg"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/nat/fullconenat",
+      "route": "advanced/nat/fullconenat",
+      "title": "FULLCONENAT",
+      "view": "fullconenat",
+      "hidden": false,
+      "order": 25,
+      "action": {
+        "type": "skview",
+        "path": "fullconenat"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/nat/portforward",
+      "route": "advanced/nat/portforward",
+      "title": "Port Forwarding",
+      "view": "portforward",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "portforward"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/upnp",
+      "route": "advanced/upnp",
+      "title": "UPnP",
+      "view": "upnp",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "upnp"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/iptv/igmpproxy",
+      "route": "advanced/iptv/igmpproxy",
+      "title": "Proxy",
+      "view": "igmpproxy",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "path": "igmpproxy",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/iptv/igmpsnooping",
+      "route": "advanced/iptv/igmpsnooping",
+      "title": "Snooping",
+      "view": "igmpsnooping",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "path": "igmpsnooping",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/HiddenPage",
+      "route": "advanced/HiddenPage",
+      "title": "HiddenPage",
+      "view": "HiddenPage",
+      "hidden": true,
+      "order": 50,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "hidden": 1,
+        "path": "HiddenPage"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/ddns",
+      "route": "advanced/ddns",
+      "title": "DDNS",
+      "view": "ddns",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "type": "skview",
+        "path": "ddns"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/vpn",
+      "route": "advanced/vpn",
+      "title": "VPN",
+      "view": "vpn",
+      "hidden": false,
+      "order": 70,
+      "action": {
+        "path": "vpn",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    },
+    {
+      "menu_path": "/cgi-bin/luci/admin/acscfg",
+      "route": "acscfg",
+      "title": "ACS",
+      "view": "acscfg",
+      "hidden": true,
+      "order": 150,
+      "action": {
+        "type": "skview",
+        "hidden": 1,
+        "path": "acscfg"
+      }
+    }
+  ],
+  "sub_views": [
+    "schedule",
+    "stuncfg",
+    "wanaccess",
+    "wlanMapSetting2g",
+    "wlanMapSetting5g"
+  ],
+  "treemenu": {
+    "renew": {
+      "action": {
+        "module": "luci.controller.admin.index",
+        "type": "call",
+        "function": "action_renew"
+      },
+      "satisfied": true
+    },
+    "acscfg": {
+      "satisfied": true,
+      "action": {
+        "type": "skview",
+        "hidden": 1,
+        "path": "acscfg"
+      },
+      "order": 150,
+      "allv2hide": 1,
+      "depends": [],
+      "title": "ACS"
+    },
+    "uci": {
+      "satisfied": true,
+      "action": {
+        "type": "firstchild"
+      },
+      "children": {
+        "confirm": {
+          "satisfied": true,
+          "cors": true,
+          "action": {
+            "module": "luci.controller.admin.uci",
+            "type": "call",
+            "function": "action_confirm"
+          },
+          "auth": []
+        },
+        "apply_rollback": {
+          "satisfied": true,
+          "cors": true,
+          "action": {
+            "module": "luci.controller.admin.uci",
+            "type": "call",
+            "function": "action_apply_rollback",
+            "post": true
+          },
+          "auth": {
+            "methods": [
+              "cookie:sysauth"
+            ]
+          }
+        },
+        "apply_unchecked": {
+          "satisfied": true,
+          "cors": true,
+          "action": {
+            "module": "luci.controller.admin.uci",
+            "type": "call",
+            "function": "action_apply_unchecked",
+            "post": true
+          },
+          "auth": {
+            "methods": [
+              "cookie:sysauth"
+            ]
+          }
+        },
+        "revert": {
+          "action": {
+            "module": "luci.controller.admin.uci",
+            "type": "call",
+            "function": "action_revert",
+            "post": true
+          },
+          "satisfied": true
+        }
+      }
+    },
+    "check_version": {
+      "action": {
+        "type": "template",
+        "hidden": 1,
+        "path": "skgCheckVersion/check_version"
+      },
+      "satisfied": true,
+      "depends": [],
+      "auth": []
+    },
+    "advanced": {
+      "satisfied": true,
+      "action": {
+        "preferred": "advanced",
+        "type": "firstchild",
+        "recurse": true
+      },
+      "order": 80,
+      "children": {
+        "HiddenPage": {
+          "satisfied": true,
+          "action": {
+            "vsblevel": "1",
+            "type": "skview",
+            "hidden": 1,
+            "path": "HiddenPage"
+          },
+          "order": 50,
+          "depends": [],
+          "title": "HiddenPage"
+        },
+        "vpn": {
+          "satisfied": true,
+          "action": {
+            "path": "vpn",
+            "vsblevel": "1",
+            "type": "skview"
+          },
+          "order": 70,
+          "depends": [],
+          "title": "VPN"
+        },
+        "ddns": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "ddns"
+          },
+          "order": 50,
+          "depends": [],
+          "title": "DDNS"
+        },
+        "upnp": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "upnp"
+          },
+          "order": 40,
+          "depends": [],
+          "title": "UPnP"
+        },
+        "iptv": {
+          "satisfied": true,
+          "action": {
+            "preferred": "iptv",
+            "type": "firstchild",
+            "recurse": true
+          },
+          "order": 40,
+          "children": {
+            "igmpsnooping": {
+              "satisfied": true,
+              "action": {
+                "path": "igmpsnooping",
+                "vsblevel": "1",
+                "type": "skview"
+              },
+              "order": 20,
+              "depends": [],
+              "title": "Snooping"
+            },
+            "igmpproxy": {
+              "satisfied": true,
+              "action": {
+                "path": "igmpproxy",
+                "vsblevel": "1",
+                "type": "skview"
+              },
+              "order": 10,
+              "depends": [],
+              "title": "Proxy"
+            }
+          },
+          "title": "IPTV Configuration"
+        },
+        "nat": {
+          "satisfied": true,
+          "title": "NAT",
+          "order": 30,
+          "children": {
+            "fullconenat": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "fullconenat"
+              },
+              "order": 25,
+              "depends": [],
+              "title": "FULLCONENAT"
+            },
+            "dmz": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "dmz"
+              },
+              "order": 10,
+              "depends": [],
+              "title": "DMZ"
+            },
+            "alg": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "alg"
+              },
+              "order": 20,
+              "depends": [],
+              "title": "ALG"
+            },
+            "portforward": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "portforward"
+              },
+              "order": 30,
+              "depends": [],
+              "title": "Port Forwarding"
+            }
+          },
+          "action": {
+            "preferred": "nat",
+            "type": "firstchild",
+            "recurse": true
+          }
+        }
+      },
+      "title": "Advanced"
+    },
+    "translations": {
+      "wildcard": true,
+      "satisfied": true,
+      "action": {
+        "module": "luci.controller.admin.index",
+        "type": "call",
+        "function": "action_translations"
+      },
+      "auth": []
+    },
+    "status": {
+      "satisfied": true,
+      "title": "Status",
+      "order": 10,
+      "children": {
+        "laninfo": {
+          "satisfied": true,
+          "title": "LAN Info",
+          "order": 30,
+          "depends": [],
+          "children": {
+            "lanStaInfo": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "lanStaInfo"
+              },
+              "order": 25,
+              "depends": [],
+              "title": "IPv4 Connected Device"
+            },
+            "lanEthInfo": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "lanEthInfo"
+              },
+              "order": 10,
+              "depends": [],
+              "title": "LAN Ethernet Info"
+            },
+            "wlanInfo": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanInfo"
+              },
+              "order": 20,
+              "depends": [],
+              "title": "WLAN Basic Info"
+            },
+            "lanStaInfov6": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "lanStaInfov6"
+              },
+              "order": 30,
+              "depends": [],
+              "title": "IPv6 Connected Device"
+            }
+          },
+          "action": {
+            "preferred": "lancfg",
+            "type": "firstchild",
+            "recurse": true
+          }
+        },
+        "Tr069Sta": {
+          "satisfied": true,
+          "action": {
+            "path": "Tr069Sta",
+            "vsblevel": "1",
+            "type": "skview"
+          },
+          "order": 50,
+          "depends": [],
+          "title": "TR-069 Status"
+        },
+        "devinfo": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "devinfo"
+          },
+          "order": 10,
+          "depends": [],
+          "title": "Device lnfo"
+        },
+        "Guide": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "guidebook"
+          },
+          "order": 55,
+          "depends": [],
+          "title": "Download User Guide"
+        },
+        "waninfo": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "waninfo"
+          },
+          "order": 20,
+          "depends": [],
+          "title": "WAN Info"
+        }
+      },
+      "action": {
+        "preferred": "status",
+        "type": "firstchild",
+        "recurse": true
+      }
+    },
+    "network": {
+      "satisfied": true,
+      "action": {
+        "preferred": "network",
+        "type": "firstchild",
+        "recurse": true
+      },
+      "order": 20,
+      "children": {
+        "speedlimitcfg": {
+          "order": 25,
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "speedLimitCfg"
+          },
+          "title": "Speed Limit Configuration"
+        },
+        "wancfg": {
+          "satisfied": true,
+          "action": {
+            "path": "wancfg",
+            "vsblevel": "1",
+            "type": "skview"
+          },
+          "order": 10,
+          "depends": [],
+          "title": "WAN Configuration"
+        },
+        "lancfg": {
+          "satisfied": true,
+          "action": {
+            "preferred": "lancfg",
+            "type": "firstchild",
+            "recurse": true
+          },
+          "order": 20,
+          "children": {
+            "lancfgv4": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "lancfgv4"
+              },
+              "order": 10,
+              "depends": [],
+              "title": "IPv4 Configuration"
+            },
+            "lancfgv6": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "lancfgv6"
+              },
+              "order": 20,
+              "depends": [],
+              "title": "IPv6 Configuration"
+            }
+          },
+          "title": "LAN Configuration"
+        },
+        "staticroute": {
+          "order": 30,
+          "satisfied": true,
+          "action": {
+            "path": "staticroute",
+            "vsblevel": "1",
+            "type": "skview"
+          },
+          "title": "Static Route"
+        },
+        "qos": {
+          "satisfied": true,
+          "title": "QoS",
+          "order": 60,
+          "depends": [],
+          "children": {
+            "qosclass": {
+              "satisfied": true,
+              "action": {
+                "path": "qosclass",
+                "vsblevel": "1",
+                "type": "skview"
+              },
+              "order": 20,
+              "depends": [],
+              "title": "QoSClass"
+            }
+          },
+          "action": {
+            "path": "qos",
+            "vsblevel": "1",
+            "type": "skview"
+          }
+        },
+        "ntp": {
+          "satisfied": true,
+          "action": {
+            "path": "Sntp",
+            "vsblevel": "1",
+            "type": "skview"
+          },
+          "order": 50,
+          "depends": [],
+          "title": "SNTP"
+        }
+      },
+      "title": "Network"
+    },
+    "logout": {
+      "satisfied": true,
+      "action": {
+        "module": "luci.controller.admin.index",
+        "type": "call",
+        "function": "action_logout"
+      },
+      "order": 999,
+      "depends": {
+        "acl": [
+          "luci-base"
+        ]
+      },
+      "title": "Logout"
+    },
+    "system": {
+      "satisfied": true,
+      "title": "System Tools",
+      "order": 70,
+      "children": {
+        "Diagnostic": {
+          "satisfied": true,
+          "action": {
+            "preferred": "Diagnostic",
+            "type": "firstchild",
+            "recurse": true
+          },
+          "order": 30,
+          "children": {
+            "Tr069Inform": {
+              "satisfied": true,
+              "action": {
+                "path": "Tr069Inform",
+                "vsblevel": "1",
+                "type": "skview"
+              },
+              "order": 20,
+              "depends": [],
+              "title": "TR069 Inform"
+            },
+            "traceroutetest": {
+              "satisfied": true,
+              "action": {
+                "path": "traceroutetest",
+                "vsblevel": "1",
+                "type": "skview"
+              },
+              "order": 40,
+              "depends": [],
+              "title": "Traceroute Test"
+            },
+            "speedtest": {
+              "satisfied": true,
+              "action": {
+                "path": "speedtest",
+                "vsblevel": "1",
+                "type": "skview"
+              },
+              "order": 50,
+              "depends": [],
+              "title": "Speed Test"
+            },
+            "skDiagLog": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "skDiagLog"
+              },
+              "order": 70,
+              "depends": [],
+              "title": "Diagnostic Log"
+            },
+            "pktcapture": {
+              "satisfied": true,
+              "action": {
+                "path": "pktcapture",
+                "vsblevel": "1",
+                "type": "skview"
+              },
+              "order": 60,
+              "depends": [],
+              "title": "Packet Capture"
+            },
+            "DnsLookup": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "DnsLookup"
+              },
+              "order": 25,
+              "depends": [],
+              "title": "DNS Lookup"
+            },
+            "pktmirror": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "pktmirror"
+              },
+              "order": 60,
+              "depends": [],
+              "title": "Packet Mirror"
+            },
+            "pingtest": {
+              "satisfied": true,
+              "action": {
+                "path": "pingtest",
+                "vsblevel": "1",
+                "type": "skview"
+              },
+              "order": 30,
+              "depends": [],
+              "title": "Ping Test"
+            }
+          },
+          "title": "Diagnostic"
+        },
+        "reboot": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "skgReboot"
+          },
+          "order": 30,
+          "depends": [],
+          "title": "Reboot"
+        },
+        "admin": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "useradmin"
+          },
+          "order": 10,
+          "depends": [],
+          "title": "User Management"
+        },
+        "upgrade": {
+          "satisfied": true,
+          "action": {
+            "path": "skgupgrade",
+            "vsblevel": "1",
+            "type": "skview"
+          },
+          "order": 50,
+          "depends": [],
+          "title": "Firmware Upgrade"
+        },
+        "syslog": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "skgsyslog"
+          },
+          "order": 60,
+          "depends": [],
+          "title": "System Log"
+        },
+        "restore": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "path": "skgRestore"
+          },
+          "order": 40,
+          "depends": [],
+          "title": "Backup & Restore"
+        },
+        "led": {
+          "satisfied": true,
+          "action": {
+            "type": "skview",
+            "hidden": 1,
+            "path": "skgLedCtrl"
+          },
+          "order": 70,
+          "depends": [],
+          "title": "LED Control"
+        }
+      },
+      "action": {
+        "preferred": "system",
+        "type": "firstchild",
+        "recurse": true
+      }
+    },
+    "error_notice": {
+      "satisfied": true,
+      "action": {
+        "type": "template",
+        "path": "skErrorNotice/error_notice"
+      },
+      "auth": []
+    },
+    "wlan": {
+      "satisfied": true,
+      "action": {
+        "preferred": "wlan",
+        "type": "firstchild",
+        "recurse": true
+      },
+      "order": 30,
+      "children": {
+        "wlanmesh": {
+          "satisfied": true,
+          "action": {
+            "path": "wlanMesh",
+            "vsblevel": "1",
+            "type": "skview"
+          },
+          "order": 40,
+          "depends": [],
+          "title": "Mesh"
+        },
+        "wlanaband": {
+          "satisfied": true,
+          "title": "WLAN 5G",
+          "order": 20,
+          "action": {
+            "preferred": "wlanaband",
+            "type": "firstchild",
+            "recurse": true
+          },
+          "depends": [],
+          "children": {
+            "wlanBasicSetting5g": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanBasicSetting5g"
+              },
+              "order": 10,
+              "depends": [],
+              "title": "Basic Settings"
+            },
+            "wlanWpsConfig5g": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanWpsConfig5g"
+              },
+              "order": 30,
+              "depends": [],
+              "title": "WPS"
+            },
+            "wlanNeighborAp5g": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanNeighborAp5g"
+              },
+              "order": 40,
+              "depends": [],
+              "title": "Neighboring AP"
+            }
+          }
+        },
+        "advance": {
+          "satisfied": true,
+          "action": {
+            "preferred": "advance",
+            "type": "firstchild",
+            "recurse": true
+          },
+          "order": 40,
+          "children": {
+            "wlanBandsteering": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanBandsteering"
+              },
+              "order": 50,
+              "depends": [],
+              "title": "Band Steering"
+            },
+            "wlanMapSettingAll": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanMapSettingAll"
+              },
+              "order": 60,
+              "depends": [],
+              "title": "Multiple SSID"
+            },
+            "scheduler": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "scheduler"
+              },
+              "order": 20,
+              "depends": [],
+              "title": "Scheduler"
+            },
+            "wlanAccessControl": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanAccessControl"
+              },
+              "order": 40,
+              "depends": [],
+              "title": "Access Control"
+            }
+          },
+          "title": "Advance"
+        },
+        "wlangband": {
+          "satisfied": true,
+          "title": "WLAN 2.4G",
+          "order": 10,
+          "action": {
+            "preferred": "wlangband",
+            "type": "firstchild",
+            "recurse": true
+          },
+          "depends": [],
+          "children": {
+            "wlanWpsConfig2g": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanWpsConfig2g"
+              },
+              "order": 30,
+              "depends": [],
+              "title": "WPS"
+            },
+            "wlanNeighborAp2g": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanNeighborAp2g"
+              },
+              "order": 40,
+              "depends": [],
+              "title": "Neighboring AP"
+            },
+            "wlanBasicSetting2g": {
+              "satisfied": true,
+              "action": {
+                "type": "skview",
+                "path": "wlanBasicSetting2g"
+              },
+              "order": 10,
+              "depends": [],
+              "title": "Basic Settings"
+            }
+          }
+        }
+      },
+      "title": "WLAN"
+    },
+    "menu": {
+      "satisfied": true,
+      "action": {
+        "module": "luci.controller.admin.index",
+        "type": "call",
+        "function": "action_menu_new"
+      },
+      "auth": []
+    },
+    "ubus": {
+      "wildcard": true,
+      "satisfied": true,
+      "action": {
+        "module": "luci.controller.admin.index",
+        "type": "call",
+        "function": "action_ubus"
+      },
+      "auth": []
+    },
+    "portal": {
+      "satisfied": true,
+      "action": {
+        "type": "template",
+        "hidden": 1,
+        "path": "skgFptAlarm/portal"
+      },
+      "auth": []
+    },
+    "translationssk": {
+      "wildcard": true,
+      "satisfied": true,
+      "action": {
+        "module": "luci.controller.admin.index",
+        "type": "call",
+        "function": "action_translations_sk"
+      },
+      "auth": []
+    },
+    "wizard": {
+      "satisfied": true,
+      "action": {
+        "type": "skview",
+        "hidden": 1,
+        "path": "quickset"
+      },
+      "order": 10,
+      "allv2hide": 1,
+      "depends": [],
+      "title": "Wizard"
+    },
+    "security": {
+      "satisfied": true,
+      "action": {
+        "preferred": "security",
+        "type": "firstchild",
+        "recurse": true
+      },
+      "order": 50,
+      "children": {
+        "acl": {
+          "satisfied": true,
+          "action": {
+            "path": "acl",
+            "vsblevel": "1",
+            "type": "skview"
+          },
+          "order": 40,
+          "depends": [],
+          "title": "ACL"
+        },
+        "firewall": {
+          "satisfied": true,
+          "title": "Firewall",
+          "order": 10,
+          "action": {
+            "preferred": "parentalcontrol",
+            "type": "firstchild",
+            "recurse": true
+          },
+          "depends": [],
+          "children": {
+            "antidos": {
+              "satisfied": true,
+              "action": {
+                "vsblevel": "1",
+                "type": "skview",
+                "path": "antidos",
+                "apply": false
+              },
+              "order": 20,
+              "depends": [],
+              "title": "Dos Settings"
+            },
+            "fwlevel": {
+              "satisfied": true,
+              "action": {
+                "vsblevel": "1",
+                "type": "skview",
+                "path": "fwlevel",
+                "apply": false
+              },
+              "order": 10,
+              "depends": [],
+              "title": "Firewall Level"
+            }
+          }
+        },
+        "parentalcontrol": {
+          "satisfied": true,
+          "title": "Parental Control",
+          "order": 20,
+          "action": {
+            "preferred": "parentalcontrol",
+            "type": "firstchild",
+            "recurse": true
+          },
+          "depends": [],
+          "children": {
+            "ipfilter": {
+              "satisfied": true,
+              "action": {
+                "vsblevel": "1",
+                "type": "skview",
+                "path": "ipfilter",
+                "apply": false
+              },
+              "order": 40,
+              "depends": [],
+              "title": "IP Filter"
+            },
+            "macfilter": {
+              "satisfied": true,
+              "action": {
+                "vsblevel": "1",
+                "type": "skview",
+                "path": "macfilter",
+                "apply": false
+              },
+              "order": 20,
+              "depends": [],
+              "title": "MAC Filter"
+            },
+            "urlfilter": {
+              "satisfied": true,
+              "action": {
+                "vsblevel": "1",
+                "type": "skview",
+                "path": "urlfilter",
+                "apply": false
+              },
+              "order": 30,
+              "depends": [],
+              "title": "URL Filter"
+            }
+          }
+        }
+      },
+      "title": "Security"
+    }
+  }
+}

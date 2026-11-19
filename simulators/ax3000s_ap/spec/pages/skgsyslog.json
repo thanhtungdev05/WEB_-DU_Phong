@@ -1,0 +1,132 @@
+{
+  "view": "skgsyslog",
+  "htm": "/luci-static/resources/view/skgwfpt/skgsyslog.htm",
+  "js": "/luci-static/resources/view/skgwfpt/skgsyslog.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/syslog",
+      "route": "system/syslog",
+      "title": "System Log",
+      "view": "skgsyslog",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "type": "skview",
+        "path": "skgsyslog"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 11,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "at-log-enable0",
+      "name": "at-log-enable"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "at-log-enable1",
+      "name": "at-log-enable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Frm_LogLevel",
+      "name": "levelLog"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Frm_LogMode",
+      "name": "levelMode"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Frm_LogModeProto",
+      "name": "levelRemoteProto"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "levelModeIPAddr",
+      "name": "levelModeIPAddr"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "levelModePort",
+      "name": "levelModePort"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "logBtn_Apply",
+      "name": "logBtn_Apply"
+    },
+    {
+      "tag": "textarea",
+      "type": "",
+      "id": "Frm_LogText",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "Btn_download",
+      "name": "Btn_download"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "Btn_Refresh",
+      "name": "Btn_Refresh"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.system",
+      "method": "get_log_conf",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.devinfo",
+      "method": "get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.system",
+      "method": "set_conlevel",
+      "args_expr": "{\"level\":parseInt(level"
+    },
+    {
+      "object": "rtweb.system",
+      "method": "set_log_conf",
+      "args_expr": "log_conf"
+    },
+    {
+      "object": "file",
+      "method": "exec",
+      "args_expr": "{\"command\":scriptpath,\"params\":[\"-F\",tmplogpath],\"env\":null}"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-download",
+    "/cgi-bin/cgi-exec"
+  ]
+}

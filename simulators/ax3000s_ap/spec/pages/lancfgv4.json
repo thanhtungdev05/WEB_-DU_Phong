@@ -1,0 +1,193 @@
+{
+  "view": "lancfgv4",
+  "htm": "/luci-static/resources/view/skgwfpt/lancfgv4.htm",
+  "js": "/luci-static/resources/view/skgwfpt/lancfgv4.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/lancfg/lancfgv4",
+      "route": "network/lancfg/lancfgv4",
+      "title": "IPv4 Configuration",
+      "view": "lancfgv4",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "lancfgv4"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 18,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ethIpAddress",
+      "name": "ethIpAddress"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ethSubnetMask",
+      "name": "ethSubnetMask"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dhcpSrvType1",
+      "name": "dhcpSrvType"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dhcpSrvType2",
+      "name": "dhcpSrvType"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dhcpSrvType3",
+      "name": "dhcpSrvType"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dhcpEthStart",
+      "name": "dhcpEthStart"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dhcpEthEnd",
+      "name": "dhcpEthEnd"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "dhcpLeasedTime",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsmode3",
+      "name": "dnsmode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsmode1",
+      "name": "dnsmode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsmode2",
+      "name": "dnsmode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dnsPrimary",
+      "name": "dnsPrimary"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dnsSecondary",
+      "name": "dnsSecondary"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dhcpSrvAddr",
+      "name": "dhcpSrvAddr"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "lancfg_StaticipAdd",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "lancfg_StaticipDel",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "staticIpAll_Sel",
+      "name": "selectAll"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Apply",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.dhcpserver",
+      "method": "get",
+      "args_expr": "{\"mode\":mode}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.dhcpserver",
+      "method": "get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.staticip",
+      "method": "getStaticIP",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.lancfg",
+      "method": "setLanCfg",
+      "args_expr": "{\"ipaddr\":getValue(\"ethIpAddress\""
+    },
+    {
+      "object": "rtweb.dhcpserver",
+      "method": "set",
+      "args_expr": "dhcpdata"
+    },
+    {
+      "object": "rtweb.session",
+      "method": "destroy",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.staticip",
+      "method": "delStaticIP",
+      "args_expr": "{\"ipaddr\":delip,\"mac\":delmac}"
+    },
+    {
+      "object": "rtweb.staticip",
+      "method": "addStaticIP",
+      "args_expr": "data"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/luci/admin/network/lancfg/lancfgv4"
+  ]
+}

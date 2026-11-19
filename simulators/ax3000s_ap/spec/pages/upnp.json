@@ -1,0 +1,55 @@
+{
+  "view": "upnp",
+  "htm": "/luci-static/resources/view/skgwfpt/upnp.htm",
+  "js": "/luci-static/resources/view/skgwfpt/upnp.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/upnp",
+      "route": "advanced/upnp",
+      "title": "UPnP",
+      "view": "upnp",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "upnp"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 2,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-upnp-enable",
+      "name": "at-upnp-enable"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "at-upnp-button-apply",
+      "name": "at-upnp-button-apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.firewall",
+      "method": "getUPnPCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "luci.upnp",
+      "method": "get_status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.firewall",
+      "method": "setUPnPCfg",
+      "args_expr": "upnpData"
+    }
+  ],
+  "cgi_endpoints": []
+}

@@ -1,0 +1,63 @@
+{
+  "view": "useradmin",
+  "htm": "/luci-static/resources/view/skgwfpt/useradmin.htm",
+  "js": "/luci-static/resources/view/skgwfpt/useradmin.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/admin",
+      "route": "system/admin",
+      "title": "User Management",
+      "view": "useradmin",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "useradmin"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 4,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "pwdOld",
+      "name": "pwdOld"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "pwdNew",
+      "name": "pwdNew"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "pwdCfm",
+      "name": "pwdCfm"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "userManageSave_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [],
+  "ubus_writes": [
+    {
+      "object": "rtweb.session",
+      "method": "setPassword",
+      "args_expr": "{\"username\":envcar.loginuser,\"password\":newpwd}"
+    },
+    {
+      "object": "rtweb.session",
+      "method": "login",
+      "args_expr": "{\"username\":envcar.loginuser,\"password\":getAES(oldpwd"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/luci/admin/logout"
+  ]
+}

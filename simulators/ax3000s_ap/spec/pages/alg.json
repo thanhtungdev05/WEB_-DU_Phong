@@ -1,0 +1,86 @@
+{
+  "view": "alg",
+  "htm": "/luci-static/resources/view/skgwfpt/alg.htm",
+  "js": "/luci-static/resources/view/skgwfpt/alg.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/nat/alg",
+      "route": "advanced/nat/alg",
+      "title": "ALG",
+      "view": "alg",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "alg"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 8,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-alg-h323",
+      "name": "at-alg-h323"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-alg-sip",
+      "name": "at-alg-sip"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-alg-rtsp",
+      "name": "at-alg-rtsp"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-alg-l2tp",
+      "name": "at-alg-l2tp"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-alg-ipsec",
+      "name": "at-alg-ipsec"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-alg-ftp",
+      "name": "at-alg-ftp"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-alg-pptp",
+      "name": "at-alg-pptp"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "at-alg-button-apply",
+      "name": "at-alg-button-apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.firewall",
+      "method": "getAlgCfg",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.firewall",
+      "method": "setAlgCfg",
+      "args_expr": "algData"
+    }
+  ],
+  "cgi_endpoints": []
+}

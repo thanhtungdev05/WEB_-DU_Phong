@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<META HTTP-EQUIV="pragma" CONTENT="no-cache">
+		<meta http-equiv="X-UA-Compatible" content="ie=edge,chrome=1">
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="renderer" content="webkit">
+		<title>Mesh Router AX3000S - Wizard</title>
+		<link href="/luci-static/skgwfpt/sk_181_form.css?v=ncgnJcv1lU" rel="stylesheet">
+		<link href="/luci-static/skgwfpt/jquery.jOrgChart.css?v=ncgnJcv1lU" rel="stylesheet">
+		<!-- <link rel="shortcut icon" href="/luci-static/resources/cbi/favicon.ico"> -->
+		<script type="text/javascript" src="/luci-static/resources/jquery-3.5.1.min.js?v=unknown"></script>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/jquery.history.js?v=unknown"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/jquery.jOrgChart.js?v=unknown"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/sk_util.js?v=ncgnJcv1lU"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/common.js?v=ncgnJcv1lU"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/sk_gateway.js?v=ncgnJcv1lU"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/pureknob.js?v=ncgnJcv1lU"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/crypto-js.js?v=unknown"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/echarts.min.js?v=unknown"></SCRIPT>
+		<script>
+			var ifkey = "29oCiy9fqRJYaVyb";
+		</script>
+	</head>
+
+	<body>
+		<div class="pagetittle">
+			<div class="container">
+				<div class="logo_text">
+					<img src="/luci-static/resources/cbi/logo_fpt.png" style="width: 190;height: 70px;"/>
+				</div>
+				<div class="logo-setup">
+					<input type="button" id="quickset" class="btn btn-large btn-default" value="Wizard" onclick="window.location.href='/cgi-bin/luci/admin/wizard'" />
+					<select name="language" id="language" class="btn btn-large btn-default" style="height: 35px;" size= "1">
+						<option value="en" selected >English</option>
+					</select>
+					<input type="button" id="Sky_Logout" class="btn btn-large btn-default" value="Logout" onclick="window.location.href='/cgi-bin/luci/admin/logout'" />
+				</div>
+			</div>
+		</div>
+		<div class="layer1-menu">
+			<div class="container">
+				<ul class="nav nav-layer1">
+					
+						<a href="/cgi-bin/luci/admin/status" id="Sky_Status">
+						<li  >
+								<span>Status</span>
+						</li>
+						</a>
+					
+						<a href="/cgi-bin/luci/admin/network" id="Sky_network_title">
+						<li  >
+								<span>Network</span>
+						</li>
+						</a>
+					
+						<a href="/cgi-bin/luci/admin/wlan" id="Sky_WLAN">
+						<li  >
+								<span>WLAN</span>
+						</li>
+						</a>
+					
+						<a href="/cgi-bin/luci/admin/security" id="Sky_Security">
+						<li  >
+								<span>Security</span>
+						</li>
+						</a>
+					
+						<a href="/cgi-bin/luci/admin/system" id="Sky_System_Tools">
+						<li  >
+								<span>System Tools</span>
+						</li>
+						</a>
+					
+						<a href="/cgi-bin/luci/admin/advanced" id="Sky_Advanced">
+						<li  >
+								<span>Advanced</span>
+						</li>
+						</a>
+					
+				</ul>
+			</div>
+		</div>
+		<div class="main-content">
+			<div class="container">
+				<div class="layer2-menu">
+					
+						<ul id="layer2-ul-status"  style="display:none;">
+							
+								<li id="layer2-leaf-devinfo" >
+									
+									<a href="/cgi-bin/luci/admin/status/devinfo" id="Sky_Device_lnfo">
+									
+										<div class="dt " >
+											Device lnfo
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-waninfo" >
+									
+									<a href="/cgi-bin/luci/admin/status/waninfo" id="Sky_waninfo_title">
+									
+										<div class="dt " >
+											WAN Info
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-laninfo" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											LAN Info
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/status/laninfo/lanEthInfo" id="Sky_LAN_Ethernet_Info">
+													<li >
+														LAN Ethernet Info
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/status/laninfo/wlanInfo" id="Sky_wlanInfo_title">
+													<li >
+														WLAN Basic Info
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/status/laninfo/lanStaInfo" id="Sky_IPv4_Connected_Device">
+													<li >
+														IPv4 Connected Device
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/status/laninfo/lanStaInfov6" id="Sky_IPv6_Connected_Device">
+													<li >
+														IPv6 Connected Device
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-Tr069Sta" >
+									
+									<a href="/cgi-bin/luci/admin/status/Tr069Sta" id="Sky_tr69Sta_title">
+									
+										<div class="dt " >
+											TR-069 Status
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-Guide" >
+									
+									<a href="/cgi-bin/luci/admin/status/Guide" id="Sky_Download_User_Guide">
+									
+										<div class="dt " >
+											Download User Guide
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+						</ul>
+					
+						<ul id="layer2-ul-network"  style="display:none;">
+							
+								<li id="layer2-leaf-wancfg" >
+									
+									<a href="/cgi-bin/luci/admin/network/wancfg" id="Sky_wancfg_title">
+									
+										<div class="dt " >
+											WAN Configuration
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-lancfg" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											LAN Configuration
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/network/lancfg/lancfgv4" id="Sky_IPv4_Configuration">
+													<li >
+														IPv4 Configuration
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/network/lancfg/lancfgv6" id="Sky_IPv6_Configuration">
+													<li >
+														IPv6 Configuration
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-speedlimitcfg" >
+									
+									<a href="/cgi-bin/luci/admin/network/speedlimitcfg" id="Sky_Speed_Limit_Configuration">
+									
+										<div class="dt " >
+											Speed Limit Configuration
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-staticroute" >
+									
+									<a href="/cgi-bin/luci/admin/network/staticroute" id="Sky_Static_Route">
+									
+										<div class="dt " >
+											Static Route
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-ntp" >
+									
+									<a href="/cgi-bin/luci/admin/network/ntp" id="Sky_sntpNavText">
+									
+										<div class="dt " >
+											SNTP
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-qos" >
+									
+									<a href="/cgi-bin/luci/admin/network/qos" id="Sky_QoS">
+									
+										<div class="dt " >
+											QoS
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+						</ul>
+					
+						<ul id="layer2-ul-wlan"  style="display:none;">
+							
+								<li id="layer2-leaf-wlangband" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											WLAN 2.4G
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g" id="Sky_wlanBasicSetting2g_title">
+													<li >
+														Basic Settings
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/wlan/wlangband/wlanWpsConfig2g" id="Sky_wlanWpsConfig2g_title">
+													<li >
+														WPS
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/wlan/wlangband/wlanNeighborAp2g" id="Sky_wlanNeighborAp2g_title">
+													<li >
+														Neighboring AP
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-wlanaband" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											WLAN 5G
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g" id="Sky_wlanBasicSetting5g_title">
+													<li >
+														Basic Settings
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/wlan/wlanaband/wlanWpsConfig5g" id="Sky_wlanWpsConfig5g_title">
+													<li >
+														WPS
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/wlan/wlanaband/wlanNeighborAp5g" id="Sky_wlanNeighborAp5g_title">
+													<li >
+														Neighboring AP
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-advance" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											Advance
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/wlan/advance/scheduler" id="Sky_Scheduler">
+													<li >
+														Scheduler
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/wlan/advance/wlanAccessControl" id="Sky_wlanAccessControl_title">
+													<li >
+														Access Control
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/wlan/advance/wlanBandsteering" id="Sky_skgWlanBandsteering_title">
+													<li >
+														Band Steering
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/wlan/advance/wlanMapSettingAll" id="Sky_Multiple_SSID">
+													<li >
+														Multiple SSID
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-wlanmesh" >
+									
+									<a href="/cgi-bin/luci/admin/wlan/wlanmesh" id="Sky_Mesh">
+									
+										<div class="dt " >
+											Mesh
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+						</ul>
+					
+						<ul id="layer2-ul-security"  style="display:none;">
+							
+								<li id="layer2-leaf-firewall" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											Firewall
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/security/firewall/fwlevel" id="Sky_Firewall_Level">
+													<li >
+														Firewall Level
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/security/firewall/antidos" id="Sky_Dos_Settings">
+													<li >
+														Dos Settings
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-parentalcontrol" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											Parental Control
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/security/parentalcontrol/macfilter" id="Sky_MAC_Filter">
+													<li >
+														MAC Filter
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/security/parentalcontrol/urlfilter" id="Sky_URL_Filter">
+													<li >
+														URL Filter
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/security/parentalcontrol/ipfilter" id="Sky_IP_Filter">
+													<li >
+														IP Filter
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-acl" >
+									
+									<a href="/cgi-bin/luci/admin/security/acl" id="Sky_ACL">
+									
+										<div class="dt " >
+											ACL
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+						</ul>
+					
+						<ul id="layer2-ul-system"  style="display:none;">
+							
+								<li id="layer2-leaf-admin" >
+									
+									<a href="/cgi-bin/luci/admin/system/admin" id="Sky_User_Management">
+									
+										<div class="dt " >
+											User Management
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-Diagnostic" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											Diagnostic
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/system/Diagnostic/Tr069Inform" id="Sky_tr69inform_title">
+													<li >
+														TR069 Inform
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/system/Diagnostic/DnsLookup" id="Sky_DNS_Lookup">
+													<li >
+														DNS Lookup
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/system/Diagnostic/pingtest" id="Sky_Ping_Test">
+													<li >
+														Ping Test
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/system/Diagnostic/traceroutetest" id="Sky_Traceroute_Test">
+													<li >
+														Traceroute Test
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/system/Diagnostic/speedtest" id="Sky_Speed_Test">
+													<li >
+														Speed Test
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/system/Diagnostic/pktcapture" id="Sky_Packet_Capture">
+													<li >
+														Packet Capture
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/system/Diagnostic/pktmirror" id="Sky_Packet_Mirror">
+													<li >
+														Packet Mirror
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/system/Diagnostic/skDiagLog" id="Sky_Diag_Log">
+													<li >
+														Diagnostic Log
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-reboot" >
+									
+									<a href="/cgi-bin/luci/admin/system/reboot" id="Sky_rebootText">
+									
+										<div class="dt " >
+											Reboot
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-restore" >
+									
+									<a href="/cgi-bin/luci/admin/system/restore" id="Sky_Backup_&_Restore">
+									
+										<div class="dt " >
+											Backup & Restore
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-upgrade" >
+									
+									<a href="/cgi-bin/luci/admin/system/upgrade" id="Sky_upgradeNavTitleText">
+									
+										<div class="dt " >
+											Firmware Upgrade
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-syslog" >
+									
+									<a href="/cgi-bin/luci/admin/system/syslog" id="Sky_System_Log">
+									
+										<div class="dt " >
+											System Log
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-led"  style="display:none;" >
+									
+									<a href="/cgi-bin/luci/admin/system/led" id="Sky_ledCtrlNavText">
+									
+										<div class="dt " >
+											LED Control
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+						</ul>
+					
+						<ul id="layer2-ul-advanced"  style="display:none;">
+							
+								<li id="layer2-leaf-nat" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											NAT
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/advanced/nat/dmz" id="Sky_DMZ">
+													<li >
+														DMZ
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/advanced/nat/alg" id="Sky_ALG">
+													<li >
+														ALG
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/advanced/nat/fullconenat" id="Sky_FULLCONENAT">
+													<li >
+														FULLCONENAT
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/advanced/nat/portforward" id="Sky_Port_Forwarding">
+													<li >
+														Port Forwarding
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-iptv" >
+									
+										<div class="dt "  onclick="select_layer2(this);">
+											IPTV Configuration
+											
+												<div class="menu-array ">+</div>
+											
+										</div>
+									
+										<div class="layer3-menu" >
+											<ul>
+											
+												<a href="/cgi-bin/luci/admin/advanced/iptv/igmpproxy" id="Sky_Proxy">
+													<li >
+														Proxy
+													</li>
+												</a>
+											
+												<a href="/cgi-bin/luci/admin/advanced/iptv/igmpsnooping" id="Sky_Snooping">
+													<li >
+														Snooping
+													</li>
+												</a>
+											
+											</ul>
+										</div>
+									
+								</li>
+							
+								<li id="layer2-leaf-upnp" >
+									
+									<a href="/cgi-bin/luci/admin/advanced/upnp" id="Sky_UPnP">
+									
+										<div class="dt " >
+											UPnP
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-HiddenPage"  style="display:none;" >
+									
+									<a href="/cgi-bin/luci/admin/advanced/HiddenPage" id="Sky_HiddenPage">
+									
+										<div class="dt " >
+											HiddenPage
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-ddns" >
+									
+									<a href="/cgi-bin/luci/admin/advanced/ddns" id="Sky_DDNS">
+									
+										<div class="dt " >
+											DDNS
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+								<li id="layer2-leaf-vpn" >
+									
+									<a href="/cgi-bin/luci/admin/advanced/vpn" id="Sky_VPN">
+									
+										<div class="dt " >
+											VPN
+											
+										</div>
+									
+									</a>
+									
+								</li>
+							
+						</ul>
+					
+				</div>
+				<div class="content-detail">
+		
+				
+
+
+
+
+</div>
+		</div>
+	</div>
+	<script>
+			
+			var treemenu = {"renew":{"action":{"module":"luci.controller.admin.index","type":"call","function":"action_renew"},"satisfied":true},"acscfg":{"satisfied":true,"action":{"type":"skview","hidden":1,"path":"acscfg"},"order":150,"allv2hide":1,"depends":[],"title":"ACS"},"uci":{"satisfied":true,"action":{"type":"firstchild"},"children":{"confirm":{"satisfied":true,"cors":true,"action":{"module":"luci.controller.admin.uci","type":"call","function":"action_confirm"},"auth":[]},"apply_rollback":{"satisfied":true,"cors":true,"action":{"module":"luci.controller.admin.uci","type":"call","function":"action_apply_rollback","post":true},"auth":{"methods":["cookie:sysauth"]}},"apply_unchecked":{"satisfied":true,"cors":true,"action":{"module":"luci.controller.admin.uci","type":"call","function":"action_apply_unchecked","post":true},"auth":{"methods":["cookie:sysauth"]}},"revert":{"action":{"module":"luci.controller.admin.uci","type":"call","function":"action_revert","post":true},"satisfied":true}}},"check_version":{"action":{"type":"template","hidden":1,"path":"skgCheckVersion\/check_version"},"satisfied":true,"depends":[],"auth":[]},"advanced":{"satisfied":true,"action":{"preferred":"advanced","type":"firstchild","recurse":true},"order":80,"children":{"HiddenPage":{"satisfied":true,"action":{"vsblevel":"1","type":"skview","hidden":1,"path":"HiddenPage"},"order":50,"depends":[],"title":"HiddenPage"},"vpn":{"satisfied":true,"action":{"path":"vpn","vsblevel":"1","type":"skview"},"order":70,"depends":[],"title":"VPN"},"ddns":{"satisfied":true,"action":{"type":"skview","path":"ddns"},"order":50,"depends":[],"title":"DDNS"},"upnp":{"satisfied":true,"action":{"type":"skview","path":"upnp"},"order":40,"depends":[],"title":"UPnP"},"iptv":{"satisfied":true,"action":{"preferred":"iptv","type":"firstchild","recurse":true},"order":40,"children":{"igmpsnooping":{"satisfied":true,"action":{"path":"igmpsnooping","vsblevel":"1","type":"skview"},"order":20,"depends":[],"title":"Snooping"},"igmpproxy":{"satisfied":true,"action":{"path":"igmpproxy","vsblevel":"1","type":"skview"},"order":10,"depends":[],"title":"Proxy"}},"title":"IPTV Configuration"},"nat":{"satisfied":true,"title":"NAT","order":30,"children":{"fullconenat":{"satisfied":true,"action":{"type":"skview","path":"fullconenat"},"order":25,"depends":[],"title":"FULLCONENAT"},"dmz":{"satisfied":true,"action":{"type":"skview","path":"dmz"},"order":10,"depends":[],"title":"DMZ"},"alg":{"satisfied":true,"action":{"type":"skview","path":"alg"},"order":20,"depends":[],"title":"ALG"},"portforward":{"satisfied":true,"action":{"type":"skview","path":"portforward"},"order":30,"depends":[],"title":"Port Forwarding"}},"action":{"preferred":"nat","type":"firstchild","recurse":true}}},"title":"Advanced"},"translations":{"wildcard":true,"satisfied":true,"action":{"module":"luci.controller.admin.index","type":"call","function":"action_translations"},"auth":[]},"status":{"satisfied":true,"title":"Status","order":10,"children":{"laninfo":{"satisfied":true,"title":"LAN Info","order":30,"depends":[],"children":{"lanStaInfo":{"satisfied":true,"action":{"type":"skview","path":"lanStaInfo"},"order":25,"depends":[],"title":"IPv4 Connected Device"},"lanEthInfo":{"satisfied":true,"action":{"type":"skview","path":"lanEthInfo"},"order":10,"depends":[],"title":"LAN Ethernet Info"},"wlanInfo":{"satisfied":true,"action":{"type":"skview","path":"wlanInfo"},"order":20,"depends":[],"title":"WLAN Basic Info"},"lanStaInfov6":{"satisfied":true,"action":{"type":"skview","path":"lanStaInfov6"},"order":30,"depends":[],"title":"IPv6 Connected Device"}},"action":{"preferred":"lancfg","type":"firstchild","recurse":true}},"Tr069Sta":{"satisfied":true,"action":{"path":"Tr069Sta","vsblevel":"1","type":"skview"},"order":50,"depends":[],"title":"TR-069 Status"},"devinfo":{"satisfied":true,"action":{"type":"skview","path":"devinfo"},"order":10,"depends":[],"title":"Device lnfo"},"Guide":{"satisfied":true,"action":{"type":"skview","path":"guidebook"},"order":55,"depends":[],"title":"Download User Guide"},"waninfo":{"satisfied":true,"action":{"type":"skview","path":"waninfo"},"order":20,"depends":[],"title":"WAN Info"}},"action":{"preferred":"status","type":"firstchild","recurse":true}},"network":{"satisfied":true,"action":{"preferred":"network","type":"firstchild","recurse":true},"order":20,"children":{"speedlimitcfg":{"order":25,"satisfied":true,"action":{"type":"skview","path":"speedLimitCfg"},"title":"Speed Limit Configuration"},"wancfg":{"satisfied":true,"action":{"path":"wancfg","vsblevel":"1","type":"skview"},"order":10,"depends":[],"title":"WAN Configuration"},"lancfg":{"satisfied":true,"action":{"preferred":"lancfg","type":"firstchild","recurse":true},"order":20,"children":{"lancfgv4":{"satisfied":true,"action":{"type":"skview","path":"lancfgv4"},"order":10,"depends":[],"title":"IPv4 Configuration"},"lancfgv6":{"satisfied":true,"action":{"type":"skview","path":"lancfgv6"},"order":20,"depends":[],"title":"IPv6 Configuration"}},"title":"LAN Configuration"},"staticroute":{"order":30,"satisfied":true,"action":{"path":"staticroute","vsblevel":"1","type":"skview"},"title":"Static Route"},"qos":{"satisfied":true,"title":"QoS","order":60,"depends":[],"children":{"qosclass":{"satisfied":true,"action":{"path":"qosclass","vsblevel":"1","type":"skview"},"order":20,"depends":[],"title":"QoSClass"}},"action":{"path":"qos","vsblevel":"1","type":"skview"}},"ntp":{"satisfied":true,"action":{"path":"Sntp","vsblevel":"1","type":"skview"},"order":50,"depends":[],"title":"SNTP"}},"title":"Network"},"logout":{"satisfied":true,"action":{"module":"luci.controller.admin.index","type":"call","function":"action_logout"},"order":999,"depends":{"acl":["luci-base"]},"title":"Logout"},"system":{"satisfied":true,"title":"System Tools","order":70,"children":{"Diagnostic":{"satisfied":true,"action":{"preferred":"Diagnostic","type":"firstchild","recurse":true},"order":30,"children":{"Tr069Inform":{"satisfied":true,"action":{"path":"Tr069Inform","vsblevel":"1","type":"skview"},"order":20,"depends":[],"title":"TR069 Inform"},"traceroutetest":{"satisfied":true,"action":{"path":"traceroutetest","vsblevel":"1","type":"skview"},"order":40,"depends":[],"title":"Traceroute Test"},"speedtest":{"satisfied":true,"action":{"path":"speedtest","vsblevel":"1","type":"skview"},"order":50,"depends":[],"title":"Speed Test"},"skDiagLog":{"satisfied":true,"action":{"type":"skview","path":"skDiagLog"},"order":70,"depends":[],"title":"Diagnostic Log"},"pktcapture":{"satisfied":true,"action":{"path":"pktcapture","vsblevel":"1","type":"skview"},"order":60,"depends":[],"title":"Packet Capture"},"DnsLookup":{"satisfied":true,"action":{"type":"skview","path":"DnsLookup"},"order":25,"depends":[],"title":"DNS Lookup"},"pktmirror":{"satisfied":true,"action":{"type":"skview","path":"pktmirror"},"order":60,"depends":[],"title":"Packet Mirror"},"pingtest":{"satisfied":true,"action":{"path":"pingtest","vsblevel":"1","type":"skview"},"order":30,"depends":[],"title":"Ping Test"}},"title":"Diagnostic"},"reboot":{"satisfied":true,"action":{"type":"skview","path":"skgReboot"},"order":30,"depends":[],"title":"Reboot"},"admin":{"satisfied":true,"action":{"type":"skview","path":"useradmin"},"order":10,"depends":[],"title":"User Management"},"upgrade":{"satisfied":true,"action":{"path":"skgupgrade","vsblevel":"1","type":"skview"},"order":50,"depends":[],"title":"Firmware Upgrade"},"syslog":{"satisfied":true,"action":{"type":"skview","path":"skgsyslog"},"order":60,"depends":[],"title":"System Log"},"restore":{"satisfied":true,"action":{"type":"skview","path":"skgRestore"},"order":40,"depends":[],"title":"Backup & Restore"},"led":{"satisfied":true,"action":{"type":"skview","hidden":1,"path":"skgLedCtrl"},"order":70,"depends":[],"title":"LED Control"}},"action":{"preferred":"system","type":"firstchild","recurse":true}},"error_notice":{"satisfied":true,"action":{"type":"template","path":"skErrorNotice\/error_notice"},"auth":[]},"wlan":{"satisfied":true,"action":{"preferred":"wlan","type":"firstchild","recurse":true},"order":30,"children":{"wlanmesh":{"satisfied":true,"action":{"path":"wlanMesh","vsblevel":"1","type":"skview"},"order":40,"depends":[],"title":"Mesh"},"wlanaband":{"satisfied":true,"title":"WLAN 5G","order":20,"action":{"preferred":"wlanaband","type":"firstchild","recurse":true},"depends":[],"children":{"wlanBasicSetting5g":{"satisfied":true,"action":{"type":"skview","path":"wlanBasicSetting5g"},"order":10,"depends":[],"title":"Basic Settings"},"wlanWpsConfig5g":{"satisfied":true,"action":{"type":"skview","path":"wlanWpsConfig5g"},"order":30,"depends":[],"title":"WPS"},"wlanNeighborAp5g":{"satisfied":true,"action":{"type":"skview","path":"wlanNeighborAp5g"},"order":40,"depends":[],"title":"Neighboring AP"}}},"advance":{"satisfied":true,"action":{"preferred":"advance","type":"firstchild","recurse":true},"order":40,"children":{"wlanBandsteering":{"satisfied":true,"action":{"type":"skview","path":"wlanBandsteering"},"order":50,"depends":[],"title":"Band Steering"},"wlanMapSettingAll":{"satisfied":true,"action":{"type":"skview","path":"wlanMapSettingAll"},"order":60,"depends":[],"title":"Multiple SSID"},"scheduler":{"satisfied":true,"action":{"type":"skview","path":"scheduler"},"order":20,"depends":[],"title":"Scheduler"},"wlanAccessControl":{"satisfied":true,"action":{"type":"skview","path":"wlanAccessControl"},"order":40,"depends":[],"title":"Access Control"}},"title":"Advance"},"wlangband":{"satisfied":true,"title":"WLAN 2.4G","order":10,"action":{"preferred":"wlangband","type":"firstchild","recurse":true},"depends":[],"children":{"wlanWpsConfig2g":{"satisfied":true,"action":{"type":"skview","path":"wlanWpsConfig2g"},"order":30,"depends":[],"title":"WPS"},"wlanNeighborAp2g":{"satisfied":true,"action":{"type":"skview","path":"wlanNeighborAp2g"},"order":40,"depends":[],"title":"Neighboring AP"},"wlanBasicSetting2g":{"satisfied":true,"action":{"type":"skview","path":"wlanBasicSetting2g"},"order":10,"depends":[],"title":"Basic Settings"}}}},"title":"WLAN"},"menu":{"satisfied":true,"action":{"module":"luci.controller.admin.index","type":"call","function":"action_menu_new"},"auth":[]},"ubus":{"wildcard":true,"satisfied":true,"action":{"module":"luci.controller.admin.index","type":"call","function":"action_ubus"},"auth":[]},"portal":{"satisfied":true,"action":{"type":"template","hidden":1,"path":"skgFptAlarm\/portal"},"auth":[]},"translationssk":{"wildcard":true,"satisfied":true,"action":{"module":"luci.controller.admin.index","type":"call","function":"action_translations_sk"},"auth":[]},"wizard":{"satisfied":true,"action":{"type":"skview","hidden":1,"path":"quickset"},"order":10,"allv2hide":1,"depends":[],"title":"Wizard"},"security":{"satisfied":true,"action":{"preferred":"security","type":"firstchild","recurse":true},"order":50,"children":{"acl":{"satisfied":true,"action":{"path":"acl","vsblevel":"1","type":"skview"},"order":40,"depends":[],"title":"ACL"},"firewall":{"satisfied":true,"title":"Firewall","order":10,"action":{"preferred":"parentalcontrol","type":"firstchild","recurse":true},"depends":[],"children":{"antidos":{"satisfied":true,"action":{"vsblevel":"1","type":"skview","path":"antidos","apply":false},"order":20,"depends":[],"title":"Dos Settings"},"fwlevel":{"satisfied":true,"action":{"vsblevel":"1","type":"skview","path":"fwlevel","apply":false},"order":10,"depends":[],"title":"Firewall Level"}}},"parentalcontrol":{"satisfied":true,"title":"Parental Control","order":20,"action":{"preferred":"parentalcontrol","type":"firstchild","recurse":true},"depends":[],"children":{"ipfilter":{"satisfied":true,"action":{"vsblevel":"1","type":"skview","path":"ipfilter","apply":false},"order":40,"depends":[],"title":"IP Filter"},"macfilter":{"satisfied":true,"action":{"vsblevel":"1","type":"skview","path":"macfilter","apply":false},"order":20,"depends":[],"title":"MAC Filter"},"urlfilter":{"satisfied":true,"action":{"vsblevel":"1","type":"skview","path":"urlfilter","apply":false},"order":30,"depends":[],"title":"URL Filter"}}}},"title":"Security"}};
+			var envcar = {"loginuser":"admin","userlevel":"1","resource":"\/luci-static\/resources","sessionid":"8bc1afcf776680be8e01470c12bfacb4","sessiontime":"300"};
+
+		
+
+		var langs;
+		var randomNum = Math.floor(Math.random() * 100000);
+		var langsurl = '/cgi-bin/luci/admin/translationssk/en?v=' + randomNum;
+		$.ajax({url:langsurl,type:"GET" ,data:null, dataType:"json",success:function(result){
+				langs = result;
+				loadView("quickset");
+		}});
+		
+		</script>
+	</body>
+</html>
+
+
+

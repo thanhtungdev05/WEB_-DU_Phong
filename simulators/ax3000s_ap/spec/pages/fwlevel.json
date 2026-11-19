@@ -1,0 +1,52 @@
+{
+  "view": "fwlevel",
+  "htm": "/luci-static/resources/view/skgwfpt/fwlevel.htm",
+  "js": "/luci-static/resources/view/skgwfpt/fwlevel.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/firewall/fwlevel",
+      "route": "security/firewall/fwlevel",
+      "title": "Firewall Level",
+      "view": "fwlevel",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "fwlevel",
+        "apply": false
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 2,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "fwlevel",
+      "name": "fwlevel"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "fwlevel_btnApply",
+      "name": "apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.firewall",
+      "method": "getFwLevel",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.firewall",
+      "method": "setFwLevel",
+      "args_expr": "{\"level\":fwlevel}"
+    }
+  ],
+  "cgi_endpoints": []
+}

@@ -33,6 +33,7 @@ simulators/sim_ax3000c/fw_053/src/cau_hinh.json
 simulators/sim_be12000/src/state/user-*.json
 simulators/mikrotik_hexs/src/cau_hinh.json
 **/cau_hinh.json
+simulators/ax3000s_ap/src/state.json
 
 # ── Logs & Temporary Files ────────────────────────────────────
 *.log

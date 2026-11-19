@@ -19,12 +19,13 @@ const expected = {
   ax1800gz: 'LAB_AX1800GZ_',
   be6500c: 'be6500c-bai',
   ONT_be6500c: 'ONT_be6500c-bai',
-  vigor2927: 'vg2927-bai'
+  vigor2927: 'vg2927-bai',
+  ax3000s_ap: 'LAB_AX3000S_AP_'
 };
 const supportedPortalDevices = [
   'ac1000f', 'ac1000cv2', 'ax3000c', 'ax3000gz', 'ax3000gz_v2', 'ax3000hv2', 'ax3000s',
   'ac1000HI', 'ac1000z', 'ax1800gz', 'be12000', 'be15000', 'vigor2927', 'be6500c', 'ONT_be6500c',
-  'mikrotik_hexs'
+  'mikrotik_hexs', 'ax3000s_ap'
 ];
 const simulatorPrefixes = {
   ac1000f: '/sim_ac1000f/',
@@ -39,7 +40,8 @@ const simulatorPrefixes = {
   ax1800gz: '/sim_ax1800gz/',
   be6500c: '/sim_be6500c/',
   ONT_be6500c: '/sim_ONT_be6500c/',
-  vigor2927: '/sim_vigor2927/'
+  vigor2927: '/sim_vigor2927/',
+  ax3000s_ap: '/sim_ax3000s_ap/'
 };
 const expectedTitles = [
   'Cấu hình PPPoE',
@@ -131,7 +133,8 @@ const migrations = [
   '061_activate_ac1000z_catalog.sql',
   '063_activate_ax1800gz_catalog.sql',
   '064_activate_vigor2927_bai8_catalog.sql',
-  '065_update_mikrotik_hexs_labs.sql'
+  '065_update_mikrotik_hexs_labs.sql',
+  '067_activate_ax3000s_ap_catalog.sql'
 ].map((file) => fs.readFileSync(path.join(root, 'api/migrations', file), 'utf8')).join('\n');
 for (const device of context.DEVICES.filter((item) => Object.hasOwn(expected, item.id))) {
   const lessons = device.categories.flatMap((category) => category.lessons || []);
@@ -208,7 +211,8 @@ const expectedLessonCounts = {
   vigor2927: 8,
   be6500c: 5,
   ONT_be6500c: 6,
-  mikrotik_hexs: 6
+  mikrotik_hexs: 6,
+  ax3000s_ap: 6
 };
 for (const device of context.DEVICES) {
   const lessons = device.categories.flatMap((category) => category.lessons || []);

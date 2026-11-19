@@ -1,0 +1,98 @@
+{
+  "view": "wlanMesh",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanMesh.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanMesh.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlanmesh",
+      "route": "wlan/wlanmesh",
+      "title": "Mesh",
+      "view": "wlanMesh",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "path": "wlanMesh",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 4,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Frm_MapEnableOn",
+      "name": "Frm_MapEnableOn"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Frm_DeviceRole",
+      "name": "Frm_DeviceRole"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Frm_Steering",
+      "name": "Frm_Steering"
+    },
+    {
+      "tag": "button",
+      "type": "",
+      "id": "btn_mesh_ok",
+      "name": "btn_mesh_ok"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "MeshTopyGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "wlanMeshGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanApClientGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet_encrypt",
+      "args_expr": "{\"bss\":data}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioSet",
+      "args_expr": "{\"radios\":data}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "reload",
+      "args_expr": "{\"band\":2}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "wlanMeshSet",
+      "args_expr": "meshdata"
+    }
+  ],
+  "cgi_endpoints": []
+}

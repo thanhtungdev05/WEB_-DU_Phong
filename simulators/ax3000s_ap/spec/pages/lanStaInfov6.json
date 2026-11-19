@@ -1,0 +1,31 @@
+{
+  "view": "lanStaInfov6",
+  "htm": "/luci-static/resources/view/skgwfpt/lanStaInfov6.htm",
+  "js": "/luci-static/resources/view/skgwfpt/lanStaInfov6.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/laninfo/lanStaInfov6",
+      "route": "status/laninfo/lanStaInfov6",
+      "title": "IPv6 Connected Device",
+      "view": "lanStaInfov6",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "lanStaInfov6"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 0,
+  "controls": [],
+  "ubus_reads": [
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [],
+  "cgi_endpoints": []
+}

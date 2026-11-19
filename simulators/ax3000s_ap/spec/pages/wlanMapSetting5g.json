@@ -1,0 +1,172 @@
+{
+  "view": "wlanMapSetting5g",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanMapSetting5g.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanMapSetting5g.js",
+  "routes": [],
+  "is_sub_view": true,
+  "controls_count": 22,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_ABandEnable_1",
+      "name": "Chk_ABandEnable_1"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_ABandSSID_1",
+      "name": "Txt_ABandSSID_1"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_ABandAuth_1",
+      "name": "Sel_ABandAuth_1"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Txt_ABandPSK_1",
+      "name": "Txt_ABandPSK_1"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_ABandHide_1",
+      "name": "Sel_ABandHide_1"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "AccessEnable_1",
+      "name": "AccessEnable_1"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "maxClient_1",
+      "name": "maxClient_1"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_ABandEnable_2",
+      "name": "Chk_ABandEnable_2"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_ABandSSID_2",
+      "name": "Txt_ABandSSID_2"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_ABandAuth_2",
+      "name": "Sel_ABandAuth_2"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Txt_ABandPSK_2",
+      "name": "Txt_ABandPSK_2"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_ABandHide_2",
+      "name": "Sel_ABandHide_2"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "AccessEnable_2",
+      "name": "AccessEnable_2"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "maxClient_2",
+      "name": "maxClient_2"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_ABandEnable_3",
+      "name": "Chk_ABandEnable_3"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_ABandSSID_3",
+      "name": "Txt_ABandSSID_3"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_ABandAuth_3",
+      "name": "Sel_ABandAuth_3"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Txt_ABandPSK_3",
+      "name": "Txt_ABandPSK_3"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_ABandHide_3",
+      "name": "Sel_ABandHide_3"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "AccessEnable_3",
+      "name": "AccessEnable_3"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "maxClient_3",
+      "name": "maxClient_3"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_apply",
+      "name": "button_apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioGet",
+      "args_expr": "{\"band\":\"5G\"}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "wlanMeshGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicGet",
+      "args_expr": "{\"band\":\"5G\",\"index\":15}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "reload",
+      "args_expr": "{\"band\":2}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet",
+      "args_expr": "{\"bss\":data}"
+    }
+  ],
+  "cgi_endpoints": []
+}

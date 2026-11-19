@@ -1,0 +1,32 @@
+{
+  "view": "Tr069Sta",
+  "htm": "/luci-static/resources/view/skgwfpt/Tr069Sta.htm",
+  "js": "/luci-static/resources/view/skgwfpt/Tr069Sta.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/Tr069Sta",
+      "route": "status/Tr069Sta",
+      "title": "TR-069 Status",
+      "view": "Tr069Sta",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "path": "Tr069Sta",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 0,
+  "controls": [],
+  "ubus_reads": [
+    {
+      "object": "gwweb.tr069",
+      "method": "get_tr069_status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [],
+  "cgi_endpoints": []
+}

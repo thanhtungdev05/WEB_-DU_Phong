@@ -1,0 +1,44 @@
+{
+  "view": "wlanNeighborAp2g",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanNeighborAp2g.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanNeighborAp2g.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlangband/wlanNeighborAp2g",
+      "route": "wlan/wlangband/wlanNeighborAp2g",
+      "title": "Neighboring AP",
+      "view": "wlanNeighborAp2g",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "wlanNeighborAp2g"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 1,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanScanResultGet",
+      "args_expr": "{\"band\":\"2.4G\"}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanScanTrigger",
+      "args_expr": "{\"band\":\"2.4G\"}"
+    }
+  ],
+  "cgi_endpoints": []
+}

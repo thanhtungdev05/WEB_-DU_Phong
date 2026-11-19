@@ -1,0 +1,611 @@
+{
+  "view": "qosclass",
+  "htm": "/luci-static/resources/view/skgwfpt/qosclass.htm",
+  "js": "/luci-static/resources/view/skgwfpt/qosclass.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/qos/qosclass",
+      "route": "network/qos/qosclass",
+      "title": "QoSClass",
+      "view": "qosclass",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "path": "qosclass",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 77,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "Wanvalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "Lanvalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "DSCPRangevalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "Dotpvalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "SIPRangevalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "DIPRangevalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "SPORTvalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "DPORTvalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TOSvalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "SMACvalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "DMACvalue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag0"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag1"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag2"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag3"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag4"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag5"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag6"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag7"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag8"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeDelFlag9"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "DelNULLFlag"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeRuleFlag"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "AppRuleFlag"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "TypeModifyID"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "QoS_Flag"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "Del_Flag"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "curAppIdx"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "curSubTypeIdx"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "curTypeIdx"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "App_Flag"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "DiscplineFlag"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "LanFlag0"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "LanFlag1"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "LanFlag2"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "LanFlag3"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "LanFlag4"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "LanFlag5"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "LanFlag6"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "LanFlag7"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "WanFlag0"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "WanFlag1"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "WanFlag2"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "WanFlag3"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "WanFlag4"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "WanFlag5"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "WanFlag6"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "WanFlag7"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "AppName",
+      "name": "AppName"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "AppDelNo10"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "AppDelNo11"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "AppDelNo12"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "AppDelNo13"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo0"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo1"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo2"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo3"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo4"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo5"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo6"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo7"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo8"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsDelNo9"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "ClassQueue",
+      "name": "ClassQueue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "AppQueueFlag"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "AddConfirm",
+      "name": "AddConfirm"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "ClassQueue",
+      "name": "ClassQueue"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "",
+      "name": "ClsQueueValueFlag"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "DSCPMarkValue",
+      "name": "DSCPMarkValue"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "v8021pValue",
+      "name": "v8021pValue"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "AddConfirm",
+      "name": "AddConfirm"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Type",
+      "name": "Type"
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Min",
+      "name": "Min"
+    },
+    {
+      "tag": "input",
+      "type": "",
+      "id": "Max",
+      "name": "Max"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "ProtocolList",
+      "name": "ProtocolList"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "AddConfirm",
+      "name": "AddConfirm"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "ReturnQoS",
+      "name": "ReturnQoS"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.portinfo",
+      "method": "get_lanlist",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosapp_get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosflow_get",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_delete",
+      "args_expr": "{\"idx\":class_idx}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosflow_delete",
+      "args_expr": "{\"idx\":flow_idx}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosapp_delete",
+      "args_expr": "{\"idx\":app_idx}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosapp_set",
+      "args_expr": "{\"index\":app_idx,\"name\":appname}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_set",
+      "args_expr": "{\"index\":class_idx,\"que_idx\":parseInt(queue"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosflow_set",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_set",
+      "args_expr": "{\"que_idx\":parseInt(queue"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosapp_set",
+      "args_expr": "{\"index\":app_idx,\"trafficclass\":class_idx}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosflow_set",
+      "args_expr": "{\"index\":flow_idx,\"app_idx\":app_idx,\"tc_idx\":class_idx}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_set",
+      "args_expr": "{\"index\":class_idx,\"app_idx\":app_idx,\"que_idx\":parseInt(queue"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosapp_set",
+      "args_expr": "{\"name\":appname}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_set",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_set",
+      "args_expr": "{\"index\":index,\"que_idx\":parseInt(queue"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_delete",
+      "args_expr": "{\"idx\":index}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosapp_set",
+      "args_expr": "{\"index\":app_idx,\"trafficclass\":-1}"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_set",
+      "args_expr": "kvpara"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_set",
+      "args_expr": "ori_kvpara"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "delQosSection",
+      "args_expr": "{\"type\":2,\"mask\":(1<<(index-1"
+    },
+    {
+      "object": "gwweb.qos",
+      "method": "qosclass_set",
+      "args_expr": "{\"index\":curTypeIdx,\"enable\":0,\"protocol\":\"\"}"
+    }
+  ],
+  "cgi_endpoints": []
+}

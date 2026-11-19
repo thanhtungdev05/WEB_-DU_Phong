@@ -1,0 +1,137 @@
+{
+  "view": "devinfo",
+  "htm": "/luci-static/resources/view/skgwfpt/devinfo.htm",
+  "js": "/luci-static/resources/view/skgwfpt/devinfo.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/devinfo",
+      "route": "status/devinfo",
+      "title": "Device lnfo",
+      "view": "devinfo",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "devinfo"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 1,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "easyDiag_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.devinfo",
+      "method": "sysinfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.netstatus",
+      "method": "getNetStatus",
+      "args_expr": "{}"
+    },
+    {
+      "object": "system",
+      "method": "info",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.sta",
+      "method": "getStaNum",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "MeshTopyGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.devinfo",
+      "method": "get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.pon.sfu",
+      "method": "get_onuType",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.portinfo",
+      "method": "show_portinfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "basicControl.InfoSystem",
+      "method": "get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "getWanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "internet_status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.dhcpserver",
+      "method": "get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "phystatus",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanStats",
+      "args_expr": "{}"
+    },
+    {
+      "object": "diag.fem",
+      "method": "get_2G_status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "diag.fem",
+      "method": "get_5G_status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.system",
+      "method": "setWizardFlag",
+      "args_expr": "apply_data"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-exec",
+    "/cgi-bin/luci/admin/wizard"
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "view": "fullconenat",
+  "htm": "/luci-static/resources/view/skgwfpt/fullconenat.htm",
+  "js": "/luci-static/resources/view/skgwfpt/fullconenat.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/nat/fullconenat",
+      "route": "advanced/nat/fullconenat",
+      "title": "FULLCONENAT",
+      "view": "fullconenat",
+      "hidden": false,
+      "order": 25,
+      "action": {
+        "type": "skview",
+        "path": "fullconenat"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 2,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-fuleconenat",
+      "name": "at-fuleconenat"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "at-fuleconenat-button-apply",
+      "name": "at-fuleconenat-button-apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.firewall",
+      "method": "getFullConeNatCfg",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.firewall",
+      "method": "setFullConeNatCfg",
+      "args_expr": "fuleconenatData"
+    }
+  ],
+  "cgi_endpoints": []
+}

@@ -1,0 +1,83 @@
+{
+  "view": "DnsLookup",
+  "htm": "/luci-static/resources/view/skgwfpt/DnsLookup.htm",
+  "js": "/luci-static/resources/view/skgwfpt/DnsLookup.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/DnsLookup",
+      "route": "system/Diagnostic/DnsLookup",
+      "title": "DNS Lookup",
+      "view": "DnsLookup",
+      "hidden": false,
+      "order": 25,
+      "action": {
+        "type": "skview",
+        "path": "DnsLookup"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 5,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "diag_dns_lookup_url",
+      "name": "diag_dns_lookup_url"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "diag_dns_lookup_time",
+      "name": "diag_dns_lookup_time"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_dns_lookup_protocol",
+      "name": "diag_dns_lookup_protocol"
+    },
+    {
+      "tag": "textarea",
+      "type": "",
+      "id": "diag_dns_lookup_result",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_start",
+      "name": "button_start"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "diag.dns",
+      "method": "dns_conf_get",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "diag.dns",
+      "method": "dns_conf_get",
+      "args_expr": "start_data"
+    },
+    {
+      "object": "diag.dns",
+      "method": "dns_result",
+      "args_expr": "start_data"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "diag.dns",
+      "method": "dns_param_config",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "diag.dns",
+      "method": "dns_start",
+      "args_expr": "start_data"
+    }
+  ],
+  "cgi_endpoints": []
+}

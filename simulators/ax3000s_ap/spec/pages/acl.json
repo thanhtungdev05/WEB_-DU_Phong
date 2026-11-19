@@ -1,0 +1,202 @@
+{
+  "view": "acl",
+  "htm": "/luci-static/resources/view/skgwfpt/acl.htm",
+  "js": "/luci-static/resources/view/skgwfpt/acl.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/acl",
+      "route": "security/acl",
+      "title": "ACL",
+      "view": "acl",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "path": "acl",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 23,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-https-lan",
+      "name": "at-ipv4-https-lan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-lan-ipv4-https-port",
+      "name": "at-lan-ipv4-https-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-https-wan",
+      "name": "at-ipv4-https-wan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-ipv4-https-port",
+      "name": "at-ipv4-https-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-http-lan",
+      "name": "at-ipv4-http-lan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-lan-ipv4-http-port",
+      "name": "at-lan-ipv4-http-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-http-wan",
+      "name": "at-ipv4-http-wan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-ipv4-http-port",
+      "name": "at-ipv4-http-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-ping-lan",
+      "name": "at-ipv4-ping-lan"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-ping-wan",
+      "name": "at-ipv4-ping-wan"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-telnet-lan",
+      "name": "at-ipv4-telnet-lan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-lan-ipv4-telnet-port",
+      "name": "at-lan-ipv4-telnet-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-telnet-wan",
+      "name": "at-ipv4-telnet-wan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-ipv4-telnet-port",
+      "name": "at-ipv4-telnet-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-ssh-lan",
+      "name": "at-ipv4-ssh-lan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-lan-ipv4-ssh-port",
+      "name": "at-lan-ipv4-ssh-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-ssh-wan",
+      "name": "at-ipv4-ssh-wan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-ipv4-ssh-port",
+      "name": "at-ipv4-ssh-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-ftp-lan",
+      "name": "at-ipv4-ftp-lan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-lan-ipv4-ftp-port",
+      "name": "at-lan-ipv4-ftp-port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipv4-ftp-wan",
+      "name": "at-ipv4-ftp-wan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-ipv4-ftp-port",
+      "name": "at-ipv4-ftp-port"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "aclIpv6Save_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.firewall",
+      "method": "getAclCfg",
+      "args_expr": "{\"ipVersion\":4,\"portType\":\"lan\"}"
+    },
+    {
+      "object": "rtweb.firewall",
+      "method": "getAclCfg",
+      "args_expr": "{\"ipVersion\":4,\"portType\":\"wan\"}"
+    },
+    {
+      "object": "rtweb.firewall",
+      "method": "getAclCfg",
+      "args_expr": "{\"ipVersion\":6,\"portType\":\"lan\"}"
+    },
+    {
+      "object": "rtweb.firewall",
+      "method": "getAclCfg",
+      "args_expr": "{\"ipVersion\":6,\"portType\":\"wan\"}"
+    },
+    {
+      "object": "gwweb.pon.sfu",
+      "method": "get_onuType",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.firewall",
+      "method": "setAclCfg",
+      "args_expr": "lanAclData"
+    },
+    {
+      "object": "rtweb.firewall",
+      "method": "setAclCfg",
+      "args_expr": "wanAclData"
+    }
+  ],
+  "cgi_endpoints": []
+}

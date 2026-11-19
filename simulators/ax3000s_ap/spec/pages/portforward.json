@@ -1,0 +1,176 @@
+{
+  "view": "portforward",
+  "htm": "/luci-static/resources/view/skgwfpt/portforward.htm",
+  "js": "/luci-static/resources/view/skgwfpt/portforward.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/nat/portforward",
+      "route": "advanced/nat/portforward",
+      "title": "Port Forwarding",
+      "view": "portforward",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "portforward"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 18,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_edit",
+      "name": "btn_edit"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_del",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "seletall",
+      "name": "seletall"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enableVir",
+      "name": "enableVir"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "cusSrvName",
+      "name": "cusSrvName"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "dstWanIf",
+      "name": "dstWanIf"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "ipver",
+      "name": "ipver"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "sIp",
+      "name": "sIp"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "dmzOpt",
+      "name": "dmzOpt"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "rIp",
+      "name": "rIp"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "leasetime",
+      "name": "leasetime"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Proto",
+      "name": "Proto"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ex_port",
+      "name": "ex_port"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "in_port",
+      "name": "in_port"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "srvName",
+      "name": "srvName"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "addPortCancel_btn",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "addPortApply_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.firewall",
+      "method": "getFwLevel",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.virserver",
+      "method": "get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "gwweb.virserver",
+      "method": "add",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.virserver",
+      "method": "edit",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.virserver",
+      "method": "delete",
+      "args_expr": "apply_data"
+    }
+  ],
+  "cgi_endpoints": []
+}

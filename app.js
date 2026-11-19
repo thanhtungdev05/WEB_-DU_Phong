@@ -413,7 +413,7 @@
     try {
       // Some firmware login shells keep a configuration-looking #/home hash.
       // The credential controls in the rendered DOM are therefore authoritative.
-      if (doc.querySelector('#Frm_Username, #Frm_Password, .login-fpt, form[action*="login"]')) {
+      if (doc.querySelector('#Frm_Username, #Frm_Password, #luci_username, #luci_password, form#fLogin, .login-fpt, form[action*="login"]')) {
         return true;
       }
       const href = (doc.location && doc.location.href ? doc.location.href : '').toLowerCase();
@@ -441,7 +441,7 @@
   function isSaveRequiredDevice(deviceId) {
     if (!deviceId) return false;
     const id = String(deviceId).trim().toLowerCase();
-    return id === 'ax3000c' || id === 'ax3000hv2' || id === 'ax3000s' ||
+    return id === 'ax3000c' || id === 'ax3000hv2' || id === 'ax3000s' || id === 'ax3000s_ap' ||
            id === 'ont_be6500c' || id === 'be6500c' || id === 'be12000' || id === 'ax1800gz' ||
            id === 'vigor2927' || id === 'mikrotik_hexs' || id === 'ac1000cv2';
   }
@@ -935,7 +935,7 @@
                   const locNow = (doc.location && doc.location.href) ? doc.location.href.toLowerCase() : '';
                   const hshNow = (doc.location && doc.location.hash) ? doc.location.hash.toLowerCase() : '';
                   const isMainNow = hshNow.includes('#/home') || hshNow.includes('#/network') || hshNow.includes('#/system') || hshNow.includes('#/status') || hshNow.includes('#/device');
-                  return !isMainNow && (locNow.includes('login') || hshNow.includes('login') || Boolean(doc.querySelector('.login-fpt, form[action*="login"], #Frm_Username, #Frm_Password, #login, form#login')));
+                  return !isMainNow && (locNow.includes('login') || hshNow.includes('login') || Boolean(doc.querySelector('.login-fpt, form[action*="login"], form#fLogin, #luci_username, #luci_password, #Frm_Username, #Frm_Password, #login, form#login')));
                 };
                 const isLogin = isDynamicLoginState();
 
@@ -1182,7 +1182,7 @@
                           (el.type === 'submit' && el.tagName === 'INPUT');
 
                         if (isSaveOrApply) {
-                          const isAx3000sBai2_2g = (currentLessonId === 'LAB_AX3000S_02') && 
+                          const isAx3000sBai2_2g = (currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && 
                             (
                               Boolean(doc.querySelector && (doc.querySelector('[id="11n_BandWidth"]') || doc.getElementById('11n_BandWidth') || (function(){ try { return doc.querySelector('#11n_BandWidth'); } catch(e){ return null; } })())) ||
                               (doc.location && ((doc.location.href && doc.location.href.toLowerCase().includes('wlanbasicsetting2g')) || (doc.location.hash && doc.location.hash.toLowerCase().includes('wlanbasicsetting2g')))) ||
@@ -1236,7 +1236,11 @@
                               const keyEl = doc.querySelector('#Pwd_WpaPsk, input[name="Pwd_WpaPsk"]');
                               const bwEl = doc.querySelector('#Sel_BandWidth, select[name="Sel_BandWidth"]');
                               if (!window._sessionRuleCache) window._sessionRuleCache = {};
-                              window._sessionRuleCacheScope = 'ax3000s:LAB_AX3000S_02';
+                              if (currentLessonId === 'LAB_AX3000S_AP_02') {
+                                window._sessionRuleCacheScope = 'ax3000s_ap:LAB_AX3000S_AP_02';
+                              } else {
+                                window._sessionRuleCacheScope = 'ax3000s:LAB_AX3000S_02';
+                              }
                               if (ssidEl) {
                                 const sVal = (ssidEl.value || '').trim();
                                 window._sessionRuleCache['wifi_ssid'] = { actualValue: sVal, isSaved: true, isMatch: (sVal === 'FPT Telecom') };
@@ -1929,7 +1933,7 @@
                 }
 
                 function isEventOnAx3000s2g(e, d) {
-                  if (currentLessonId !== 'LAB_AX3000S_02') return true;
+                  if (currentLessonId !== 'LAB_AX3000S_02' && currentLessonId !== 'LAB_AX3000S_AP_02') return true;
                   const targetEl = e.target;
                   const isInput2g = Boolean(targetEl && (
                     targetEl.id === 'Txt_SSID' || targetEl.name === 'Txt_SSID' ||
@@ -2057,7 +2061,7 @@
                   }
                   if (e.isTrusted) {
                     // Nếu đã lưu 2.4G thành công, không hủy cờ lưu khi phát sinh sự kiện change thông thường
-                    if (currentLessonId === 'LAB_AX3000S_02' && (doc._ftc2gSaved || window._ftc2gSaved)) {
+                    if ((currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && (doc._ftc2gSaved || window._ftc2gSaved)) {
                       return;
                     }
                     // Nếu sự kiện change phát sinh do người dùng vừa click nút Save/Apply (blur khỏi input trong vòng 1.5s), không hủy cờ Save
@@ -2363,7 +2367,7 @@
       const btnIamLogout = document.getElementById('btn-iam-logout');
       if (btnIamLogout) {
         btnIamLogout.addEventListener('click', function () {
-          try { sessionStorage.removeItem('ftc_challenge_guide_seen'); } catch (_) { }
+          clearChallengeGuideSeen();
           fetch('/api/index.php/auth/logout', { method: 'POST', credentials: 'include' })
             .then(function () {
               window.location.href = '/login/index.html';
@@ -2410,19 +2414,102 @@
       const canAccessMeshLab = Boolean(_currentUser && role === 'DEV');
       btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
     }
-    if (_currentUser) showChallengeGuideOnce(_currentUser.technician_id);
     return _currentUser;
   }
 
   // ── Popup hướng dẫn thực hiện Challenge (hiện 1 lần mỗi phiên đăng nhập) ──
-  function showChallengeGuideOnce(userId) {
-    const CHALLENGE_GUIDE_KEY = 'ftc_challenge_guide_seen';
-    const CHALLENGE_GUIDE_IMG = '/assets/challenge-guide.png';
-    const marker = String(userId || 'user');
+  const CHALLENGE_GUIDE_KEY = 'ftc_challenge_guide_seen';
+  let _challengeGuideShownMarker = null;
+
+  function sanitizeChallengeGuideMarker(userId) {
+    return String(userId || 'user').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'user';
+  }
+
+  function readChallengeGuideCookie() {
     try {
-      if (sessionStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) return;
-      sessionStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
-    } catch (_) { /* storage bị chặn: vẫn hiển thị */ }
+      const cookies = String(document.cookie || '').split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const part = cookies[i].trim();
+        if (part.indexOf(CHALLENGE_GUIDE_KEY + '=') === 0) {
+          return decodeURIComponent(part.slice(CHALLENGE_GUIDE_KEY.length + 1));
+        }
+      }
+    } catch (_) { }
+    return '';
+  }
+
+  function hasSeenChallengeGuide(marker) {
+    if (_challengeGuideShownMarker === marker) return true;
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage && sessionStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) {
+        return true;
+      }
+    } catch (_) { }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage && localStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) {
+        return true;
+      }
+    } catch (_) { }
+    return readChallengeGuideCookie() === marker;
+  }
+
+  function markChallengeGuideSeen(marker) {
+    _challengeGuideShownMarker = marker;
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        sessionStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
+      }
+    } catch (_) { }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
+      }
+    } catch (_) { }
+    try {
+      document.cookie = CHALLENGE_GUIDE_KEY + '=' + encodeURIComponent(marker) + '; path=/; SameSite=Lax';
+    } catch (_) { }
+  }
+
+  function clearChallengeGuideSeen() {
+    _challengeGuideShownMarker = null;
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        sessionStorage.removeItem(CHALLENGE_GUIDE_KEY);
+      }
+    } catch (_) { }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.removeItem(CHALLENGE_GUIDE_KEY);
+      }
+    } catch (_) { }
+    try {
+      document.cookie = CHALLENGE_GUIDE_KEY + '=; path=/; Max-Age=0; SameSite=Lax';
+    } catch (_) { }
+  }
+
+  function clearSimulatorSessionStorage(iframeWin) {
+    try {
+      const st = iframeWin && iframeWin.sessionStorage;
+      if (!st) return;
+      const keepKeys = new Set([
+        'ktv_client_id',
+        CHALLENGE_GUIDE_KEY,
+        'ftc_consumed_iam_state'
+      ]);
+      const keysToRemove = [];
+      for (let i = 0; i < st.length; i++) {
+        const k = st.key(i);
+        if (k && !keepKeys.has(k)) keysToRemove.push(k);
+      }
+      keysToRemove.forEach(function (k) { st.removeItem(k); });
+    } catch (_) { }
+  }
+
+  function showChallengeGuideOnce(userId) {
+    const CHALLENGE_GUIDE_IMG = '/assets/challenge-guide.png';
+    const marker = sanitizeChallengeGuideMarker(userId);
+    if (hasSeenChallengeGuide(marker)) return;
+    markChallengeGuideSeen(marker);
     if (document.getElementById('challenge-guide-modal')) return;
 
     const previousFocus = document.activeElement;
@@ -2699,6 +2786,7 @@
           btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
         }
         startSessionHeartbeat();
+        showChallengeGuideOnce(user.technician_id);
         return loadCatalogWithOfflineFallback().then(function () {
           return _guestGuideMode ? null : user;
         });
@@ -2980,8 +3068,8 @@
       sessionStorage.removeItem('ftc_ac1000f_wan_PPPPassword');
       localStorage.removeItem('ftc_sim_wifi24');
       localStorage.removeItem('ftc_sim_wifi5g');
-      if (deviceIframe && deviceIframe.contentWindow && deviceIframe.contentWindow.sessionStorage) {
-        try { deviceIframe.contentWindow.sessionStorage.clear(); } catch (_) { }
+      if (deviceIframe && deviceIframe.contentWindow) {
+        clearSimulatorSessionStorage(deviceIframe.contentWindow);
       }
     } catch (e) { }
 
@@ -3492,11 +3580,9 @@
     window._sessionRuleCacheScope = null;
     window._ftc2gSaved = false;
 
-    try {
-      if (deviceIframe && deviceIframe.contentWindow && deviceIframe.contentWindow.sessionStorage) {
-        deviceIframe.contentWindow.sessionStorage.clear();
-      }
-    } catch (_) { }
+    if (deviceIframe && deviceIframe.contentWindow) {
+      clearSimulatorSessionStorage(deviceIframe.contentWindow);
+    }
 
     if (typeof window.vg2927Bai6Reset === 'function') {
       try { window.vg2927Bai6Reset(); } catch (error) { }
@@ -3578,6 +3664,8 @@
       resetEndpoints.add('/sim_ONT_be6500c/api/reset');
     } else if (normDev === 'be12000') {
       resetEndpoints.add('/sim_be12000/api/reset');
+    } else if (normDev === 'ax3000s_ap') {
+      resetEndpoints.add('/sim_ax3000s_ap/api/reset');
     } else if (normDev === 'ax1800gz') {
       resetEndpoints.add('/sim_ax1800gz/api/reset');
     } else if (normDev === 'be15000') {
@@ -3725,7 +3813,7 @@
       activeLesId === 'ac1000cv2-bai2' || activeLesId === 'LAB_AC1000CV2_02' ||
       activeLesId === 'ac1000cv2-bai3' || activeLesId === 'LAB_AC1000CV2_03'
     );
-    if (window._hasClickedSaveInGuide && activeLesId !== 'LAB_AX3000S_02' && !isAc1000cV2MultiStep) return;
+    if (window._hasClickedSaveInGuide && activeLesId !== 'LAB_AX3000S_02' && activeLesId !== 'LAB_AX3000S_AP_02' && !isAc1000cV2MultiStep) return;
     if (!_currentLesson) return;
 
     // NGOẠI LỆ ĐẶC BIỆT: Không xóa trắng các ô của bài DHCP (giữ nguyên dải IP/thông số mặc định có sẵn)
@@ -3744,11 +3832,11 @@
             d._ftcIsSaved === true ||
             (d.location && d.location.search && d.location.search.includes('save_success=1')) ||
             (d._ftcLastSaveInteraction && (d._ftcIsSaved === true || (d.location && d.location.search && d.location.search.includes('save_success=1')))) ||
-            (currentLessonId === 'LAB_AX3000S_02' && (d._ftc2gSaved === true || window._ftc2gSaved === true))
+            ((currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && (d._ftc2gSaved === true || window._ftc2gSaved === true))
           );
         } catch (e) { return false; }
       });
-      if ((isAnyDocSaved || (currentLessonId === 'LAB_AX3000S_02' && window._ftc2gSaved === true)) && !isAc1000cV2MultiStep) {
+      if ((isAnyDocSaved || ((currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && window._ftc2gSaved === true)) && !isAc1000cV2MultiStep) {
         window._hasClickedSaveInGuide = true;
         allDocs.forEach(d => {
           if (d.location && d.location.search && d.location.search.includes('save_success=1')) {
@@ -3764,7 +3852,7 @@
       const allDocs = getAllAccessibleDocuments(deviceIframe.contentWindow);
       allDocs.forEach(doc => {
         if (
-          (currentLessonId === 'LAB_AX3000S_02' && (doc._ftc2gSaved || window._ftc2gSaved)) ||
+          ((currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && (doc._ftc2gSaved || window._ftc2gSaved)) ||
           doc._ftcIsSaved === true ||
           (doc.location && doc.location.search && doc.location.search.includes('save_success=1')) ||
           (doc._ftcLastSaveInteraction && (doc._ftcIsSaved || (doc.location && doc.location.search && doc.location.search.includes('save_success=1'))))
@@ -4269,9 +4357,9 @@
         try {
           let els = Array.from(doc.querySelectorAll(rule.selector));
           if (els.length > 0) {
-            // Cho bài 2 AX3000S: Ràng buộc wifi_bw chỉ áp dụng cho băng tần 2.4G,
+            // Cho bài 2 AX3000S / AP AX3000S: Ràng buộc wifi_bw chỉ áp dụng cho băng tần 2.4G,
             // bỏ qua dropdown bandwidth của trang 5G để không bị xung đột với 80Mhz mặc định của 5G.
-            if (evaluatedLessonId === 'LAB_AX3000S_02' && rule.id === 'wifi_bw') {
+            if ((evaluatedLessonId === 'LAB_AX3000S_02' || evaluatedLessonId === 'LAB_AX3000S_AP_02') && rule.id === 'wifi_bw') {
               els = els.filter(el => {
                 let is5g = false;
                 try {
@@ -4302,7 +4390,7 @@
             elementFound = true;
             const isDocSaved = doc._ftcIsSaved || (doc.location && doc.location.search && doc.location.search.includes('save_success=1') && doc._ftcIsSaved !== false);
             const isSessionSaved = (window._hasClickedSaveInGuide === true && doc._ftcIsSaved !== false);
-            const isAx3000s2gSaved = evaluatedLessonId === 'LAB_AX3000S_02' && Boolean(doc._ftc2gSaved || window._ftc2gSaved);
+            const isAx3000s2gSaved = (evaluatedLessonId === 'LAB_AX3000S_02' || evaluatedLessonId === 'LAB_AX3000S_AP_02') && Boolean(doc._ftc2gSaved || window._ftc2gSaved);
             if (isDocSaved || isSessionSaved || isAx3000s2gSaved) isSaved = true;
 
             // Thiết bị ZTE (BE12000...) dùng template ẩn (#template_Internet) + các bản clone có hậu tố
@@ -4474,7 +4562,7 @@
           actualValue = cached.actualValue;
           isSaved = cached.isSaved;
           isMatch = cached.isMatch;
-        } else if (evaluatedLessonId === 'LAB_AX3000S_02') {
+        } else if (evaluatedLessonId === 'LAB_AX3000S_02' || evaluatedLessonId === 'LAB_AX3000S_AP_02') {
           // Fallback cho AX3000S bài 2: nếu đã bấm lưu 2.4G và simulator lưu vào SIM.RADIOS[0]
           for (const d of allDocs) {
             try {
@@ -4561,7 +4649,7 @@
         } else {
           const isActuallyInDom = allDocs.some(d => {
             try {
-              if (evaluatedLessonId === 'LAB_AX3000S_02' && rule.id === 'wifi_bw') {
+              if ((evaluatedLessonId === 'LAB_AX3000S_02' || evaluatedLessonId === 'LAB_AX3000S_AP_02') && rule.id === 'wifi_bw') {
                 const sel = d.querySelector(rule.selector);
                 if (!sel) return false;
                 let is5g = false;
@@ -6125,9 +6213,9 @@
     if (!window._ftcMkApplyOnly) {
       window._hasClickedSaveInGuide = true;
     }
-    if (currentLessonId === 'LAB_AX3000S_02') {
+    if (currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') {
       const simDoc = simWin ? simWin.document : (deviceIframe ? deviceIframe.contentDocument : null);
-      const is2g = (modalTitle === 'wlanBasicSetting2g') || (simDoc && (
+      const is2g = (modalTitle === 'wlanBasicSetting2g' || modalTitle === 'ax3000s_ap_wlanBasicSetting2g') || (simDoc && (
         Boolean(simDoc.querySelector && (simDoc.querySelector('[id="11n_BandWidth"]') || simDoc.getElementById('11n_BandWidth') || (function(){ try { return simDoc.querySelector('#11n_BandWidth'); } catch(e){ return null; } })())) ||
         (simDoc.location && ((simDoc.location.href && simDoc.location.href.toLowerCase().includes('wlanbasicsetting2g')) || (simDoc.location.hash && simDoc.location.hash.toLowerCase().includes('wlanbasicsetting2g')))) ||
         Boolean(simDoc.querySelector && simDoc.querySelector('.skpage-title') && simDoc.querySelector('.skpage-title').textContent.includes('2.4G'))
@@ -6140,7 +6228,9 @@
             const sEl = simDoc.querySelector('#Txt_SSID, input[name="Txt_SSID"]');
             const pEl = simDoc.querySelector('#Pwd_WpaPsk, input[name="Pwd_WpaPsk"]');
             const bEl = simDoc.querySelector('#Sel_BandWidth, select[name="Sel_BandWidth"]');
-            const lessonKey = 'ax3000s:LAB_AX3000S_02';
+            const lessonKey = (currentLessonId === 'LAB_AX3000S_AP_02')
+              ? 'ax3000s_ap:LAB_AX3000S_AP_02'
+              : 'ax3000s:LAB_AX3000S_02';
             if (!window._sessionRuleCache) window._sessionRuleCache = {};
             window._sessionRuleCacheScope = lessonKey;
             if (sEl && sEl.value) {
@@ -6160,7 +6250,7 @@
         window._ftc2gSaved = true;
       }
     }
-    if (currentLessonId === 'LAB_AX3000S_05') {
+    if (currentLessonId === 'LAB_AX3000S_05' || currentLessonId === 'LAB_AX3000S_AP_05') {
       const simDoc = simWin ? simWin.document : (deviceIframe ? deviceIframe.contentDocument : null);
       if (simDoc) {
         simDoc._ftcIsSaved = true;
@@ -6171,7 +6261,9 @@
           const startEl = simDoc.querySelector('#dhcpEthStart');
           const endEl = simDoc.querySelector('#dhcpEthEnd');
           const leaseEl = simDoc.querySelector('#dhcpLeasedTime');
-          const lessonKey = 'ax3000s:LAB_AX3000S_05';
+          const lessonKey = (currentLessonId === 'LAB_AX3000S_AP_05')
+            ? 'ax3000s_ap:LAB_AX3000S_AP_05'
+            : 'ax3000s:LAB_AX3000S_05';
           if (!window._sessionRuleCache) window._sessionRuleCache = {};
           window._sessionRuleCacheScope = lessonKey;
           if (ipEl && ipEl.value) {
@@ -6303,10 +6395,13 @@
   window.addEventListener('message', function (e) {
     if (e.data && e.data.type === 'FTC_SAVE_SUCCESS') {
       window._hasClickedSaveInGuide = true;
-      if (e.data.source === 'ax3000s_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_02') {
+      if (e.data.source === 'ax3000s_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_02' ||
+          e.data.source === 'ax3000s_ap_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_AP_02') {
         window._ftc2gSaved = true;
         if (e.data.data) {
-          const lessonKey = 'ax3000s:LAB_AX3000S_02';
+          const lessonKey = (e.data.source === 'ax3000s_ap_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_AP_02')
+            ? 'ax3000s_ap:LAB_AX3000S_AP_02'
+            : 'ax3000s:LAB_AX3000S_02';
           if (!window._sessionRuleCache) window._sessionRuleCache = {};
           window._sessionRuleCacheScope = lessonKey;
           if (e.data.data.ssid) {
@@ -6323,9 +6418,12 @@
           }
         }
       }
-      if (e.data.source === 'ax3000s_lancfgv4' || currentLessonId === 'LAB_AX3000S_05') {
+      if (e.data.source === 'ax3000s_lancfgv4' || currentLessonId === 'LAB_AX3000S_05' ||
+          e.data.source === 'ax3000s_ap_lancfgv4' || currentLessonId === 'LAB_AX3000S_AP_05') {
         if (e.data.data) {
-          const lessonKey = 'ax3000s:LAB_AX3000S_05';
+          const lessonKey = (e.data.source === 'ax3000s_ap_lancfgv4' || currentLessonId === 'LAB_AX3000S_AP_05')
+            ? 'ax3000s_ap:LAB_AX3000S_AP_05'
+            : 'ax3000s:LAB_AX3000S_05';
           if (!window._sessionRuleCache) window._sessionRuleCache = {};
           window._sessionRuleCacheScope = lessonKey;
           const d = e.data.data;
@@ -6341,7 +6439,8 @@
         const allDocs = getAllAccessibleDocuments(deviceIframe.contentWindow);
         allDocs.forEach(d => {
           d._ftcIsSaved = true;
-          if (e.data.source === 'ax3000s_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_02') {
+          if (e.data.source === 'ax3000s_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_02' ||
+              e.data.source === 'ax3000s_ap_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_AP_02') {
             d._ftc2gSaved = true;
           }
         });

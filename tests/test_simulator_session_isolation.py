@@ -455,6 +455,76 @@ class SimulatorSessionIsolationTests(unittest.TestCase):
             vg_store.USER_CONFIGS.pop(f"ktv_mob_vg_{i}", None)
             vg_store._USER_LAST_SEEN.pop(f"ktv_mob_vg_{i}", None)
 
+    def test_ax3000s_ap_multi_ktv_isolation_and_reset(self):
+        import simulators.ax3000s_ap.src.config_store as ap_cs
+        import simulators.ax3000s_ap.src.server as ap_srv
+
+        ktv_a = "ktv_ax3000s_ap_A"
+        ktv_b = "ktv_ax3000s_ap_B"
+        try:
+            ap_cs.reset_user_store(ktv_a)
+            ap_cs.reset_user_store(ktv_b)
+
+            ap_cs.bind_user(ktv_a)
+            ap_cs.STORE.handle_ubus(
+                "rtweb.wifi",
+                "wlanBasicSet",
+                {"bss": [{"band": "2.4G", "index": 1, "ssid": "FPT_AP_KTV_A"}]},
+            )
+            ap_cs.STORE.handle_ubus("rtweb.lancfg", "setLanCfg", {"ipaddr": "192.168.50.1"})
+
+            ap_cs.bind_user(ktv_b)
+            ap_cs.STORE.handle_ubus(
+                "rtweb.wifi",
+                "wlanBasicSet",
+                {"bss": [{"band": "2.4G", "index": 1, "ssid": "FPT_AP_KTV_B"}]},
+            )
+            ap_cs.STORE.handle_ubus("rtweb.lancfg", "setLanCfg", {"ipaddr": "192.168.60.1"})
+
+            ap_cs.bind_user(ktv_a)
+            bss_a = ap_cs.STORE.handle_ubus("rtweb.wifi", "wlanBasicGet", {"band": "2.4G"})["result"][1]["bss"]
+            lan_a = ap_cs.STORE.handle_ubus("rtweb.lancfg", "getLanCfg", {})["result"][1]
+            self.assertEqual(bss_a[0]["ssid"], "FPT_AP_KTV_A")
+            self.assertEqual(lan_a["ipaddr"], "192.168.50.1")
+
+            ap_cs.bind_user(ktv_b)
+            bss_b = ap_cs.STORE.handle_ubus("rtweb.wifi", "wlanBasicGet", {"band": "2.4G"})["result"][1]["bss"]
+            lan_b = ap_cs.STORE.handle_ubus("rtweb.lancfg", "getLanCfg", {})["result"][1]
+            self.assertEqual(bss_b[0]["ssid"], "FPT_AP_KTV_B")
+            self.assertEqual(lan_b["ipaddr"], "192.168.60.1")
+
+            # Handler session scoping: resetting KTV-A must not wipe KTV-B
+            h_a = ap_srv.H.__new__(ap_srv.H)
+            h_a.headers = {"X-KTV-Session-ID": ktv_a}
+            h_a.path = "/api/reset"
+            self.assertEqual(h_a._client_key(), ktv_a)
+            sid_a, _ = h_a._get_or_create_session(ktv_a)
+
+            h_b = ap_srv.H.__new__(ap_srv.H)
+            h_b.headers = {"X-KTV-Session-ID": ktv_b}
+            h_b.path = "/cgi-bin/luci/"
+            sid_b, _ = h_b._get_or_create_session(ktv_b)
+
+            h_a._reset_client_session(ktv_a)
+            self.assertNotIn(sid_a, ap_srv.SESSIONS)
+            self.assertIn(sid_b, ap_srv.SESSIONS)
+
+            ap_cs.bind_user(ktv_a)
+            bss_a_after = ap_cs.STORE.handle_ubus("rtweb.wifi", "wlanBasicGet", {"band": "2.4G"})["result"][1]["bss"]
+            self.assertNotEqual(bss_a_after[0]["ssid"], "FPT_AP_KTV_A")
+
+            ap_cs.bind_user(ktv_b)
+            bss_b_after = ap_cs.STORE.handle_ubus("rtweb.wifi", "wlanBasicGet", {"band": "2.4G"})["result"][1]["bss"]
+            lan_b_after = ap_cs.STORE.handle_ubus("rtweb.lancfg", "getLanCfg", {})["result"][1]
+            self.assertEqual(bss_b_after[0]["ssid"], "FPT_AP_KTV_B")
+            self.assertEqual(lan_b_after["ipaddr"], "192.168.60.1")
+        finally:
+            ap_cs.reset_user_store(ktv_a)
+            ap_cs.reset_user_store(ktv_b)
+            with ap_srv.SESSION_LOCK:
+                for k in [sid for sid, sess in ap_srv.SESSIONS.items() if sess.get("client_key") in (ktv_a, ktv_b)]:
+                    ap_srv.SESSIONS.pop(k, None)
+
 
 if __name__ == "__main__":
     unittest.main()
