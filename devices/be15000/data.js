@@ -1,11 +1,11 @@
 /**
  * devices/be15000/data.js — Cấu hình chung cho BE15000
- * Bài học chi tiết: devices/be15000/lessons/bai1.js (Xem thiết bị AP BE1500)
+ * Bài học chi tiết: devices/be15000/lessons/bai1.js (Xem thiết bị AP BE15000Z)
  */
 
 window.DEVICE_BE15000 = {
   id: 'be15000',
-  name: 'AP BE1500Z',
+  name: 'AP BE15000Z',
   shortName: 'BE15000',
   type: 'AP',
   port: 8080,

@@ -194,6 +194,9 @@ const be12000 = context.DEVICES.find((item) => item.id === 'be12000');
 const be15000 = context.DEVICES.find((item) => item.id === 'be15000');
 assert.ok(be12000?.categories.flatMap((category) => category.lessons || []).length >= 6);
 assert.equal(be15000?.categories.flatMap((category) => category.lessons || []).length, 1);
+assert.equal(be12000.name, 'ONT BE12000Z');
+assert.equal(be15000.name, 'AP BE15000Z');
+assert.equal(be15000.categories[0].lessons[0].title, 'Xem thiết bị AP BE15000Z');
 
 const expectedLessonCounts = {
   ac1000f: 6,

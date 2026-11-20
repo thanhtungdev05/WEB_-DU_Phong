@@ -4819,10 +4819,11 @@
       if (gmIcon) gmIcon.textContent = '🎉';
       if (gmTitle) gmTitle.textContent = isNoConfigDevice() ? 'KẾT QUẢ: HOÀN THÀNH' : 'KẾT QUẢ: ĐẠT';
       if (isNoConfigDevice()) {
-        if (gmSubtitle) gmSubtitle.textContent = 'Đã ghi nhận khảo sát thiết bị ONT BE15000 thành công!';
+        const deviceLabel = (device && device.name) ? device.name : 'AP BE15000Z';
+        if (gmSubtitle) gmSubtitle.textContent = `Đã ghi nhận khảo sát thiết bị ${deviceLabel} thành công!`;
         if (gmStatusBox) gmStatusBox.className = 'gm-status-box';
         if (gmStatusTitle) gmStatusTitle.textContent = '✔ ĐÃ HOÀN THÀNH XEM THIẾT BỊ';
-        if (gmStatusDesc) gmStatusDesc.textContent = 'Đã lưu kết quả khảo sát thiết bị ONT BE15000 vào hệ thống dashboard.';
+        if (gmStatusDesc) gmStatusDesc.textContent = `Đã lưu kết quả khảo sát thiết bị ${deviceLabel} vào hệ thống dashboard.`;
       } else {
         if (gmSubtitle) gmSubtitle.textContent = 'Chúc mừng bạn đã cấu hình chính xác bài thực hành!';
         if (gmStatusBox) gmStatusBox.className = 'gm-status-box';

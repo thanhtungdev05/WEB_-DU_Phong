@@ -43,6 +43,23 @@ class MigrationImmutabilityTests(unittest.TestCase):
         self.assertNotIn("schema_migrations", sql.lower())
         self.assertNotRegex(sql, r"(?i)\b(delete|drop|truncate)\b")
 
+    def test_be12000z_and_be15000z_display_name_correction_is_forward_only(self):
+        correction = MIGRATIONS / "068_correct_be12000z_and_be15000z_display_names.sql"
+        raw = correction.read_bytes()
+        self.assertNotIn(b"\r", raw)
+        sql = raw.decode("utf-8")
+        self.assertIn("device_name = 'ONT BE12000Z'", sql)
+        self.assertIn("model = 'BE12000Z'", sql)
+        self.assertIn("device_name = 'AP BE15000Z'", sql)
+        self.assertIn("model = 'BE15000Z'", sql)
+        self.assertIn("lab_name = 'Xem thiết bị AP BE15000Z'", sql)
+        self.assertIn("DEV_BE12000", sql)
+        self.assertIn("DEV_BE15000", sql)
+        self.assertIn("be15-bai1", sql)
+        self.assertIn("timer_sessions", sql)
+        self.assertNotIn("schema_migrations", sql.lower())
+        self.assertNotRegex(sql, r"(?i)\b(delete|drop|truncate)\b")
+
 
 if __name__ == "__main__":
     unittest.main()
