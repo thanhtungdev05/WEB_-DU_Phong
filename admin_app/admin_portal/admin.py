@@ -171,14 +171,32 @@ class TerminationFilter(admin.SimpleListFilter):
         return queryset
 
 
+class AccessBlockFilter(admin.SimpleListFilter):
+    title = 'Truy cập web'
+    parameter_name = 'access_status'
+
+    def lookups(self, request, model_admin):
+        return [
+            ('allowed', 'Theo IAM'),
+            ('blocked', 'Đã khóa thủ công'),
+        ]
+
+    def queryset(self, request, queryset):
+        if self.value() == 'allowed':
+            return queryset.filter(is_access_blocked=False)
+        if self.value() == 'blocked':
+            return queryset.filter(is_access_blocked=True)
+        return queryset
+
+
 @admin.register(FtcUser)
 class FtcUserAdmin(admin.ModelAdmin):
     list_display = [
         'display_name', 'employee_id', 'email', 'role',
         'unit_name', 'region_badge', 'branch_badge', 'assigned_classes_badge',
-        'employment_status_badge', 'last_login_at',
+        'employment_status_badge', 'access_status_badge', 'last_login_at',
     ]
-    list_filter = ['role', TerminationFilter, 'unit__region']
+    list_filter = ['role', TerminationFilter, AccessBlockFilter, 'unit__region']
     # Email remains visible and clickable when display_name has not been set.
     list_display_links = ['display_name', 'email']
     search_fields = ['email', 'display_name', 'employee_id',
@@ -193,6 +211,7 @@ class FtcUserAdmin(admin.ModelAdmin):
         'employee_source', 'employee_seed_batch', 'employee_synced_at',
         'unit_code', 'unit_name', 'region',
         'region_code', 'dashboard_region', 'class_code',
+        'access_blocked_at',
     ]
     fieldsets = [
         ('Thông tin cơ bản', {
@@ -205,8 +224,11 @@ class FtcUserAdmin(admin.ModelAdmin):
         ('Đơn vị & Khu vực', {
             'fields': ('unit', 'unit_code', 'unit_name', 'region')
         }),
-        ('Trạng thái công việc', {
+        ('Trạng thái nhân sự HR (báo cáo & quyền quản trị)', {
             'fields': ('is_terminated', 'termination_date', 'termination_reason')
+        }),
+        ('Khóa truy cập web khẩn cấp (độc lập với Import HR)', {
+            'fields': ('is_access_blocked', 'access_blocked_at', 'access_blocked_reason')
         }),
         ('Metadata hệ thống', {
             'classes': ('collapse',),
@@ -271,6 +293,15 @@ class FtcUserAdmin(admin.ModelAdmin):
             obj.region = None
             obj.region_code = None
             obj.dashboard_region = None
+        if not obj.is_terminated:
+            obj.termination_date = None
+            obj.termination_reason = None
+        if obj.is_access_blocked:
+            if obj.access_blocked_at is None:
+                obj.access_blocked_at = timezone.now()
+        else:
+            obj.access_blocked_at = None
+            obj.access_blocked_reason = None
         super().save_model(request, obj, form, change)
         LabAssignment.objects.filter(enrollment__user_id=obj.user_id).update(
             unit_snapshot_id=obj.unit_id,
@@ -304,6 +335,18 @@ class FtcUserAdmin(admin.ModelAdmin):
         )
     employment_status_badge.short_description = 'Trạng thái'
 
+    def access_status_badge(self, obj):
+        if obj.is_access_blocked:
+            return format_html(
+                '<span style="background:#dc2626;color:#fff;padding:2px 8px;'
+                'border-radius:4px;font-size:12px;">Đã khóa thủ công</span>'
+            )
+        return format_html(
+            '<span style="background:#059669;color:#fff;padding:2px 8px;'
+            'border-radius:4px;font-size:12px;">Theo IAM</span>'
+        )
+    access_status_badge.short_description = 'Truy cập web'
+
     @admin.action(description='Chỉnh sửa user đã chọn', permissions=['change'])
     def edit_selected_user(self, request, queryset):
         selected_users = list(queryset[:2])
@@ -332,7 +375,8 @@ class FtcUserAdmin(admin.ModelAdmin):
     actions = ['edit_selected_user', _make_csv_export('users',
                ['employee_id', 'display_name', 'email', 'role_id',
                 'unit_code', 'unit_name', 'dashboard_region',
-                'class_code', 'is_terminated', 'last_login_at'])]
+                'class_code', 'is_terminated', 'is_access_blocked',
+                'last_login_at'])]
 
 
 # ===========================================================

@@ -60,6 +60,18 @@ class MigrationImmutabilityTests(unittest.TestCase):
         self.assertNotIn("schema_migrations", sql.lower())
         self.assertNotRegex(sql, r"(?i)\b(delete|drop|truncate)\b")
 
+    def test_user_manual_access_block_is_forward_only(self):
+        migration = MIGRATIONS / "069_user_manual_access_block.sql"
+        raw = migration.read_bytes()
+        self.assertNotIn(b"\r", raw)
+        sql = raw.decode("utf-8")
+        self.assertIn("ADD COLUMN IF NOT EXISTS is_access_blocked BOOLEAN NOT NULL DEFAULT FALSE", sql)
+        self.assertIn("ADD COLUMN IF NOT EXISTS access_blocked_at TIMESTAMPTZ", sql)
+        self.assertIn("ADD COLUMN IF NOT EXISTS access_blocked_reason TEXT", sql)
+        self.assertIn("idx_users_access_blocked", sql)
+        self.assertNotIn("schema_migrations", sql.lower())
+        self.assertNotRegex(sql, r"(?i)\b(delete|drop|truncate)\b")
+
 
 if __name__ == "__main__":
     unittest.main()

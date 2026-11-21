@@ -359,6 +359,8 @@ function mock_bypass_user(): array
         'role_name' => 'Nhà phát triển',
         'is_admin' => true,
         'can_export_reports' => true,
+        'is_terminated' => false,
+        'is_access_blocked' => false,
         'display_name' => 'KTV DEV (Bypass Mode)',
         'iam_subject' => 'dev-bypass-admin',
         'last_login_at' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
@@ -431,6 +433,23 @@ function role_can_export_reports(array $user): bool
     return user_role_definition($user)['can_export_reports'];
 }
 
+function user_is_access_blocked(array $user): bool
+{
+    return database_boolean($user['is_access_blocked'] ?? false);
+}
+
+function user_has_active_admin_access(array $user): bool
+{
+    return role_is_admin($user)
+        && !database_boolean($user['is_terminated'] ?? false)
+        && !user_is_access_blocked($user);
+}
+
+function user_can_export_reports_access(array $user): bool
+{
+    return user_has_active_admin_access($user) && role_can_export_reports($user);
+}
+
 function is_dev_bypass_session(): bool
 {
     return dev_bypass_enabled() && (($_SESSION['iam_subject'] ?? null) === 'dev-bypass-admin');
@@ -469,9 +488,9 @@ function require_user(): array
         unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
         fail(401, 'auth/unauthenticated', 'Session user no longer exists.');
     }
-    if (database_boolean($user['is_terminated'] ?? false)) {
+    if (user_is_access_blocked($user)) {
         unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
-        fail(403, 'auth/account-inactive', 'This employee account is no longer active.');
+        fail(403, 'auth/account-inactive', 'This account has been blocked from accessing the system.');
     }
     return $user;
 }
@@ -483,7 +502,7 @@ function require_admin(): array
     }
 
     $user = require_user();
-    if (!role_is_admin($user)) {
+    if (!user_has_active_admin_access($user)) {
         if (dev_bypass_enabled()) {
             return mock_bypass_user();
         }
@@ -495,10 +514,10 @@ function require_admin(): array
 function require_report_export(?array $user = null): array
 {
     $user = $user ?? require_admin();
-    if (!role_is_admin($user)) {
+    if (!user_has_active_admin_access($user)) {
         fail(403, 'permission-denied', 'Admin permission is required.');
     }
-    if (!role_can_export_reports($user)) {
+    if (!user_can_export_reports_access($user)) {
         fail(403, 'report-export-forbidden', 'Only the DEV role can export reports.');
     }
     return $user;
@@ -539,12 +558,16 @@ function safe_datetime(?string $value): ?string
 
 const USER_COLUMNS = 'user_id, email, display_name, role, last_login_at, iam_profile,
     employee_id, job_title, training_start_date, training_end_date, class_code,
-    is_terminated, termination_date, termination_reason, unit_id, unit_code, unit_name,
+    is_terminated, termination_date, termination_reason,
+    is_access_blocked, access_blocked_at, access_blocked_reason,
+    unit_id, unit_code, unit_name,
     region_code, dashboard_region, region_id, employee_source,
     employee_seed_batch, employee_synced_at, created_at, updated_at';
 const AUTH_USER_COLUMNS = 'user_id, email, display_name, role, last_login_at,
     employee_id, job_title, training_start_date, training_end_date, class_code,
-    is_terminated, termination_date, termination_reason, unit_id, unit_code, unit_name,
+    is_terminated, termination_date, termination_reason,
+    is_access_blocked, access_blocked_at, access_blocked_reason,
+    unit_id, unit_code, unit_name,
     region_code, dashboard_region, region_id, created_at, updated_at';
 const LOGIN_LOG_COLUMNS = 'id, created_at, event_type, user_id, employee_id, display_name, email, role, iam_subject, ip_address, user_agent, session_id_hash';
 
@@ -580,6 +603,12 @@ function user_response(?array $row): ?array
         return null;
     }
     $role = user_role_definition($row);
+    $isTerminated = database_boolean($row['is_terminated'] ?? false);
+    $isAccessBlocked = database_boolean($row['is_access_blocked'] ?? false);
+    $hasActiveAdmin = $role['is_admin'] && !$isTerminated && !$isAccessBlocked;
+    $hasActiveExport = $hasActiveAdmin && $role['can_export_reports'];
+    $accessBlockedAt = safe_datetime($row['access_blocked_at'] ?? null);
+    $accessBlockedReason = $row['access_blocked_reason'] ?? null;
     return [
         'id' => $row['user_id'],
         'userId' => $row['user_id'],
@@ -588,14 +617,14 @@ function user_response(?array $row): ?array
         'role' => $role['role_code'],
         'roleName' => $role['role_name'],
         'role_name' => $role['role_name'],
-        'isAdmin' => $role['is_admin'],
-        'is_admin' => $role['is_admin'],
-        'canExportReports' => $role['can_export_reports'],
-        'can_export_reports' => $role['can_export_reports'],
+        'isAdmin' => $hasActiveAdmin,
+        'is_admin' => $hasActiveAdmin,
+        'canExportReports' => $hasActiveExport,
+        'can_export_reports' => $hasActiveExport,
         'permissions' => [
-            'admin' => $role['is_admin'],
-            'exportReports' => $role['can_export_reports'],
-            'export_reports' => $role['can_export_reports'],
+            'admin' => $hasActiveAdmin,
+            'exportReports' => $hasActiveExport,
+            'export_reports' => $hasActiveExport,
         ],
         'displayName' => $row['display_name'] ?? null,
         'display_name' => $row['display_name'] ?? null,
@@ -613,12 +642,18 @@ function user_response(?array $row): ?array
         'class_name' => $row['class_name'] ?? null,
         'sourceClassCode' => $row['source_class_code'] ?? ($row['class_code'] ?? null),
         'source_class_code' => $row['source_class_code'] ?? ($row['class_code'] ?? null),
-        'isTerminated' => database_boolean($row['is_terminated'] ?? false),
-        'is_terminated' => database_boolean($row['is_terminated'] ?? false),
+        'isTerminated' => $isTerminated,
+        'is_terminated' => $isTerminated,
         'terminationDate' => $row['termination_date'] ?? null,
         'termination_date' => $row['termination_date'] ?? null,
         'terminationReason' => $row['termination_reason'] ?? null,
         'termination_reason' => $row['termination_reason'] ?? null,
+        'isAccessBlocked' => $isAccessBlocked,
+        'is_access_blocked' => $isAccessBlocked,
+        'accessBlockedAt' => $accessBlockedAt,
+        'access_blocked_at' => $accessBlockedAt,
+        'accessBlockedReason' => $accessBlockedReason,
+        'access_blocked_reason' => $accessBlockedReason,
         'unitCode' => $row['unit_code'] ?? null,
         'unit_code' => $row['unit_code'] ?? null,
         'unitName' => $row['unit_name'] ?? null,
@@ -854,7 +889,7 @@ function find_active_session_user(): ?array
         report_exception($exception, 'iam-callback-session-check');
         return null;
     }
-    if (!$user || database_boolean($user['is_terminated'] ?? false)) {
+    if (!$user || user_is_access_blocked($user)) {
         unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
         return null;
     }
@@ -938,7 +973,7 @@ function handle_auth(array $segments, string $method): void
         } elseif (current_email()) {
             $user = find_user((string)current_email(), true);
         }
-        if ($user && database_boolean($user['is_terminated'] ?? false)) {
+        if ($user && user_is_access_blocked($user)) {
             unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
             $user = null;
         }
@@ -1031,12 +1066,12 @@ function process_iam_callback(): void
         fail_or_redirect_iam_callback(401, 'iam/login-failed', 'Unable to complete IAM sign-in. Please start login again.');
     }
 
-    if (database_boolean($user['is_terminated'] ?? false)) {
+    if (user_is_access_blocked($user)) {
         unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
         if (is_browser_navigation_request()) {
             redirect_to(iam_login_page_url('auth/account-inactive'));
         }
-        fail(403, 'auth/account-inactive', 'This employee account is no longer active.');
+        fail(403, 'auth/account-inactive', 'This account has been blocked from accessing the system.');
     }
 
     session_regenerate_id(true);
@@ -1202,7 +1237,7 @@ function handle_users(array $segments, string $method): void
     }
 
     if ($email && $method === 'GET') {
-        if (!role_is_admin($current) && $current['email'] !== $email) {
+        if (!user_has_active_admin_access($current) && $current['email'] !== $email) {
             fail(403, 'permission-denied', 'You can only read your own user profile.');
         }
         $user = find_user($email);
@@ -1230,6 +1265,8 @@ function handle_users(array $segments, string $method): void
                        FROM users u
                        JOIN roles r ON r.role_code = u.role
                       WHERE r.is_admin = TRUE
+                        AND u.is_terminated = FALSE
+                        AND u.is_access_blocked = FALSE
                       ORDER BY u.user_id
                       FOR UPDATE OF u'
                 )
@@ -1250,7 +1287,7 @@ function handle_users(array $segments, string $method): void
                 $pdo->commit();
                 respond(['item' => user_response($target)]);
             }
-            if (role_is_admin($target) && !$newRoleDefinition['is_admin'] && count($adminIds) <= 1) {
+            if (user_has_active_admin_access($target) && !$newRoleDefinition['is_admin'] && count($adminIds) <= 1) {
                 $pdo->rollBack();
                 fail(409, 'last-admin', 'The last administrator cannot be demoted.');
             }
@@ -2428,7 +2465,7 @@ function handle_roster_update(string $employeeId): void
             'class_code' => optional_text($input, 'classCode', 50)
                 ?? optional_text($input, 'class_code', 50)
                 ?? ($existing['class_code'] ?? null),
-            'is_terminated' => $isTerminated,
+            'is_terminated' => $isTerminated ? 'true' : 'false',
             'termination_date' => $terminationDate,
             'termination_reason' => $terminationReason,
             'unit_id' => $unitId,

@@ -42,7 +42,7 @@
     'iam/invalid-profile': 'Tài khoản IAM thiếu thông tin bắt buộc (email hoặc mã nhân viên). Vui lòng liên hệ quản trị viên.',
     'iam/identity-conflict': 'Email và mã nhân viên của bạn đang bị trùng/không khớp với dữ liệu trong hệ thống. Vui lòng liên hệ quản trị viên.',
     'iam/upsert-failed': 'Không thể khởi tạo tài khoản từ IAM. Vui lòng thử lại hoặc liên hệ quản trị viên.',
-    'auth/account-inactive': 'Tài khoản này đã ngừng hoạt động. Vui lòng liên hệ quản trị viên.',
+    'auth/account-inactive': 'Tài khoản này đã bị quản trị viên khóa quyền truy cập. Vui lòng liên hệ quản trị viên.',
     'session-expired': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
   };
 

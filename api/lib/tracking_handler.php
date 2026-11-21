@@ -9,8 +9,8 @@ function verify_tracking_access(): ?array
 
     if (function_exists('current_user_id') && (current_user_id() || current_email())) {
         $user = require_user();
-        if (database_boolean($user['is_terminated'] ?? false)) {
-            fail(403, 'tracking/user-terminated', 'This user is no longer active.');
+        if (database_boolean($user['is_access_blocked'] ?? false)) {
+            fail(403, 'tracking/user-blocked', 'This account has been blocked from accessing the system.');
         }
         return $user;
     }
@@ -603,6 +603,7 @@ function handle_tracking(array $segments, string $method): void
                        roster.email,
                        roster.display_name,
                        roster.is_terminated,
+                       roster.is_access_blocked,
                        input.technician_id IS NOT NULL
                            AND roster.employee_id = input.technician_id AS employee_match,
                        input.email IS NOT NULL
@@ -646,8 +647,8 @@ function handle_tracking(array $segments, string $method): void
             $resolvedUserId = is_array($trackingActor) ? (string)$trackingActor['user_id'] : $matchedUserId;
             if ($resolvedUserId && isset($usersById[$resolvedUserId])) {
                 $canonicalUser = $usersById[$resolvedUserId];
-                if (database_boolean($canonicalUser['is_terminated'] ?? false)) {
-                    fail(403, 'tracking/user-terminated', 'This user is no longer active.');
+                if (database_boolean($canonicalUser['is_access_blocked'] ?? false)) {
+                    fail(403, 'tracking/user-blocked', 'This account has been blocked from accessing the system.');
                 }
                 $timer['technician_id'] = (string)($canonicalUser['employee_id'] ?: $timer['technician_id']);
                 $timer['email'] = (string)($canonicalUser['email'] ?: $timer['email']);
