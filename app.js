@@ -2659,7 +2659,6 @@
       const btnIamLogout = document.getElementById('btn-iam-logout');
       if (btnIamLogout) {
         btnIamLogout.addEventListener('click', function () {
-          clearChallengeGuideSeen();
           fetch('/api/index.php/auth/logout', { method: 'POST', credentials: 'include' })
             .then(function () {
               window.location.href = '/login/index.html';
@@ -2709,83 +2708,12 @@
     return _currentUser;
   }
 
-  // ── Popup hướng dẫn thực hiện Challenge (hiện 1 lần mỗi phiên đăng nhập) ──
-  const CHALLENGE_GUIDE_KEY = 'ftc_challenge_guide_seen';
-  let _challengeGuideShownMarker = null;
-
-  function sanitizeChallengeGuideMarker(userId) {
-    return String(userId || 'user').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'user';
-  }
-
-  function readChallengeGuideCookie() {
-    try {
-      const cookies = String(document.cookie || '').split(';');
-      for (let i = 0; i < cookies.length; i++) {
-        const part = cookies[i].trim();
-        if (part.indexOf(CHALLENGE_GUIDE_KEY + '=') === 0) {
-          return decodeURIComponent(part.slice(CHALLENGE_GUIDE_KEY.length + 1));
-        }
-      }
-    } catch (_) { }
-    return '';
-  }
-
-  function hasSeenChallengeGuide(marker) {
-    if (_challengeGuideShownMarker === marker) return true;
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage && sessionStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) {
-        return true;
-      }
-    } catch (_) { }
-    try {
-      if (typeof localStorage !== 'undefined' && localStorage && localStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) {
-        return true;
-      }
-    } catch (_) { }
-    return readChallengeGuideCookie() === marker;
-  }
-
-  function markChallengeGuideSeen(marker) {
-    _challengeGuideShownMarker = marker;
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
-        sessionStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
-      }
-    } catch (_) { }
-    try {
-      if (typeof localStorage !== 'undefined' && localStorage) {
-        localStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
-      }
-    } catch (_) { }
-    try {
-      document.cookie = CHALLENGE_GUIDE_KEY + '=' + encodeURIComponent(marker) + '; path=/; SameSite=Lax';
-    } catch (_) { }
-  }
-
-  function clearChallengeGuideSeen() {
-    _challengeGuideShownMarker = null;
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
-        sessionStorage.removeItem(CHALLENGE_GUIDE_KEY);
-      }
-    } catch (_) { }
-    try {
-      if (typeof localStorage !== 'undefined' && localStorage) {
-        localStorage.removeItem(CHALLENGE_GUIDE_KEY);
-      }
-    } catch (_) { }
-    try {
-      document.cookie = CHALLENGE_GUIDE_KEY + '=; path=/; Max-Age=0; SameSite=Lax';
-    } catch (_) { }
-  }
-
   function clearSimulatorSessionStorage(iframeWin) {
     try {
       const st = iframeWin && iframeWin.sessionStorage;
       if (!st) return;
       const keepKeys = new Set([
         'ktv_client_id',
-        CHALLENGE_GUIDE_KEY,
         'ftc_consumed_iam_state'
       ]);
       const keysToRemove = [];
@@ -2795,73 +2723,6 @@
       }
       keysToRemove.forEach(function (k) { st.removeItem(k); });
     } catch (_) { }
-  }
-
-  function showChallengeGuideOnce(userId) {
-    const CHALLENGE_GUIDE_IMG = '/assets/challenge-guide.png';
-    const marker = sanitizeChallengeGuideMarker(userId);
-    if (hasSeenChallengeGuide(marker)) return;
-    markChallengeGuideSeen(marker);
-    if (document.getElementById('challenge-guide-modal')) return;
-
-    const previousFocus = document.activeElement;
-    const overlay = document.createElement('div');
-    overlay.id = 'challenge-guide-modal';
-    overlay.className = 'challenge-guide-overlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'Hướng dẫn cách thức thực hiện challenge');
-    overlay.innerHTML = `
-      <div class="challenge-guide-box">
-        <button type="button" class="challenge-guide-close" aria-label="Đóng hướng dẫn">&times;</button>
-        <img src="${CHALLENGE_GUIDE_IMG}" alt="Cách thức thực hiện challenge" class="challenge-guide-img">
-        <div class="challenge-guide-actions">
-          <button type="button" class="challenge-guide-ok">Đã hiểu, bắt đầu</button>
-        </div>
-      </div>`;
-
-    function close() {
-      document.removeEventListener('keydown', onKey);
-      overlay.remove();
-      if (previousFocus && typeof previousFocus.focus === 'function') {
-        try { previousFocus.focus(); } catch (_) { }
-      }
-    }
-    function onKey(e) { if (e.key === 'Escape') close(); }
-
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
-    overlay.querySelector('.challenge-guide-close').addEventListener('click', close);
-    overlay.querySelector('.challenge-guide-ok').addEventListener('click', function () {
-      // Chuyển thẳng vào thiết bị ONT AX3000HV2 (không đổi nếu đang làm bài dở và người dùng từ chối rời đi).
-      const target = 'ax3000hv2';
-      const alreadyThere = normalizeDeviceId(currentDeviceId) === target;
-      if (!alreadyThere && confirmLeavePracticeSession()) {
-        if (practiceScreen && practiceScreen.classList.contains('visible')) backToLesson();
-        selectDevice(target);
-        // Danh mục thiết bị có thể chưa tải xong: thử lại ngắn nếu chưa chuyển được.
-        let retries = 20;
-        const timer = setInterval(function () {
-          if (normalizeDeviceId(currentDeviceId) === target || --retries <= 0) {
-            clearInterval(timer);
-            return;
-          }
-          selectDevice(target);
-        }, 500);
-      }
-      close();
-    });
-    document.addEventListener('keydown', onKey);
-    // portal.html dùng viewport cố định 1280px nên trên điện thoại trang bị thu nhỏ.
-    // Tính hệ số bù để nút/chữ của popup vẫn đủ lớn (~44px+) và ảnh phủ gần hết bề rộng màn hình.
-    const deviceWidth = Math.min(window.screen.width || 0, window.screen.height || 0) || window.innerWidth;
-    const isTouchPhone = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    if (isTouchPhone && deviceWidth <= 820) {
-      const boost = Math.max(1, window.innerWidth / deviceWidth);
-      overlay.classList.add('is-mobile');
-      overlay.style.setProperty('--cg-boost', boost.toFixed(2));
-    }
-    document.body.appendChild(overlay);
-    overlay.querySelector('.challenge-guide-ok').focus();
   }
 
   function requestCurrentUserSession() {
@@ -3078,7 +2939,6 @@
           btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
         }
         startSessionHeartbeat();
-        showChallengeGuideOnce(user.technician_id);
         return loadCatalogWithOfflineFallback().then(function () {
           return _guestGuideMode ? null : user;
         });

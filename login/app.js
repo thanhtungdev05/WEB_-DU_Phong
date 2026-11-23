@@ -61,25 +61,8 @@
     loginButton.parentNode.insertBefore(box, loginButton);
   }
 
-  function clearChallengeGuideSeen() {
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
-        sessionStorage.removeItem('ftc_challenge_guide_seen');
-      }
-    } catch (_) {}
-    try {
-      if (typeof localStorage !== 'undefined' && localStorage) {
-        localStorage.removeItem('ftc_challenge_guide_seen');
-      }
-    } catch (_) {}
-    try {
-      document.cookie = 'ftc_challenge_guide_seen=; path=/; Max-Age=0; SameSite=Lax';
-    } catch (_) {}
-  }
-
   try {
     const loginErr = new URLSearchParams(window.location.search).get('error');
-    if (loginErr === 'session-expired') clearChallengeGuideSeen();
     showLoginError(loginErr);
   } catch (_) {}
 
@@ -109,7 +92,6 @@
         sessionStorage.removeItem('ftc_consumed_iam_state');
       }
     } catch (_) {}
-    clearChallengeGuideSeen();
     loginButton.classList.add('is-loading');
     loginButton.setAttribute('aria-busy', 'true');
     label.textContent = isLocalHost ? 'Đang vào local…' : 'Đang chuyển đến IAM…';
