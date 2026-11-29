@@ -365,13 +365,11 @@ window.TOOLTIPS_MIKROTIK_HEXS['mikrotik_hexs-bai5'] = [
   },
   {
     selector: 'input[value="Apply"], input[type="button"][value="Apply"], a.button:has-text("Apply"), text:Apply',
-    text: 'Bước 6: Nhấn Apply để lưu cấu hình bảng ra-wan1',
+    text: 'Bước 6: Nhấn Apply để lưu bảng ra-wan1',
     position: 'bottom',
     condition: function (doc) {
       mkBai5CaiTheoDoi(doc);
-      return mkBai5OHopThoaiBang(doc) && !mkBai5Table1Xong(doc)
-        && mkBai5GiaTri(doc, 'Name') === 'ra-wan1' && mkBai5GiaTri(doc, 'FIB') === 'yes'
-        && !window._FTC_MK5_BANG1_APPLIED;
+      return mkBai5OHopThoaiBang(doc) && !mkBai5Table1Xong(doc) && mkBai5GiaTri(doc, 'Name') === 'ra-wan1' && mkBai5GiaTri(doc, 'FIB') === 'yes' && !window._FTC_MK5_BANG1_APPLIED;
     }
   },
   {
@@ -380,9 +378,7 @@ window.TOOLTIPS_MIKROTIK_HEXS['mikrotik_hexs-bai5'] = [
     position: 'bottom',
     condition: function (doc) {
       mkBai5CaiTheoDoi(doc);
-      return mkBai5OHopThoaiBang(doc) && !mkBai5Table1Xong(doc)
-        && mkBai5GiaTri(doc, 'Name') === 'ra-wan1' && mkBai5GiaTri(doc, 'FIB') === 'yes'
-        && !!window._FTC_MK5_BANG1_APPLIED;
+      return mkBai5OHopThoaiBang(doc) && !mkBai5Table1Xong(doc) && mkBai5GiaTri(doc, 'Name') === 'ra-wan1' && mkBai5GiaTri(doc, 'FIB') === 'yes' && !!window._FTC_MK5_BANG1_APPLIED;
     }
   },
   // Chống sửa đè: nếu bảng 1 đã lưu xong mà form cũ vẫn đang mở, hướng dẫn bấm Cancel
@@ -427,13 +423,11 @@ window.TOOLTIPS_MIKROTIK_HEXS['mikrotik_hexs-bai5'] = [
   },
   {
     selector: 'input[value="Apply"], input[type="button"][value="Apply"], a.button:has-text("Apply"), text:Apply',
-    text: 'Bước 11: Nhấn Apply để lưu cấu hình bảng ra-wan2',
+    text: 'Bước 11: Nhấn Apply để lưu bảng ra-wan2',
     position: 'bottom',
     condition: function (doc) {
       mkBai5CaiTheoDoi(doc);
-      return mkBai5OHopThoaiBang(doc) && mkBai5Table1Xong(doc) && !mkBai5Table2Xong(doc)
-        && mkBai5GiaTri(doc, 'Name') === 'ra-wan2' && mkBai5GiaTri(doc, 'FIB') === 'yes'
-        && !window._FTC_MK5_BANG2_APPLIED;
+      return mkBai5OHopThoaiBang(doc) && mkBai5Table1Xong(doc) && !mkBai5Table2Xong(doc) && mkBai5GiaTri(doc, 'Name') === 'ra-wan2' && mkBai5GiaTri(doc, 'FIB') === 'yes' && !window._FTC_MK5_BANG2_APPLIED;
     }
   },
   {
@@ -442,9 +436,7 @@ window.TOOLTIPS_MIKROTIK_HEXS['mikrotik_hexs-bai5'] = [
     position: 'bottom',
     condition: function (doc) {
       mkBai5CaiTheoDoi(doc);
-      return mkBai5OHopThoaiBang(doc) && mkBai5Table1Xong(doc) && !mkBai5Table2Xong(doc)
-        && mkBai5GiaTri(doc, 'Name') === 'ra-wan2' && mkBai5GiaTri(doc, 'FIB') === 'yes'
-        && !!window._FTC_MK5_BANG2_APPLIED;
+      return mkBai5OHopThoaiBang(doc) && mkBai5Table1Xong(doc) && !mkBai5Table2Xong(doc) && mkBai5GiaTri(doc, 'Name') === 'ra-wan2' && mkBai5GiaTri(doc, 'FIB') === 'yes' && !!window._FTC_MK5_BANG2_APPLIED;
     }
   },
 

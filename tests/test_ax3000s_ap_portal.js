@@ -13,7 +13,10 @@ const migrationSql = fs.readFileSync(path.join(root, 'api/migrations/067_activat
 const serverPy = fs.readFileSync(path.join(root, 'simulators/ax3000s_ap/src/server.py'), 'utf8');
 
 function fileHashPrefix16(relPath) {
-  const bytes = fs.readFileSync(path.join(root, relPath));
+  let bytes = fs.readFileSync(path.join(root, relPath));
+  if (/\.(?:css|js|svg)$/i.test(relPath)) {
+    bytes = Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+  }
   return crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 }
 

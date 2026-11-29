@@ -1,7 +1,7 @@
 /**
  * tests/test_mikrotik_hexs_bai5.js
  * Kiểm thử chi tiết Bài 5: Cấu hình Policy Routing (MikroTik hEX S)
- * - 43 bước tooltip tuần tự theo mô hình PBR 2-PC / 2-WAN thực tế
+ * - 45 bước tooltip tuần tự theo mô hình PBR 2-PC / 2-WAN thực tế
  * - Kiểm tra quy trình chuẩn: Nhấn Apply lưu cấu hình trước, sau đó nhấn OK đóng form
  * - Kiểm tra bước nhập Dst. Address: 0.0.0.0/0 và Gateway: %pppoe-out1 / %pppoe-out2
  * - Đầy đủ 3 phần cấu hình:
@@ -49,65 +49,67 @@ assert.ok(lesson.instructions.some(txt => txt.includes('%pppoe-out1')), 'Hướn
 assert.ok(lesson.instructions.some(txt => txt.includes('%pppoe-out2')), 'Hướng dẫn bài học phải chứa %pppoe-out2');
 console.log('✔ Metadata và hướng dẫn bài 5 chuẩn xác.');
 
-console.log('\n--- TEST 2: KIỂM TRA 43 BƯỚC TOOLTIPS TUẦN TỰ (APPLY -> OK, DST. ADDRESS, %PPPOE-OUT) ---');
+console.log('\n--- TEST 2: KIỂM TRA 45 BƯỚC TOOLTIPS TUẦN TỰ (APPLY -> OK, DST. ADDRESS, %PPPOE-OUT) ---');
 const tooltips = sandbox.window.TOOLTIPS_MIKROTIK_HEXS['mikrotik_hexs-bai5'];
 assert.ok(Array.isArray(tooltips), 'Danh sách tooltips phải là mảng');
 console.log(`- Tổng số tooltips: ${tooltips.length}`);
 
 const stepTexts = tooltips.map(t => t.text);
 
-// Phần 1: Bước 1 đến Bước 10 (Routing > Tables)
+// Phần 1: Bước 1 đến Bước 12 (Routing > Tables)
 assert.ok(stepTexts.includes('Bước 1: Chọn menu Routing'), 'Có Bước 1: Chọn menu Routing');
 assert.ok(stepTexts.includes('Bước 2: Chọn mục Tables'), 'Có Bước 2: Chọn mục Tables');
 assert.ok(stepTexts.includes('Bước 3: Chọn Add New để tạo bảng định tuyến 1 (ra-wan1)'), 'Có Bước 3: Add New bảng 1');
 assert.ok(stepTexts.includes('Bước 4: Nhập Name: ra-wan1'), 'Có Bước 4: Nhập Name: ra-wan1');
 assert.ok(stepTexts.includes('Bước 5: Tích chọn ô FIB'), 'Có Bước 5: Tích chọn ô FIB');
-assert.ok(stepTexts.includes('Bước 6: Nhấn OK để lưu bảng ra-wan1'), 'Có Bước 6: Nhấn OK lưu bảng 1');
-assert.ok(stepTexts.includes('Bước 7: Tiếp tục chọn Add New để tạo bảng định tuyến 2 (ra-wan2)'), 'Có Bước 7: Add New bảng 2');
-assert.ok(stepTexts.includes('Bước 8: Nhập Name: ra-wan2'), 'Có Bước 8: Nhập Name: ra-wan2');
-assert.ok(stepTexts.includes('Bước 9: Tích chọn ô FIB'), 'Có Bước 9: Tích chọn ô FIB');
-assert.ok(stepTexts.includes('Bước 10: Nhấn OK để lưu bảng ra-wan2'), 'Có Bước 10: Nhấn OK lưu bảng 2');
+assert.ok(stepTexts.includes('Bước 6: Nhấn Apply để lưu bảng ra-wan1'), 'Có Bước 6: Nhấn Apply lưu bảng 1');
+assert.ok(stepTexts.includes('Bước 7: Nhấn OK để đóng cửa sổ bảng ra-wan1'), 'Có Bước 7: Nhấn OK đóng bảng 1');
+assert.ok(stepTexts.includes('Bước 8: Tiếp tục chọn Add New để tạo bảng định tuyến 2 (ra-wan2)'), 'Có Bước 8: Add New bảng 2');
+assert.ok(stepTexts.includes('Bước 9: Nhập Name: ra-wan2'), 'Có Bước 9: Nhập Name: ra-wan2');
+assert.ok(stepTexts.includes('Bước 10: Tích chọn ô FIB'), 'Có Bước 10: Tích chọn ô FIB');
+assert.ok(stepTexts.includes('Bước 11: Nhấn Apply để lưu bảng ra-wan2'), 'Có Bước 11: Nhấn Apply lưu bảng 2');
+assert.ok(stepTexts.includes('Bước 12: Nhấn OK để đóng cửa sổ bảng ra-wan2'), 'Có Bước 12: Nhấn OK đóng bảng 2');
 
-// Phần 2: Bước 11 đến Bước 29 (IP > Firewall > Mangle)
-assert.ok(stepTexts.includes('Bước 11: Chọn menu IP'), 'Có Bước 11: Chọn menu IP');
-assert.ok(stepTexts.includes('Bước 12: Chọn mục Firewall'), 'Có Bước 12: Chọn mục Firewall');
-assert.ok(stepTexts.includes('Bước 13: Chọn tab Mangle'), 'Có Bước 13: Chọn tab Mangle');
-assert.ok(stepTexts.includes('Bước 14: Chọn Add New để tạo luật Mangle cho PC 1'), 'Có Bước 14: Add New Mangle PC 1');
-assert.ok(stepTexts.includes('Bước 15: Bấm mở khóa ô Src. Address'), 'Có Bước 15: Mở khóa Src. Address PC 1');
-assert.ok(stepTexts.includes('Bước 16: Nhập Src. Address: 192.168.1.100'), 'Có Bước 16: Nhập Src. Address 192.168.1.100');
-assert.ok(stepTexts.includes('Bước 17: Nhấn khối Action để mở rộng tùy chọn Action'), 'Có Bước 17: Mở khối Action PC 1');
-assert.ok(stepTexts.includes('Bước 18: Chọn Action: mark routing'), 'Có Bước 18: Chọn Action mark routing');
-assert.ok(stepTexts.includes('Bước 19: Chọn New Routing Mark: ra-wan1'), 'Có Bước 19: Chọn New Routing Mark: ra-wan1');
-assert.ok(stepTexts.includes('Bước 20: Nhấn Apply để lưu cấu hình luật PC 1'), 'Có Bước 20: Nhấn Apply lưu Mangle PC 1');
-assert.ok(stepTexts.includes('Bước 21: Nhấn OK để đóng cửa sổ luật Mangle PC 1'), 'Có Bước 21: Nhấn OK đóng Mangle PC 1');
+// Phần 2: Bước 13 đến Bước 31 (IP > Firewall > Mangle)
+assert.ok(stepTexts.includes('Bước 13: Chọn menu IP'), 'Có Bước 13: Chọn menu IP');
+assert.ok(stepTexts.includes('Bước 14: Chọn mục Firewall'), 'Có Bước 14: Chọn mục Firewall');
+assert.ok(stepTexts.includes('Bước 15: Chọn tab Mangle'), 'Có Bước 15: Chọn tab Mangle');
+assert.ok(stepTexts.includes('Bước 16: Chọn Add New để tạo luật Mangle cho PC 1'), 'Có Bước 16: Add New Mangle PC 1');
+assert.ok(stepTexts.includes('Bước 17: Bấm mở khóa ô Src. Address'), 'Có Bước 17: Mở khóa Src. Address PC 1');
+assert.ok(stepTexts.includes('Bước 18: Nhập Src. Address: 192.168.1.100'), 'Có Bước 18: Nhập Src. Address 192.168.1.100');
+assert.ok(stepTexts.includes('Bước 19: Nhấn khối Action để mở rộng tùy chọn Action'), 'Có Bước 19: Mở khối Action PC 1');
+assert.ok(stepTexts.includes('Bước 20: Chọn Action: mark routing'), 'Có Bước 20: Chọn Action mark routing');
+assert.ok(stepTexts.includes('Bước 21: Chọn New Routing Mark: ra-wan1'), 'Có Bước 21: Chọn New Routing Mark: ra-wan1');
+assert.ok(stepTexts.includes('Bước 22: Nhấn Apply để lưu cấu hình luật PC 1'), 'Có Bước 22: Nhấn Apply lưu Mangle PC 1');
+assert.ok(stepTexts.includes('Bước 23: Nhấn OK để đóng cửa sổ luật Mangle PC 1'), 'Có Bước 23: Nhấn OK đóng Mangle PC 1');
 
-assert.ok(stepTexts.includes('Bước 22: Tiếp tục chọn Add New để tạo luật Mangle cho PC 2'), 'Có Bước 22: Add New Mangle PC 2');
-assert.ok(stepTexts.includes('Bước 23: Bấm mở khóa ô Src. Address'), 'Có Bước 23: Mở khóa Src. Address PC 2');
-assert.ok(stepTexts.includes('Bước 24: Nhập Src. Address: 192.168.1.101'), 'Có Bước 24: Nhập Src. Address 192.168.1.101');
-assert.ok(stepTexts.includes('Bước 25: Nhấn khối Action để mở rộng tùy chọn Action'), 'Có Bước 25: Mở khối Action PC 2');
-assert.ok(stepTexts.includes('Bước 26: Chọn Action: mark routing'), 'Có Bước 26: Chọn Action mark routing');
-assert.ok(stepTexts.includes('Bước 27: Chọn New Routing Mark: ra-wan2'), 'Có Bước 27: Chọn New Routing Mark: ra-wan2');
-assert.ok(stepTexts.includes('Bước 28: Nhấn Apply để lưu cấu hình luật PC 2'), 'Có Bước 28: Nhấn Apply lưu Mangle PC 2');
-assert.ok(stepTexts.includes('Bước 29: Nhấn OK để đóng cửa sổ luật Mangle PC 2'), 'Có Bước 29: Nhấn OK đóng Mangle PC 2');
+assert.ok(stepTexts.includes('Bước 24: Tiếp tục chọn Add New để tạo luật Mangle cho PC 2'), 'Có Bước 24: Add New Mangle PC 2');
+assert.ok(stepTexts.includes('Bước 25: Bấm mở khóa ô Src. Address'), 'Có Bước 25: Mở khóa Src. Address PC 2');
+assert.ok(stepTexts.includes('Bước 26: Nhập Src. Address: 192.168.1.101'), 'Có Bước 26: Nhập Src. Address 192.168.1.101');
+assert.ok(stepTexts.includes('Bước 27: Nhấn khối Action để mở rộng tùy chọn Action'), 'Có Bước 27: Mở khối Action PC 2');
+assert.ok(stepTexts.includes('Bước 28: Chọn Action: mark routing'), 'Có Bước 28: Chọn Action mark routing');
+assert.ok(stepTexts.includes('Bước 29: Chọn New Routing Mark: ra-wan2'), 'Có Bước 29: Chọn New Routing Mark: ra-wan2');
+assert.ok(stepTexts.includes('Bước 30: Nhấn Apply để lưu cấu hình luật PC 2'), 'Có Bước 30: Nhấn Apply lưu Mangle PC 2');
+assert.ok(stepTexts.includes('Bước 31: Nhấn OK để đóng cửa sổ luật Mangle PC 2'), 'Có Bước 31: Nhấn OK đóng Mangle PC 2');
 
-// Phần 3: Bước 30 đến Bước 43 (IP > Routes)
-assert.ok(stepTexts.includes('Bước 30: Chọn menu IP'), 'Có Bước 30: Chọn menu IP');
-assert.ok(stepTexts.includes('Bước 31: Chọn mục Routes'), 'Có Bước 31: Chọn mục Routes');
-assert.ok(stepTexts.includes('Bước 32: Chọn Add New để tạo tuyến đường cho WAN 1'), 'Có Bước 32: Add New Route WAN 1');
-assert.ok(stepTexts.includes('Bước 33: Nhập Dst. Address: 0.0.0.0/0'), 'Có Bước 33: Nhập Dst. Address 0.0.0.0/0 WAN 1');
-assert.ok(stepTexts.includes('Bước 34: Nhập Gateway: %pppoe-out1'), 'Có Bước 34: Nhập Gateway: %pppoe-out1');
-assert.ok(stepTexts.includes('Bước 35: Chọn Routing Table: ra-wan1'), 'Có Bước 35: Routing Table ra-wan1');
-assert.ok(stepTexts.includes('Bước 36: Nhấn Apply để lưu cấu hình tuyến WAN 1'), 'Có Bước 36: Nhấn Apply tuyến WAN 1');
-assert.ok(stepTexts.includes('Bước 37: Nhấn OK để đóng cửa sổ tuyến WAN 1'), 'Có Bước 37: Nhấn OK tuyến WAN 1');
+// Phần 3: Bước 32 đến Bước 45 (IP > Routes)
+assert.ok(stepTexts.includes('Bước 32: Chọn menu IP'), 'Có Bước 32: Chọn menu IP');
+assert.ok(stepTexts.includes('Bước 33: Chọn mục Routes'), 'Có Bước 33: Chọn mục Routes');
+assert.ok(stepTexts.includes('Bước 34: Chọn Add New để tạo tuyến đường cho WAN 1'), 'Có Bước 34: Add New Route WAN 1');
+assert.ok(stepTexts.includes('Bước 35: Nhập Dst. Address: 0.0.0.0/0'), 'Có Bước 35: Nhập Dst. Address 0.0.0.0/0 WAN 1');
+assert.ok(stepTexts.includes('Bước 36: Nhập Gateway: %pppoe-out1'), 'Có Bước 36: Nhập Gateway: %pppoe-out1');
+assert.ok(stepTexts.includes('Bước 37: Chọn Routing Table: ra-wan1'), 'Có Bước 37: Routing Table ra-wan1');
+assert.ok(stepTexts.includes('Bước 38: Nhấn Apply để lưu cấu hình tuyến WAN 1'), 'Có Bước 38: Nhấn Apply tuyến WAN 1');
+assert.ok(stepTexts.includes('Bước 39: Nhấn OK để đóng cửa sổ tuyến WAN 1'), 'Có Bước 39: Nhấn OK tuyến WAN 1');
 
-assert.ok(stepTexts.includes('Bước 38: Tiếp tục chọn Add New để tạo tuyến đường cho WAN 2'), 'Có Bước 38: Add New Route WAN 2');
-assert.ok(stepTexts.includes('Bước 39: Nhập Dst. Address: 0.0.0.0/0'), 'Có Bước 39: Nhập Dst. Address 0.0.0.0/0 WAN 2');
-assert.ok(stepTexts.includes('Bước 40: Nhập Gateway: %pppoe-out2'), 'Có Bước 40: Nhập Gateway: %pppoe-out2');
-assert.ok(stepTexts.includes('Bước 41: Chọn Routing Table: ra-wan2'), 'Có Bước 41: Routing Table ra-wan2');
-assert.ok(stepTexts.includes('Bước 42: Nhấn Apply để lưu cấu hình tuyến WAN 2'), 'Có Bước 42: Nhấn Apply tuyến WAN 2');
-assert.ok(stepTexts.includes('Bước 43: Nhấn OK để đóng cửa sổ tuyến WAN 2 và hoàn thành bài tập'), 'Có Bước 43: Nhấn OK tuyến WAN 2');
+assert.ok(stepTexts.includes('Bước 40: Tiếp tục chọn Add New để tạo tuyến đường cho WAN 2'), 'Có Bước 40: Add New Route WAN 2');
+assert.ok(stepTexts.includes('Bước 41: Nhập Dst. Address: 0.0.0.0/0'), 'Có Bước 41: Nhập Dst. Address 0.0.0.0/0 WAN 2');
+assert.ok(stepTexts.includes('Bước 42: Nhập Gateway: %pppoe-out2'), 'Có Bước 42: Nhập Gateway: %pppoe-out2');
+assert.ok(stepTexts.includes('Bước 43: Chọn Routing Table: ra-wan2'), 'Có Bước 43: Routing Table ra-wan2');
+assert.ok(stepTexts.includes('Bước 44: Nhấn Apply để lưu cấu hình tuyến WAN 2'), 'Có Bước 44: Nhấn Apply tuyến WAN 2');
+assert.ok(stepTexts.includes('Bước 45: Nhấn OK để đóng cửa sổ tuyến WAN 2 và hoàn thành bài tập'), 'Có Bước 45: Nhấn OK tuyến WAN 2');
 
-console.log('✔ Toàn bộ 43 bước hướng dẫn Apply -> OK, Dst. Address và %pppoe-out được định nghĩa chuẩn xác.');
+console.log('✔ Toàn bộ 45 bước hướng dẫn Apply -> OK, Dst. Address và %pppoe-out được định nghĩa chuẩn xác.');
 
 console.log('\n--- TEST 3: KIỂM TRA CHẤM ĐIỂM CUSTOMGRADING VÀ LƯU TRẠNG THÁI ---');
 const customGrading = lesson.grading.customGrading;

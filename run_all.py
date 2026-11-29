@@ -584,6 +584,10 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if path.startswith('/GponForm/'):
             return 'sim_ac1000cv2'
 
+        # Ngoại lệ cho MikroTik RouterOS WebFig: endpoint /jsproxy là độc quyền của MikroTik
+        if path == '/jsproxy' or path.startswith(('/jsproxy/', '/jsproxy?')):
+            return 'sim_mikrotik_hexs'
+
         # 1. Kiểm tra prefix trong URL path (Độ ưu tiên cao nhất, tuyệt đối chính xác)
         for sim_id in SIM_MODULES.keys():
             prefix = '/' + sim_id
