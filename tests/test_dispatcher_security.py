@@ -423,6 +423,27 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertEqual(st_get_after, 200)
         self.assertNotEqual(json.loads(body_get_after.decode('utf-8'))['result'][1]['bss'][0]['ssid'], 'FPT_AP_DISP_TEST')
 
+    def test_mikrotik_webfig_and_jsproxy_routing(self):
+        """WebFig, jsproxy, and MikroTik assets must route to sim_mikrotik_hexs without hijacking."""
+        # 1. /webfig/ routes to MikroTik even with another device cookie
+        st_webfig, _, body_webfig = self.request('/webfig/', headers={'Cookie': 'current_sim=sim_ax3000hv2'})
+        self.assertEqual(st_webfig, 200)
+        self.assertIn(b'WebFig', body_webfig)
+
+        # 2. Standalone MikroTik assets route to MikroTik without referer
+        st_winbox, _, _ = self.request('/winbox.png')
+        self.assertEqual(st_winbox, 200)
+
+        # 3. Unit test detect_simulator directly for referer and jsproxy fallback
+        handler = run_all.MasterDispatcher.__new__(run_all.MasterDispatcher)
+        handler.path = '/jsproxy'
+        handler.headers = {}
+        self.assertEqual(handler.detect_simulator(), 'sim_mikrotik_hexs')
+
+        handler.path = '/webfig/curve255-541e54a862be.js'
+        handler.headers = {'Referer': 'http://127.0.0.1:8080/webfig/'}
+        self.assertEqual(handler.detect_simulator(), 'sim_mikrotik_hexs')
+
 
 if __name__ == '__main__':
     unittest.main()

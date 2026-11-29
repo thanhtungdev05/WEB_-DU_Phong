@@ -584,8 +584,12 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if path.startswith('/GponForm/'):
             return 'sim_ac1000cv2'
 
-        # Ngoại lệ cho MikroTik RouterOS WebFig: endpoint /jsproxy là độc quyền của MikroTik
-        if path == '/jsproxy' or path.startswith(('/jsproxy/', '/jsproxy?')):
+        # Ngoại lệ cho MikroTik RouterOS WebFig: /jsproxy và /webfig là độc quyền của MikroTik
+        if (
+            path == '/jsproxy' or path.startswith(('/jsproxy/', '/jsproxy?'))
+            or path == '/webfig' or path.startswith(('/webfig/', '/webfig?'))
+            or path in ('/winbox.png', '/license.png', '/mikrotik_logo.png', '/progress.gif')
+        ):
             return 'sim_mikrotik_hexs'
 
         # 1. Kiểm tra prefix trong URL path (Độ ưu tiên cao nhất, tuyệt đối chính xác)
@@ -605,6 +609,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         referer = self.headers.get('Referer', '')
         if referer:
             ref_path = urlparse(referer).path
+            if ref_path == '/webfig' or ref_path.startswith('/webfig/'):
+                return 'sim_mikrotik_hexs'
             for sim_id in SIM_MODULES.keys():
                 prefix = '/' + sim_id
                 if ref_path == prefix or ref_path.startswith(prefix + '/'):
