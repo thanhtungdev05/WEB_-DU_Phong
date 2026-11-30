@@ -16,6 +16,7 @@ DOCUMENTS = (
     ROOT / "index.html",
     ROOT / "portal.html",
     ROOT / "personal-dashboard.html",
+    ROOT / "mesh-lab.html",
     ROOT / "login" / "index.html",
     ROOT / "dashboard-authen" / "index.html",
 )

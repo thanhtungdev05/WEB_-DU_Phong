@@ -176,8 +176,9 @@
           throw new Error('Dữ liệu trả về không hợp lệ.');
         }
         _dashboardData = data.data;
-        renderDashboard(_dashboardData);
+        // Unhide dashboard container BEFORE rendering SVG charts so clientWidth is non-zero.
         showLoading(false);
+        renderDashboard(_dashboardData);
       })
       .catch(err => {
         console.error('[PersonalDashboard] Error loading dashboard:', err);

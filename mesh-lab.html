@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Phòng thực hành ảo hóa mạng Mesh Topology Lab FPT Telecom — Kéo thả thiết bị, đấu nối cáp và cấu hình kiểu Cisco Packet Tracer cho KTV.">
   <title>Mesh Topology Lab — FPT NetLab Studio (Cisco Packet Tracer Style)</title>
-  <link rel="icon" type="image/png" href="/assets/logoFPT.png?v=58a119fe563bd62a">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=4e6f944506590e28">
+  <link rel="apple-touch-icon" href="/assets/logoFPT.png?v=c4742bfa94dcca41">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1406,7 +1407,7 @@
   <header class="lab-topbar">
     <div class="brand-wrap">
       <a href="/portal.html" title="Về Portal FPT">
-        <img class="brand-logo-img" src="/assets/logoFPT.png?v=58a119fe563bd62a" alt="FPT Telecom" onerror="this.style.display='none'">
+        <img class="brand-logo-img" src="/assets/logoFPT.png?v=c4742bfa94dcca41" alt="FPT Telecom" onerror="this.style.display='none'">
       </a>
       <div class="brand-divider"></div>
       <div class="brand-title-group">
@@ -2396,13 +2397,22 @@ Type 'help' or click the buttons above to test connectivity.
 
     // 5. NODE DRAGGING LOGIC
     let activeDragNode = null;
+    let activeDragEl = null;
+    let dragWireRaf = 0;
     let dragOffset = { x: 0, y: 0 };
 
     function startNodeDrag(nodeId, e) {
       activeDragNode = studioState.nodes.find(n => n.id === nodeId);
       if (!activeDragNode) return;
 
+      const prevSelectedId = studioState.selectedNodeId;
       studioState.selectedNodeId = nodeId;
+      if (prevSelectedId && prevSelectedId !== nodeId) {
+        document.getElementById(prevSelectedId)?.classList.remove('selected');
+      }
+      activeDragEl = document.getElementById(nodeId);
+      activeDragEl?.classList.add('selected');
+
       dragOffset.x = e.clientX - activeDragNode.x;
       dragOffset.y = e.clientY - activeDragNode.y;
 
@@ -2414,11 +2424,26 @@ Type 'help' or click the buttons above to test connectivity.
       if (!activeDragNode) return;
       activeDragNode.x = Math.max(10, Math.min(window.innerWidth - 210, e.clientX - dragOffset.x));
       activeDragNode.y = Math.max(10, Math.min(window.innerHeight - 200, e.clientY - dragOffset.y));
-      renderCanvas();
+      if (activeDragEl) {
+        activeDragEl.style.left = activeDragNode.x + 'px';
+        activeDragEl.style.top = activeDragNode.y + 'px';
+      }
+      if (!dragWireRaf) {
+        dragWireRaf = requestAnimationFrame(() => {
+          dragWireRaf = 0;
+          renderSvgWires();
+        });
+      }
     }
 
     function onNodeMouseUp() {
       activeDragNode = null;
+      activeDragEl = null;
+      if (dragWireRaf) {
+        cancelAnimationFrame(dragWireRaf);
+        dragWireRaf = 0;
+        renderSvgWires();
+      }
       window.removeEventListener('mousemove', onNodeMouseMove);
       window.removeEventListener('mouseup', onNodeMouseUp);
     }
@@ -3009,7 +3034,10 @@ Type 'help' or click the buttons above to test connectivity.
     }
 
     // 12. SYNC WITH BACKEND ZTE ENGINE
-    async function syncZteBackend() {
+    let zteSyncInFlight = false;
+    async function syncZteBackend(force = false) {
+      if (!force && document.hidden) return;
+      if (zteSyncInFlight) return;
       // Find if BE12000Z and BE15000Z are present on canvas
       const ontNode = studioState.nodes.find(n => n.catalogKey === 'be12000');
       const apNode = studioState.nodes.find(n => n.catalogKey === 'be15000');
@@ -3037,6 +3065,7 @@ Type 'help' or click the buttons above to test connectivity.
         cableType = backhaulLink.cableType === 'WIFI_MESH' ? 'NONE' : 'CAT6A';
       }
 
+      zteSyncInFlight = true;
       try {
         // Send connect-ports to backend
         const res = await fetch('/api/mesh-lab/connect-ports', {
@@ -3051,6 +3080,8 @@ Type 'help' or click the buttons above to test connectivity.
         }
       } catch (e) {
         console.warn('Sync ZTE error:', e);
+      } finally {
+        zteSyncInFlight = false;
       }
     }
 

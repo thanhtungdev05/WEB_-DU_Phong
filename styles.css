@@ -3,7 +3,7 @@
    Dark admin dashboard theme
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+/* Fonts loaded via non-blocking <link> in portal.html */
 
 /* â”€â”€ Reset & Base â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -361,12 +361,13 @@ html, body {
   border-radius: 50%;
   background: var(--accent-green);
   box-shadow: 0 0 0 2px rgba(0,200,83,0.25);
-  animation: pulse-green 2s infinite;
+  will-change: transform, opacity;
+  animation: pulse-green 2s ease-in-out infinite;
 }
 
 @keyframes pulse-green {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(0,200,83,0.25); }
-  50%       { box-shadow: 0 0 0 5px rgba(0,200,83,0.10); }
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%       { transform: scale(1.22); opacity: 0.72; }
 }
 
 /* Thao tác Dropdown */
@@ -488,7 +489,6 @@ html, body {
 .hero-image-wrap img {
   width: 100%;
   height: 100%;
-  min-width: 1100px;
   object-fit: cover;
 }
 
@@ -791,10 +791,11 @@ html, body {
   background: linear-gradient(135deg, #10b981 0%, #059669 100%);
   color: #ffffff;
   border: 1px solid rgba(16, 185, 129, 0.4);
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.4);
   font-weight: 700;
   letter-spacing: 0.2px;
-  animation: submitBtnPulse 2.5s infinite;
+  will-change: transform, opacity;
+  animation: submitBtnPulse 2.5s ease-in-out infinite;
 }
 
 .btn-toolbar.btn-submit:hover {
@@ -804,8 +805,8 @@ html, body {
 }
 
 @keyframes submitBtnPulse {
-  0%, 100% { box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35); }
-  50% { box-shadow: 0 0 14px rgba(16, 185, 129, 0.7); }
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.025); opacity: 0.92; }
 }
 
 .practice-info {

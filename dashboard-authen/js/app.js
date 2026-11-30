@@ -2189,13 +2189,10 @@ let BASE_REGION_CATALOG = [];
 let REGION_CATALOG = [];
 let REGION_FILTER_OPTIONS = [];
 
+const REGION_SUMMARY_CACHE_KEY = 'ftc_dashboard_region_summary_v1';
+
 async function fetchAndBuildRegionCatalog(versionHint = lastDashboardVersion) {
-    try {
-        const query = versionHint ? `?v=${encodeURIComponent(versionHint)}` : '';
-        const response = await fetchWithTimeout(`${API_BASE_URL}/roster/regions${query}`, { cache: 'force-cache' }, 25_000);
-        if (!response.ok) return;
-        const payload = await response.json();
-        const items = payload.data?.items || [];
+    const applyItems = items => {
         const groupMap = new Map();
         items.forEach(item => {
             const group = String(item.dashboard_group || '').trim();
@@ -2228,6 +2225,34 @@ async function fetchAndBuildRegionCatalog(versionHint = lastDashboardVersion) {
             children: region.children ? [...region.children] : undefined
         }));
         REGION_FILTER_OPTIONS = REGION_CATALOG.flatMap(region => region.children || [region.code]);
+    };
+
+    try {
+        const cacheVersion = String(versionHint || '');
+        if (cacheVersion) {
+            try {
+                const cachedRaw = sessionStorage.getItem(REGION_SUMMARY_CACHE_KEY);
+                if (cachedRaw) {
+                    const cached = JSON.parse(cachedRaw);
+                    if (cached && cached.version === cacheVersion && Array.isArray(cached.items) && cached.items.length > 0) {
+                        applyItems(cached.items);
+                        return;
+                    }
+                }
+            } catch (_) {}
+        }
+        const params = new URLSearchParams({ summary: '1' });
+        if (cacheVersion) params.set('v', cacheVersion);
+        const response = await fetchWithTimeout(`${API_BASE_URL}/roster/regions?${params.toString()}`, { cache: 'force-cache' }, 25_000);
+        if (!response.ok) return;
+        const payload = await response.json();
+        const items = payload.data?.items || [];
+        applyItems(items);
+        if (cacheVersion && items.length > 0) {
+            try {
+                sessionStorage.setItem(REGION_SUMMARY_CACHE_KEY, JSON.stringify({ version: cacheVersion, items }));
+            } catch (_) {}
+        }
     } catch (error) {
         console.warn('Không tải được vùng từ database.', error);
     }
@@ -3864,41 +3889,100 @@ function renderRegionUsageChart() {
     }
 
     const setSeriesFocus = region => {
+        if (container._focusedRegion === region) return;
+        container._focusedRegion = region;
         container.querySelectorAll('.region-usage-series').forEach(group => {
             group.classList.toggle('is-muted', Boolean(region) && group.dataset.seriesRegion !== region);
             group.classList.toggle('is-focused', Boolean(region) && group.dataset.seriesRegion === region);
         });
     };
-    legend.querySelectorAll('[data-legend-region]').forEach(button => {
-        button.addEventListener('mouseenter', () => setSeriesFocus(button.dataset.legendRegion));
-        button.addEventListener('mouseleave', () => setSeriesFocus(''));
-        button.addEventListener('focus', () => setSeriesFocus(button.dataset.legendRegion));
-        button.addEventListener('blur', () => setSeriesFocus(''));
-        button.addEventListener('click', () => selectOverviewRegion(button.dataset.legendRegion, { focusTrend: true }));
-    });
-
     const showTooltip = (point, event) => {
+        const activeTip = container.querySelector('.region-usage-tooltip');
+        if (!activeTip) return;
         const pointLabel = point.dataset.label || (`Tháng ${point.dataset.month}`);
-        tooltip.innerHTML = `<strong>${escapeHTML(point.dataset.region)} · ${escapeHTML(pointLabel)}</strong><span>${point.dataset.rate}%</span><small>${point.dataset.passedLearners}/${point.dataset.headcount} KTV có lượt đạt · ${point.dataset.sessions} phiên thực hành</small>`;
-        tooltip.hidden = false;
-        const chartRect = container.getBoundingClientRect();
-        const pointRect = point.getBoundingClientRect();
-        const clientX = event?.clientX || (pointRect.left + pointRect.width / 2);
-        const clientY = event?.clientY || pointRect.top;
-        const left = Math.max(10, Math.min(chartRect.width - tooltip.offsetWidth - 10, clientX - chartRect.left + 12));
-        const top = Math.max(8, clientY - chartRect.top - tooltip.offsetHeight - 12);
-        tooltip.style.left = `${left}px`;
-        tooltip.style.top = `${top}px`;
-        setSeriesFocus(point.dataset.region);
+        if (container._activePoint !== point) {
+            container._activePoint = point;
+            activeTip.innerHTML = `<strong>${escapeHTML(point.dataset.region)} · ${escapeHTML(pointLabel)}</strong><span>${point.dataset.rate}%</span><small>${point.dataset.passedLearners}/${point.dataset.headcount} KTV có lượt đạt · ${point.dataset.sessions} phiên thực hành</small>`;
+            activeTip.hidden = false;
+            container._cachedChartRect = container.getBoundingClientRect();
+            container._cachedTipSize = { w: activeTip.offsetWidth, h: activeTip.offsetHeight };
+            setSeriesFocus(point.dataset.region);
+        }
+        const chartRect = container._cachedChartRect || container.getBoundingClientRect();
+        const tipW = container._cachedTipSize?.w || activeTip.offsetWidth;
+        const tipH = container._cachedTipSize?.h || activeTip.offsetHeight;
+        let clientX = event?.clientX;
+        let clientY = event?.clientY;
+        if (!clientX || !clientY) {
+            const pointRect = point.getBoundingClientRect();
+            clientX = pointRect.left + pointRect.width / 2;
+            clientY = pointRect.top;
+        }
+        const left = Math.max(10, Math.min(chartRect.width - tipW - 10, clientX - chartRect.left + 12));
+        const top = Math.max(8, clientY - chartRect.top - tipH - 12);
+        activeTip.style.left = `${left}px`;
+        activeTip.style.top = `${top}px`;
     };
-    container.querySelectorAll('.region-usage-point').forEach(point => {
-        point.addEventListener('mouseenter', event => showTooltip(point, event));
-        point.addEventListener('mousemove', event => showTooltip(point, event));
-        point.addEventListener('mouseleave', () => { tooltip.hidden = true; setSeriesFocus(''); });
-        point.addEventListener('focus', event => showTooltip(point, event));
-        point.addEventListener('blur', () => { tooltip.hidden = true; setSeriesFocus(''); });
-        point.addEventListener('click', () => selectOverviewRegion(point.dataset.region, { focusTrend: true }));
-    });
+    const hideTooltip = () => {
+        container._activePoint = null;
+        container._cachedChartRect = null;
+        const activeTip = container.querySelector('.region-usage-tooltip');
+        if (activeTip) activeTip.hidden = true;
+        setSeriesFocus('');
+    };
+
+    // Delegate legend & SVG point interactions once per container instead of
+    // attaching 6 listeners to every rendered SVG <circle> on every redraw.
+    if (!legend._regionDelegatedBound) {
+        legend._regionDelegatedBound = true;
+        legend.addEventListener('mouseover', event => {
+            const btn = event.target?.closest?.('[data-legend-region]');
+            if (btn) setSeriesFocus(btn.dataset.legendRegion);
+        });
+        legend.addEventListener('mouseout', event => {
+            if (!legend.contains(event.relatedTarget)) setSeriesFocus('');
+        });
+        legend.addEventListener('focusin', event => {
+            const btn = event.target?.closest?.('[data-legend-region]');
+            if (btn) setSeriesFocus(btn.dataset.legendRegion);
+        });
+        legend.addEventListener('focusout', event => {
+            if (!legend.contains(event.relatedTarget)) setSeriesFocus('');
+        });
+        legend.addEventListener('click', event => {
+            const btn = event.target?.closest?.('[data-legend-region]');
+            if (btn) selectOverviewRegion(btn.dataset.legendRegion, { focusTrend: true });
+        });
+    }
+    if (!container._regionChartDelegatedBound) {
+        container._regionChartDelegatedBound = true;
+        container.addEventListener('mouseover', event => {
+            const point = event.target?.closest?.('.region-usage-point');
+            if (point) showTooltip(point, event);
+        });
+        container.addEventListener('mousemove', event => {
+            const point = event.target?.closest?.('.region-usage-point');
+            if (point) showTooltip(point, event);
+        });
+        container.addEventListener('mouseout', event => {
+            const point = event.target?.closest?.('.region-usage-point');
+            if (point && (!event.relatedTarget || !point.contains(event.relatedTarget))) {
+                hideTooltip();
+            }
+        });
+        container.addEventListener('focusin', event => {
+            const point = event.target?.closest?.('.region-usage-point');
+            if (point) showTooltip(point, event);
+        });
+        container.addEventListener('focusout', event => {
+            const point = event.target?.closest?.('.region-usage-point');
+            if (point) hideTooltip();
+        });
+        container.addEventListener('click', event => {
+            const point = event.target?.closest?.('.region-usage-point');
+            if (point) selectOverviewRegion(point.dataset.region, { focusTrend: true });
+        });
+    }
 }
 
 function initOverviewViewMode() {
@@ -4855,7 +4939,11 @@ function reloadDashboardSelectedRange() {
     void Promise.allSettled(requests);
 }
 
-async function reloadDashboardReportDetails(requestSequence = dashboardReportRequestSequence, targetView = activeDashboardView) {
+async function reloadDashboardReportDetails(
+    requestSequence = dashboardReportRequestSequence,
+    targetView = activeDashboardView,
+    { skipRender = false } = {}
+) {
     const viewName = targetView;
     const sections = dashboardReportDetailSections(viewName);
     if (!sections.length) {
@@ -4887,7 +4975,7 @@ async function reloadDashboardReportDetails(requestSequence = dashboardReportReq
     } finally {
         if (requestSequence === dashboardReportRequestSequence) {
             state.dashboardReportDetailsLoading = false;
-            if (activeDashboardView === viewName) renderAll();
+            if (!skipRender && activeDashboardView === viewName) renderAll();
         }
     }
 }
@@ -4912,7 +5000,7 @@ async function reloadDashboardReport(targetView = activeDashboardView) {
             return Boolean(report?.matrix);
         }
         const summaryPromise = fetchDashboardReport(dashboardReportQuery('summary', targetView));
-        const detailsPromise = reloadDashboardReportDetails(requestSequence, targetView);
+        const detailsPromise = reloadDashboardReportDetails(requestSequence, targetView, { skipRender: true });
         const report = await summaryPromise;
         if (requestSequence !== dashboardReportRequestSequence) return false;
         dashboardReportsByView[targetView] = mergeDashboardReportSection(dashboardReportsByView[targetView] || null, report);
@@ -5943,12 +6031,12 @@ function refreshOpenFilterDropdowns() {
     });
 }
 
-window.addEventListener('resize', refreshOpenFilterDropdowns);
+window.addEventListener('resize', refreshOpenFilterDropdowns, { passive: true });
 window.addEventListener('scroll', (event) => {
     const target = event.target;
     if (target instanceof Element && target.closest('.popover-dropdown.open')) return;
     refreshOpenFilterDropdowns();
-}, true);
+}, { capture: true, passive: true });
 
 function initPopovers() {
     if (state.popoversInitialized) {
@@ -7217,8 +7305,16 @@ function enhanceSearchableFilterSelect(select) {
     select.addEventListener('searchable-sync', sync);
     new MutationObserver(sync).observe(select, { childList: true, subtree: true, attributes: true });
     if (isHeaderFilter) {
-        window.addEventListener('resize', positionPopover);
-        window.addEventListener('scroll', positionPopover, true);
+        let headerPopoverRaf = 0;
+        const schedulePosition = () => {
+            if (popover.hidden || headerPopoverRaf) return;
+            headerPopoverRaf = requestAnimationFrame(() => {
+                headerPopoverRaf = 0;
+                positionPopover();
+            });
+        };
+        window.addEventListener('resize', schedulePosition, { passive: true });
+        window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
     }
     sync();
 }
@@ -7244,7 +7340,7 @@ function initUnifiedDashboardControls() {
             }
         }));
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.querySelector('.main-content') || document.body, { childList: true, subtree: true });
 
     document.addEventListener('click', () => {
         document.querySelectorAll('.searchable-select.open').forEach(wrapper => {
@@ -8250,15 +8346,20 @@ function ensureClassPopoverDismissal() {
             if (!wrapper.contains(event.target)) closeClassHeaderPopovers();
         });
     });
+    let classPopoverRaf = 0;
     const refreshOpenPopover = event => {
         if (event?.target instanceof Element && event.target.closest('.class-header-filter-floating')) return;
-        document.querySelectorAll('#classMatrix .ktv-header-filter.open').forEach(wrapper => {
-            const trigger = wrapper.querySelector('[aria-expanded]');
-            if (trigger) positionClassHeaderPopover(wrapper, trigger);
+        if (classPopoverRaf) return;
+        classPopoverRaf = requestAnimationFrame(() => {
+            classPopoverRaf = 0;
+            document.querySelectorAll('#classMatrix .ktv-header-filter.open').forEach(wrapper => {
+                const trigger = wrapper.querySelector('[aria-expanded]');
+                if (trigger) positionClassHeaderPopover(wrapper, trigger);
+            });
         });
     };
-    window.addEventListener('resize', refreshOpenPopover);
-    document.addEventListener('scroll', refreshOpenPopover, true);
+    window.addEventListener('resize', refreshOpenPopover, { passive: true });
+    document.addEventListener('scroll', refreshOpenPopover, { capture: true, passive: true });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') closeClassHeaderPopovers();
     });
@@ -11531,7 +11632,8 @@ async function loadRosterMeta(force = false) {
 
 async function loadRosterRegions() {
     if (state.rosterRegionsLoaded) return;
-    const resp = await fetchWithTimeout(`${API_BASE_URL}/roster/regions`, { cache: 'force-cache' }, 25_000);
+    const query = lastDashboardVersion ? `?v=${encodeURIComponent(lastDashboardVersion)}` : '';
+    const resp = await fetchWithTimeout(`${API_BASE_URL}/roster/regions${query}`, { cache: 'force-cache' }, 25_000);
     if (!resp.ok) throw new Error('Không tải được danh mục khu vực.');
     const json = await resp.json();
     state.rosterRegions = json.data?.items || [];

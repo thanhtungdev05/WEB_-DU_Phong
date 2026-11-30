@@ -289,16 +289,24 @@
             }
         });
 
-        // Refresh button
+        // Refresh button — preserve embedded SVG icon instead of clobbering innerHTML via textContent.
+        const refreshOriginalHtml = refreshBtn ? refreshBtn.innerHTML : '';
         refreshBtn?.addEventListener('click', async () => {
             refreshBtn.disabled = true;
             refreshBtn.textContent = 'Đang tải...';
-            await loadData(true);
-            if (typeof window.showToast === 'function') {
-                window.showToast('Thông số tài nguyên đã được cập nhật.', 'success');
+            try {
+                await loadData(true);
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Thông số tài nguyên đã được cập nhật.', 'success');
+                }
+            } finally {
+                refreshBtn.disabled = false;
+                if (refreshOriginalHtml) {
+                    refreshBtn.innerHTML = refreshOriginalHtml;
+                } else {
+                    refreshBtn.textContent = 'Làm mới';
+                }
             }
-            refreshBtn.disabled = false;
-            refreshBtn.textContent = 'Làm mới';
         });
 
         // Cleanup button

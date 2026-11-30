@@ -2292,6 +2292,27 @@ function handle_roster_meta(): void
 
 function handle_roster_regions(): void
 {
+    $summaryOnly = isset($_GET['summary']) && in_array(strtolower(trim((string)$_GET['summary'])), ['1', 'true', 'yes'], true);
+    if ($summaryOnly) {
+        $stmt = db()->query(
+            'SELECT DISTINCT region.region_code, region.region_name, region.dashboard_group
+               FROM regions region
+               JOIN org_units unit ON unit.region_id = region.region_id
+              WHERE unit.is_active = TRUE
+                AND region.is_active = TRUE
+              ORDER BY region.region_name, region.region_code'
+        );
+        $items = array_map(static fn(array $row): array => [
+            'region_code' => $row['region_code'],
+            'region_name' => $row['region_name'],
+            'dashboard_group' => $row['dashboard_group'] ?? null,
+        ], $stmt->fetchAll());
+        respond_private_cache(
+            ['data' => ['items' => $items, 'summary' => true]],
+            env_int('ROSTER_REGION_CACHE_SECONDS', 3600, 300, 86400)
+        );
+    }
+
     $stmt = db()->query(
         'SELECT region.region_id, region.region_code, region.region_name,
                 region.dashboard_group,

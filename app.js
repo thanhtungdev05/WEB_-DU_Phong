@@ -743,13 +743,40 @@
     return /^[a-f0-9]{8,64}$/.test(fingerprint) ? fingerprint : 'no-version';
   }
 
-  function loadLearningCatalog() {
+  let _catalogPrefetchPromise = null;
+
+  function startLearningCatalogPrefetch() {
+    if (_catalogPrefetchPromise) return _catalogPrefetchPromise;
     const url = '/api/index.php/learning/catalog?v=' + catalogCacheKey();
-    return fetchWithRetry(url, { credentials: 'include' }, 6000, 2)
+    _catalogPrefetchPromise = fetchWithRetry(url, { credentials: 'include' }, 6000, 2)
       .then(function (response) {
-        if (!response.ok) throw new Error('Không thể tải danh sách bài luyện tập.');
+        if (!response.ok) {
+          const err = new Error('Không thể tải danh sách bài luyện tập.');
+          err.status = response.status;
+          throw err;
+        }
         return response.json();
       })
+      .catch(function (err) {
+        _catalogPrefetchPromise = null;
+        throw err;
+      });
+    // Prevent unhandled rejection when unauthenticated users redirect to login.
+    _catalogPrefetchPromise.catch(function () {});
+    return _catalogPrefetchPromise;
+  }
+
+  function loadLearningCatalog() {
+    const url = '/api/index.php/learning/catalog?v=' + catalogCacheKey();
+    const requestPromise = _catalogPrefetchPromise
+      ? _catalogPrefetchPromise
+      : fetchWithRetry(url, { credentials: 'include' }, 6000, 2)
+          .then(function (response) {
+            if (!response.ok) throw new Error('Không thể tải danh sách bài luyện tập.');
+            return response.json();
+          });
+    _catalogPrefetchPromise = null;
+    return requestPromise
       .then(function (data) {
         const catalogDevices = Array.isArray(data.devices) ? data.devices : [];
         _catalogDeviceIds = new Set(catalogDevices.map(databaseDeviceToPortalId));
@@ -2527,25 +2554,24 @@
               window._hasSuccHintStored = false;
             }
 
-            const evalResult = evaluateLesson(device, lesson);
             let btnGuideErrors = document.getElementById('btn-guide-errors');
-            const noConfig = isNoConfigDevice();
 
             if (currentMode === 'practice') {
               // ⚡ CHẾ ĐỘ THỰC HÀNH:
-              // 1. Nút "Xem lỗi sai" LUÔN LUÔN ẨN (không tiết lộ lỗi trước khi nộp bài)
-              if (btnGuideErrors) {
+              // Bỏ qua evaluateLesson() mỗi 400ms vì không hiển thị lỗi trước khi nộp bài.
+              if (btnGuideErrors && btnGuideErrors.style.display !== 'none') {
                 btnGuideErrors.style.display = 'none';
               }
-              // 2. Nút "Nộp bài & Chấm điểm" LUÔN KHẢ DỤNG để học viên nộp bài bất kỳ lúc nào (đúng hay sai đều nộp được)
-              if (btnSubmitLab) {
+              if (btnSubmitLab && (btnSubmitLab.disabled || btnSubmitLab.style.opacity !== '1')) {
                 btnSubmitLab.disabled = false;
                 btnSubmitLab.style.opacity = '1';
                 btnSubmitLab.style.cursor = 'pointer';
-                btnSubmitLab.style.animation = 'submitBtnPulse 2.5s infinite';
+                btnSubmitLab.style.animation = 'submitBtnPulse 2.5s ease-in-out infinite';
               }
             } else {
               // 💡 CHẾ ĐỘ HƯỚNG DẪN:
+              const evalResult = evaluateLesson(device, lesson);
+              const noConfig = isNoConfigDevice();
               const trangDangLamSach = evalResult
                 ? ((typeof evalResult.trangHienTaiDat === 'boolean')
                   ? evalResult.trangHienTaiDat : evalResult.passed)
@@ -2918,9 +2944,12 @@
   }
 
   function fetchCurrentUser() {
+    // Fire catalog fetch concurrently with /auth/session to save 1 full RTT on boot.
+    startLearningCatalogPrefetch();
     return requestCurrentUserSession()
       .then(function (user) {
         if (!user) {
+          _catalogPrefetchPromise = null;
           return enterGuestModeOrRedirect();
         }
         if (user.is_admin) {
