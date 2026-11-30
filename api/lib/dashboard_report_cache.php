@@ -33,6 +33,16 @@ function dashboard_report_cache_key(string $version, array $query): string
             $normalized[$key] = trim((string)$query[$key]);
         }
     }
+    $section = $normalized['section'] ?? 'full';
+    $needsCurrentDate = ($normalized['from'] ?? '') === ''
+        || ($normalized['to'] ?? '') === ''
+        || in_array($section, ['full', 'trends'], true);
+    if ($needsCurrentDate) {
+        $timezoneName = function_exists('normalize_app_timezone') && function_exists('env_value')
+            ? normalize_app_timezone(env_value('APP_TIMEZONE'))
+            : 'Asia/Ho_Chi_Minh';
+        $normalized['as_of_date'] = (new DateTimeImmutable('today', new DateTimeZone($timezoneName)))->format('Y-m-d');
+    }
     ksort($normalized);
     return hash('sha256', json_encode($normalized, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 }
@@ -74,38 +84,56 @@ function dashboard_report_cache_read(string $path, int $maximumAgeSeconds): ?arr
 function dashboard_report_cache_write(string $path, array $payload): void
 {
     $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    $handle = @fopen($path, 'c+b');
-    if (!is_resource($handle)) {
+    $tmpPath = $path . '.tmp.' . getmypid() . '.' . bin2hex(random_bytes(4));
+    if (@file_put_contents($tmpPath, $json, LOCK_EX) === false) {
+        @unlink($tmpPath);
         return;
     }
-    try {
-        if (!flock($handle, LOCK_EX)) {
-            return;
+    @chmod($tmpPath, 0600);
+    if (!@rename($tmpPath, $path)) {
+        // Windows rename onto an open/existing file can fail; fall back to locked in-place write.
+        $handle = @fopen($path, 'c+b');
+        if (is_resource($handle)) {
+            try {
+                if (flock($handle, LOCK_EX)) {
+                    ftruncate($handle, 0);
+                    rewind($handle);
+                    fwrite($handle, $json);
+                    fflush($handle);
+                    flock($handle, LOCK_UN);
+                }
+            } finally {
+                fclose($handle);
+            }
+            @chmod($path, 0600);
         }
-        ftruncate($handle, 0);
-        rewind($handle);
-        fwrite($handle, $json);
-        fflush($handle);
-        flock($handle, LOCK_UN);
-    } finally {
-        fclose($handle);
+        @unlink($tmpPath);
     }
-    @chmod($path, 0600);
 }
 
 function dashboard_report_cache_prune(string $directory, int $maximumFiles): void
 {
     $paths = glob($directory . DIRECTORY_SEPARATOR . 'report-*.json') ?: [];
-    if (count($paths) <= $maximumFiles) {
-        return;
-    }
-    usort($paths, static fn(string $left, string $right): int => (filemtime($right) ?: 0) <=> (filemtime($left) ?: 0));
-    foreach (array_slice($paths, $maximumFiles) as $path) {
-        if (preg_match('/^report-[a-f0-9]{64}\.json$/D', basename($path)) && is_file($path)) {
-            @unlink($path);
-            if (is_file($path . '.lock')) {
-                @unlink($path . '.lock');
+    if (count($paths) > $maximumFiles) {
+        $mtimes = [];
+        foreach ($paths as $path) {
+            $mtimes[$path] = @filemtime($path) ?: 0;
+        }
+        arsort($mtimes, SORT_NUMERIC);
+        foreach (array_slice(array_keys($mtimes), $maximumFiles) as $path) {
+            if (preg_match('/^report-[a-f0-9]{64}\.json$/D', basename($path)) && is_file($path)) {
+                @unlink($path);
+                if (is_file($path . '.lock')) {
+                    @unlink($path . '.lock');
+                }
             }
+        }
+    }
+    $staleBefore = time() - 300;
+    foreach (glob($directory . DIRECTORY_SEPARATOR . 'report-*.json.lock') ?: [] as $lockPath) {
+        $mtime = @filemtime($lockPath);
+        if (is_int($mtime) && $mtime < $staleBefore && !is_file(substr($lockPath, 0, -5))) {
+            @unlink($lockPath);
         }
     }
 }
@@ -122,13 +150,21 @@ function dashboard_report_cache_annotate(array $payload, string $status, string 
     return $payload;
 }
 
-function dashboard_report_cached_payload(PDO $pdo, array $query): array
+function dashboard_report_apply_statement_timeout(PDO $pdo, ?int $statementTimeoutMs): void
+{
+    if ($statementTimeoutMs !== null && $statementTimeoutMs > 0) {
+        $pdo->exec('SET statement_timeout = ' . $statementTimeoutMs);
+    }
+}
+
+function dashboard_report_cached_payload(PDO $pdo, array $query, ?int $statementTimeoutMs = null): array
 {
     $startedAt = microtime(true);
     $includeBranchDrilldown = !array_key_exists('include_branch_drilldown', $query)
         || filter_var($query['include_branch_drilldown'], FILTER_VALIDATE_BOOLEAN);
     $cacheable = env_bool('DASHBOARD_REPORT_CACHE_ENABLED', true) && !$includeBranchDrilldown;
     if (!$cacheable) {
+        dashboard_report_apply_statement_timeout($pdo, $statementTimeoutMs);
         return dashboard_report_cache_annotate(
             dashboard_report_payload($pdo, $query),
             'bypass',
@@ -140,6 +176,7 @@ function dashboard_report_cached_payload(PDO $pdo, array $query): array
     $version = dashboard_report_data_version($pdo);
     $directory = dashboard_report_cache_directory();
     if ($directory === null) {
+        dashboard_report_apply_statement_timeout($pdo, $statementTimeoutMs);
         return dashboard_report_cache_annotate(
             dashboard_report_payload($pdo, $query),
             'bypass',
@@ -168,6 +205,7 @@ function dashboard_report_cached_payload(PDO $pdo, array $query): array
     }
 
     try {
+        dashboard_report_apply_statement_timeout($pdo, $statementTimeoutMs);
         $payload = dashboard_report_payload($pdo, $query);
         dashboard_report_cache_write($path, $payload);
         dashboard_report_cache_prune(

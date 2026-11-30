@@ -767,7 +767,8 @@ function sync_ktv_roster(
     PDO $pdo,
     array $rows,
     string $batch,
-    bool $dryRun = false
+    bool $dryRun = false,
+    bool $allowTermination = true
 ): array
 {
     $totalRows = count($rows);
@@ -808,53 +809,8 @@ function sync_ktv_roster(
         !$dryRun
     );
 
-    $insertUser = null;
-    $updateUser = null;
-    if (!$dryRun) {
-        $insertUser = $pdo->prepare(
-            <<<'SQL'
-            INSERT INTO users (
-                email, display_name, role, iam_profile,
-                employee_id, job_title,
-                class_code, is_terminated, termination_date, termination_reason,
-                unit_id, unit_code, unit_name, region_code, dashboard_region, region_id,
-                employee_source, employee_seed_batch, employee_synced_at,
-                created_at, updated_at
-            ) VALUES (
-                :email, :display_name, 'KTV', '{}'::jsonb,
-                :employee_id, :job_title,
-                :class_code, FALSE, NULL, NULL,
-                :unit_id, :unit_code, :unit_name, :region_code, :dashboard_region, :region_id,
-                :employee_source, :employee_seed_batch, NOW(),
-                NOW(), NOW()
-            )
-            SQL
-        );
-        $updateUser = $pdo->prepare(
-            <<<'SQL'
-            UPDATE users
-               SET email = :email,
-                   display_name = :display_name,
-                   employee_id = :employee_id,
-                   job_title = :job_title,
-                   class_code = :class_code,
-                   is_terminated = FALSE,
-                   termination_date = NULL,
-                   termination_reason = NULL,
-                   unit_id = :unit_id,
-                   unit_code = :unit_code,
-                   unit_name = :unit_name,
-                   region_code = :region_code,
-                   dashboard_region = :dashboard_region,
-                   region_id = :region_id,
-                   employee_source = :employee_source,
-                   employee_seed_batch = :employee_seed_batch,
-                   employee_synced_at = NOW(),
-                   updated_at = NOW()
-             WHERE user_id = :user_id
-            SQL
-        );
-    }
+    $rowsToInsert = [];
+    $rowsToUpdate = [];
 
     foreach ($rows as $row) {
         $activeEmployeeIds[$row['employee_id']] = true;
@@ -919,8 +875,8 @@ function sync_ktv_roster(
             if (!$existing) {
                 $result['inserted']++;
                 $result['changes']['inserted'][] = ktv_roster_compact_change($row);
-                if (!$dryRun && $insertUser) {
-                    $insertUser->execute($parameters);
+                if (!$dryRun) {
+                    $rowsToInsert[] = $parameters;
                 }
                 continue;
             }
@@ -950,9 +906,9 @@ function sync_ktv_roster(
                 $result['unchanged']++;
                 continue;
             }
-            if (!$dryRun && $updateUser) {
-                $parameters['user_id'] = $existing['user_id'];
-                $updateUser->execute($parameters);
+            if (!$dryRun) {
+                $parameters['user_id'] = (string)$existing['user_id'];
+                $rowsToUpdate[] = $parameters;
             }
         } catch (Throwable $exception) {
             $result['errors'][] = [
@@ -964,21 +920,8 @@ function sync_ktv_roster(
         }
     }
 
-    $terminateUser = null;
     $terminationDate = (new DateTimeImmutable('now', new DateTimeZone(normalize_app_timezone(env_value('APP_TIMEZONE')))))->format('Y-m-d');
     $terminationReason = 'Không có trong danh sách import ngày ' . $terminationDate;
-    if (!$dryRun) {
-        $terminateUser = $pdo->prepare(
-            'UPDATE users
-                SET is_terminated = TRUE,
-                    termination_date = :termination_date,
-                    termination_reason = :termination_reason,
-                    employee_seed_batch = :employee_seed_batch,
-                    employee_synced_at = NOW(),
-                    updated_at = NOW()
-              WHERE user_id = :user_id'
-        );
-    }
 
     $terminationCandidates = [];
     $sql = 'SELECT user_id, employee_id, email, display_name, dashboard_region, class_code,
@@ -1002,6 +945,7 @@ function sync_ktv_roster(
         $terminationCandidates[] = $managed;
     }
 
+    $userIdsToTerminate = [];
     foreach ($terminationCandidates as $managed) {
         $employeeId = (string)($managed['employee_id'] ?? '');
         $result['terminated']++;
@@ -1029,17 +973,131 @@ function sync_ktv_roster(
                 ],
             ],
         ];
-        if (!$dryRun && $terminateUser) {
-            $terminateUser->execute([
-                'termination_date' => $terminationDate,
-                'termination_reason' => $terminationReason,
-                'employee_seed_batch' => $batch,
-                'user_id' => $managed['user_id'],
-            ]);
+        if (!$dryRun) {
+            $userIdsToTerminate[] = (string)$managed['user_id'];
         }
     }
 
-    if (!$dryRun && !$result['errors']) {
+    $canCommitWrites = !$dryRun
+        && !$result['errors']
+        && ($allowTermination || $result['terminated'] === 0);
+
+    if ($canCommitWrites) {
+        if ($rowsToInsert) {
+            $batchInsert = $pdo->prepare(
+                <<<'SQL'
+                INSERT INTO users (
+                    email, display_name, role, iam_profile,
+                    employee_id, job_title,
+                    class_code, is_terminated, termination_date, termination_reason,
+                    unit_id, unit_code, unit_name, region_code, dashboard_region, region_id,
+                    employee_source, employee_seed_batch, employee_synced_at,
+                    created_at, updated_at
+                )
+                SELECT r.email, r.display_name, 'KTV', '{}'::jsonb,
+                       r.employee_id, r.job_title,
+                       r.class_code, FALSE, NULL, NULL,
+                       r.unit_id, r.unit_code, r.unit_name, r.region_code, r.dashboard_region, r.region_id,
+                       r.employee_source, r.employee_seed_batch, NOW(),
+                       NOW(), NOW()
+                  FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS r(
+                      email text,
+                      display_name text,
+                      employee_id text,
+                      job_title text,
+                      class_code text,
+                      unit_id uuid,
+                      unit_code text,
+                      unit_name text,
+                      region_code text,
+                      dashboard_region text,
+                      region_id uuid,
+                      employee_source text,
+                      employee_seed_batch text
+                  )
+                SQL
+            );
+            foreach (array_chunk($rowsToInsert, 250) as $chunk) {
+                $batchInsert->execute([
+                    'rows' => json_encode($chunk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ]);
+            }
+        }
+
+        if ($rowsToUpdate) {
+            $batchUpdate = $pdo->prepare(
+                <<<'SQL'
+                UPDATE users u
+                   SET email = r.email,
+                       display_name = r.display_name,
+                       employee_id = r.employee_id,
+                       job_title = r.job_title,
+                       class_code = r.class_code,
+                       is_terminated = FALSE,
+                       termination_date = NULL,
+                       termination_reason = NULL,
+                       unit_id = r.unit_id,
+                       unit_code = r.unit_code,
+                       unit_name = r.unit_name,
+                       region_code = r.region_code,
+                       dashboard_region = r.dashboard_region,
+                       region_id = r.region_id,
+                       employee_source = r.employee_source,
+                       employee_seed_batch = r.employee_seed_batch,
+                       employee_synced_at = NOW(),
+                       updated_at = NOW()
+                  FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS r(
+                      user_id uuid,
+                      email text,
+                      display_name text,
+                      employee_id text,
+                      job_title text,
+                      class_code text,
+                      unit_id uuid,
+                      unit_code text,
+                      unit_name text,
+                      region_code text,
+                      dashboard_region text,
+                      region_id uuid,
+                      employee_source text,
+                      employee_seed_batch text
+                  )
+                 WHERE u.user_id = r.user_id
+                SQL
+            );
+            foreach (array_chunk($rowsToUpdate, 250) as $chunk) {
+                $batchUpdate->execute([
+                    'rows' => json_encode($chunk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ]);
+            }
+        }
+
+        if ($userIdsToTerminate) {
+            $batchTerminate = $pdo->prepare(
+                <<<'SQL'
+                UPDATE users
+                   SET is_terminated = TRUE,
+                       termination_date = :termination_date,
+                       termination_reason = :termination_reason,
+                       employee_seed_batch = :employee_seed_batch,
+                       employee_synced_at = NOW(),
+                       updated_at = NOW()
+                 WHERE user_id IN (
+                     SELECT CAST(value AS uuid)
+                       FROM jsonb_array_elements_text(CAST(:user_ids AS jsonb)) AS item(value)
+                 )
+                SQL
+            );
+            foreach (array_chunk($userIdsToTerminate, 500) as $chunk) {
+                $batchTerminate->execute([
+                    'termination_date' => $terminationDate,
+                    'termination_reason' => $terminationReason,
+                    'employee_seed_batch' => $batch,
+                    'user_ids' => json_encode($chunk, JSON_THROW_ON_ERROR),
+                ]);
+            }
+        }
+
         $syncSnapshots = $pdo->prepare(
             <<<'SQL'
             UPDATE lab_assignments assignment

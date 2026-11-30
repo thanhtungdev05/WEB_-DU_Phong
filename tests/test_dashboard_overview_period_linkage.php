@@ -77,6 +77,12 @@ final class RecordingStatement extends PDOStatement
                 'historical_pass_count' => 0,
                 'is_future' => false,
             ]];
+        } elseif (str_contains($this->sql, 'periods (period_key, from_date, to_date)')) {
+            $this->rows = [
+                ['period_key' => 'current', 'assigned_count' => 10, 'recorded_practice_count' => 15, 'passed_count' => 12, 'graded_count' => 15],
+                ['period_key' => 'previous', 'assigned_count' => 10, 'recorded_practice_count' => 8, 'passed_count' => 6, 'graded_count' => 8],
+                ['period_key' => 'lifetime', 'assigned_count' => 10, 'recorded_practice_count' => 40, 'passed_count' => 30, 'graded_count' => 40],
+            ];
         } else {
             $this->rows = [];
         }
@@ -219,6 +225,33 @@ $mockFilteredBlocks = substr_count(
 overview_assert(
     $firebaseBlocks > 0 && $firebaseBlocks === $mockFilteredBlocks,
     'Every firebase_legacy_import_events CTE must join timer_sessions and exclude mock rows.'
+);
+
+// 7. Period summary merges current/previous/lifetime into ONE single SQL query
+$pdo->executed = [];
+$summaryPayload = dashboard_report_payload($pdo, [
+    'section' => 'summary',
+    'scope' => 'period',
+    'from' => '2026-11-01',
+    'to' => '2026-11-30',
+]);
+overview_assert(
+    count($pdo->executed) === 1,
+    'section=summary&scope=period must execute 1 combined query instead of 3 separate queries.'
+);
+overview_assert(
+    (int)($summaryPayload['summary']['current']['recorded_practice_count'] ?? 0) === 15
+        && (int)($summaryPayload['summary']['previous']['recorded_practice_count'] ?? 0) === 8
+        && (int)($summaryPayload['summary']['lifetime']['recorded_practice_count'] ?? 0) === 40,
+    'Combined summary query must map current, previous, and lifetime metrics accurately.'
+);
+overview_assert(
+    !str_contains($reportSource, 'eligible_identities AS'),
+    'Unused eligible_identities CTE must stay removed from dashboard_report_common_cte().'
+);
+overview_assert(
+    str_contains($reportSource, 'pair_monthly_outcomes AS'),
+    'Monthly report must pre-aggregate sessions per (person, lab, month) before joining month_cohort.'
 );
 
 echo "Dashboard overview period linkage PHP tests passed.\n";

@@ -27,50 +27,32 @@ function dashboard_report_common_cte(): string
 WITH assignment_pairs AS (
     SELECT DISTINCT
            roster.user_id::text AS person_id,
-           roster.user_id,
-           roster.employee_id,
-           roster.display_name,
-           roster.email,
-           COALESCE(NULLIF(assignment_region.region_name, ''), NULLIF(roster.region_name, ''), NULLIF(roster.region_code, ''), NULLIF(roster.dashboard_region, ''), 'FTC') AS region_name,
-           COALESCE(NULLIF(assignment_region.region_code, ''), NULLIF(roster.region_code, ''), 'FTC') AS region_code,
-           COALESCE(assignment.region_id_snapshot, roster.region_id) AS region_id,
-           COALESCE(assignment_region.dashboard_group, roster.dashboard_group) AS dashboard_group,
-           COALESCE(assignment_unit.unit_id, roster.unit_id) AS unit_id,
-           COALESCE(NULLIF(assignment_unit.unit_code, ''), NULLIF(roster.unit_code, ''), 'FTC') AS unit_code,
-           COALESCE(assignment_unit.unit_name, roster.branch_name) AS branch_name,
-           assignment.region_id_snapshot IS NOT NULL AS region_snapshot_present,
            lab.lab_id,
-           lab.lab_name,
-           lab.sort_order AS lab_sort_order,
-           device.device_id,
-           device.device_name,
-           device.sort_order AS device_sort_order,
            GREATEST(
                assignment.assigned_at,
                COALESCE(class_assignment.assigned_at, assignment.assigned_at),
                enrollment.valid_from::timestamp,
                training.start_date::timestamp
            ) AS effective_from,
-NULLIF(
-                LEAST(
-                    COALESCE(enrollment.valid_to, 'infinity'::date),
-                    COALESCE(class_assignment.due_at::date, 'infinity'::date),
-                    COALESCE(assignment.due_at::date, 'infinity'::date)
-                ),
-                'infinity'::date
-            ) AS effective_to
+           NULLIF(
+               LEAST(
+                   COALESCE(enrollment.valid_to, 'infinity'::date),
+                   COALESCE(class_assignment.due_at::date, 'infinity'::date),
+                   COALESCE(assignment.due_at::date, 'infinity'::date)
+               ),
+               'infinity'::date
+           ) AS effective_to
       FROM lab_assignments assignment
       JOIN class_enrollments enrollment ON enrollment.enrollment_id = assignment.enrollment_id
       JOIN training_classes training ON training.class_id = assignment.class_id_snapshot
       LEFT JOIN class_lab_assignments class_assignment
         ON class_assignment.class_lab_assignment_id = assignment.class_lab_assignment_id
-      JOIN v_ktv_directory roster ON roster.user_id = enrollment.user_id
-      LEFT JOIN regions assignment_region ON assignment_region.region_id = assignment.region_id_snapshot
-      LEFT JOIN org_units assignment_unit ON assignment_unit.unit_id = assignment.unit_id_snapshot
+      JOIN users roster ON roster.user_id = enrollment.user_id
       JOIN curriculum_labs curriculum_lab ON curriculum_lab.curriculum_lab_id = assignment.curriculum_lab_id
       JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
       JOIN device_catalog device ON device.device_id = lab.device_id
-     WHERE roster.is_terminated = FALSE
+     WHERE roster.role = 'KTV'
+       AND roster.is_terminated = FALSE
        AND enrollment.is_mock = FALSE
        AND training.is_mock = FALSE
        AND (
@@ -90,8 +72,9 @@ reportable_people AS (
            roster.user_id,
            roster.employee_id,
            roster.email
-      FROM v_ktv_directory roster
-     WHERE roster.is_terminated = FALSE
+      FROM users roster
+     WHERE roster.role = 'KTV'
+       AND roster.is_terminated = FALSE
     UNION ALL
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
            NULL::uuid AS user_id,
@@ -105,8 +88,9 @@ reportable_people AS (
        AND NOT COALESCE(timer.is_mock, FALSE)
        AND NOT EXISTS (
            SELECT 1
-             FROM v_ktv_directory roster
-            WHERE roster.is_terminated = FALSE
+             FROM users roster
+            WHERE roster.role = 'KTV'
+              AND roster.is_terminated = FALSE
               AND LOWER(roster.email) = LOWER(event.normalized_email)
        )
      GROUP BY LOWER(event.normalized_email)
@@ -120,17 +104,6 @@ reportable_identities AS (
     UNION
     SELECT person_id, 'employee:' || employee_id
       FROM reportable_people WHERE NULLIF(employee_id, '') IS NOT NULL
-),
-eligible AS (
-    SELECT DISTINCT person_id, user_id, employee_id, email
-      FROM assignment_pairs
-),
-eligible_identities AS (
-    SELECT person_id, 'user:' || user_id::text AS identity_key FROM eligible WHERE user_id IS NOT NULL
-    UNION
-    SELECT person_id, 'email:' || LOWER(email) FROM eligible WHERE NULLIF(email, '') IS NOT NULL
-    UNION
-    SELECT person_id, 'employee:' || employee_id FROM eligible WHERE NULLIF(employee_id, '') IS NOT NULL
 ),
 active_labs AS (
     SELECT lab.lab_id,
@@ -379,6 +352,201 @@ SQL;
     return $stmt->fetch() ?: [];
 }
 
+/**
+ * Compute current, previous, and lifetime overview summary metrics in a single
+ * database round-trip so the shared assignment/session CTEs are scanned once
+ * instead of three times.
+ */
+function dashboard_report_summary_metrics(
+    PDO $pdo,
+    string $from,
+    string $to,
+    string $compareFrom,
+    string $compareTo
+): array {
+    $sql = dashboard_report_common_cte() . ",\n" . <<<'SQL'
+periods (period_key, from_date, to_date) AS (
+    VALUES
+        ('current',  CAST(:current_from AS date),  CAST(:current_to AS date)),
+        ('previous', CAST(:previous_from AS date), CAST(:previous_to AS date)),
+        ('lifetime', NULL::date,                   NULL::date)
+),
+cohort_pairs AS (
+    SELECT DISTINCT p.period_key, p.to_date, pair.person_id, pair.lab_id
+      FROM periods p
+      JOIN assignment_pairs pair
+        ON p.to_date IS NULL
+        OR (
+            pair.effective_from < p.to_date + INTERVAL '1 day'
+            AND (pair.effective_to IS NULL OR pair.effective_to >= p.to_date)
+        )
+),
+cohort_counts AS (
+    SELECT period_key, COUNT(*) AS assigned_count
+      FROM cohort_pairs
+     GROUP BY period_key
+),
+pair_outcomes AS (
+    SELECT cohort.period_key,
+           cohort.person_id,
+           cohort.lab_id,
+           BOOL_OR(
+               session.mode IN ('Thực hành', 'practice')
+               AND session.is_passed IS TRUE
+               AND (
+                   session.attempt_sequence_complete IS TRUE
+                   OR session.is_historical_pass
+               )
+           ) AS completed,
+           MIN(session.practice_attempt_no) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS TRUE
+                 AND session.attempt_sequence_complete IS TRUE
+           ) AS first_pass_attempt_no
+      FROM cohort_pairs cohort
+      JOIN numbered_sessions session
+        ON session.person_id = cohort.person_id
+       AND session.lab_id = cohort.lab_id
+       AND (cohort.to_date IS NULL OR session.occurred_at < cohort.to_date + INTERVAL '1 day')
+     GROUP BY cohort.period_key, cohort.person_id, cohort.lab_id
+),
+pair_summary AS (
+    SELECT period_key,
+           COUNT(*) FILTER (WHERE completed IS TRUE) AS completed_count,
+           COUNT(*) FILTER (WHERE first_pass_attempt_no = 1) AS first_try_passed_count,
+           COUNT(*) FILTER (WHERE first_pass_attempt_no IS NOT NULL) AS first_try_eligible_count
+      FROM pair_outcomes
+     GROUP BY period_key
+),
+activity_summary AS (
+    SELECT p.period_key,
+           COUNT(*) FILTER (WHERE session.mode IN ('Thực hành', 'practice')) AS practice_attempts,
+           COUNT(*) FILTER (WHERE session.mode IN ('Thực hành', 'practice')) AS submitted_attempt_count,
+           COUNT(*) FILTER (WHERE session.mode IN ('Hướng dẫn', 'guide')) AS guide_attempts,
+           COUNT(DISTINCT session.person_id) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND (
+                     (
+                         session.is_passed IS NOT NULL
+                         AND session.attempt_sequence_complete IS TRUE
+                     )
+                     OR session.is_historical_pass
+                 )
+           ) AS participating_technicians,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.status IN ('completed', 'Hoàn thành')
+           ) AS activity_completed_count,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.status IN ('completed', 'Hoàn thành')
+                 AND session.is_passed IS NULL
+           ) AS ungraded_completed_count,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS NOT NULL
+                 AND session.attempt_sequence_complete IS TRUE
+           ) AS graded_count,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS NOT NULL
+                 AND session.attempt_sequence_complete IS TRUE
+           ) AS rate_eligible_attempt_count,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND (
+                     (
+                         session.is_passed IS NOT NULL
+                         AND session.attempt_sequence_complete IS TRUE
+                     )
+                     OR session.is_historical_pass
+                 )
+           ) AS recorded_practice_count,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_historical_pass
+           ) AS historical_pass_count,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS TRUE
+                 AND session.attempt_sequence_complete IS TRUE
+           ) AS passed_count,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS TRUE
+                 AND session.attempt_sequence_complete IS TRUE
+           ) AS passed_eligible_attempt_count,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.attempt_sequence_complete IS FALSE
+           ) AS legacy_incomplete_attempt_count,
+           ROUND(AVG(session.duration_sec) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS NOT NULL
+                 AND session.attempt_sequence_complete IS TRUE
+                 AND session.duration_sec > 0
+           )) AS avg_duration_sec,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS NOT NULL
+                 AND session.attempt_sequence_complete IS TRUE
+                 AND session.duration_sec > 0
+           ) AS duration_known_count
+      FROM periods p
+      JOIN catalog_sessions session
+        ON (p.from_date IS NULL OR session.occurred_at >= p.from_date)
+       AND (p.to_date IS NULL OR session.occurred_at < p.to_date + INTERVAL '1 day')
+     GROUP BY p.period_key
+)
+SELECT p.period_key,
+       COALESCE(cohort.assigned_count, 0) AS assigned_count,
+       COALESCE(act.practice_attempts, 0) AS practice_attempts,
+       COALESCE(act.submitted_attempt_count, 0) AS submitted_attempt_count,
+       COALESCE(act.guide_attempts, 0) AS guide_attempts,
+       COALESCE(act.participating_technicians, 0) AS participating_technicians,
+       COALESCE(act.activity_completed_count, 0) AS activity_completed_count,
+       COALESCE(act.ungraded_completed_count, 0) AS ungraded_completed_count,
+       COALESCE(pair.completed_count, 0) AS completed_count,
+       COALESCE(act.graded_count, 0) AS graded_count,
+       COALESCE(act.rate_eligible_attempt_count, 0) AS rate_eligible_attempt_count,
+       COALESCE(act.recorded_practice_count, 0) AS recorded_practice_count,
+       COALESCE(act.historical_pass_count, 0) AS historical_pass_count,
+       COALESCE(act.passed_count, 0) AS passed_count,
+       COALESCE(act.passed_eligible_attempt_count, 0) AS passed_eligible_attempt_count,
+       COALESCE(act.legacy_incomplete_attempt_count, 0) AS legacy_incomplete_attempt_count,
+       ROUND(100.0 * COALESCE(pair.completed_count, 0)
+           / NULLIF(COALESCE(cohort.assigned_count, 0), 0), 2) AS completion_rate,
+       ROUND(100.0 * COALESCE(act.passed_count, 0)
+           / NULLIF(COALESCE(act.graded_count, 0), 0), 2) AS pass_rate,
+       ROUND(100.0 * COALESCE(pair.first_try_passed_count, 0)
+           / NULLIF(COALESCE(pair.first_try_eligible_count, 0), 0), 2) AS first_try_rate,
+       act.avg_duration_sec,
+       COALESCE(act.duration_known_count, 0) AS duration_known_count,
+       ROUND(100.0 * COALESCE(act.duration_known_count, 0)
+           / NULLIF(COALESCE(act.graded_count, 0), 0), 2) AS duration_coverage_rate
+  FROM periods p
+  LEFT JOIN cohort_counts cohort ON cohort.period_key = p.period_key
+  LEFT JOIN pair_summary pair ON pair.period_key = p.period_key
+  LEFT JOIN activity_summary act ON act.period_key = p.period_key
+SQL;
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        'current_from' => $from,
+        'current_to' => $to,
+        'previous_from' => $compareFrom,
+        'previous_to' => $compareTo,
+    ]);
+    $byKey = ['current' => [], 'previous' => [], 'lifetime' => []];
+    foreach ($stmt->fetchAll() as $row) {
+        $key = (string)($row['period_key'] ?? '');
+        if ($key !== '' && array_key_exists($key, $byKey)) {
+            unset($row['period_key']);
+            $byKey[$key] = $row;
+        }
+    }
+    return $byKey;
+}
+
 function dashboard_report_monthly(PDO $pdo, int $startYear, ?int $endYear = null): array
 {
     $endYear ??= $startYear;
@@ -469,10 +637,10 @@ attempt_metrics AS (
       FROM scoped
      GROUP BY scoped.month
 ),
-monthly_pair_outcomes AS (
-    SELECT cohort.month,
-           cohort.person_id,
-           cohort.lab_id,
+pair_monthly_outcomes AS (
+    SELECT session.person_id,
+           session.lab_id,
+           DATE_TRUNC('month', session.occurred_at)::date AS session_month,
            BOOL_OR(
                session.mode IN ('Thực hành', 'practice')
                AND session.is_passed IS TRUE
@@ -486,11 +654,21 @@ monthly_pair_outcomes AS (
                  AND session.is_passed IS TRUE
                  AND session.attempt_sequence_complete IS TRUE
            ) AS first_pass_attempt_no
+      FROM numbered_sessions session
+     WHERE session.occurred_at < CURRENT_DATE + INTERVAL '1 day'
+     GROUP BY session.person_id, session.lab_id, DATE_TRUNC('month', session.occurred_at)::date
+),
+monthly_pair_outcomes AS (
+    SELECT cohort.month,
+           cohort.person_id,
+           cohort.lab_id,
+           BOOL_OR(session.completed) AS completed,
+           MIN(session.first_pass_attempt_no) AS first_pass_attempt_no
       FROM month_cohort cohort
-      LEFT JOIN numbered_sessions session
+      LEFT JOIN pair_monthly_outcomes session
         ON session.person_id = cohort.person_id
        AND session.lab_id = cohort.lab_id
-       AND session.occurred_at < cohort.cutoff
+       AND session.session_month <= cohort.month
      GROUP BY cohort.month, cohort.person_id, cohort.lab_id
 ),
 pair_metrics AS (
@@ -1078,42 +1256,47 @@ function dashboard_report_weekly_regions(PDO $pdo, string $monday, string $sunda
     return dashboard_report_daily_regions($pdo, $monday, $sunday);
 }
 
-function dashboard_report_branch_drilldown(PDO $pdo, ?string $from, ?string $to): array
-{
-    $activityWhere = [];
+function dashboard_report_branch_drilldown(
+    PDO $pdo,
+    ?string $from,
+    ?string $to,
+    ?array $activeLabIds = null
+): array {
     $progressWhere = [];
     $params = [];
+    $inActivityWindow = 'TRUE';
     if ($from !== null) {
-        $activityWhere[] = 'session.occurred_at >= CAST(:activity_from_date AS date)';
+        $inActivityWindow = 'session.occurred_at >= CAST(:activity_from_date AS date)';
         $params['activity_from_date'] = $from;
     }
     if ($to !== null) {
-        $activityWhere[] = "session.occurred_at < CAST(:activity_to_date AS date) + INTERVAL '1 day'";
         $progressWhere[] = "session.occurred_at < CAST(:progress_to_date AS date) + INTERVAL '1 day'";
-        $params['activity_to_date'] = $to;
         $params['progress_to_date'] = $to;
     }
-    $activityPredicate = $activityWhere ? 'WHERE ' . implode(' AND ', $activityWhere) : '';
     $progressPredicate = $progressWhere ? 'WHERE ' . implode(' AND ', $progressWhere) : '';
     $sql = dashboard_report_region_common_cte() . ",\n" . <<<SQL
-activity AS (
+pair_stats AS (
     SELECT session.person_id,
            session.lab_id,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
            ) AS submitted_attempt_count,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
                  AND session.is_passed IS NOT NULL
                  AND session.attempt_sequence_complete IS TRUE
            ) AS attempt_count,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
                  AND session.is_passed IS NOT NULL
                  AND session.attempt_sequence_complete IS TRUE
            ) AS rate_eligible_attempt_count,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
                  AND (
                      (
                          session.is_passed IS NOT NULL
@@ -1123,34 +1306,32 @@ activity AS (
                  )
            ) AS recorded_practice_count,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
                  AND session.is_historical_pass
            ) AS historical_pass_count,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
                  AND session.is_passed IS TRUE
                  AND session.attempt_sequence_complete IS TRUE
            ) AS pass_count,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
                  AND session.is_passed IS TRUE
                  AND session.attempt_sequence_complete IS TRUE
            ) AS passed_eligible_attempt_count,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
                  AND session.attempt_sequence_complete IS FALSE
            ) AS incomplete_attempt_count,
            COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
+               WHERE $inActivityWindow
+                 AND session.mode IN ('Thực hành', 'practice')
                  AND session.attempt_sequence_complete IS FALSE
-           ) AS legacy_incomplete_attempt_count
-      FROM numbered_sessions session
-     $activityPredicate
-     GROUP BY session.person_id, session.lab_id
-),
-progress AS (
-    SELECT session.person_id,
-           session.lab_id,
+           ) AS legacy_incomplete_attempt_count,
            BOOL_OR(
                session.mode IN ('Thực hành', 'practice')
                AND session.is_passed IS TRUE
@@ -1162,11 +1343,15 @@ progress AS (
       FROM numbered_sessions session
      $progressPredicate
      GROUP BY session.person_id, session.lab_id
-),
-metric_pairs AS (
-    SELECT person_id, lab_id FROM activity
-    UNION
-    SELECT person_id, lab_id FROM progress WHERE completed IS TRUE
+    HAVING COUNT(session.id) FILTER (WHERE $inActivityWindow) > 0
+        OR BOOL_OR(
+               session.mode IN ('Thực hành', 'practice')
+               AND session.is_passed IS TRUE
+               AND (
+                   session.attempt_sequence_complete IS TRUE
+                   OR session.is_historical_pass
+               )
+           ) IS TRUE
 )
 SELECT person.*,
        lab.device_id,
@@ -1175,21 +1360,19 @@ SELECT person.*,
        lab.lab_id,
        lab.lab_name,
        lab.lab_sort_order,
-       COALESCE(activity.submitted_attempt_count, 0) AS submitted_attempt_count,
-       COALESCE(activity.attempt_count, 0) AS attempt_count,
-       COALESCE(activity.rate_eligible_attempt_count, 0) AS rate_eligible_attempt_count,
-       COALESCE(activity.recorded_practice_count, 0) AS recorded_practice_count,
-       COALESCE(activity.historical_pass_count, 0) AS historical_pass_count,
-       COALESCE(activity.pass_count, 0) AS pass_count,
-       COALESCE(activity.passed_eligible_attempt_count, 0) AS passed_eligible_attempt_count,
-       COALESCE(activity.incomplete_attempt_count, 0) AS incomplete_attempt_count,
-       COALESCE(activity.legacy_incomplete_attempt_count, 0) AS legacy_incomplete_attempt_count,
-       COALESCE(progress.completed, FALSE) AS completed
-  FROM metric_pairs metric
+       COALESCE(stats.submitted_attempt_count, 0) AS submitted_attempt_count,
+       COALESCE(stats.attempt_count, 0) AS attempt_count,
+       COALESCE(stats.rate_eligible_attempt_count, 0) AS rate_eligible_attempt_count,
+       COALESCE(stats.recorded_practice_count, 0) AS recorded_practice_count,
+       COALESCE(stats.historical_pass_count, 0) AS historical_pass_count,
+       COALESCE(stats.pass_count, 0) AS pass_count,
+       COALESCE(stats.passed_eligible_attempt_count, 0) AS passed_eligible_attempt_count,
+       COALESCE(stats.incomplete_attempt_count, 0) AS incomplete_attempt_count,
+       COALESCE(stats.legacy_incomplete_attempt_count, 0) AS legacy_incomplete_attempt_count,
+       COALESCE(stats.completed, FALSE) AS completed
+  FROM pair_stats stats
   JOIN regional_people person USING (person_id)
   JOIN active_labs lab USING (lab_id)
-  LEFT JOIN activity USING (person_id, lab_id)
-  LEFT JOIN progress USING (person_id, lab_id)
  ORDER BY COALESCE(person.dashboard_group, person.region_name), person.region_name,
           person.branch_name, person.display_name, person.employee_id,
           lab.device_sort_order, lab.lab_sort_order, lab.lab_id
@@ -1277,13 +1460,15 @@ SQL;
         ];
     }
 
-    $activeLabIds = $pdo->query(
-        'SELECT lab.lab_id
-           FROM lab_catalog lab
-           JOIN device_catalog device ON device.device_id = lab.device_id
-          WHERE lab.is_active = TRUE AND device.is_active = TRUE
-          ORDER BY device.sort_order, device.device_id, lab.sort_order, lab.lab_id'
-    )->fetchAll(PDO::FETCH_COLUMN);
+    if ($activeLabIds === null) {
+        $activeLabIds = $pdo->query(
+            'SELECT lab.lab_id
+               FROM lab_catalog lab
+               JOIN device_catalog device ON device.device_id = lab.device_id
+              WHERE lab.is_active = TRUE AND device.is_active = TRUE
+              ORDER BY device.sort_order, device.device_id, lab.sort_order, lab.lab_id'
+        )->fetchAll(PDO::FETCH_COLUMN);
+    }
     foreach ($regions as &$region) {
         foreach ($region['branches'] as &$branch) {
             $population = count($branch['technicians']);
@@ -1460,7 +1645,7 @@ function dashboard_report_matrix(PDO $pdo, ?string $from, ?string $to, bool $inc
     if ($includeBranchDrilldown) {
         // The analytics view needs technician details. Reuse its drill-down for
         // region totals so the expensive detailed query still runs only once.
-        $branchDrilldown = dashboard_report_branch_drilldown($pdo, $from, $to);
+        $branchDrilldown = dashboard_report_branch_drilldown($pdo, $from, $to, array_keys($labMetadata));
         $rowsByRegionLab = [];
         foreach (($branchDrilldown['regions'] ?? []) as $region) {
             $regionMeta = $region['region'] ?? [];
@@ -1684,9 +1869,16 @@ function dashboard_report_payload(PDO $pdo, array $query): array
             $previousStartDefault = $previousEndDefault->modify('-' . $periodLength . ' days');
             $compareFrom = dashboard_report_parse_date($query['compare_from'] ?? null, $previousStartDefault);
             $compareTo = dashboard_report_parse_date($query['compare_to'] ?? null, $previousEndDefault);
-            $current = dashboard_report_metric($pdo, $from->format('Y-m-d'), $to->format('Y-m-d'));
-            $previous = dashboard_report_metric($pdo, $compareFrom->format('Y-m-d'), $compareTo->format('Y-m-d'));
-            $lifetime = dashboard_report_metric($pdo, null, null);
+            $summaryMetrics = dashboard_report_summary_metrics(
+                $pdo,
+                $from->format('Y-m-d'),
+                $to->format('Y-m-d'),
+                $compareFrom->format('Y-m-d'),
+                $compareTo->format('Y-m-d')
+            );
+            $current = $summaryMetrics['current'];
+            $previous = $summaryMetrics['previous'];
+            $lifetime = $summaryMetrics['lifetime'];
         }
     }
     $monthly = $includeTrends ? dashboard_report_monthly($pdo, $trendStartYear, $trendEndYear) : [];
