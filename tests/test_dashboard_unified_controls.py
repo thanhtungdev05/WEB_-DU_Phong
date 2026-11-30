@@ -614,6 +614,27 @@ class DashboardUnifiedControlsContractTests(unittest.TestCase):
         self.assertIn('#classMatrix .report-metric-cell > strong', self.professional_css)
         self.assertIn('#classMatrix .report-metric-cell > span', self.professional_css)
 
+    def test_overview_period_filters_link_all_charts_and_trends(self):
+        for element_id in (
+            "overviewSessionsDrilldownHint",
+            "overviewMonthlyHeading",
+            "regionUsageYearLabel",
+            "regionUsageNote",
+            "regionRaceNote",
+            "kpiLearnersCard",
+        ):
+            self.assertIn(f'id="{element_id}"', self.html)
+        self.assertIn("function getOverviewActiveMode()", self.javascript)
+        self.assertIn("function getOverviewActiveRange()", self.javascript)
+        self.assertIn("function getRegionUsageDaySeries(fromDateStr, toDateStr)", self.javascript)
+        self.assertIn("function getActiveOverviewRegionSeries()", self.javascript)
+        self.assertIn("state.overviewViewMode = 'day'", self.javascript)
+        self.assertIn("const isMonthActive = draftPeriodMode === 'month'", self.javascript)
+        self.assertIn("const isWeekActive = draftPeriodMode === 'week'", self.javascript)
+        self.assertIn("params.period_mode = activeMode", self.javascript)
+        self.assertIn("merged.daily_regions = incoming.daily_regions || []", self.javascript)
+        self.assertIn("#overview .region-usage-year-field.is-period-only", self.professional_css)
+
 
 if __name__ == "__main__":
     unittest.main()

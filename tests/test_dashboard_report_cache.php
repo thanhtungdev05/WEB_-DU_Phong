@@ -32,6 +32,16 @@ cache_assert(
     dashboard_report_cache_key('10', $baseQuery) !== dashboard_report_cache_key('10', array_merge($baseQuery, ['section' => 'trends'])),
     'Report sections must use independent cache entries.'
 );
+cache_assert(
+    dashboard_report_cache_key('10', array_merge($baseQuery, ['period_mode' => 'month']))
+        !== dashboard_report_cache_key('10', array_merge($baseQuery, ['period_mode' => 'day'])),
+    'Different overview period modes on the same dates must use independent cache entries.'
+);
+cache_assert(
+    dashboard_report_cache_key('10', array_merge($baseQuery, ['trend_year' => '2025']))
+        !== dashboard_report_cache_key('10', array_merge($baseQuery, ['trend_year' => '2026'])),
+    'Different overview trend years must use independent cache entries.'
+);
 
 $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ftc-dashboard-cache-test-' . bin2hex(random_bytes(6));
 cache_assert(mkdir($directory, 0700), 'Unable to create the isolated cache test directory.');

@@ -1705,6 +1705,18 @@ body.report-export-open {
     flex-basis: 124px;
 }
 
+#overview .region-usage-year-field.is-period-only {
+    flex: 0 1 240px;
+}
+
+#overview .region-usage-year-field.is-period-only .region-usage-period-note {
+    margin-top: 0;
+}
+
+#overview .region-usage-year-field [hidden] {
+    display: none !important;
+}
+
 #overview .region-usage-insights {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;

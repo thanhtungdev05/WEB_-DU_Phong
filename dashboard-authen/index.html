@@ -27,7 +27,7 @@
         })();
     </script>
 <link rel="stylesheet" href="css/styles.css?v=a20b539c026749fc">
-    <link rel="stylesheet" href="css/dashboard-professional.css?v=78810bfc63e2bb32">
+    <link rel="stylesheet" href="css/dashboard-professional.css?v=01d6bbe6abe40ea2">
 </head>
 
 <body>
@@ -272,7 +272,7 @@
                                     <span>Kỳ báo cáo</span>
                                     <input type="hidden" id="overviewMonthSelect">
                                     <button type="button" class="overview-month-trigger" id="overviewMonthTrigger"
-                                        aria-label="Chọn kỳ báo cáo theo tháng hoặc tuần" aria-haspopup="dialog" aria-expanded="false"
+                                        aria-label="Chọn kỳ báo cáo theo tháng, tuần hoặc ngày" aria-haspopup="dialog" aria-expanded="false"
                                         aria-controls="overviewMonthPanel">
                                         <span>Kỳ <strong id="overviewMonthLabel">—</strong></span>
                                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -428,7 +428,7 @@
                                 <span class="kpi-value blue" id="kpiSessions">0</span>
                                 <span class="kpi-comparison" id="kpiSessionsComparison"></span>
                                 <span class="kpi-note" id="kpiSessionsContext">Đang tính dữ liệu so sánh</span>
-                                <span class="kpi-action-hint">Xem theo tháng <span aria-hidden="true">→</span></span>
+                                <span class="kpi-action-hint"><span id="overviewSessionsDrilldownHint">Xem theo tháng</span> <span aria-hidden="true">→</span></span>
                             </button>
                             <div class="kpi-card" title="Tổng số phiên KTV mở chế độ hướng dẫn từng bước để làm quen thao tác cấu hình">
                                 <div class="kpi-label" id="kpiGuideSessionsLabel">Lượt hướng dẫn trong tháng</div>
@@ -436,8 +436,8 @@
                                 <div class="kpi-comparison" id="kpiGuideSessionsComparison"></div>
                                 <div class="kpi-note" id="kpiGuideSessionsContext">Đang tính dữ liệu so sánh</div>
                             </div>
-                            <div class="kpi-card" title="Số lượng KTV có phát sinh ít nhất 1 phiên học tập hoặc thực hành trong tháng">
-                                <div class="kpi-label" id="kpiLearnersLabel">KTV tham gia trong tháng</div>
+                            <div class="kpi-card" id="kpiLearnersCard" title="Số lượng KTV có ít nhất 1 lượt thực hành ghi nhận trong tháng">
+                                <div class="kpi-label" id="kpiLearnersLabel">KTV thực hành trong tháng</div>
                                 <div class="kpi-value green" id="kpiLearners">0</div>
                                 <div class="kpi-comparison" id="kpiLearnersComparison"></div>
                                 <div class="kpi-note" id="kpiLearnersContext">Đang tính dữ liệu so sánh</div>
@@ -463,7 +463,7 @@
                                     <p id="regionUsageFormula">Số KTV có ít nhất 1 lượt thực hành đạt / tổng số KTV của khu vực đó có trong database.</p>
                                 </div>
                                 <label class="region-usage-year-field" for="regionUsageYear">
-                                    <span>Năm báo cáo</span>
+                                    <span id="regionUsageYearLabel">Năm báo cáo</span>
                                     <select id="regionUsageYear" aria-label="Chọn năm cho biểu đồ tỷ lệ theo khu vực"></select>
                                     <small id="regionUsagePeriodNote" class="region-usage-period-note" aria-live="polite"></small>
                                 </label>
@@ -474,7 +474,7 @@
                                 <div class="region-usage-tooltip" id="regionUsageTooltip" role="tooltip" hidden></div>
                             </div>
                             <div class="region-usage-legend" id="regionUsageLegend" aria-label="Chú thích khu vực"></div>
-                            <p class="region-usage-note">Chọn tên khu vực để mở xu hướng lượt thực hành theo tháng tương ứng.</p>
+                            <p class="region-usage-note" id="regionUsageNote">Chọn tên khu vực để mở xu hướng lượt thực hành theo tháng tương ứng.</p>
                         </div>
 
                         <aside class="region-race-card" aria-labelledby="regionRaceTitle">
@@ -499,7 +499,7 @@
                                 </div>
                             </div>
                             <div class="region-race-chart" id="regionRaceChart" aria-live="polite"></div>
-                            <p class="region-race-note">Bấm một khu vực để xem chi tiết theo tháng.</p>
+                            <p class="region-race-note" id="regionRaceNote">Bấm một khu vực để xem chi tiết theo tháng.</p>
                         </aside>
                         </div>
 
@@ -507,7 +507,7 @@
                             <div class="detail-section-header ktv-monthly-header">
                                 <div>
                                     <span class="detail-report-eyebrow">Xu hướng hoạt động</span>
-                                    <h4>Lượt thực hành ghi nhận theo tháng — <span id="overviewMonthlyScope">Tất cả khu vực</span></h4>
+                                    <h4><span id="overviewMonthlyHeading">Lượt thực hành ghi nhận theo tháng</span> — <span id="overviewMonthlyScope">Tất cả khu vực</span></h4>
                                     <span>Gồm lượt hợp lệ và lượt đạt lịch sử. 100%* là kỳ chỉ có dữ liệu đạt lịch sử.</span>
                                 </div>
                                 <div class="overview-monthly-actions">
@@ -1794,7 +1794,7 @@
 
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-<script src="js/app.js?v=05916c0d18a0f526"></script>
+<script src="js/app.js?v=8951291cec48794f"></script>
     <script src="js/system_monitor.js?v=33a329e800f1874c"></script>
 </body>
 

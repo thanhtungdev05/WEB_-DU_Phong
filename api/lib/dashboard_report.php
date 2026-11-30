@@ -13,7 +13,7 @@ function dashboard_report_parse_date(?string $value, DateTimeImmutable $fallback
     if ($value === '') {
         return $fallback;
     }
-    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $fallback->getTimezone());
     $errors = DateTimeImmutable::getLastErrors();
     if (!$parsed || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
         throw new InvalidArgumentException('Invalid dashboard report date. Expected YYYY-MM-DD.');
@@ -98,9 +98,11 @@ reportable_people AS (
            NULL::varchar AS employee_id,
            LOWER(event.normalized_email) AS email
       FROM firebase_legacy_import_events event
+      JOIN timer_sessions timer ON timer.id = event.timer_session_id
      WHERE event.account_group = 'KTV'
        AND event.resolution_status = 'imported'
        AND NULLIF(event.normalized_email, '') IS NOT NULL
+       AND NOT COALESCE(timer.is_mock, FALSE)
        AND NOT EXISTS (
            SELECT 1
              FROM v_ktv_directory roster
@@ -843,9 +845,11 @@ people_locations AS (
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
            'FTC' AS region
       FROM firebase_legacy_import_events event
+      JOIN timer_sessions timer ON timer.id = event.timer_session_id
      WHERE event.account_group = 'KTV'
        AND event.resolution_status = 'imported'
        AND NULLIF(event.normalized_email, '') IS NOT NULL
+       AND NOT COALESCE(timer.is_mock, FALSE)
        AND NOT EXISTS (
            SELECT 1
              FROM v_ktv_directory roster
@@ -929,7 +933,7 @@ SQL;
     return $stmt->fetchAll();
 }
 
-function dashboard_report_weekly_regions(PDO $pdo, string $monday, string $sunday): array
+function dashboard_report_daily_regions(PDO $pdo, string $from, string $to): array
 {
     $sql = dashboard_report_common_cte() . ",\n" . <<<'SQL'
 people_locations AS (
@@ -947,9 +951,11 @@ people_locations AS (
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
            'FTC' AS region
       FROM firebase_legacy_import_events event
+      JOIN timer_sessions timer ON timer.id = event.timer_session_id
      WHERE event.account_group = 'KTV'
        AND event.resolution_status = 'imported'
        AND NULLIF(event.normalized_email, '') IS NOT NULL
+       AND NOT COALESCE(timer.is_mock, FALSE)
        AND NOT EXISTS (
            SELECT 1
              FROM v_ktv_directory roster
@@ -967,14 +973,27 @@ region_population AS (
 days AS (
     SELECT day::date AS day
       FROM generate_series(
-               CAST(:week_start AS date),
-               CAST(:week_end AS date),
+               CAST(:range_start AS date),
+               CAST(:range_end AS date),
                INTERVAL '1 day'
            ) AS generated(day)
 ),
-activity AS (
+range_sessions AS (
     SELECT session.occurred_at::date AS day,
            location.region,
+           session.person_id,
+           session.mode,
+           session.is_passed,
+           session.attempt_sequence_complete,
+           session.is_historical_pass
+      FROM catalog_sessions session
+      JOIN people_locations location ON location.person_id = session.person_id
+     WHERE session.occurred_at >= CAST(:range_start AS date)
+       AND session.occurred_at < CAST(:range_end AS date) + INTERVAL '1 day'
+),
+activity AS (
+    SELECT session.day,
+           session.region,
            COUNT(*) FILTER (
                WHERE session.mode IN ('Thực hành', 'practice')
                  AND (
@@ -1004,11 +1023,28 @@ activity AS (
                      OR session.is_historical_pass
                  )
            ) AS passed_technicians
-      FROM catalog_sessions session
-      JOIN people_locations location ON location.person_id = session.person_id
-     WHERE session.occurred_at >= CAST(:week_start AS date)
-       AND session.occurred_at < CAST(:week_end AS date) + INTERVAL '1 day'
-     GROUP BY session.occurred_at::date, location.region
+      FROM range_sessions session
+     GROUP BY session.day, session.region
+),
+period_activity AS (
+    SELECT session.region,
+           COUNT(*) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND (
+                     (session.is_passed IS NOT NULL AND session.attempt_sequence_complete IS TRUE)
+                     OR session.is_historical_pass
+                 )
+           ) AS period_recorded_practice_count,
+           COUNT(DISTINCT session.person_id) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS TRUE
+                 AND (
+                     session.attempt_sequence_complete IS TRUE
+                     OR session.is_historical_pass
+                 )
+           ) AS period_passed_technicians
+      FROM range_sessions session
+     GROUP BY session.region
 )
 SELECT TO_CHAR(days.day, 'YYYY-MM-DD') AS day,
        population.region,
@@ -1017,20 +1053,29 @@ SELECT TO_CHAR(days.day, 'YYYY-MM-DD') AS day,
        COALESCE(activity.rate_eligible_attempt_count, 0) AS rate_eligible_attempt_count,
        COALESCE(activity.passed_eligible_attempt_count, 0) AS passed_eligible_attempt_count,
        COALESCE(activity.historical_pass_count, 0) AS historical_pass_count,
-       COALESCE(activity.passed_technicians, 0) AS passed_technicians
+       COALESCE(activity.passed_technicians, 0) AS passed_technicians,
+       COALESCE(period_activity.period_passed_technicians, 0) AS period_passed_technicians,
+       COALESCE(period_activity.period_recorded_practice_count, 0) AS period_recorded_practice_count
   FROM days
  CROSS JOIN region_population population
   LEFT JOIN activity
     ON activity.day = days.day
    AND activity.region = population.region
+  LEFT JOIN period_activity
+    ON period_activity.region = population.region
  ORDER BY days.day, population.region
 SQL;
     $stmt = $pdo->prepare($sql);
     $stmt->execute([
-        'week_start' => $monday,
-        'week_end' => $sunday,
+        'range_start' => $from,
+        'range_end' => $to,
     ]);
     return $stmt->fetchAll();
+}
+
+function dashboard_report_weekly_regions(PDO $pdo, string $monday, string $sunday): array
+{
+    return dashboard_report_daily_regions($pdo, $monday, $sunday);
 }
 
 function dashboard_report_branch_drilldown(PDO $pdo, ?string $from, ?string $to): array
@@ -1577,7 +1622,11 @@ function dashboard_report_payload(PDO $pdo, array $query): array
     if (!in_array($scope, ['period', 'lifetime'], true)) {
         throw new InvalidArgumentException('Unsupported dashboard report scope.');
     }
-    $today = new DateTimeImmutable('today');
+    $appTimezoneName = function_exists('normalize_app_timezone') && function_exists('env_value')
+        ? normalize_app_timezone(env_value('APP_TIMEZONE'))
+        : 'Asia/Ho_Chi_Minh';
+    $appTimezone = new DateTimeZone($appTimezoneName);
+    $today = new DateTimeImmutable('today', $appTimezone);
     $defaultStart = $today->modify('first day of this month');
     $defaultEnd = $today;
     $from = $scope === 'lifetime' ? null : dashboard_report_parse_date($query['from'] ?? null, $defaultStart);
@@ -1592,11 +1641,34 @@ function dashboard_report_payload(PDO $pdo, array $query): array
     if (!in_array($section, ['full', 'summary', 'trends', 'matrix'], true)) {
         throw new InvalidArgumentException('Unsupported dashboard report section.');
     }
+    $periodMode = trim((string)($query['period_mode'] ?? ''));
+    if (!in_array($periodMode, ['', 'month', 'week', 'day'], true)) {
+        throw new InvalidArgumentException('Unsupported dashboard report period mode.');
+    }
+    if ($periodMode === 'day' && $from !== null && $to !== null) {
+        $daySpan = (int)$from->diff($to)->format('%a') + 1;
+        if ($daySpan > 366) {
+            throw new InvalidArgumentException('Dashboard daily report range must not exceed 366 days.');
+        }
+    }
+    $trendYearRaw = trim((string)($query['trend_year'] ?? ''));
+    $trendYear = null;
+    if ($trendYearRaw !== '') {
+        if (!preg_match('/^\d{4}$/', $trendYearRaw)) {
+            throw new InvalidArgumentException('Invalid dashboard report trend year.');
+        }
+        $trendYear = (int)$trendYearRaw;
+        if ($trendYear < 2000 || $trendYear > 2100) {
+            throw new InvalidArgumentException('Invalid dashboard report trend year.');
+        }
+    }
     $includeSummary = in_array($section, ['full', 'summary'], true);
     $includeTrends = in_array($section, ['full', 'trends'], true);
     $includeMatrix = in_array($section, ['full', 'matrix'], true);
     $reportStartYear = $scope === 'lifetime' ? (int)$today->format('Y') : (int)$from->format('Y');
     $reportEndYear = $scope === 'lifetime' ? $reportStartYear : (int)$to->format('Y');
+    $trendStartYear = $trendYear ?? $reportStartYear;
+    $trendEndYear = $trendYear ?? $reportEndYear;
 
     $current = null;
     $previous = null;
@@ -1617,11 +1689,11 @@ function dashboard_report_payload(PDO $pdo, array $query): array
             $lifetime = dashboard_report_metric($pdo, null, null);
         }
     }
-    $monthly = $includeTrends ? dashboard_report_monthly($pdo, $reportStartYear, $reportEndYear) : [];
-    $monthlyRegions = $includeTrends ? dashboard_report_monthly_regions($pdo, $reportStartYear, $reportEndYear) : [];
+    $monthly = $includeTrends ? dashboard_report_monthly($pdo, $trendStartYear, $trendEndYear) : [];
+    $monthlyRegions = $includeTrends ? dashboard_report_monthly_regions($pdo, $trendStartYear, $trendEndYear) : [];
     $weeklyMondayStr = trim((string)($query['week_monday'] ?? ''));
-    if ($weeklyMondayStr !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $weeklyMondayStr)) {
-        $weekMondayDate = new DateTimeImmutable($weeklyMondayStr);
+    if ($weeklyMondayStr !== '') {
+        $weekMondayDate = dashboard_report_parse_date($weeklyMondayStr, $today->modify('monday this week'));
         $weekSundayDate = $weekMondayDate->modify('+6 days');
     } elseif ($from !== null && $to !== null && (int)$from->diff($to)->format('%a') === 6) {
         $weekMondayDate = $from;
@@ -1630,11 +1702,33 @@ function dashboard_report_payload(PDO $pdo, array $query): array
         $weekMondayDate = $today->modify('monday this week');
         $weekSundayDate = $weekMondayDate->modify('+6 days');
     }
-    $weeklyRegions = $includeTrends ? dashboard_report_weekly_regions(
-        $pdo,
-        $weekMondayDate->format('Y-m-d'),
-        $weekSundayDate->format('Y-m-d')
-    ) : [];
+    $weeklyRegions = [];
+    $dailyRegions = [];
+    $dailyPeriod = null;
+    if ($includeTrends) {
+        if ($periodMode === 'day' && $from !== null && $to !== null) {
+            $dailyRegions = dashboard_report_daily_regions(
+                $pdo,
+                $from->format('Y-m-d'),
+                $to->format('Y-m-d')
+            );
+            $dailyPeriod = [
+                'from' => $from->format('Y-m-d'),
+                'to' => $to->format('Y-m-d'),
+            ];
+        } elseif ($periodMode === 'week' || $periodMode === '') {
+            $weeklyRegions = dashboard_report_weekly_regions(
+                $pdo,
+                $weekMondayDate->format('Y-m-d'),
+                $weekSundayDate->format('Y-m-d')
+            );
+            $dailyRegions = $weeklyRegions;
+            $dailyPeriod = [
+                'from' => $weekMondayDate->format('Y-m-d'),
+                'to' => $weekSundayDate->format('Y-m-d'),
+            ];
+        }
+    }
     $matrix = $includeMatrix
         ? dashboard_report_matrix(
             $pdo,
@@ -1649,6 +1743,8 @@ function dashboard_report_payload(PDO $pdo, array $query): array
             'source' => 'database',
             'section' => $section,
             'scope' => $scope,
+            'period_mode' => $periodMode !== '' ? $periodMode : 'month',
+            'trend_year' => $trendYear,
             'cohort' => 'assigned_as_of_period_end',
             'metric_semantics' => [
                 'assigned_count' => 'KTV-lab assignments effective at the period end.',
@@ -1673,7 +1769,7 @@ function dashboard_report_payload(PDO $pdo, array $query): array
                     ? 'Dữ liệu lũy kế'
                     : $from->format('d/m/Y') . ' – ' . $to->format('d/m/Y'),
             ],
-            'generated_at' => (new DateTimeImmutable())->format(DATE_ATOM),
+            'generated_at' => (new DateTimeImmutable('now', $appTimezone))->format(DATE_ATOM),
         ],
         'summary' => $includeSummary ? ['current' => $current, 'previous' => $previous, 'lifetime' => $lifetime] : null,
         'monthly' => $monthly,
@@ -1683,6 +1779,8 @@ function dashboard_report_payload(PDO $pdo, array $query): array
             'monday' => $weekMondayDate->format('Y-m-d'),
             'sunday' => $weekSundayDate->format('Y-m-d'),
         ],
+        'daily_regions' => $dailyRegions,
+        'daily_period' => $dailyPeriod,
         'matrix' => $matrix,
     ];
 }

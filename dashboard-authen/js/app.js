@@ -156,8 +156,6 @@ const state = {
     branchMatrixUnitCode: '',
     regionUsageYear: now.getFullYear(),
     regionRaceSort: 'practice_desc',
-    overviewViewMode: 'month',
-    selectedWeekMonday: '',
     overviewSelectedRegion: '',
     overviewMonthlyExpanded: false,
     branchReportPeriodType: 'month',
@@ -402,19 +400,66 @@ function getRelativeWeekDisplayLabel(startValue, endValue, { lowercase = false, 
     return `${lowercase ? 'tuần' : 'Tuần'} (${range})`;
 }
 
+function getOverviewActiveMode() {
+    if (state.overviewPeriodMode === 'day') return 'day';
+    if (state.overviewViewMode === 'week' || state.overviewPeriodMode === 'week') return 'week';
+    return 'month';
+}
+
+function getOverviewActiveRange() {
+    const start = state.overviewStartDate || state.startDate;
+    const end = state.overviewEndDate || state.endDate || start;
+    return {
+        start,
+        end,
+        mode: getOverviewActiveMode()
+    };
+}
+
 function syncOverviewPeriodCopy() {
-    const isWeekMode = state.overviewViewMode === 'week' || (state.overviewPeriodMode === 'week' && isFullCalendarWeek(state.overviewStartDate || state.startDate, state.overviewEndDate || state.endDate));
-    const isDayMode = state.overviewPeriodMode === 'day';
-    const unitWord = isDayMode ? 'khoảng thời gian' : (isWeekMode ? 'tuần' : 'tháng');
+    const { start, end, mode } = getOverviewActiveRange();
+    const isWeekMode = mode === 'week' && (state.overviewViewMode === 'week' || isFullCalendarWeek(start, end));
+    const isDayMode = mode === 'day';
+    const isSingleDay = isDayMode && Boolean(start) && start === end;
+    const isMultiMonth = !isDayMode && !isWeekMode && isFullCalendarMonthRange(start, end) && !isFullCalendarMonth(start, end);
+    const unitWord = isSingleDay
+        ? 'ngày'
+        : (isDayMode
+            ? 'khoảng thời gian'
+            : (isWeekMode ? 'tuần' : (isMultiMonth ? 'giai đoạn' : 'tháng')));
+    const trendUnit = isDayMode
+        ? 'theo ngày'
+        : (isWeekMode ? 'theo ngày trong tuần' : 'theo tháng');
+    const drilldownHintText = isDayMode
+        ? 'Xem theo ngày'
+        : (isWeekMode ? 'Xem theo tuần' : 'Xem theo tháng');
     const activityTitle = document.getElementById('activityKpiGroupTitle');
     if (activityTitle) activityTitle.textContent = `Hoạt động trong ${unitWord}`;
     const guideLabel = document.getElementById('kpiGuideSessionsLabel');
     if (guideLabel) guideLabel.textContent = `Lượt hướng dẫn trong ${unitWord}`;
     const learnersLabel = document.getElementById('kpiLearnersLabel');
-    if (learnersLabel) learnersLabel.textContent = `KTV tham gia trong ${unitWord}`;
+    if (learnersLabel) learnersLabel.textContent = `KTV thực hành trong ${unitWord}`;
+    const learnersCard = document.getElementById('kpiLearnersCard');
+    if (learnersCard) {
+        learnersCard.setAttribute('title', `Số lượng KTV có ít nhất 1 lượt thực hành ghi nhận trong ${unitWord}`);
+    }
+    const drilldownBtn = document.getElementById('overviewSessionsDrilldown');
+    if (drilldownBtn) {
+        drilldownBtn.setAttribute('title', `Xem biểu đồ lượt thực hành ${trendUnit}`);
+    }
+    const drilldownHint = document.getElementById('overviewSessionsDrilldownHint');
+    if (drilldownHint) drilldownHint.textContent = drilldownHintText;
     const sectionSubtitle = document.getElementById('overviewSectionSubtitle');
     if (sectionSubtitle) {
         sectionSubtitle.textContent = `Hoạt động và kết quả trong ${unitWord} báo cáo đang chọn.`;
+    }
+    const regionUsageNote = document.getElementById('regionUsageNote');
+    if (regionUsageNote) {
+        regionUsageNote.textContent = `Chọn tên khu vực để mở xu hướng lượt thực hành ${trendUnit} tương ứng.`;
+    }
+    const regionRaceNote = document.getElementById('regionRaceNote');
+    if (regionRaceNote) {
+        regionRaceNote.textContent = `Bấm một khu vực để xem chi tiết ${trendUnit}.`;
     }
     if (typeof activeDashboardView !== 'undefined' && activeDashboardView === 'overview') {
         const pageSubtitle = document.getElementById('pageSubtitle');
@@ -703,17 +748,15 @@ function getKpiComparisonPeriodsFor(startDate, endDate, periodMode = 'month') {
 }
 
 function getOverviewComparisonPeriods() {
-    const isWeek = state.overviewViewMode === 'week' || state.overviewPeriodMode === 'week';
-    const sDate = state.overviewStartDate || state.startDate;
-    const eDate = state.overviewEndDate || state.endDate;
-    return getKpiComparisonPeriodsFor(sDate, eDate, isWeek ? 'week' : (state.overviewPeriodMode || 'month'));
+    const { start, end, mode } = getOverviewActiveRange();
+    return getKpiComparisonPeriodsFor(start, end, mode);
 }
 
 function getKpiComparisonPeriods() {
     if (typeof activeDashboardView !== 'undefined' && activeDashboardView === 'overview') {
         return getOverviewComparisonPeriods();
     }
-    return getKpiComparisonPeriodsFor(state.startDate, state.endDate, state.overviewPeriodMode || 'month');
+    return getKpiComparisonPeriodsFor(state.startDate, state.endDate, 'month');
 }
 
 function getBranchReportPeriods() {
@@ -799,7 +842,12 @@ function dashboardReportMatchesSelectedPeriod(report = dashboardReport, viewName
     }
     const periods = viewName === 'overview' ? getOverviewComparisonPeriods() : getKpiComparisonPeriods();
     const reportPeriod = report?.meta?.period;
-    return reportPeriod?.from === periods.currentStart && reportPeriod?.to === periods.currentEnd;
+    const periodMatches = reportPeriod?.from === periods.currentStart && reportPeriod?.to === periods.currentEnd;
+    if (!periodMatches) return false;
+    if (viewName === 'overview' && report?.meta?.period_mode) {
+        return report.meta.period_mode === getOverviewActiveMode();
+    }
+    return true;
 }
 
 function renderKpis() {
@@ -841,7 +889,7 @@ function renderKpis() {
         return formatNumber.format(value);
     };
 
-    const formatDecimal = value => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+    const formatDecimal = value => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 
     definitions.forEach(definition => {
         const currentValue = currentMetrics[definition.key];
@@ -850,7 +898,8 @@ function renderKpis() {
         const usesHistoricalOnlyRate = definition.key === 'passRate'
             && (currentMetrics.historicalOnlyPassRate || previousMetrics.historicalOnlyPassRate);
         const comparable = currentValue !== null && previousValue !== null && !usesHistoricalOnlyRate;
-        const difference = comparable ? Math.round((currentValue - previousValue) * 10) / 10 : null;
+        const precisionFactor = definition.type === 'rate' ? 100 : 10;
+        const difference = comparable ? Math.round((currentValue - previousValue) * precisionFactor) / precisionFactor : null;
         const valueElement = document.getElementById(definition.valueId);
         const comparisonElement = document.getElementById(definition.comparisonId);
         const contextElement = document.getElementById(definition.contextId);
@@ -1253,6 +1302,7 @@ function renderOverviewMonthlyTrend(rows) {
     const container = document.getElementById('overviewMonthlyTrend');
     const summary = document.getElementById('overviewMonthlySummary');
     const scope = document.getElementById('overviewMonthlyScope');
+    const heading = document.getElementById('overviewMonthlyHeading');
     const trigger = document.getElementById('overviewSessionsDrilldown');
     if (!container || !card) return;
 
@@ -1262,16 +1312,187 @@ function renderOverviewMonthlyTrend(rows) {
 
     container.classList.remove('is-empty');
 
-    const selectedDate = state.startDate ? parseDate(state.startDate) : now;
-    const selectedStartKey = String(state.startDate || '').slice(0, 7);
-    const selectedEndKey = String(state.endDate || state.startDate || '').slice(0, 7);
+    const { start: activeStart, end: activeEnd, mode: activeMode } = getOverviewActiveRange();
+    const selectedDate = activeStart ? parseDate(activeStart) : now;
+    const selectedStartKey = String(activeStart || '').slice(0, 7);
+    const selectedEndKey = String(activeEnd || activeStart || '').slice(0, 7);
     const reportYear = state.regionUsageYear || selectedDate.getFullYear();
     const today = new Date();
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const selectedRegion = state.overviewSelectedRegion;
-    const availableRegions = new Set(getRegionUsageSeries(reportYear).map(item => item.region));
+    const availableRegions = new Set(getActiveOverviewRegionSeries().map(item => item.region));
     if (selectedRegion && !availableRegions.has(selectedRegion)) state.overviewSelectedRegion = '';
     const effectiveRegion = state.overviewSelectedRegion;
     if (scope) scope.textContent = effectiveRegion || 'Tất cả khu vực';
+
+    if (activeMode === 'week' || activeMode === 'day') {
+        const startDateObj = parseDate(activeStart);
+        const endDateObj = parseDate(activeEnd || activeStart);
+        const dayCount = Math.max(1, Math.round((endDateObj.getTime() - startDateObj.getTime()) / 86400000) + 1);
+        const useMonthlyBuckets = activeMode === 'day' && dayCount > 31;
+        if (heading) {
+            heading.textContent = activeMode === 'week'
+                ? 'Lượt thực hành ghi nhận theo ngày trong tuần'
+                : (useMonthlyBuckets ? 'Lượt thực hành ghi nhận theo tháng' : 'Lượt thực hành ghi nhận theo ngày');
+        }
+
+        const sourceDailyRows = (activeMode === 'week'
+            ? (dashboardReport?.weekly_regions?.length ? dashboardReport.weekly_regions : dashboardReport?.daily_regions)
+            : dashboardReport?.daily_regions) || [];
+        const scopedDailyRows = sourceDailyRows.filter(row => {
+            const rowDay = String(row?.day || '').trim();
+            if (!rowDay || rowDay < activeStart || rowDay > activeEnd) return false;
+            if (effectiveRegion && normalizeRegionName(row.region || 'FTC') !== effectiveRegion) return false;
+            return true;
+        });
+
+        const bucketTotals = new Map();
+        const addBucket = (key, recorded, eligible, passed, historical) => {
+            const cur = bucketTotals.get(key) || { totalSessions: 0, eligibleSessions: 0, passedSessions: 0, historicalPasses: 0 };
+            cur.totalSessions += recorded;
+            cur.eligibleSessions += eligible;
+            cur.passedSessions += passed;
+            cur.historicalPasses += historical;
+            bucketTotals.set(key, cur);
+        };
+
+        if (scopedDailyRows.length) {
+            scopedDailyRows.forEach(row => {
+                const dayStr = String(row.day || '').trim();
+                const key = useMonthlyBuckets ? dayStr.slice(0, 7) : dayStr;
+                addBucket(
+                    key,
+                    Number(row.recorded_practice_count) || 0,
+                    Number(row.rate_eligible_attempt_count ?? row.graded_count) || 0,
+                    Number(row.passed_eligible_attempt_count ?? row.passed_count) || 0,
+                    Number(row.historical_pass_count) || 0
+                );
+            });
+        } else {
+            rows.forEach(session => {
+                const date = parseDate(session.date);
+                if (date.getTime() <= 0) return;
+                const dayKey = toDateKey(date);
+                if (dayKey < activeStart || dayKey > activeEnd) return;
+                if (session.mode !== 'Thực hành' && session.mode !== 'practice') return;
+                if (effectiveRegion && getLearnerRegion(session.learner) !== effectiveRegion) return;
+                if (!isRecordedPracticeSession(session)) return;
+                const key = useMonthlyBuckets ? dayKey.slice(0, 7) : dayKey;
+                const eligible = isRateEligiblePracticeSession(session) ? 1 : 0;
+                const passed = eligible && isSuccessfulSession(session) ? 1 : 0;
+                const historical = isHistoricalPassSession(session) ? 1 : 0;
+                addBucket(key, 1, eligible, passed, historical);
+            });
+        }
+
+        let periods = [];
+        if (useMonthlyBuckets) {
+            const multiYear = startDateObj.getFullYear() !== endDateObj.getFullYear();
+            let cursor = new Date(startDateObj.getFullYear(), startDateObj.getMonth(), 1);
+            const lastMonth = new Date(endDateObj.getFullYear(), endDateObj.getMonth(), 1);
+            while (cursor <= lastMonth) {
+                const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`;
+                const agg = bucketTotals.get(key) || { totalSessions: 0, eligibleSessions: 0, passedSessions: 0, historicalPasses: 0 };
+                const historicalOnlyPassRate = agg.eligibleSessions === 0 && agg.historicalPasses > 0;
+                periods.push({
+                    key,
+                    label: `${String(cursor.getMonth() + 1).padStart(2, '0')}/${cursor.getFullYear()}`,
+                    shortLabel: multiYear
+                        ? `${String(cursor.getMonth() + 1).padStart(2, '0')}/${String(cursor.getFullYear()).slice(2)}`
+                        : `T${String(cursor.getMonth() + 1).padStart(2, '0')}`,
+                    isFuture: cursor > new Date(today.getFullYear(), today.getMonth(), 1),
+                    isSelected: true,
+                    ...agg,
+                    passRate: historicalOnlyPassRate
+                        ? 100
+                        : (agg.eligibleSessions > 0 ? Math.round((agg.passedSessions / agg.eligibleSessions) * 10000) / 100 : null),
+                    historicalOnlyPassRate
+                });
+                cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+            }
+        } else {
+            const weekShortLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+            const todayIso = toDateKey(todayStart);
+            periods = Array.from({ length: dayCount }, (_, idx) => {
+                const d = new Date(startDateObj.getFullYear(), startDateObj.getMonth(), startDateObj.getDate() + idx);
+                const key = toDateKey(d);
+                const agg = bucketTotals.get(key) || { totalSessions: 0, eligibleSessions: 0, passedSessions: 0, historicalPasses: 0 };
+                const historicalOnlyPassRate = agg.eligibleSessions === 0 && agg.historicalPasses > 0;
+                const dm = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+                return {
+                    key,
+                    label: activeMode === 'week' ? `${WEEK_DAY_LABELS[idx % 7]} (${dm}/${d.getFullYear()})` : `${dm}/${d.getFullYear()}`,
+                    shortLabel: activeMode === 'week' ? `${weekShortLabels[idx % 7]} ${dm}` : dm,
+                    isFuture: d > todayStart,
+                    isSelected: activeMode === 'week' ? key === todayIso : true,
+                    ...agg,
+                    passRate: historicalOnlyPassRate
+                        ? 100
+                        : (agg.eligibleSessions > 0 ? Math.round((agg.passedSessions / agg.eligibleSessions) * 10000) / 100 : null),
+                    historicalOnlyPassRate
+                };
+            });
+        }
+
+        const comparison = getOverviewComparisonPeriods();
+        if (periods.every(period => period.totalSessions === 0)) {
+            container.style.gridTemplateColumns = '';
+            container.classList.add('is-empty');
+            container.innerHTML = `<div class="empty">Không có lượt thực hành ghi nhận của ${escapeHTML(effectiveRegion || 'toàn hệ thống')} trong ${escapeHTML(comparison.currentLabel)}.</div>`;
+            if (summary) summary.innerHTML = '';
+            return;
+        }
+
+        container.style.gridTemplateColumns = `repeat(${periods.length}, minmax(58px, 1fr))`;
+        const maxSessions = Math.max(...periods.map(period => period.totalSessions), 1);
+        container.innerHTML = periods.map(period => {
+            const height = period.totalSessions ? Math.max(12, Math.round((period.totalSessions / maxSessions) * 100)) : 0;
+            return `
+                <div class="ktv-month-column ${period.isSelected ? 'selected' : ''} ${period.isFuture ? 'future' : ''}" title="${escapeHTML(period.label)}: ${period.totalSessions} lượt thực hành ghi nhận${period.historicalOnlyPassRate ? '; 100% trên dữ liệu đạt lịch sử — hệ thống cũ không lưu lượt không đạt' : `; ${period.passedSessions}/${period.eligibleSessions} lượt đạt${period.historicalPasses ? `; ${period.historicalPasses} lượt đạt lịch sử không tính vào tỷ lệ` : ''}`}.">
+                    <strong>${period.totalSessions}</strong>
+                    <div class="ktv-month-bar-track">
+                        <div class="ktv-month-bar" style="height: ${height}%;"></div>
+                    </div>
+                    <span class="ktv-month-label">${escapeHTML(period.shortLabel)}</span>
+                    <span class="ktv-month-rate">${period.passRate === null ? '—' : `${period.passRate}%${period.historicalOnlyPassRate ? '*' : ''}`}</span>
+                </div>
+            `;
+        }).join('');
+
+        if (summary) {
+            const totalRecorded = periods.reduce((acc, p) => acc + p.totalSessions, 0);
+            const totalEligible = periods.reduce((acc, p) => acc + p.eligibleSessions, 0);
+            const totalPassed = periods.reduce((acc, p) => acc + p.passedSessions, 0);
+            const totalHistorical = periods.reduce((acc, p) => acc + p.historicalPasses, 0);
+            const currentMetrics = (!effectiveRegion && dashboardReportMatchesSelectedPeriod())
+                ? mapReportMetrics(dashboardReport?.summary?.current)
+                : null;
+            if (currentMetrics && totalRecorded === currentMetrics.totalSessions) {
+                const previousMetrics = mapReportMetrics(dashboardReport?.summary?.previous);
+                const difference = currentMetrics.totalSessions - previousMetrics.totalSessions;
+                const changeClass = difference > 0 ? 'positive' : (difference < 0 ? 'negative' : 'neutral');
+                const changeText = difference === 0 ? 'Không đổi' : `${difference > 0 ? '↑' : '↓'} ${Math.abs(difference)} lượt`;
+                summary.className = `ktv-monthly-summary ${changeClass}`;
+                summary.innerHTML = `
+                    <strong>${escapeHTML(comparison.currentLabel)}</strong>
+                    <span>${changeText} so với ${escapeHTML(comparison.previousLabel)} · ${currentMetrics.passedEligibleAttempts}/${currentMetrics.rateEligibleAttempts} lượt đạt${currentMetrics.historicalPasses > 0 ? ` · ${currentMetrics.historicalPasses} lượt đạt lịch sử không tính vào tỷ lệ` : ''}</span>
+                `;
+            } else {
+                const historicalOnly = totalEligible === 0 && totalHistorical > 0;
+                summary.className = 'ktv-monthly-summary neutral';
+                summary.innerHTML = `
+                    <strong>${escapeHTML(comparison.currentLabel)}</strong>
+                    <span>${formatNumber.format(totalRecorded)} lượt ghi nhận · ${historicalOnly
+                        ? '100% trên dữ liệu đạt lịch sử*'
+                        : `${totalPassed}/${totalEligible} lượt đạt${totalHistorical > 0 ? ` · ${totalHistorical} lượt đạt lịch sử không tính vào tỷ lệ` : ''}`}</span>
+                `;
+            }
+        }
+        return;
+    }
+
+    container.style.gridTemplateColumns = '';
+    if (heading) heading.textContent = 'Lượt thực hành ghi nhận theo tháng';
 
     const monthlySessions = new Map();
     const monthlyPassedSessions = new Map();
@@ -1331,7 +1552,7 @@ function renderOverviewMonthlyTrend(rows) {
             historicalPasses,
             passRate: historicalOnlyPassRate
                 ? 100
-                : (eligibleSessions > 0 ? Math.round((passedSessions / eligibleSessions) * 1000) / 10 : null),
+                : (eligibleSessions > 0 ? Math.round((passedSessions / eligibleSessions) * 10000) / 100 : null),
             historicalOnlyPassRate
         };
     });
@@ -1359,29 +1580,59 @@ function renderOverviewMonthlyTrend(rows) {
         `;
     }).join('');
 
-    const isMultiMonthRange = isFullCalendarMonthRange(state.startDate, state.endDate)
-        && !isFullCalendarMonth(state.startDate, state.endDate);
-    if (isMultiMonthRange && dashboardReportMatchesSelectedPeriod()) {
-        const currentMetrics = mapReportMetrics(dashboardReport?.summary?.current);
-        const previousMetrics = mapReportMetrics(dashboardReport?.summary?.previous);
-        const difference = currentMetrics.totalSessions - previousMetrics.totalSessions;
-        const changeClass = difference > 0 ? 'positive' : (difference < 0 ? 'negative' : 'neutral');
-        const changeText = difference === 0 ? 'Không đổi' : `${difference > 0 ? '↑' : '↓'} ${Math.abs(difference)} lượt`;
-        const comparison = getKpiComparisonPeriods();
+    const isMultiMonthRange = isFullCalendarMonthRange(activeStart, activeEnd)
+        && !isFullCalendarMonth(activeStart, activeEnd);
+    if (isMultiMonthRange) {
+        const comparison = getOverviewComparisonPeriods();
+        if (!effectiveRegion && dashboardReportMatchesSelectedPeriod()) {
+            const currentMetrics = mapReportMetrics(dashboardReport?.summary?.current);
+            const previousMetrics = mapReportMetrics(dashboardReport?.summary?.previous);
+            const difference = currentMetrics.totalSessions - previousMetrics.totalSessions;
+            const changeClass = difference > 0 ? 'positive' : (difference < 0 ? 'negative' : 'neutral');
+            const changeText = difference === 0 ? 'Không đổi' : `${difference > 0 ? '↑' : '↓'} ${Math.abs(difference)} lượt`;
+            if (summary) {
+                summary.className = `ktv-monthly-summary ${changeClass}`;
+                summary.innerHTML = `
+                    <strong>${escapeHTML(comparison.currentLabel)}</strong>
+                    <span>${changeText} so với ${escapeHTML(comparison.previousLabel)} · ${currentMetrics.passedEligibleAttempts}/${currentMetrics.rateEligibleAttempts} lượt đạt${currentMetrics.historicalPasses > 0 ? ` · ${currentMetrics.historicalPasses} lượt đạt lịch sử không tính vào tỷ lệ` : ''}</span>
+                `;
+            }
+            return;
+        }
+        const rangeRows = reportMonthlyRows.filter(row => {
+            const key = String(row?.month || '');
+            return key >= selectedStartKey && key <= selectedEndKey;
+        });
+        const totalRecorded = rangeRows.reduce((acc, row) => acc + (Number(row.recorded_practice_count) || 0), 0);
+        const totalEligible = rangeRows.reduce((acc, row) => acc + (Number(row.rate_eligible_attempt_count ?? row.graded_count) || 0), 0);
+        const totalPassed = rangeRows.reduce((acc, row) => acc + (Number(row.passed_eligible_attempt_count ?? row.passed_count) || 0), 0);
+        const totalHistorical = rangeRows.reduce((acc, row) => acc + (Number(row.historical_pass_count) || 0), 0);
+        const historicalOnly = totalEligible === 0 && totalHistorical > 0;
         if (summary) {
-            summary.className = `ktv-monthly-summary ${changeClass}`;
+            summary.className = 'ktv-monthly-summary neutral';
             summary.innerHTML = `
                 <strong>${escapeHTML(comparison.currentLabel)}</strong>
-                <span>${changeText} so với ${escapeHTML(comparison.previousLabel)} · ${currentMetrics.passedEligibleAttempts}/${currentMetrics.rateEligibleAttempts} lượt đạt${currentMetrics.historicalPasses > 0 ? ` · ${currentMetrics.historicalPasses} lượt đạt lịch sử không tính vào tỷ lệ` : ''}</span>
+                <span>${formatNumber.format(totalRecorded)} lượt ghi nhận · ${historicalOnly
+                    ? '100% trên dữ liệu đạt lịch sử*'
+                    : `${totalPassed}/${totalEligible} lượt đạt${totalHistorical > 0 ? ` · ${totalHistorical} lượt đạt lịch sử không tính vào tỷ lệ` : ''}`}</span>
             `;
         }
         return;
     }
 
     const matchedIndex = periods.findIndex(period => period.key === selectedStartKey);
-    const selectedIndex = matchedIndex >= 0 ? matchedIndex : periods.length - 1;
+    const selectedIndex = matchedIndex >= 0 ? matchedIndex : Math.min(today.getMonth(), periods.length - 1);
     const currentPeriod = periods[selectedIndex] || periods[Math.min(today.getMonth(), periods.length - 1)];
     let previousPeriod = periods[selectedIndex - 1];
+    if (!previousPeriod && !effectiveRegion && matchedIndex === 0 && dashboardReportMatchesSelectedPeriod() && dashboardReport?.summary?.previous) {
+        const prevMetrics = mapReportMetrics(dashboardReport.summary.previous);
+        previousPeriod = {
+            totalSessions: prevMetrics.totalSessions,
+            eligibleSessions: prevMetrics.rateEligibleAttempts,
+            passedSessions: prevMetrics.passedEligibleAttempts,
+            historicalPasses: prevMetrics.historicalPasses
+        };
+    }
     if (!previousPeriod) {
         const previousDate = new Date(reportYear, 0, 1);
         previousDate.setMonth(previousDate.getMonth() - 1);
@@ -2424,6 +2675,18 @@ const REGION_USAGE_COLORS = [
 
 function getRegionUsageYears() {
     const years = new Set([now.getFullYear()]);
+    if (Number.isInteger(state.regionUsageYear) && state.regionUsageYear > 0) {
+        years.add(state.regionUsageYear);
+    }
+    const { start, end } = getOverviewActiveRange();
+    if (start) {
+        const sy = parseDate(start).getFullYear();
+        if (sy > 1970) years.add(sy);
+    }
+    if (end) {
+        const ey = parseDate(end).getFullYear();
+        if (ey > 1970) years.add(ey);
+    }
     [...(dashboardReport?.monthly || []), ...(dashboardReport?.monthly_regions || [])].forEach(row => {
         const year = Number(String(row?.month || '').slice(0, 4));
         if (Number.isInteger(year) && year > 0) years.add(year);
@@ -2503,25 +2766,52 @@ function getWeekOptionsForYear(year) {
 }
 
 function getRegionUsageSeries(year) {
-    const headcountByRegion = new Map();
+    const dbHeadcountByRegion = new Map();
     (dashboardReport?.monthly_regions || []).forEach(row => {
         const region = normalizeRegionName(row.region || 'FTC');
         const hc = Number(row.headcount) || 0;
-        if (hc > (headcountByRegion.get(region) || 0)) {
-            headcountByRegion.set(region, hc);
+        if (hc > (dbHeadcountByRegion.get(region) || 0)) {
+            dbHeadcountByRegion.set(region, hc);
         }
     });
+    const catalogHeadcountByRegion = new Map();
     technicianCatalog
         .filter(technician => !technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId))
         .forEach(technician => {
-            const region = technician.dashboardRegion || 'FTC';
-            headcountByRegion.set(region, Math.max(headcountByRegion.get(region) || 0, (headcountByRegion.get(region) || 0) + 1));
+            const region = normalizeRegionName(technician.dashboardRegion || 'FTC');
+            catalogHeadcountByRegion.set(region, (catalogHeadcountByRegion.get(region) || 0) + 1);
         });
+    const headcountByRegion = new Map(dbHeadcountByRegion);
+    catalogHeadcountByRegion.forEach((count, region) => {
+        headcountByRegion.set(region, Math.max(headcountByRegion.get(region) || 0, count));
+    });
+
+    const { start: activeStart, end: activeEnd, mode: activeMode } = getOverviewActiveRange();
+    const selectedStartKey = String(activeStart || '').slice(0, 7);
+    const selectedEndKey = String(activeEnd || activeStart || '').slice(0, 7);
+    const selectedStartYear = activeStart ? parseDate(activeStart).getFullYear() : year;
+    const selectedEndYear = activeEnd ? parseDate(activeEnd).getFullYear() : selectedStartYear;
+    const useSelectedMonthPeriod = activeMode === 'month'
+        && Boolean(selectedStartKey && selectedEndKey)
+        && year >= selectedStartYear
+        && year <= selectedEndYear;
 
     const reportRows = (dashboardReport?.monthly_regions || []).filter(row => (
         Number(String(row?.month || '').slice(0, 4)) === year
     ));
     if (reportRows.length) {
+        const periodPracticeByRegion = new Map();
+        if (useSelectedMonthPeriod) {
+            (dashboardReport?.monthly_regions || []).forEach(row => {
+                const key = String(row?.month || '');
+                if (key < selectedStartKey || key > selectedEndKey) return;
+                const region = normalizeRegionName(row.region || 'FTC');
+                periodPracticeByRegion.set(
+                    region,
+                    (periodPracticeByRegion.get(region) || 0) + (Number(row.recorded_practice_count) || 0)
+                );
+            });
+        }
         const byRegion = new Map();
         reportRows.forEach(row => {
             const region = normalizeRegionName(row.region || 'FTC');
@@ -2560,14 +2850,19 @@ function getRegionUsageSeries(year) {
                             : 0
                     };
                 });
-                const practiceSessions = months.filter(Boolean)
+                const yearPracticeSessions = months.filter(Boolean)
                     .reduce((sum, month) => sum + month.practiceSessions, 0);
+                const practiceSessions = useSelectedMonthPeriod
+                    ? (periodPracticeByRegion.get(item.region) || 0)
+                    : yearPracticeSessions;
                 return {
                     region: item.region,
                     headcount: item.headcount,
                     color: REGION_USAGE_COLORS[colorIndex % REGION_USAGE_COLORS.length],
                     months,
                     practiceSessions,
+                    yearPracticeSessions,
+                    practiceScope: useSelectedMonthPeriod ? 'period' : 'year',
                     sessionsPerKtv: item.headcount > 0
                         ? Math.round((practiceSessions / item.headcount) * 10) / 10
                         : 0
@@ -2577,29 +2872,40 @@ function getRegionUsageSeries(year) {
     }
 
     const activeLearnerIdentities = new Set(sessions.map(s => String(s.learner || s.technicianId || '').trim().toLowerCase()).filter(Boolean));
+    const fallbackHeadcountByRegion = new Map();
     technicianCatalog
         .filter(technician => !technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId))
         .forEach(technician => {
-            const region = technician.dashboardRegion || 'FTC';
-            headcountByRegion.set(region, (headcountByRegion.get(region) || 0) + 1);
+            const region = normalizeRegionName(technician.dashboardRegion || 'FTC');
+            fallbackHeadcountByRegion.set(region, (fallbackHeadcountByRegion.get(region) || 0) + 1);
         });
+    dbHeadcountByRegion.forEach((count, region) => {
+        fallbackHeadcountByRegion.set(region, Math.max(fallbackHeadcountByRegion.get(region) || 0, count));
+    });
 
     const practiceSessionsByRegionMonth = new Map();
     const passedLearnersByRegionMonth = new Map();
+    const periodPracticeByRegionFallback = new Map();
 
     sessions.forEach(session => {
         const date = parseDate(session.date);
-        if (date.getTime() <= 0 || date.getFullYear() !== year) return;
+        if (date.getTime() <= 0) return;
         const region = getLearnerRegion(session.learner);
-        if (!headcountByRegion.has(region)) {
-            headcountByRegion.set(region, 0);
+        if (!fallbackHeadcountByRegion.has(region)) {
+            fallbackHeadcountByRegion.set(region, 0);
         }
-        const monthIndex = date.getMonth();
-        const bucketKey = `${region}\u001f${monthIndex}`;
         const learnerIdentity = String(session.learner || session.technicianId || '').trim().toLowerCase();
         if (!learnerIdentity) return;
-
         if (!isRecordedPracticeSession(session)) return;
+        if (useSelectedMonthPeriod) {
+            const ym = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+            if (ym >= selectedStartKey && ym <= selectedEndKey) {
+                periodPracticeByRegionFallback.set(region, (periodPracticeByRegionFallback.get(region) || 0) + 1);
+            }
+        }
+        if (date.getFullYear() !== year) return;
+        const monthIndex = date.getMonth();
+        const bucketKey = `${region}\u001f${monthIndex}`;
         practiceSessionsByRegionMonth.set(bucketKey, (practiceSessionsByRegionMonth.get(bucketKey) || 0) + 1);
         if (!isCompletionEvidenceSession(session)) return;
         if (!passedLearnersByRegionMonth.has(bucketKey)) passedLearnersByRegionMonth.set(bucketKey, new Set());
@@ -2608,7 +2914,7 @@ function getRegionUsageSeries(year) {
 
     const currentYear = now.getFullYear();
     const observedMonthCount = year < currentYear ? 12 : (year === currentYear ? now.getMonth() + 1 : 0);
-    return [...headcountByRegion.entries()]
+    return [...fallbackHeadcountByRegion.entries()]
         .sort(([left], [right]) => left.localeCompare(right, 'vi', { numeric: true, sensitivity: 'base' }))
         .map(([region, headcount], colorIndex) => {
             const months = Array.from({ length: 12 }, (_, monthIndex) => {
@@ -2627,7 +2933,10 @@ function getRegionUsageSeries(year) {
                 };
             });
             const observedMonths = months.filter(Boolean);
-            const practiceSessions = observedMonths.reduce((sum, month) => sum + month.practiceSessions, 0);
+            const yearPracticeSessions = observedMonths.reduce((sum, month) => sum + month.practiceSessions, 0);
+            const practiceSessions = useSelectedMonthPeriod
+                ? (periodPracticeByRegionFallback.get(region) || 0)
+                : yearPracticeSessions;
             const sessionsPerKtv = headcount > 0
                 ? Math.round((practiceSessions / headcount) * 10) / 10
                 : 0;
@@ -2637,6 +2946,8 @@ function getRegionUsageSeries(year) {
                 color: REGION_USAGE_COLORS[colorIndex % REGION_USAGE_COLORS.length],
                 months,
                 practiceSessions,
+                yearPracticeSessions,
+                practiceScope: useSelectedMonthPeriod ? 'period' : 'year',
                 sessionsPerKtv
             };
         })
@@ -2666,7 +2977,10 @@ function getRegionUsageWeekSeries(mondayDateStr) {
     const today = new Date();
     today.setHours(23, 59, 59, 999);
 
-    const reportRows = (dashboardReport?.weekly_regions || []).filter(row => {
+    const sourceRows = dashboardReport?.weekly_regions?.length
+        ? dashboardReport.weekly_regions
+        : (dashboardReport?.daily_regions || []);
+    const reportRows = sourceRows.filter(row => {
         const rowDay = String(row?.day || '').trim();
         return days.some(d => d.dateStr === rowDay);
     });
@@ -2679,11 +2993,21 @@ function getRegionUsageWeekSeries(mondayDateStr) {
                 byRegion.set(region, {
                     region,
                     headcount: Number(row.headcount) || 0,
+                    periodPassedLearners: Number(row.period_passed_technicians) || 0,
+                    periodPracticeSessions: Number(row.period_recorded_practice_count) || 0,
+                    hasPeriodPassed: row.period_passed_technicians !== undefined && row.period_passed_technicians !== null,
                     daily: new Map()
                 });
             }
             const item = byRegion.get(region);
             item.headcount = Math.max(item.headcount, Number(row.headcount) || 0);
+            if (row.period_passed_technicians !== undefined && row.period_passed_technicians !== null) {
+                item.periodPassedLearners = Math.max(item.periodPassedLearners, Number(row.period_passed_technicians) || 0);
+                item.hasPeriodPassed = true;
+            }
+            if (row.period_recorded_practice_count !== undefined && row.period_recorded_practice_count !== null) {
+                item.periodPracticeSessions = Math.max(item.periodPracticeSessions, Number(row.period_recorded_practice_count) || 0);
+            }
             const dayStr = String(row.day || '').trim();
             item.daily.set(dayStr, {
                 practiceSessions: Number(row.recorded_practice_count) || 0,
@@ -2726,7 +3050,14 @@ function getRegionUsageWeekSeries(mondayDateStr) {
                 });
 
                 const observedDays = dayMetrics.filter(Boolean);
-                const practiceSessions = observedDays.reduce((sum, day) => sum + day.practiceSessions, 0);
+                const summedSessions = observedDays.reduce((sum, day) => sum + day.practiceSessions, 0);
+                const practiceSessions = item.periodPracticeSessions || summedSessions;
+                const periodPassedLearners = item.hasPeriodPassed
+                    ? item.periodPassedLearners
+                    : observedDays.reduce((maxVal, day) => Math.max(maxVal, day.passedLearners), 0);
+                const periodRate = item.headcount > 0
+                    ? Math.round((periodPassedLearners / item.headcount) * 1000) / 10
+                    : 0;
                 const sessionsPerKtv = item.headcount > 0
                     ? Math.round((practiceSessions / item.headcount) * 10) / 10
                     : 0;
@@ -2738,6 +3069,8 @@ function getRegionUsageWeekSeries(mondayDateStr) {
                     days: dayMetrics,
                     months: dayMetrics,
                     practiceSessions,
+                    periodPassedLearners,
+                    periodRate,
                     sessionsPerKtv
                 };
             })
@@ -2754,6 +3087,7 @@ function getRegionUsageWeekSeries(mondayDateStr) {
 
     const practiceSessionsByRegionDay = new Map();
     const passedLearnersByRegionDay = new Map();
+    const passedLearnersByRegionWeek = new Map();
     const totalSessionsByRegionWeek = new Map();
 
     sessions.forEach(session => {
@@ -2782,6 +3116,10 @@ function getRegionUsageWeekSeries(mondayDateStr) {
             passedLearnersByRegionDay.set(bucketKey, new Set());
         }
         passedLearnersByRegionDay.get(bucketKey).add(learnerIdentity);
+        if (!passedLearnersByRegionWeek.has(region)) {
+            passedLearnersByRegionWeek.set(region, new Set());
+        }
+        passedLearnersByRegionWeek.get(region).add(learnerIdentity);
     });
 
     return [...headcountByRegion.entries()]
@@ -2813,6 +3151,10 @@ function getRegionUsageWeekSeries(mondayDateStr) {
             });
 
             const practiceSessions = totalSessionsByRegionWeek.get(region) || 0;
+            const periodPassedLearners = passedLearnersByRegionWeek.get(region)?.size || 0;
+            const periodRate = headcount > 0
+                ? Math.round((periodPassedLearners / headcount) * 1000) / 10
+                : 0;
             const sessionsPerKtv = headcount > 0
                 ? Math.round((practiceSessions / headcount) * 10) / 10
                 : 0;
@@ -2824,10 +3166,227 @@ function getRegionUsageWeekSeries(mondayDateStr) {
                 days: dayMetrics,
                 months: dayMetrics,
                 practiceSessions,
+                periodPassedLearners,
+                periodRate,
                 sessionsPerKtv
             };
         })
         .filter(item => item.headcount > 0);
+}
+
+function getRegionUsageDaySeries(fromDateStr, toDateStr) {
+    const start = parseDate(fromDateStr || formatDateISO(now));
+    const end = parseDate(toDateStr || fromDateStr || formatDateISO(now));
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return [];
+    start.setHours(0, 0, 0, 0);
+    end.setHours(0, 0, 0, 0);
+
+    const dayCount = Math.min(366, Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1));
+    const multiYear = start.getFullYear() !== end.getFullYear();
+    const days = Array.from({ length: dayCount }, (_, dayIndex) => {
+        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + dayIndex);
+        const dateStr = formatDateISO(d);
+        const dmStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const fullStr = `${dmStr}/${d.getFullYear()}`;
+        return {
+            dayIndex,
+            date: d,
+            dateStr,
+            dmStr,
+            axisLabel: multiYear ? `${dmStr}/${String(d.getFullYear()).slice(2)}` : dmStr,
+            displayLabel: fullStr
+        };
+    });
+
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    const startIso = days[0].dateStr;
+    const endIso = days[days.length - 1].dateStr;
+
+    const reportRows = (dashboardReport?.daily_regions || []).filter(row => {
+        const rowDay = String(row?.day || '').trim();
+        return rowDay >= startIso && rowDay <= endIso;
+    });
+
+    if (reportRows.length) {
+        const byRegion = new Map();
+        reportRows.forEach(row => {
+            const region = normalizeRegionName(row.region || 'FTC');
+            if (!byRegion.has(region)) {
+                byRegion.set(region, {
+                    region,
+                    headcount: Number(row.headcount) || 0,
+                    periodPassedLearners: Number(row.period_passed_technicians) || 0,
+                    periodPracticeSessions: Number(row.period_recorded_practice_count) || 0,
+                    hasPeriodPassed: row.period_passed_technicians !== undefined && row.period_passed_technicians !== null,
+                    daily: new Map()
+                });
+            }
+            const item = byRegion.get(region);
+            item.headcount = Math.max(item.headcount, Number(row.headcount) || 0);
+            if (row.period_passed_technicians !== undefined && row.period_passed_technicians !== null) {
+                item.periodPassedLearners = Math.max(item.periodPassedLearners, Number(row.period_passed_technicians) || 0);
+                item.hasPeriodPassed = true;
+            }
+            if (row.period_recorded_practice_count !== undefined && row.period_recorded_practice_count !== null) {
+                item.periodPracticeSessions = Math.max(item.periodPracticeSessions, Number(row.period_recorded_practice_count) || 0);
+            }
+            const dayStr = String(row.day || '').trim();
+            item.daily.set(dayStr, {
+                practiceSessions: Number(row.recorded_practice_count) || 0,
+                passedLearners: Number(row.passed_technicians) || 0
+            });
+        });
+
+        (dashboardReport?.monthly_regions || []).forEach(row => {
+            const region = normalizeRegionName(row.region || 'FTC');
+            if (byRegion.has(region)) {
+                const item = byRegion.get(region);
+                item.headcount = Math.max(item.headcount, Number(row.headcount) || 0);
+            }
+        });
+
+        return [...byRegion.values()]
+            .sort((left, right) => left.region.localeCompare(right.region, 'vi', { numeric: true, sensitivity: 'base' }))
+            .map((item, colorIndex) => {
+                const dayMetrics = days.map(({ dayIndex, date, dateStr, dmStr, axisLabel, displayLabel }) => {
+                    if (date > today) return null;
+                    const metric = item.daily.get(dateStr) || { practiceSessions: 0, passedLearners: 0 };
+                    const rate = item.headcount > 0
+                        ? Math.round((metric.passedLearners / item.headcount) * 1000) / 10
+                        : 0;
+                    return {
+                        dayIndex,
+                        dayName: displayLabel,
+                        date: dateStr,
+                        dmStr,
+                        axisLabel,
+                        displayLabel,
+                        month: dayIndex + 1,
+                        practiceSessions: metric.practiceSessions,
+                        passedLearners: metric.passedLearners,
+                        headcount: item.headcount,
+                        rate
+                    };
+                });
+
+                const observedDays = dayMetrics.filter(Boolean);
+                const summedSessions = observedDays.reduce((sum, day) => sum + day.practiceSessions, 0);
+                const practiceSessions = item.periodPracticeSessions || summedSessions;
+                const periodPassedLearners = item.hasPeriodPassed
+                    ? item.periodPassedLearners
+                    : observedDays.reduce((maxVal, day) => Math.max(maxVal, day.passedLearners), 0);
+                const periodRate = item.headcount > 0
+                    ? Math.round((periodPassedLearners / item.headcount) * 1000) / 10
+                    : 0;
+                const sessionsPerKtv = item.headcount > 0
+                    ? Math.round((practiceSessions / item.headcount) * 10) / 10
+                    : 0;
+
+                return {
+                    region: item.region,
+                    headcount: item.headcount,
+                    color: REGION_USAGE_COLORS[colorIndex % REGION_USAGE_COLORS.length],
+                    days: dayMetrics,
+                    months: dayMetrics,
+                    dayCount,
+                    practiceSessions,
+                    periodPassedLearners,
+                    periodRate,
+                    sessionsPerKtv
+                };
+            })
+            .filter(item => item.headcount > 0);
+    }
+
+    const headcountByRegion = new Map();
+    technicianCatalog.forEach(item => {
+        if (item.isTerminated || isExcludedFromKtvReportDenominator(item) || !(item.email || item.employeeId)) return;
+        const region = item.dashboardRegion || 'FTC';
+        headcountByRegion.set(region, (headcountByRegion.get(region) || 0) + 1);
+    });
+
+    const practiceByRegionDay = new Map();
+    const passedByRegionDay = new Map();
+    const passedByRegionPeriod = new Map();
+    const totalByRegionPeriod = new Map();
+
+    sessions.forEach(session => {
+        const date = parseDate(session.date);
+        if (date.getTime() <= 0) return;
+        const dayStr = formatDateISO(date);
+        if (dayStr < startIso || dayStr > endIso) return;
+        const region = getLearnerRegion(session.learner);
+        if (!headcountByRegion.has(region)) headcountByRegion.set(region, 0);
+        if (!isRecordedPracticeSession(session)) return;
+        const bucketKey = `${region}\u001f${dayStr}`;
+        practiceByRegionDay.set(bucketKey, (practiceByRegionDay.get(bucketKey) || 0) + 1);
+        totalByRegionPeriod.set(region, (totalByRegionPeriod.get(region) || 0) + 1);
+        if (!isCompletionEvidenceSession(session)) return;
+        const learnerIdentity = String(session.learner || session.technicianId || '').trim().toLowerCase();
+        if (!learnerIdentity) return;
+        if (!passedByRegionDay.has(bucketKey)) passedByRegionDay.set(bucketKey, new Set());
+        passedByRegionDay.get(bucketKey).add(learnerIdentity);
+        if (!passedByRegionPeriod.has(region)) passedByRegionPeriod.set(region, new Set());
+        passedByRegionPeriod.get(region).add(learnerIdentity);
+    });
+
+    return [...headcountByRegion.entries()]
+        .sort(([left], [right]) => left.localeCompare(right, 'vi', { numeric: true, sensitivity: 'base' }))
+        .map(([region, headcount], colorIndex) => {
+            const dayMetrics = days.map(({ dayIndex, date, dateStr, dmStr, axisLabel, displayLabel }) => {
+                if (date > today) return null;
+                const bucketKey = `${region}\u001f${dayStr}`;
+                const practiceSessions = practiceByRegionDay.get(bucketKey) || 0;
+                const passedLearners = passedByRegionDay.get(bucketKey)?.size || 0;
+                const rate = headcount > 0
+                    ? Math.round((passedLearners / headcount) * 1000) / 10
+                    : 0;
+                return {
+                    dayIndex,
+                    dayName: displayLabel,
+                    date: dateStr,
+                    dmStr,
+                    axisLabel,
+                    displayLabel,
+                    month: dayIndex + 1,
+                    practiceSessions,
+                    passedLearners,
+                    headcount,
+                    rate
+                };
+            });
+
+            const practiceSessions = totalByRegionPeriod.get(region) || 0;
+            const periodPassedLearners = passedByRegionPeriod.get(region)?.size || 0;
+            const periodRate = headcount > 0
+                ? Math.round((periodPassedLearners / headcount) * 1000) / 10
+                : 0;
+            const sessionsPerKtv = headcount > 0
+                ? Math.round((practiceSessions / headcount) * 10) / 10
+                : 0;
+
+            return {
+                region,
+                headcount,
+                color: REGION_USAGE_COLORS[colorIndex % REGION_USAGE_COLORS.length],
+                days: dayMetrics,
+                months: dayMetrics,
+                dayCount,
+                practiceSessions,
+                periodPassedLearners,
+                periodRate,
+                sessionsPerKtv
+            };
+        })
+        .filter(item => item.headcount > 0);
+}
+
+function getActiveOverviewRegionSeries() {
+    const { start, end, mode } = getOverviewActiveRange();
+    if (mode === 'day') return getRegionUsageDaySeries(start, end);
+    if (mode === 'week') return getRegionUsageWeekSeries(state.selectedWeekMonday || start);
+    return getRegionUsageSeries(state.regionUsageYear);
 }
 
 function selectOverviewRegion(region, { revealTrend = true, focusTrend = false } = {}) {
@@ -2850,9 +3409,28 @@ function renderRegionRaceChart(series) {
     if (!container || !reset) return;
 
     if (raceDesc) {
-        raceDesc.textContent = state.overviewViewMode === 'week'
-            ? 'Số lượt thực hành trong tuần của khu vực.'
-            : 'Số lượt thực hành trong năm của khu vực.';
+        const { start: activeStart, end: activeEnd, mode: activeMode } = getOverviewActiveRange();
+        if (activeMode === 'week') {
+            raceDesc.textContent = 'Số lượt thực hành trong tuần của khu vực.';
+        } else if (activeMode === 'day') {
+            raceDesc.textContent = activeStart && activeStart === activeEnd
+                ? `Số lượt thực hành ngày ${formatDayFull(activeStart)} của khu vực.`
+                : 'Số lượt thực hành trong khoảng thời gian đã chọn của khu vực.';
+        } else {
+            const usesYearScope = series.some(item => item.practiceScope === 'year');
+            if (usesYearScope) {
+                raceDesc.textContent = 'Số lượt thực hành trong năm của khu vực.';
+            } else if (activeStart && activeEnd && isFullCalendarMonth(activeStart, activeEnd)) {
+                const startDateObj = parseDate(activeStart);
+                raceDesc.textContent = `Số lượt thực hành trong tháng ${String(startDateObj.getMonth() + 1).padStart(2, '0')}/${startDateObj.getFullYear()} của khu vực.`;
+            } else if (activeStart && activeEnd && isFullCalendarMonthRange(activeStart, activeEnd)) {
+                const sObj = parseDate(activeStart);
+                const eObj = parseDate(activeEnd);
+                raceDesc.textContent = `Số lượt thực hành giai đoạn ${String(sObj.getMonth() + 1).padStart(2, '0')}/${sObj.getFullYear()} – ${String(eObj.getMonth() + 1).padStart(2, '0')}/${eObj.getFullYear()} của khu vực.`;
+            } else {
+                raceDesc.textContent = 'Số lượt thực hành trong năm của khu vực.';
+            }
+        }
     }
 
     const sortMode = state.regionRaceSort || 'practice_desc';
@@ -2925,48 +3503,80 @@ function renderRegionUsageChart() {
     const legend = document.getElementById('regionUsageLegend');
     const insights = document.getElementById('regionUsageInsights');
     const yearSelect = document.getElementById('regionUsageYear');
+    const yearLabel = document.getElementById('regionUsageYearLabel');
+    const yearField = yearSelect?.closest('.region-usage-year-field');
     const tooltip = document.getElementById('regionUsageTooltip');
     const periodNote = document.getElementById('regionUsagePeriodNote');
     if (!container || !legend || !insights || !yearSelect || !tooltip) return;
 
-    const isWeekView = state.overviewViewMode === 'week';
+    const { start: activeStart, end: activeEnd, mode: activeMode } = getOverviewActiveRange();
+    const isWeekView = activeMode === 'week';
+    const isDayView = activeMode === 'day';
+    const isDailyAxis = isWeekView || isDayView;
+
+    yearSelect.hidden = isDailyAxis;
+    if (yearLabel) yearLabel.hidden = isDailyAxis;
+    yearField?.classList.toggle('is-period-only', isDailyAxis);
+
     const years = getRegionUsageYears();
     if (!years.includes(state.regionUsageYear)) state.regionUsageYear = years[0] || now.getFullYear();
     const yearOptions = years.map(year => `<option value="${year}">${year}</option>`).join('');
     if (yearSelect.innerHTML !== yearOptions) yearSelect.innerHTML = yearOptions;
     yearSelect.value = String(state.regionUsageYear);
-    const activeStart = state.overviewStartDate || state.startDate;
-    const activeEnd = state.overviewEndDate || state.endDate;
     const selectedReportStartYear = activeStart ? parseDate(activeStart).getFullYear() : state.regionUsageYear;
     const selectedReportEndYear = activeEnd ? parseDate(activeEnd).getFullYear() : selectedReportStartYear;
 
-    if (periodNote) {
-        if (isWeekView) {
-            const monday = parseDate(state.selectedWeekMonday || formatDateISO(getMondayOfWeek(now)));
-            const sunday = getSundayOfWeek(monday);
-            const wNum = getISOWeekNumber(monday);
-            const mStr = `${String(monday.getDate()).padStart(2, '0')}/${String(monday.getMonth() + 1).padStart(2, '0')}`;
-            const sStr = `${String(sunday.getDate()).padStart(2, '0')}/${String(sunday.getMonth() + 1).padStart(2, '0')}`;
+    let weekScopeLabel = '';
+    let dayScopeLabel = '';
+    if (isWeekView) {
+        const monday = parseDate(state.selectedWeekMonday || activeStart || formatDateISO(getMondayOfWeek(now)));
+        const sunday = getSundayOfWeek(monday);
+        const wNum = getISOWeekNumber(monday);
+        const mStr = `${String(monday.getDate()).padStart(2, '0')}/${String(monday.getMonth() + 1).padStart(2, '0')}`;
+        const sStr = `${String(sunday.getDate()).padStart(2, '0')}/${String(sunday.getMonth() + 1).padStart(2, '0')}`;
+        weekScopeLabel = `Tuần ${wNum} (${mStr}–${sStr})`;
+        if (periodNote) {
             periodNote.textContent = `Tuần ${wNum} (${mStr} – ${sStr}); tính trên toàn bộ KTV của từng khu vực có trong database.`;
-        } else {
-            const inSelectedRange = state.regionUsageYear >= selectedReportStartYear
-                && state.regionUsageYear <= selectedReportEndYear;
-            const selectedYearsLabel = selectedReportStartYear === selectedReportEndYear
-                ? String(selectedReportStartYear)
-                : `${selectedReportStartYear}–${selectedReportEndYear}`;
-            const mismatch = !inSelectedRange
-                ? ` Khác kỳ báo cáo đang chọn (${selectedYearsLabel}).`
-                : '';
-            periodNote.textContent = `Toàn năm ${state.regionUsageYear}; tính trên toàn bộ KTV của từng khu vực có trong database.${mismatch}`;
         }
+    } else if (isDayView) {
+        const startObj = parseDate(activeStart);
+        const endObj = parseDate(activeEnd || activeStart);
+        const dayCount = Math.max(1, Math.round((endObj.getTime() - startObj.getTime()) / 86400000) + 1);
+        const todayIso = toDateKey(new Date());
+        if (activeStart === activeEnd) {
+            dayScopeLabel = activeStart === todayIso ? `Hôm nay (${formatDayFull(activeStart)})` : formatDayFull(activeStart);
+            if (periodNote) {
+                periodNote.textContent = `Ngày ${formatDayFull(activeStart)}; tính trên toàn bộ KTV của từng khu vực có trong database.`;
+            }
+        } else {
+            dayScopeLabel = `${formatDayMonthShort(activeStart)}–${formatDayMonthShort(activeEnd)} (${dayCount} ngày)`;
+            if (periodNote) {
+                periodNote.textContent = `Từ ${formatDayFull(activeStart)} đến ${formatDayFull(activeEnd)} (${dayCount} ngày); tính trên toàn bộ KTV của từng khu vực có trong database.`;
+            }
+        }
+    } else if (periodNote) {
+        const inSelectedRange = state.regionUsageYear >= selectedReportStartYear
+            && state.regionUsageYear <= selectedReportEndYear;
+        const selectedYearsLabel = selectedReportStartYear === selectedReportEndYear
+            ? String(selectedReportStartYear)
+            : `${selectedReportStartYear}–${selectedReportEndYear}`;
+        const mismatch = !inSelectedRange
+            ? ` Khác kỳ báo cáo đang chọn (${selectedYearsLabel}).`
+            : '';
+        periodNote.textContent = `Toàn năm ${state.regionUsageYear}; tính trên toàn bộ KTV của từng khu vực có trong database.${mismatch}`;
     }
 
-    const series = isWeekView
-        ? getRegionUsageWeekSeries(state.selectedWeekMonday)
-        : getRegionUsageSeries(state.regionUsageYear);
+    const series = isDayView
+        ? getRegionUsageDaySeries(activeStart, activeEnd)
+        : (isWeekView
+            ? getRegionUsageWeekSeries(state.selectedWeekMonday || activeStart)
+            : getRegionUsageSeries(state.regionUsageYear));
 
     if (!series.length) {
-        container.innerHTML = `<div class="region-usage-empty">${isWeekView ? 'Chưa có dữ liệu thống kê cho tuần này.' : 'Chưa có danh mục nhân sự theo khu vực để tính tỷ lệ.'}</div>`;
+        const emptyMessage = isDayView
+            ? 'Chưa có dữ liệu thống kê cho khoảng ngày đã chọn.'
+            : (isWeekView ? 'Chưa có dữ liệu thống kê cho tuần này.' : 'Chưa có danh mục nhân sự theo khu vực để tính tỷ lệ.');
+        container.innerHTML = `<div class="region-usage-empty">${emptyMessage}</div>`;
         legend.innerHTML = '';
         insights.innerHTML = '';
         renderRegionRaceChart([]);
@@ -2980,7 +3590,7 @@ function renderRegionUsageChart() {
     renderRegionRaceChart(series);
 
     const selectedMonthIndexes = new Set();
-    if (activeStart && activeEnd) {
+    if (!isDailyAxis && activeStart && activeEnd) {
         const start = parseDate(activeStart);
         const end = parseDate(activeEnd);
         if (start.getFullYear() === state.regionUsageYear || end.getFullYear() === state.regionUsageYear) {
@@ -3004,9 +3614,15 @@ function renderRegionUsageChart() {
     const plotHeight = height - plot.top - plot.bottom;
     const ticks = [0, 25, 50, 75, 100];
     const yAt = rate => plot.top + plotHeight - (plotHeight * (Math.max(0, Math.min(100, rate)) / 100));
-    const xAt = isWeekView
-        ? (dayIndex => plot.left + (plotWidth * dayIndex / 6))
-        : (monthIndex => plot.left + (plotWidth * monthIndex / 11));
+    const dayAxisSlots = isDayView ? (series[0]?.days || []) : [];
+    const dayAxisCount = Math.max(1, dayAxisSlots.length);
+    const xAt = isDayView
+        ? (dayAxisCount === 1
+            ? (() => plot.left + (plotWidth / 2))
+            : (dayIndex => plot.left + (plotWidth * dayIndex / (dayAxisCount - 1))))
+        : (isWeekView
+            ? (dayIndex => plot.left + (plotWidth * dayIndex / 6))
+            : (monthIndex => plot.left + (plotWidth * monthIndex / 11)));
 
     const grid = ticks.map(value => {
         const y = yAt(value);
@@ -3016,28 +3632,78 @@ function renderRegionUsageChart() {
         `;
     }).join('');
 
+    const todayIso = toDateKey(new Date());
     const currentDayIndex = (() => {
         if (!isWeekView) return -1;
         const today = new Date();
-        const m = parseDate(state.selectedWeekMonday || formatDateISO(getMondayOfWeek(now)));
+        const m = parseDate(state.selectedWeekMonday || activeStart || formatDateISO(getMondayOfWeek(now)));
         const diff = Math.floor((today.getTime() - m.getTime()) / 86400000);
         return (diff >= 0 && diff <= 6) ? diff : -1;
     })();
 
-    const monthLabels = isWeekView
-        ? WEEK_DAY_LABELS.map((dayLabel, dayIndex) => `
+    let xAxisLabels = '';
+    if (isDayView) {
+        const startObj = parseDate(activeStart);
+        const multiYear = startObj.getFullYear() !== parseDate(activeEnd || activeStart).getFullYear();
+        const maxTicks = 10;
+        const step = dayAxisCount <= maxTicks ? 1 : Math.ceil((dayAxisCount - 1) / (maxTicks - 1));
+        const tickIndices = [];
+        for (let idx = 0; idx < dayAxisCount; idx += step) {
+            tickIndices.push(idx);
+        }
+        if (tickIndices[tickIndices.length - 1] !== dayAxisCount - 1) {
+            if (tickIndices.length > 1 && (dayAxisCount - 1 - tickIndices[tickIndices.length - 1]) < Math.max(1, Math.floor(step / 2))) {
+                tickIndices[tickIndices.length - 1] = dayAxisCount - 1;
+            } else {
+                tickIndices.push(dayAxisCount - 1);
+            }
+        }
+        xAxisLabels = tickIndices.map(idx => {
+            const d = new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate() + idx);
+            const iso = formatDateISO(d);
+            const dm = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const labelText = dayAxisCount === 1
+                ? `${dm}/${d.getFullYear()}`
+                : (multiYear ? `${dm}/${String(d.getFullYear()).slice(2)}` : dm);
+            const isSelected = dayAxisCount === 1 || iso === todayIso;
+            return `<text x="${xAt(idx)}" y="${height - 22}" text-anchor="middle" class="region-usage-month-label ${isSelected ? 'is-selected' : ''}">${escapeHTML(labelText)}</text>`;
+        }).join('');
+    } else if (isWeekView) {
+        xAxisLabels = WEEK_DAY_LABELS.map((dayLabel, dayIndex) => `
             <text x="${xAt(dayIndex)}" y="${height - 22}" text-anchor="middle" class="region-usage-month-label ${dayIndex === currentDayIndex ? 'is-selected' : ''}">${escapeHTML(dayLabel)}</text>
-        `).join('')
-        : Array.from({ length: 12 }, (_, monthIndex) => `
+        `).join('');
+    } else {
+        xAxisLabels = Array.from({ length: 12 }, (_, monthIndex) => `
             <text x="${xAt(monthIndex)}" y="${height - 22}" text-anchor="middle" class="region-usage-month-label ${selectedMonthIndexes.has(monthIndex) ? 'is-selected' : ''}">Th ${monthIndex + 1}</text>
         `).join('');
+    }
 
     const lines = series.map((item, seriesIndex) => {
-        const points = (isWeekView ? item.days : item.months)
+        const points = (isDailyAxis ? item.days : item.months)
             .map((point, idx) => point ? { ...point, x: xAt(idx), y: yAt(point.rate) } : null)
             .filter(Boolean);
-        const path = points.map((point, index) => `${index ? 'L' : 'M'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
-        const circles = points.map(point => {
+        const path = points.length > 1
+            ? points.map((point, index) => `${index ? 'L' : 'M'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ')
+            : '';
+        const visibleCirclePoints = isDayView && points.length > 35
+            ? points.filter((point, idx) => idx === 0 || idx === points.length - 1 || point.practiceSessions > 0 || point.passedLearners > 0)
+            : points;
+        const circles = visibleCirclePoints.map(point => {
+            if (isDayView) {
+                const isSelected = dayAxisCount === 1 || point.date === todayIso;
+                const radius = dayAxisCount === 1 ? '6' : (isSelected ? '5.5' : (points.length > 14 ? '3.5' : '4.5'));
+                const ariaLabel = `${item.region}, ngày ${point.displayLabel}: ${point.rate.toFixed(1)}%, ${point.passedLearners} trên ${item.headcount} KTV có lượt đạt`;
+                const title = `${item.region} • ${point.displayLabel}: ${point.rate.toFixed(1)}% (${point.passedLearners}/${item.headcount} KTV có ít nhất 1 phiên đạt)`;
+                return `
+                    <circle class="region-usage-point ${isSelected ? 'is-selected-month' : ''}" cx="${point.x}" cy="${point.y}" r="${radius}" tabindex="0"
+                        data-region="${escapeHTML(item.region)}" data-day="${point.dayIndex}" data-label="${escapeHTML(point.displayLabel)}" data-rate="${point.rate.toFixed(1)}"
+                        data-sessions="${point.practiceSessions}" data-passed-learners="${point.passedLearners}"
+                        data-headcount="${item.headcount}"
+                        aria-label="${escapeHTML(ariaLabel)}">
+                        <title>${escapeHTML(title)}</title>
+                    </circle>
+                `;
+            }
             if (isWeekView) {
                 const isSelected = point.dayIndex === currentDayIndex;
                 const ariaLabel = `${item.region}, ${point.dayName}: ${point.rate.toFixed(1)}%, ${point.passedLearners} trên ${item.headcount} KTV có lượt đạt`;
@@ -3064,50 +3730,54 @@ function renderRegionUsageChart() {
         }).join('');
         return `
             <g class="region-usage-series" data-series-region="${escapeHTML(item.region)}" style="--series-color:${item.color}; --series-order:${seriesIndex}">
-                <path d="${path}" class="region-usage-line" />
+                ${path ? `<path d="${path}" class="region-usage-line" />` : ''}
                 ${circles}
             </g>
         `;
     }).join('');
 
-    const svgTitle = isWeekView
-        ? 'Tỷ lệ KTV thực hành đạt theo khu vực theo tuần'
-        : `Tỷ lệ KTV thực hành đạt theo khu vực năm ${state.regionUsageYear}`;
-    const svgDesc = isWeekView
-        ? `Biểu đồ đường gồm ${series.length} khu vực, trục ngang là các thứ trong tuần từ Thứ 2 đến Chủ nhật và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV khu vực có trong database.`
-        : `Biểu đồ đường gồm ${series.length} khu vực, trục ngang là 12 tháng và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV khu vực.`;
+    const svgTitle = isDayView
+        ? `Tỷ lệ KTV thực hành đạt theo khu vực (${dayScopeLabel})`
+        : (isWeekView
+            ? 'Tỷ lệ KTV thực hành đạt theo khu vực theo tuần'
+            : `Tỷ lệ KTV thực hành đạt theo khu vực năm ${state.regionUsageYear}`);
+    const svgDesc = isDayView
+        ? `Biểu đồ đường gồm ${series.length} khu vực theo từng ngày trong khoảng thời gian đã chọn và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV khu vực có trong database.`
+        : (isWeekView
+            ? `Biểu đồ đường gồm ${series.length} khu vực, trục ngang là các thứ trong tuần từ Thứ 2 đến Chủ nhật và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV khu vực có trong database.`
+            : `Biểu đồ đường gồm ${series.length} khu vực, trục ngang là 12 tháng và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV khu vực.`);
 
     container.innerHTML = `
         <svg class="region-usage-svg" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="regionUsageSvgTitle regionUsageSvgDesc">
-            <title id="regionUsageSvgTitle">${svgTitle}</title>
-            <desc id="regionUsageSvgDesc">${svgDesc}</desc>
+            <title id="regionUsageSvgTitle">${escapeHTML(svgTitle)}</title>
+            <desc id="regionUsageSvgDesc">${escapeHTML(svgDesc)}</desc>
             <text x="18" y="${plot.top + plotHeight / 2}" text-anchor="middle" class="region-usage-y-title" transform="rotate(-90 18 ${plot.top + plotHeight / 2})">KTV thực hành đạt (%)</text>
             ${grid}
-            ${monthLabels}
+            ${xAxisLabels}
             ${lines}
         </svg>
     `;
 
-    if (isWeekView) {
-        const focusDayIndex = currentDayIndex >= 0 ? currentDayIndex : 6;
-        const focusLabel = WEEK_DAY_LABELS[focusDayIndex];
+    if (isWeekView || isDayView) {
+        const periodLabel = isDayView ? dayScopeLabel : weekScopeLabel;
         const rankedForPeriod = [...series].sort((left, right) => (
-            (right.days[focusDayIndex]?.rate || 0) - (left.days[focusDayIndex]?.rate || 0)
+            ((right.periodRate || 0) - (left.periodRate || 0))
+            || ((right.periodPassedLearners || 0) - (left.periodPassedLearners || 0))
         ));
         const highest = rankedForPeriod[0];
         const totalHeadcount = series.reduce((sum, item) => sum + item.headcount, 0);
-        const totalPassedLearners = series.reduce((sum, item) => sum + (item.days[focusDayIndex]?.passedLearners || 0), 0);
+        const totalPassedLearners = series.reduce((sum, item) => sum + (item.periodPassedLearners || 0), 0);
         const systemRate = totalHeadcount ? Math.round((totalPassedLearners / totalHeadcount) * 1000) / 10 : 0;
         insights.innerHTML = `
-            <article><span>Cao nhất · ${focusLabel}</span><strong>${highest ? escapeHTML(highest.region) : '—'}</strong><small>${highest ? `${(highest.days[focusDayIndex]?.rate || 0).toFixed(1)}% KTV thực hành đạt` : 'Chưa có khu vực hợp lệ'}</small></article>
-            <article><span>Toàn hệ thống · ${focusLabel}</span><strong>${systemRate.toFixed(1)}%</strong><small>${totalPassedLearners}/${totalHeadcount} KTV đạt</small></article>
+            <article><span>Cao nhất · ${escapeHTML(periodLabel)}</span><strong>${highest ? escapeHTML(highest.region) : '—'}</strong><small>${highest ? `${(highest.periodRate || 0).toFixed(1)}% KTV thực hành đạt` : 'Chưa có khu vực hợp lệ'}</small></article>
+            <article><span>Toàn hệ thống · ${escapeHTML(periodLabel)}</span><strong>${systemRate.toFixed(1)}%</strong><small>${totalPassedLearners}/${totalHeadcount} KTV đạt</small></article>
         `;
         legend.innerHTML = series.map(item => `
             <button type="button" class="region-usage-legend-item ${state.overviewSelectedRegion === item.region ? 'is-selected' : ''}"
                 data-legend-region="${escapeHTML(item.region)}" aria-pressed="${state.overviewSelectedRegion === item.region}">
                 <i style="--legend-color:${item.color}"></i>
                 <span>${escapeHTML(item.region)}</span>
-                <small>${(item.days[focusDayIndex]?.rate || 0).toFixed(1)}%</small>
+                <small>${(item.periodRate || 0).toFixed(1)}%</small>
             </button>
         `).join('');
     } else {
@@ -3191,19 +3861,23 @@ function initOverviewViewMode() {
         const year = state.regionUsageYear || now.getFullYear();
         const weeks = getWeekOptionsForYear(year);
         weekSelect.innerHTML = weeks.map(w => `<option value="${w.value}">${w.label}</option>`).join('');
-        if (!state.selectedWeekMonday || !weeks.some(w => w.value === state.selectedWeekMonday)) {
+        let resolvedMonday = state.selectedWeekMonday;
+        if (!resolvedMonday || !weeks.some(w => w.value === resolvedMonday)) {
             const curMonday = formatDateISO(getMondayOfWeek(now));
             const curMatch = weeks.find(w => w.value === curMonday);
             if (curMatch) {
-                state.selectedWeekMonday = curMonday;
+                resolvedMonday = curMonday;
             } else if (weeks.length) {
                 const todayIso = formatDateISO(now);
                 const past = weeks.filter(w => w.value <= todayIso);
-                state.selectedWeekMonday = (past.length ? past[past.length - 1] : weeks[weeks.length - 1]).value;
+                resolvedMonday = (past.length ? past[past.length - 1] : weeks[weeks.length - 1]).value;
             }
         }
-        if (state.selectedWeekMonday) {
-            weekSelect.value = state.selectedWeekMonday;
+        if (getOverviewActiveMode() === 'week') {
+            state.selectedWeekMonday = resolvedMonday;
+        }
+        if (resolvedMonday) {
+            weekSelect.value = resolvedMonday;
         }
     }
 
@@ -3286,16 +3960,13 @@ function initRegionUsageChart() {
     initOverviewViewMode();
     document.getElementById('regionUsageYear')?.addEventListener('change', event => {
         state.regionUsageYear = Number(event.target.value) || now.getFullYear();
-        if (state.overviewViewMode === 'week') {
-            const weekSelect = document.getElementById('overviewWeekSelect');
-            if (weekSelect) {
-                const weeks = getWeekOptionsForYear(state.regionUsageYear);
-                weekSelect.innerHTML = weeks.map(w => `<option value="${w.value}">${w.label}</option>`).join('');
-                if (weeks.length) {
-                    state.selectedWeekMonday = weeks[0].value;
-                    weekSelect.value = state.selectedWeekMonday;
-                }
-            }
+        if (getOverviewActiveMode() !== 'month') return;
+        const hasYearTrends = (dashboardReport?.monthly_regions || []).some(
+            row => Number(String(row?.month || '').slice(0, 4)) === state.regionUsageYear
+        );
+        if (!hasYearTrends && state.dashboardDataLoaded) {
+            reloadDashboardReport('overview');
+            return;
         }
         renderRegionUsageChart();
         renderOverviewMonthlyTrend(sessions);
@@ -3317,24 +3988,25 @@ function initRegionUsageChart() {
     });
     document.getElementById('regionRaceSort')?.addEventListener('change', event => {
         state.regionRaceSort = event.target.value || 'practice_desc';
-        const currentSeries = state.overviewViewMode === 'week'
-            ? getRegionUsageWeekSeries(state.selectedWeekMonday)
-            : getRegionUsageSeries(state.regionUsageYear);
-        renderRegionRaceChart(currentSeries);
+        renderRegionRaceChart(getActiveOverviewRegionSeries());
     });
 }
 
 function getRangeLabel() {
-    if (isFullCalendarMonth(state.startDate, state.endDate)) {
-        const date = parseDate(state.startDate);
+    const isOverview = typeof activeDashboardView !== 'undefined' && activeDashboardView === 'overview';
+    const startVal = isOverview ? (state.overviewStartDate || state.startDate) : state.startDate;
+    const endVal = isOverview ? (state.overviewEndDate || state.endDate) : state.endDate;
+    const mode = isOverview ? getOverviewActiveMode() : 'month';
+    if (mode !== 'day' && mode !== 'week' && isFullCalendarMonth(startVal, endVal)) {
+        const date = parseDate(startVal);
         return `Tháng ${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
     }
-    if (isFullCalendarWeek(state.startDate, state.endDate)) {
-        return getRelativeWeekDisplayLabel(state.startDate, state.endDate);
+    if (mode !== 'day' && isFullCalendarWeek(startVal, endVal)) {
+        return getRelativeWeekDisplayLabel(startVal, endVal);
     }
-    if (state.startDate && state.endDate) return `${formatDate(state.startDate)} - ${formatDate(state.endDate)}`;
-    if (state.startDate) return `Từ ${formatDate(state.startDate)}`;
-    if (state.endDate) return `Đến ${formatDate(state.endDate)}`;
+    if (startVal && endVal) return startVal === endVal ? formatDate(startVal) : `${formatDate(startVal)} - ${formatDate(endVal)}`;
+    if (startVal) return `Từ ${formatDate(startVal)}`;
+    if (endVal) return `Đến ${formatDate(endVal)}`;
     const today = new Date();
     return `Tháng ${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
 }
@@ -3655,8 +4327,19 @@ function dashboardReportQuery(section = 'summary', viewName = activeDashboardVie
         section,
         include_branch_drilldown: '0'
     };
-    if (viewName === 'overview' && state.selectedWeekMonday) {
-        params.week_monday = state.selectedWeekMonday;
+    if (viewName === 'overview') {
+        const activeMode = getOverviewActiveMode();
+        params.period_mode = activeMode;
+        if (activeMode === 'week' && state.selectedWeekMonday) {
+            params.week_monday = state.selectedWeekMonday;
+        }
+        if (activeMode === 'month' && state.regionUsageYear) {
+            const startYear = parseDate(periods.currentStart).getFullYear();
+            const endYear = parseDate(periods.currentEnd).getFullYear();
+            if (state.regionUsageYear < startYear || state.regionUsageYear > endYear) {
+                params.trend_year = String(state.regionUsageYear);
+            }
+        }
     }
     return new URLSearchParams(params);
 }
@@ -3672,9 +4355,13 @@ function mergeDashboardReportSection(current, incoming) {
     if (section === 'summary') {
         const currentPeriod = current.meta?.period || {};
         const incomingPeriod = incoming.meta?.period || {};
+        const sameMode = (current.meta?.period_mode || 'month') === (incoming.meta?.period_mode || 'month');
+        const sameTrendYear = (current.meta?.trend_year ?? null) === (incoming.meta?.trend_year ?? null);
         const samePeriod = current.meta?.scope === incoming.meta?.scope
             && currentPeriod.from === incomingPeriod.from
-            && currentPeriod.to === incomingPeriod.to;
+            && currentPeriod.to === incomingPeriod.to
+            && sameMode
+            && sameTrendYear;
         if (!samePeriod) return incoming;
         return {
             ...current,
@@ -3707,6 +4394,8 @@ function mergeDashboardReportSection(current, incoming) {
         merged.monthly_regions = incoming.monthly_regions || [];
         merged.weekly_regions = incoming.weekly_regions || [];
         merged.weekly_period = incoming.weekly_period || null;
+        merged.daily_regions = incoming.daily_regions || [];
+        merged.daily_period = incoming.daily_period || null;
     }
     if (section === 'matrix') merged.matrix = incoming.matrix || null;
     return merged;
@@ -8240,6 +8929,9 @@ function initDateRangePicker() {
             if (monthModePane) monthModePane.hidden = !isMonth;
             if (weekModePane) weekModePane.hidden = !isWeek;
             if (dayModePane) dayModePane.hidden = !isDay;
+            if (isMonth) {
+                renderMonthGrid(Number(yearSelect?.value) || today.getFullYear());
+            }
             if (isDay) {
                 renderDayModePane();
             }
@@ -8265,6 +8957,7 @@ function initDateRangePicker() {
             if (!startBounds || !endBounds) return;
             state.overviewPeriodMode = 'month';
             state.overviewViewMode = 'month';
+            state.selectedWeekMonday = '';
             draftPeriodMode = 'month';
             draftStartMonth = normalizedStart;
             draftEndMonth = normalizedEnd;
@@ -8392,7 +9085,8 @@ function initDateRangePicker() {
                 return;
             }
             state.overviewPeriodMode = 'day';
-            state.overviewViewMode = 'month';
+            state.overviewViewMode = 'day';
+            state.selectedWeekMonday = '';
             draftPeriodMode = 'day';
             state.overviewStartDate = draftDayFrom;
             state.overviewEndDate = draftDayTo;
@@ -8501,7 +9195,7 @@ function initDateRangePicker() {
             const twoWeeksAgo = getWeekBounds(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14));
             const activeStart = draftWeekStart || state.overviewStartDate || state.startDate;
             const activeEnd = draftWeekStart ? getWeekBounds(draftWeekStart).end : (state.overviewEndDate || state.endDate);
-            const isWeekActive = state.overviewPeriodMode === 'week' && isFullCalendarWeek(activeStart, activeEnd);
+            const isWeekActive = draftPeriodMode === 'week' && isFullCalendarWeek(activeStart, activeEnd);
             const activeOffset = isWeekActive ? getRelativeWeekOffset(activeStart, activeEnd, today) : null;
             const isCustomWeekSelected = isWeekActive && (activeOffset === null || activeOffset > 2 || activeOffset < 0);
 
@@ -8591,7 +9285,7 @@ function initDateRangePicker() {
 
         const renderMonthGrid = (year = Number(yearSelect?.value) || today.getFullYear()) => {
             if (!monthGrid) return;
-            const isMonthActive = state.overviewPeriodMode === 'month';
+            const isMonthActive = draftPeriodMode === 'month';
             monthGrid.innerHTML = Array.from({ length: 12 }, (_, monthIndex) => {
                 const key = monthKey(year, monthIndex);
                 const isFuture = year > today.getFullYear()
@@ -10079,6 +10773,11 @@ function switchDashboardView(viewName, { updateHistory = true, focusHeading = tr
         btn.setAttribute('aria-pressed', String(isActive));
     });
 
+    if (activeDashboardView === 'overview' || activeDashboardView === 'analytics') {
+        if (dashboardReportsByView[activeDashboardView]) {
+            dashboardReport = dashboardReportsByView[activeDashboardView];
+        }
+    }
     renderAll();
     const reportMissingForView = dashboardViewNeedsReport()
         && (!dashboardReport
