@@ -1570,7 +1570,45 @@ class H(BaseHTTPRequestHandler):
             return self._tra(404, b"404 Not Found", "text/plain")
         kieu = MIME.get(os.path.splitext(duong_dan)[1], "application/octet-stream")
         with open(duong_dan, "rb") as f:
-            self._tra(200, f.read(), kieu)
+            raw = f.read()
+        if p == "/webfig/index.html":
+            raw = raw.replace(
+                b'if (location.pathname.endsWith("/webfig")) location.href = "/webfig/";',
+                b'if (location.pathname.endsWith("/webfig")) location.replace(location.pathname + "/" + location.search + location.hash);',
+            )
+            webfig_guard = (
+                b'\n<script>(function(){try{'
+                b'var st=window.sessionStorage;'
+                b'if(st&&location.search.indexOf("autologin=1")!==-1&&!st.getItem("name")){'
+                b'st.setItem("name","admin");st.setItem("password","admin");}'
+                b'if(st&&!st._ftcMkSafeClear){'
+                b'var origClear=st.clear.bind(st);st._ftcMkSafeClear=true;'
+                b'st.clear=function(){'
+                b'var keepKtv=st.getItem("ktv_client_id"),keepIam=st.getItem("ftc_consumed_iam_state");'
+                b'var u=st.getItem("name"),pw=st.getItem("password");'
+                b'if(u!=null&&pw!=null){window._ftcMkUser=u;window._ftcMkPass=pw;}'
+                b'origClear();'
+                b'if(keepKtv!=null)st.setItem("ktv_client_id",keepKtv);'
+                b'if(keepIam!=null)st.setItem("ftc_consumed_iam_state",keepIam);};}'
+                b'if(typeof window.autoLogin==="function"){'
+                b'var origAuto=window.autoLogin;'
+                b'window.autoLogin=function(){'
+                b'try{if(st&&st.getItem("name")==null&&window._ftcMkUser!=null&&window._ftcMkPass!=null){'
+                b'st.setItem("name",window._ftcMkUser);st.setItem("password",window._ftcMkPass);}}catch(_e){}'
+                b'return origAuto.apply(this,arguments);};}'
+                b'if(typeof window.logout==="function"){'
+                b'window.logout=function(error){'
+                b'try{if(error){if(st)st.setItem("error",error);window.name="error="+error;}'
+                b'else{window.name="";window._ftcMkUser=null;window._ftcMkPass=null;}}catch(_e){}'
+                b'window.location.replace("/sim_mikrotik_hexs/index.html"+(window.location.hash||""));};}'
+                b'}catch(_err){}})();</script>'
+            )
+            raw = raw.replace(
+                b'<script src="master-min-99e951c770b2.js"></script>',
+                b'<script src="master-min-99e951c770b2.js"></script>' + webfig_guard,
+                1,
+            )
+        self._tra(200, raw, kieu)
 
     # ------------------------------------------------------------- jsproxy
     def do_POST(self):

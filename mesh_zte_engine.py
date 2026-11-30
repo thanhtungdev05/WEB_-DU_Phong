@@ -288,7 +288,7 @@ def trigger_wps():
         return get_state()
 
 
-def update_ont_wifi(ssid, key=None):
+def update_ont_wifi(ssid, key=None, **kwargs):
     """Đồng bộ SSID & Mật khẩu từ Controller BE12000Z sang Agent BE15000Z."""
     with _LOCK:
         if ssid:
@@ -448,7 +448,7 @@ def reset_lab():
         return get_state()
 
 
-def get_missions():
+def get_missions(scenario_key="", session_id=None, workspace=None, **kwargs):
     """
     Lấy danh sách 6 nhiệm vụ đào tạo kỹ thuật viên chuẩn Cisco Packet Tracer:
     1. Cấp nguồn điện
@@ -596,7 +596,7 @@ def _sync_to_be12000():
         pass
 
 
-def evaluate_grading():
+def evaluate_grading(scenario_key="", session_id=None, workspace=None, **kwargs):
     """
     Chấm điểm bài thực hành đấu nối Mesh ZTE theo tiêu chuẩn đào tạo FPT Telecom:
     1. Đấu nối Backhaul tối ưu (LAN1 10GE -> WAN 2.5GE hoặc Wi-Fi MLO) (25đ)

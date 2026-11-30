@@ -187,7 +187,7 @@ class DashboardUnifiedControlsContractTests(unittest.TestCase):
         self.assertIn("overviewViewMode: 'month'", self.javascript)
 
         # 5. Total database KTV denominator without login requirement
-        self.assertIn("!technician.isTerminated && (technician.email || technician.employeeId)", self.javascript)
+        self.assertIn("!technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId)", self.javascript)
 
         # 6. CSS styling for week view
         self.assertIn(".overview-view-switch", self.professional_css)

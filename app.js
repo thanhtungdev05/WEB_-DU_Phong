@@ -51,6 +51,8 @@
   let _currentLesson = null;  // lesson object hiện tại (dùng cho clearFields)
   let currentMode = 'guide'; // 'guide' (có popups) hoặc 'practice' (không có popups)
   let guideSyncInterval = null;
+  let _activeFrameLoadToken = 0;
+  let _activeFrameTimeoutId = null;
 
   // ── Tracking State ───────────────────────────────────────────────
   // Lưu thông tin phiên thực hành hiện tại để gửi Tracking API khi kết thúc
@@ -698,6 +700,16 @@
       initialDev = visibleDevices.find(function (device) {
         return normalizeDeviceId(device.id) === normReq;
       });
+    }
+    if (!initialDev && currentDeviceId) {
+      const normCurrent = normalizeDeviceId(currentDeviceId);
+      initialDev = visibleDevices.find(function (device) {
+        return normalizeDeviceId(device.id) === normCurrent;
+      });
+      if (initialDev && practiceScreen && practiceScreen.classList.contains('visible')) {
+        deviceSelect.value = initialDev.id;
+        return;
+      }
     }
     if (!initialDev && visibleDevices.length > 0) {
       initialDev = visibleDevices[0];
@@ -3023,6 +3035,11 @@
     const device = DEVICES.find(d => normalizeDeviceId(d.id) === normDevId);
     if (!device) return;
 
+    _activeFrameLoadToken += 1;
+    if (_activeFrameTimeoutId) {
+      clearTimeout(_activeFrameTimeoutId);
+      _activeFrameTimeoutId = null;
+    }
     currentDeviceId = device.id;
     currentLessonId = null;
     window._sessionRuleCache = {};
@@ -3132,6 +3149,17 @@
 
   // ── Lesson Selection ─────────────────────────────────────────────
   function selectLesson(device, lesson, itemEl) {
+    _activeFrameLoadToken += 1;
+    if (_activeFrameTimeoutId) {
+      clearTimeout(_activeFrameTimeoutId);
+      _activeFrameTimeoutId = null;
+    }
+    if (device && device.id) {
+      currentDeviceId = device.id;
+      if (deviceSelect && deviceSelect.value !== device.id) {
+        deviceSelect.value = device.id;
+      }
+    }
     currentLessonId = lesson.id;
     window._sessionRuleCache = {};
     window._sessionRuleCacheScope = null;
@@ -3149,14 +3177,14 @@
     setBreadcrumb([device.name, secName, lesson.title]);
 
     // Render lesson card
-    renderLessonCard(lesson);
+    renderLessonCard(lesson, device);
 
     // Switch view to show lesson card
     showLesson();
   }
 
   // ── Render Lesson Card ───────────────────────────────────────────
-  function renderLessonCard(lesson) {
+  function renderLessonCard(lesson, explicitDevice) {
     lcTitle.textContent = lesson.title.toUpperCase();
     lcSubtitle.textContent = lesson.subtitle || '';
 
@@ -3169,7 +3197,10 @@
       lcInstr.appendChild(div);
     });
 
-    const device = DEVICES.find(d => d.id === currentDeviceId);
+    const device = explicitDevice || DEVICES.find(d => d.id === currentDeviceId);
+    if (device && device.id) {
+      currentDeviceId = device.id;
+    }
 
 
     if (btnGuide) btnGuide.style.display = '';
@@ -3184,6 +3215,9 @@
         redirectToLogin();
         return;
       }
+      if (!device) return;
+      currentDeviceId = device.id;
+      currentLessonId = lesson.id;
       currentMode = 'guide';
       const loginUrl = device.loginUrl + (device.loginUrl.includes('?') ? '&' : '?') + 'lab=' + encodeURIComponent(lesson.id) + '&mode=guide&_t=' + Date.now();
       openInFrame(device, lesson, loginUrl, '💡 Hướng dẫn', true);
@@ -3195,6 +3229,9 @@
         redirectToLogin();
         return;
       }
+      if (!device) return;
+      currentDeviceId = device.id;
+      currentLessonId = lesson.id;
       currentMode = 'practice';
       const loginUrl = device.loginUrl + (device.loginUrl.includes('?') ? '&' : '?') + 'lab=' + encodeURIComponent(lesson.id) + '&mode=practice&_t=' + Date.now();
       openInFrame(device, lesson, loginUrl, '⚡ Thực hành', false);
@@ -3205,6 +3242,18 @@
   function openInFrame(device, lesson, url, modeLabel, enableGuide) {
     if (!device || !url) return;
 
+    const frameLoadToken = ++_activeFrameLoadToken;
+    if (_activeFrameTimeoutId) {
+      clearTimeout(_activeFrameTimeoutId);
+      _activeFrameTimeoutId = null;
+    }
+    currentDeviceId = device.id;
+    if (lesson && lesson.id) {
+      currentLessonId = lesson.id;
+    }
+    if (deviceSelect && deviceSelect.value !== device.id) {
+      deviceSelect.value = device.id;
+    }
     currentIframeUrl = url;
     currentMode = enableGuide ? 'guide' : 'practice';
 
@@ -3335,6 +3384,7 @@
 
     // Load URL into iframe
     Promise.resolve(resetPromise).then(resetSucceeded => {
+      if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
       const requiresVerifiedReset = normalizeDeviceId(currentDeviceId) === 'ax3000gz_v2' || normalizeDeviceId(currentDeviceId) === 'ac1000z';
       if (requiresVerifiedReset && resetSucceeded !== true) {
         iframeLoading.classList.add('hidden');
@@ -3361,7 +3411,9 @@
         }
       }, 8000);
 
-      setTimeout(() => {
+      _activeFrameTimeoutId = setTimeout(() => {
+        if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
+        document.cookie = 'current_sim=' + simId + ';path=/;SameSite=Lax';
         // Force reload even if only hash changes, after the current user's
         // simulator state has been reset.
         const urlObj = new URL(url, window.location.origin);
@@ -3370,6 +3422,7 @@
         deviceIframe.src = urlObj.toString();
       }, 80);
     }).catch(function (error) {
+      if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
       console.warn('[Iframe] Lỗi khi reset phiên trước khi nạp iframe:', error);
       if (window._iframeLoadingTimeout) {
         clearTimeout(window._iframeLoadingTimeout);
@@ -3379,7 +3432,9 @@
           iframeLoading.classList.add('hidden');
         }
       }, 8000);
-      setTimeout(() => {
+      _activeFrameTimeoutId = setTimeout(() => {
+        if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
+        document.cookie = 'current_sim=' + simId + ';path=/;SameSite=Lax';
         const urlObj = new URL(url, window.location.origin);
         urlObj.searchParams.set('_t', Date.now());
         urlObj.searchParams.set('_ktv', getKtvClientId());
@@ -3926,6 +3981,11 @@
 
   function backToLesson() {
     if (trackingSaveInFlight) return;
+    _activeFrameLoadToken += 1;
+    if (_activeFrameTimeoutId) {
+      clearTimeout(_activeFrameTimeoutId);
+      _activeFrameTimeoutId = null;
+    }
     if (window._iframeLoadingTimeout) {
       clearTimeout(window._iframeLoadingTimeout);
       window._iframeLoadingTimeout = null;

@@ -1447,8 +1447,12 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                         '.ico', '.webp', '.woff', '.woff2', '.ttf', '.eot', '.map',
                     }
                     is_static = method in ('GET', 'HEAD') and extension in static_extensions
+                    is_background_reset = (
+                        response_path in ('/api/reset', '/ftc_dat_lai', '/ftc-dat-bai', '/sim-reset-session')
+                        or (self.headers.get('X-FTC-Simulator-Reset') or '').strip().lower() == 'current-session'
+                    )
                     if not is_static:
-                        if not active_node_id:
+                        if not active_node_id and not is_background_reset:
                             original_send_header('Set-Cookie', f'current_sim={sim_id}; Path=/; SameSite=Lax')
                         base_cookie_id = getattr(self, '_base_ktv_id', None) or getattr(self, '_ktv_id', None)
                         if base_cookie_id and 'ktv_client_id=' not in self.headers.get('Cookie', ''):

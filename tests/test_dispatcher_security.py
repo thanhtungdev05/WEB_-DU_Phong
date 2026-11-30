@@ -429,6 +429,24 @@ class DispatcherSecurityTests(unittest.TestCase):
         st_webfig, _, body_webfig = self.request('/webfig/', headers={'Cookie': 'current_sim=sim_ax3000hv2'})
         self.assertEqual(st_webfig, 200)
         self.assertIn(b'WebFig', body_webfig)
+        self.assertIn(b'_ftcMkSafeClear', body_webfig)
+        self.assertIn(b'/sim_mikrotik_hexs/index.html', body_webfig)
+
+        # 1b. Background reset of another device (e.g. ONT AC1000F on portal boot) must NOT overwrite current_sim cookie
+        st_bg_reset, hdrs_bg_reset, _ = self.request(
+            '/sim_ac1000f/api/reset',
+            method='POST',
+            headers={
+                'Cookie': 'current_sim=sim_mikrotik_hexs; ktv_client_id=ktv_test_mk',
+                'X-FTC-Simulator-Reset': 'current-session',
+            },
+        )
+        self.assertEqual(st_bg_reset, 200)
+        set_cookies = [v for k, v in hdrs_bg_reset.items() if k.lower() == 'set-cookie']
+        self.assertFalse(
+            any('current_sim=' in c for c in set_cookies),
+            f'Background reset must not emit current_sim Set-Cookie: {set_cookies}',
+        )
 
         # 2. Standalone MikroTik assets route to MikroTik without referer
         st_winbox, _, _ = self.request('/winbox.png')

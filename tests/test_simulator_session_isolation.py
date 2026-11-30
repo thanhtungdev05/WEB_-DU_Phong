@@ -15,7 +15,17 @@ if str(ROOT) not in sys.path:
 def load_server(relative_path: str, module_name: str):
     path = ROOT / relative_path
     original_argv = sys.argv[:]
+    parent_dir = str(path.parent)
+    added_parent = False
+    saved_modules = {
+        k: sys.modules.pop(k)
+        for k in ("config_store", "render", "uci_defaults", "session_store")
+        if k in sys.modules
+    }
     try:
+        if parent_dir not in sys.path:
+            sys.path.insert(0, parent_dir)
+            added_parent = True
         sys.argv = [str(path)]
         spec = importlib.util.spec_from_file_location(module_name, path)
         module = importlib.util.module_from_spec(spec)
@@ -23,6 +33,11 @@ def load_server(relative_path: str, module_name: str):
         return module
     finally:
         sys.argv = original_argv
+        if added_parent and parent_dir in sys.path:
+            sys.path.remove(parent_dir)
+        for k in ("config_store", "render", "uci_defaults", "session_store"):
+            sys.modules.pop(k, None)
+        sys.modules.update(saved_modules)
 
 
 def make_handler(module, headers):
@@ -144,6 +159,9 @@ class SimulatorSessionIsolationTests(unittest.TestCase):
         self.assertIn("const requiresVerifiedReset = normalizeDeviceId(currentDeviceId) === 'ax3000gz_v2'", self.portal_js)
         self.assertIn("if (requiresVerifiedReset && resetSucceeded !== true)", self.portal_js)
         self.assertIn("window._sessionRuleCacheScope", self.portal_js)
+        self.assertIn("renderLessonCard(lesson, device);", self.portal_js)
+        self.assertIn("const device = explicitDevice || DEVICES.find(d => d.id === currentDeviceId);", self.portal_js)
+        self.assertIn("if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;", self.portal_js)
 
     def test_select_device_and_lesson_scope_the_session_rule_cache(self):
         self.assertEqual(self.portal_js.count("resetDeviceSession(device.id);"), 2)
@@ -335,7 +353,9 @@ class SimulatorSessionIsolationTests(unittest.TestCase):
         self.assertIn("function releaseSimulatorIframeMemory(", self.portal_js)
         self.assertIn("_PREPATCHED_CACHE", self.axc_source)
         # 2. Loading Mask ("Currently in agent mode...") suppression
-        self.assertIn("setInterval(trietTieuLoadingTre, 250);", ftc_axc_js)
+        self.assertIn("new MutationObserver(lichQuet)", ftc_axc_js)
+        self.assertIn("trietTieuLoadingTre();", ftc_axc_js)
+        self.assertNotIn("setInterval(trietTieuLoadingTre", ftc_axc_js)
         self.assertIn("document.addEventListener('DOMContentLoaded', trietTieuLoadingTre);", ftc_axc_js)
         self.assertIn("e.loading=!1", self.axc_source)
         # 3. Port Forwarding Device/IP virtual keyboard freeze fix (<el-select> -> <el-input>)

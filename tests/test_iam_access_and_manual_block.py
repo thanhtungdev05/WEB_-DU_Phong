@@ -213,6 +213,7 @@ echo json_encode(['allowed_id' => $allowedUser['user_id'] ?? null, 'blocked' => 
             "user_can_export_reports_access",
             "current_email",
             "current_user_id",
+            "clear_session_identity",
             "require_user",
             "require_admin",
             "require_report_export",
