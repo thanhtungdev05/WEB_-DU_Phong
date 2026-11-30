@@ -210,15 +210,24 @@
 
         let dataLoaded = false;
         let autoRefreshTimer = null;
+        let inFlightLoad = null;
+        let initialLoadScheduled = false;
 
         async function loadData(force = false) {
-            const data = await fetchSystemUsageData();
-            if (data) {
-                updateSystemUsageUI(data);
-                dataLoaded = true;
-            } else if (!dataLoaded || force) {
-                setSystemUsageUnavailable();
-            }
+            if (inFlightLoad) return inFlightLoad;
+            inFlightLoad = (async () => {
+                const data = await fetchSystemUsageData();
+                if (data) {
+                    updateSystemUsageUI(data);
+                    dataLoaded = true;
+                } else if (!dataLoaded || force) {
+                    setSystemUsageUnavailable();
+                }
+                return data;
+            })().finally(() => {
+                inFlightLoad = null;
+            });
+            return inFlightLoad;
         }
 
         function startAutoRefresh() {
@@ -230,10 +239,23 @@
             }, 5 * 60 * 1000);
         }
 
-        // Toggle popover — lazy-load dữ liệu lần đầu khi mở
-        // Populate the compact header status immediately. Opening the popover
-        // reuses this result instead of leaving the header in a checking state.
-        void loadData();
+        // Wait until the primary dashboard bootstrap finishes before populating
+        // the header resource badge so single-worker local servers and slow
+        // upstream provider checks never block critical dashboard data.
+        const triggerInitialUsageLoad = () => {
+            if (initialLoadScheduled || dataLoaded || inFlightLoad) return;
+            initialLoadScheduled = true;
+            void loadData();
+        };
+        if (window.__ftcDashboardInitialReady) {
+            triggerInitialUsageLoad();
+        } else {
+            const fallbackTimer = window.setTimeout(triggerInitialUsageLoad, 2500);
+            window.addEventListener('ftc:dashboard-initial-ready', () => {
+                window.clearTimeout(fallbackTimer);
+                triggerInitialUsageLoad();
+            }, { once: true });
+        }
 
         trigger.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -242,7 +264,7 @@
                 popover.removeAttribute('hidden');
                 trigger.setAttribute('aria-expanded', 'true');
                 if (!dataLoaded) {
-                    loadData();
+                    triggerInitialUsageLoad();
                 }
                 startAutoRefresh();
             } else {

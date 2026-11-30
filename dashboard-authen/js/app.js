@@ -32,6 +32,41 @@ let technicianFilterCatalog = [];
 let technicianFilterCatalogRequest = null;
 const dashboardReportCache = new Map();
 const dashboardReportRequests = new Map();
+let dashboardReportLoadingView = '';
+let classEditorOpenInFlight = false;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 25_000) {
+    if (options.signal) {
+        const externalSignal = options.signal;
+        const controller = new AbortController();
+        const onExternalAbort = () => controller.abort();
+        if (externalSignal.aborted) {
+            controller.abort();
+        } else {
+            externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
+        const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+            window.clearTimeout(timeoutId);
+            externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+    }
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+        window.clearTimeout(timeoutId);
+    }
+}
+
+function isOverviewTrendsLoading() {
+    return state.dashboardReportDetailsLoading
+        || (state.dashboardReportStatus === 'loading'
+            && (!dashboardReportLoadingView || dashboardReportLoadingView === 'overview'));
+}
 
 const DASHBOARD_SESSION_HEARTBEAT_INTERVAL_MS = 20 * 60 * 1000;
 const SESSION_HEARTBEAT_LAST_SUCCESS_KEY = 'ftc-session-heartbeat-last-success-v1';
@@ -97,6 +132,7 @@ const state = {
     instructorImportFileName: '',
     instructorWorkspaceBound: false,
     assignmentsLoaded: false,
+    assignmentsLoading: false,
 
     // Class Matrix state
     classMatrixSelectedClass: '',
@@ -167,7 +203,9 @@ const state = {
     dataSourceLabel: 'Đang đồng bộ dữ liệu vận hành',
     dashboardDataLoaded: false,
     dashboardReportStatus: 'loading',
+    dashboardReportDetailsLoading: false,
     technicianCatalogLoaded: false,
+    technicianCatalogLoading: false,
     technicianFilterCatalogLoaded: false,
     lastSuccessfulRefreshAt: null,
     sessionHistoryDays: null,
@@ -1438,7 +1476,9 @@ function renderOverviewMonthlyTrend(rows) {
         if (periods.every(period => period.totalSessions === 0)) {
             container.style.gridTemplateColumns = '';
             container.classList.add('is-empty');
-            container.innerHTML = `<div class="empty">Không có lượt thực hành ghi nhận của ${escapeHTML(effectiveRegion || 'toàn hệ thống')} trong ${escapeHTML(comparison.currentLabel)}.</div>`;
+            container.innerHTML = isOverviewTrendsLoading()
+                ? '<div class="empty">Đang tải biểu đồ xu hướng thực hành…</div>'
+                : `<div class="empty">Không có lượt thực hành ghi nhận của ${escapeHTML(effectiveRegion || 'toàn hệ thống')} trong ${escapeHTML(comparison.currentLabel)}.</div>`;
             if (summary) summary.innerHTML = '';
             return;
         }
@@ -1559,7 +1599,9 @@ function renderOverviewMonthlyTrend(rows) {
 
     if (periods.every(period => period.totalSessions === 0)) {
         container.classList.add('is-empty');
-        container.innerHTML = `<div class="empty">Không có lượt thực hành ghi nhận của ${escapeHTML(effectiveRegion || 'toàn hệ thống')} trong năm ${reportYear}.</div>`;
+        container.innerHTML = isOverviewTrendsLoading()
+            ? '<div class="empty">Đang tải biểu đồ xu hướng thực hành…</div>'
+            : `<div class="empty">Không có lượt thực hành ghi nhận của ${escapeHTML(effectiveRegion || 'toàn hệ thống')} trong năm ${reportYear}.</div>`;
         if (summary) summary.innerHTML = '';
         return;
     }
@@ -2150,7 +2192,7 @@ let REGION_FILTER_OPTIONS = [];
 async function fetchAndBuildRegionCatalog(versionHint = lastDashboardVersion) {
     try {
         const query = versionHint ? `?v=${encodeURIComponent(versionHint)}` : '';
-        const response = await fetch(`${API_BASE_URL}/roster/regions${query}`, { cache: 'force-cache' });
+        const response = await fetchWithTimeout(`${API_BASE_URL}/roster/regions${query}`, { cache: 'force-cache' }, 25_000);
         if (!response.ok) return;
         const payload = await response.json();
         const items = payload.data?.items || [];
@@ -2656,6 +2698,17 @@ function renderDetailedReport(rows) {
     const columns = Math.max(1, (deviceCatalog || []).reduce((sum, device) => sum + (device.labs || []).length, 0));
     els.detailReportHead.innerHTML = '';
     els.detailReportFoot.innerHTML = '';
+    const isLoadingReport = state.dashboardReportStatus === 'loading' || state.dashboardReportDetailsLoading;
+    if (isLoadingReport) {
+        els.detailReportBody.innerHTML = `<tr class="table-loading-row"><td colspan="${columns + 2}"><div class="table-state"><span class="table-state-spinner" aria-hidden="true"></span><span>Đang tải báo cáo KTV theo khu vực…</span></div></td></tr>`;
+        const qualityNote = document.getElementById('detailReportDataQuality');
+        setDeveloperDiagnosticNotice(qualityNote, '');
+        ['detailReportSessions', 'detailReportRegions', 'detailReportLabs', 'detailReportCompletion'].forEach(id => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = '…';
+        });
+        return;
+    }
     els.detailReportBody.innerHTML = `<tr><td colspan="${columns + 2}" class="empty">Không tải được báo cáo KTV theo khu vực cho kỳ đã chọn.</td></tr>`;
     const qualityNote = document.getElementById('detailReportDataQuality');
     setDeveloperDiagnosticNotice(
@@ -3470,7 +3523,9 @@ function renderRegionRaceChart(series) {
     reset.setAttribute('aria-pressed', String(!state.overviewSelectedRegion));
 
     if (!ranked.length) {
-        container.innerHTML = '<div class="region-race-empty">Chưa có dữ liệu khu vực.</div>';
+        container.innerHTML = isOverviewTrendsLoading()
+            ? '<div class="region-race-empty">Đang tải bảng xếp hạng khu vực…</div>'
+            : '<div class="region-race-empty">Chưa có dữ liệu khu vực.</div>';
         return;
     }
 
@@ -3573,9 +3628,11 @@ function renderRegionUsageChart() {
             : getRegionUsageSeries(state.regionUsageYear));
 
     if (!series.length) {
-        const emptyMessage = isDayView
-            ? 'Chưa có dữ liệu thống kê cho khoảng ngày đã chọn.'
-            : (isWeekView ? 'Chưa có dữ liệu thống kê cho tuần này.' : 'Chưa có danh mục nhân sự theo khu vực để tính tỷ lệ.');
+        const emptyMessage = isOverviewTrendsLoading()
+            ? 'Đang tải dữ liệu biểu đồ theo khu vực…'
+            : (isDayView
+                ? 'Chưa có dữ liệu thống kê cho khoảng ngày đã chọn.'
+                : (isWeekView ? 'Chưa có dữ liệu thống kê cho tuần này.' : 'Chưa có danh mục nhân sự theo khu vực để tính tỷ lệ.'));
         container.innerHTML = `<div class="region-usage-empty">${emptyMessage}</div>`;
         legend.innerHTML = '';
         insights.innerHTML = '';
@@ -4345,24 +4402,24 @@ function dashboardReportQuery(section = 'summary', viewName = activeDashboardVie
 }
 
 function dashboardReportDetailSections(viewName = activeDashboardView) {
-    return viewName === 'analytics' ? ['matrix'] : ['trends', 'matrix'];
+    return viewName === 'analytics' ? ['matrix'] : ['trends'];
 }
 
 function mergeDashboardReportSection(current, incoming) {
     if (!incoming) return current;
     const section = incoming.meta?.section || 'full';
     if (!current || section === 'full') return incoming;
+    const currentPeriod = current.meta?.period || {};
+    const incomingPeriod = incoming.meta?.period || {};
+    const sameMode = (current.meta?.period_mode || 'month') === (incoming.meta?.period_mode || 'month');
+    const sameTrendYear = (current.meta?.trend_year ?? null) === (incoming.meta?.trend_year ?? null);
+    const samePeriod = current.meta?.scope === incoming.meta?.scope
+        && currentPeriod.from === incomingPeriod.from
+        && currentPeriod.to === incomingPeriod.to
+        && sameMode
+        && sameTrendYear;
+    if (!samePeriod) return incoming;
     if (section === 'summary') {
-        const currentPeriod = current.meta?.period || {};
-        const incomingPeriod = incoming.meta?.period || {};
-        const sameMode = (current.meta?.period_mode || 'month') === (incoming.meta?.period_mode || 'month');
-        const sameTrendYear = (current.meta?.trend_year ?? null) === (incoming.meta?.trend_year ?? null);
-        const samePeriod = current.meta?.scope === incoming.meta?.scope
-            && currentPeriod.from === incomingPeriod.from
-            && currentPeriod.to === incomingPeriod.to
-            && sameMode
-            && sameTrendYear;
-        if (!samePeriod) return incoming;
         return {
             ...current,
             summary: incoming.summary,
@@ -4438,7 +4495,7 @@ async function fetchDashboardReport(query = dashboardReportQuery()) {
 }
 
 async function fetchDashboardVersion() {
-    const response = await fetch(`${API_BASE_URL}/dashboard/version`);
+    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/version`, {}, 15_000);
     if (!response.ok) throw new Error(`API phiên bản dashboard trả về HTTP ${response.status}`);
     const payload = await response.json();
     return String(payload.data?.data_version || '');
@@ -4458,7 +4515,7 @@ async function fetchDashboardCatalog({ includeTechnicians = false, versionHint =
     }
     const query = new URLSearchParams({ include_technicians: includeTechnicians ? '1' : '0' });
     if (versionHint) query.set('v', versionHint);
-    const response = await fetch(`${API_BASE_URL}/dashboard/catalog?${query}`, { cache: 'force-cache' });
+    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/catalog?${query}`, { cache: 'force-cache' }, 25_000);
     if (!response.ok) throw new Error(`API danh mục dashboard trả về HTTP ${response.status}`);
     const data = (await response.json()).data || {};
     try {
@@ -4487,9 +4544,10 @@ async function fetchDashboardTechnicianFilterCatalog() {
     const versionQuery = lastDashboardVersion
         ? `?v=${encodeURIComponent(lastDashboardVersion)}`
         : '';
-    const response = await fetch(
+    const response = await fetchWithTimeout(
         `${API_BASE_URL}/dashboard/technician-filter-options${versionQuery}`,
-        { cache: 'force-cache' }
+        { cache: 'force-cache' },
+        25_000
     );
     if (!response.ok) throw new Error(`API danh mục lọc KTV trả về HTTP ${response.status}`);
     const data = (await response.json()).data?.items || [];
@@ -4531,6 +4589,8 @@ async function ensureDashboardTechnicianFilterCatalogLoaded() {
 async function ensureDashboardTechnicianCatalogLoaded() {
     if (state.technicianCatalogLoaded) return technicianCatalog;
     if (technicianCatalogRequest) return technicianCatalogRequest;
+    state.technicianCatalogLoading = true;
+    if (activeDashboardView === 'class_matrix' || activeDashboardView === 'instructors') renderAll();
     technicianCatalogRequest = (async () => {
         const data = await fetchDashboardCatalog({ includeTechnicians: true });
         if (data.technicians_included !== true || !Array.isArray(data.technicians)) {
@@ -4545,9 +4605,12 @@ async function ensureDashboardTechnicianCatalogLoaded() {
         if (!state.learnerKtvsTouched) state.learnerSelectedKtvs = new Set(allIdentities);
         if (!state.learnerEmailsTouched) state.learnerSelectedEmails = new Set(allIdentities);
         refreshFilterOptionLists();
-        renderAll();
         return technicianCatalog;
-    })().finally(() => { technicianCatalogRequest = null; });
+    })().finally(() => {
+        technicianCatalogRequest = null;
+        state.technicianCatalogLoading = false;
+        renderAll();
+    });
     return technicianCatalogRequest;
 }
 
@@ -4560,7 +4623,7 @@ async function reloadDashboardSessionsForRange() {
         limit: '500',
         include_assignments: '0'
     });
-    const response = await fetch(`${API_BASE_URL}/dashboard/all?${query}`);
+    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 25_000);
     if (!response.ok) throw new Error(`API dữ liệu chi tiết trả về HTTP ${response.status}`);
     const data = (await response.json()).data || {};
     const activeLabNames = new Set(deviceCatalog.flatMap(device => device.labs || []).filter(Boolean));
@@ -4664,9 +4727,9 @@ async function reloadTechnicianSummaries({ resetPage = false } = {}) {
     state.technicianSummaryLoading = true;
     renderAll();
     try {
-        const response = await fetch(`${API_BASE_URL}/dashboard/technicians?${buildTechnicianSummaryQuery()}`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technicians?${buildTechnicianSummaryQuery()}`, {
             signal: controller.signal
-        });
+        }, 25_000);
         if (!response.ok) throw new Error(`API tổng hợp KTV trả về HTTP ${response.status}`);
         const payload = (await response.json()).data || {};
         if (technicianSummaryRequest !== controller) return false;
@@ -4736,9 +4799,9 @@ async function loadSelectedTechnicianHistory({ append = false } = {}) {
         query.set('cursor', state.selectedLearnerHistoryCursor);
     }
     try {
-        const response = await fetch(`${API_BASE_URL}/dashboard/technician-sessions?${query}`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technician-sessions?${query}`, {
             signal: controller.signal
-        });
+        }, 25_000);
         if (!response.ok) throw new Error(`API lịch sử KTV trả về HTTP ${response.status}`);
         const payload = (await response.json()).data || {};
         const mapped = mapApiSessions(payload.sessions || []);
@@ -4794,57 +4857,95 @@ function reloadDashboardSelectedRange() {
 
 async function reloadDashboardReportDetails(requestSequence = dashboardReportRequestSequence, targetView = activeDashboardView) {
     const viewName = targetView;
-    const results = await Promise.allSettled(
-        dashboardReportDetailSections(viewName).map(section => fetchDashboardReport(dashboardReportQuery(section, viewName)))
-    );
-    if (requestSequence !== dashboardReportRequestSequence) return false;
-    let loaded = 0;
-    results.forEach(result => {
-        if (result.status !== 'fulfilled' || !result.value) return;
-        const currentVersion = String(dashboardReportsByView[viewName]?.meta?.data_version || dashboardReport?.meta?.data_version || '');
-        const incomingVersion = String(result.value?.meta?.data_version || '');
-        if (currentVersion && incomingVersion && currentVersion !== incomingVersion) return;
-        dashboardReportsByView[viewName] = mergeDashboardReportSection(dashboardReportsByView[viewName] || null, result.value);
-        loaded++;
-    });
-    if (activeDashboardView === viewName) {
-        dashboardReport = dashboardReportsByView[viewName] || dashboardReport;
-        if (loaded) renderAll();
+    const sections = dashboardReportDetailSections(viewName);
+    if (!sections.length) {
+        if (requestSequence === dashboardReportRequestSequence) state.dashboardReportDetailsLoading = false;
+        return true;
     }
-    results.filter(result => result.status === 'rejected').forEach(result => {
-        console.warn('KhÃ´ng táº£i Ä‘Æ°á»£c má»™t pháº§n bÃ¡o cÃ¡o dashboard.', result.reason);
-    });
-    return loaded === results.length;
+    state.dashboardReportDetailsLoading = true;
+    try {
+        const results = await Promise.allSettled(
+            sections.map(section => fetchDashboardReport(dashboardReportQuery(section, viewName)))
+        );
+        if (requestSequence !== dashboardReportRequestSequence) return false;
+        let loaded = 0;
+        results.forEach(result => {
+            if (result.status !== 'fulfilled' || !result.value) return;
+            const currentVersion = String(dashboardReportsByView[viewName]?.meta?.data_version || dashboardReport?.meta?.data_version || '');
+            const incomingVersion = String(result.value?.meta?.data_version || '');
+            if (currentVersion && incomingVersion && currentVersion !== incomingVersion) return;
+            dashboardReportsByView[viewName] = mergeDashboardReportSection(dashboardReportsByView[viewName] || null, result.value);
+            loaded++;
+        });
+        if (activeDashboardView === viewName) {
+            dashboardReport = dashboardReportsByView[viewName] || dashboardReport;
+        }
+        results.filter(result => result.status === 'rejected').forEach(result => {
+            console.warn('Không tải được một phần báo cáo dashboard.', result.reason);
+        });
+        return loaded === results.length;
+    } finally {
+        if (requestSequence === dashboardReportRequestSequence) {
+            state.dashboardReportDetailsLoading = false;
+            if (activeDashboardView === viewName) renderAll();
+        }
+    }
 }
 
 async function reloadDashboardReport(targetView = activeDashboardView) {
     const requestSequence = ++dashboardReportRequestSequence;
+    dashboardReportLoadingView = targetView;
     state.dashboardReportStatus = 'loading';
+    state.dashboardReportDetailsLoading = true;
     renderAll();
     try {
-        const report = await fetchDashboardReport(dashboardReportQuery('summary', targetView));
+        if (targetView === 'analytics') {
+            const report = await fetchDashboardReport(dashboardReportQuery('matrix', targetView));
+            if (requestSequence !== dashboardReportRequestSequence) return false;
+            dashboardReportsByView[targetView] = mergeDashboardReportSection(dashboardReportsByView[targetView] || null, report);
+            state.dashboardReportDetailsLoading = false;
+            if (activeDashboardView === targetView) {
+                dashboardReport = dashboardReportsByView[targetView];
+                state.dashboardReportStatus = 'ready';
+                renderAll();
+            }
+            return Boolean(report?.matrix);
+        }
+        const summaryPromise = fetchDashboardReport(dashboardReportQuery('summary', targetView));
+        const detailsPromise = reloadDashboardReportDetails(requestSequence, targetView);
+        const report = await summaryPromise;
         if (requestSequence !== dashboardReportRequestSequence) return false;
         dashboardReportsByView[targetView] = mergeDashboardReportSection(dashboardReportsByView[targetView] || null, report);
         if (activeDashboardView === targetView) {
             dashboardReport = dashboardReportsByView[targetView];
             state.dashboardReportStatus = 'ready';
+            renderAll();
         }
-        if (activeDashboardView === targetView) renderAll();
-        const detailsReady = await reloadDashboardReportDetails(requestSequence, targetView);
+        const detailsReady = await detailsPromise;
         if (requestSequence !== dashboardReportRequestSequence) return false;
         if (activeDashboardView === targetView) {
+            dashboardReport = dashboardReportsByView[targetView] || dashboardReport;
             state.dashboardReportStatus = detailsReady ? 'ready' : 'stale';
+            renderAll();
         }
-        if (activeDashboardView === targetView) renderAll();
         return detailsReady;
     } catch (error) {
         console.warn('Không tải được báo cáo dashboard theo kỳ.', error);
         if (requestSequence !== dashboardReportRequestSequence) return false;
         if (activeDashboardView === targetView) {
             state.dashboardReportStatus = dashboardReport ? 'stale' : 'unavailable';
+            renderAll();
         }
-        if (activeDashboardView === targetView) renderAll();
         return false;
+    } finally {
+        if (requestSequence === dashboardReportRequestSequence) {
+            dashboardReportLoadingView = '';
+            state.dashboardReportDetailsLoading = false;
+            if (state.dashboardReportStatus === 'loading') {
+                state.dashboardReportStatus = dashboardReport ? 'ready' : 'idle';
+                renderAll();
+            }
+        }
     }
 }
 
@@ -4857,6 +4958,9 @@ async function refreshActiveDashboardView() {
     }
     if (dashboardViewNeedsTechnicianCatalog()) {
         requests.push(ensureDashboardTechnicianCatalogLoaded());
+    }
+    if (activeDashboardView === 'class_matrix' || activeDashboardView === 'instructors') {
+        requests.push(ensureTrainingAssignmentsLoaded({ force: true }));
     }
     if (dashboardViewNeedsReport()) {
         requests.push(reloadDashboardReport(activeDashboardView));
@@ -4913,8 +5017,15 @@ async function fetchDashboardData(versionHint = '') {
     allParams.set('include_sessions', sessionsRequested ? '1' : '0');
     const reportRequested = dashboardViewNeedsReport();
     const reportRequest = reportRequested
-        ? fetchDashboardReport(dashboardReportQuery('summary'))
+        ? fetchDashboardReport(
+            activeDashboardView === 'analytics'
+                ? dashboardReportQuery('matrix', 'analytics')
+                : dashboardReportQuery('summary')
+        )
         : Promise.resolve(undefined);
+    if (reportRequested && activeDashboardView === 'overview') {
+        void fetchDashboardReport(dashboardReportQuery('trends', 'overview')).catch(() => null);
+    }
     const versionRequest = versionHint
         ? Promise.resolve(versionHint)
         : (reportRequested
@@ -4928,7 +5039,7 @@ async function fetchDashboardData(versionHint = '') {
     const regionCatalogPromise = fetchAndBuildRegionCatalog(versionHint || lastDashboardVersion);
     const optionalRequests = Promise.allSettled([reportRequest, versionRequest]);
     const detailRequest = sessionsRequested
-        ? fetch(`${API_BASE_URL}/dashboard/all?${allParams}`).then(async response => {
+        ? fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${allParams}`, {}, 25_000).then(async response => {
             if (!response.ok) throw new Error(`API dữ liệu chi tiết trả về HTTP ${response.status}`);
             return response.json();
         })
@@ -5007,7 +5118,7 @@ function applyDashboardData(data) {
     }
     if (data.report !== undefined) {
         dashboardReport = mergeDashboardReportSection(dashboardReport, data.report);
-        if (activeDashboardView === 'overview' || !dashboardReportsByView.overview) {
+        if (activeDashboardView === 'overview') {
             dashboardReportsByView.overview = dashboardReport;
         } else if (activeDashboardView === 'analytics') {
             dashboardReportsByView.analytics = dashboardReport;
@@ -5213,6 +5324,7 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
             dashboardReportCache.clear();
             dashboardReportsByView.overview = null;
             dashboardReportsByView.analytics = null;
+            state.assignmentsLoaded = false;
         }
         if (version !== '' && version !== lastDashboardVersion) {
             technicianFilterCatalog = [];
@@ -5241,6 +5353,9 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         if (activeDashboardView === 'technicians') {
             await reloadTechnicianSummaries();
         }
+        if (['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
+            await ensureTrainingAssignmentsLoaded({ force: true });
+        }
         const allKtvs = getLearnerFilterIdentities();
         const allDevices = getCanonicalDeviceList();
         const allLabs = getCanonicalLabList();
@@ -5249,8 +5364,8 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         refreshFilterOptionLists();
         mergeDefaultClassLearners();
         renderAll();
-        const reportDetailsReady = dashboardViewNeedsReport()
-            ? await reloadDashboardReportDetails(dashboardReportRequestSequence)
+        const reportDetailsReady = activeDashboardView === 'overview'
+            ? await reloadDashboardReportDetails(dashboardReportRequestSequence, 'overview')
             : true;
         state.lastSuccessfulRefreshAt = new Date();
         if (!reportDetailsReady) state.dashboardReportStatus = 'stale';
@@ -5305,8 +5420,13 @@ async function loadDashboardFromApi() {
             );
             initFilters();
             initPopovers();
+            if (activeDashboardView === 'overview') {
+                state.dashboardReportDetailsLoading = true;
+            }
             renderAll();
-            if (dashboardViewNeedsReport()) void reloadDashboardReportDetails(dashboardReportRequestSequence);
+            if (activeDashboardView === 'overview') {
+                void reloadDashboardReportDetails(dashboardReportRequestSequence, 'overview');
+            }
             return true;
         } catch (error) {
             console.warn('Không kết nối được dữ liệu dashboard.', error);
@@ -5336,10 +5456,10 @@ async function loadDashboardFromApi() {
 }
 
 async function fetchDashboardSessionUser() {
-    const response = await fetch(`${API_BASE_URL}/auth/session`, {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/auth/session`, {
         cache: 'no-store',
         credentials: 'same-origin'
-    });
+    }, 15_000);
     if (!response.ok) {
         const error = new Error(`Dashboard session API returned HTTP ${response.status}`);
         error.status = response.status;
@@ -5525,23 +5645,67 @@ function ensureReportExportAllowed() {
     return false;
 }
 
+function notifyDashboardInitialReady() {
+    if (window.__ftcDashboardInitialReady) return;
+    window.__ftcDashboardInitialReady = true;
+    window.dispatchEvent(new CustomEvent('ftc:dashboard-initial-ready'));
+}
+
 async function loadInitialDashboardData() {
-    if (!(await guardDashboardAdmin())) return;
-    if (activeDashboardView === 'roster') {
-        setDataSourceLabel('Hồ sơ KTV từ cơ sở dữ liệu');
-        await loadRosterList();
-        setDashboardLoading(false);
-        return;
-    }
-    await loadDashboardFromApi();
+    try {
+        if (!(await guardDashboardAdmin())) return;
+        if (activeDashboardView === 'roster') {
+            setDataSourceLabel('Hồ sơ KTV từ cơ sở dữ liệu');
+            await loadRosterList();
+            setDashboardLoading(false);
+            return;
+        }
+        if (activeDashboardView === 'classes') {
+            setDataSourceLabel('Lớp học và bài giao từ cơ sở dữ liệu');
+            await loadTrainingClasses();
+            setDashboardLoading(false);
+            return;
+        }
+        await loadDashboardFromApi();
 
-    const requestedLearner = new URLSearchParams(window.location.search).get('learner');
-    if (activeDashboardView === 'technicians' && requestedLearner && sessions.some(item => item.learner === requestedLearner)) {
-        state.selectedLearner = requestedLearner;
-        state.learnerDetailPage = 1;
-        renderAll();
-    }
+        if (activeDashboardView === 'technicians') {
+            await ensureTechnicianSummariesLoaded().catch(error => {
+                console.warn('Không tải được danh sách KTV tổng hợp.', error);
+                showToast('Chưa thể tải danh sách KTV.', 'error');
+            });
+            const requestedLearner = new URLSearchParams(window.location.search).get('learner');
+            if (requestedLearner) {
+                const normalizedTarget = requestedLearner.trim().toLowerCase();
+                const matchedSummary = technicianSummaries.find(item => (
+                    item.learner.toLowerCase() === normalizedTarget
+                    || item.personId.toLowerCase() === normalizedTarget
+                ));
+                if (matchedSummary) {
+                    openTechnicianSummary(matchedSummary);
+                } else if (sessions.some(item => item.learner === requestedLearner)) {
+                    state.selectedLearner = requestedLearner;
+                    state.learnerDetailPage = 1;
+                    renderAll();
+                }
+            }
+            return;
+        }
 
+        if (['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView) && !state.assignmentsLoaded) {
+            void ensureTrainingAssignmentsLoaded().catch(error => {
+                console.warn('Không đồng bộ được tiến độ lớp.', error);
+                showToast('Chưa thể đồng bộ dữ liệu tiến độ lớp.', 'error');
+            });
+        }
+        if (dashboardViewNeedsTechnicianCatalog() && !state.technicianCatalogLoaded) {
+            void ensureDashboardTechnicianCatalogLoaded().catch(error => {
+                console.warn('Không tải được danh mục KTV.', error);
+                showToast('Chưa thể tải danh mục KTV.', 'error');
+            });
+        }
+    } finally {
+        notifyDashboardInitialReady();
+    }
 }
 
 function initFilters() {
@@ -5956,15 +6120,18 @@ function initPopovers() {
             event.stopImmediatePropagation();
             const trigger = event.currentTarget;
             trigger.disabled = true;
+            trigger.setAttribute('aria-busy', 'true');
             try {
                 await ensureDashboardTechnicianFilterCatalogLoaded();
                 trigger.disabled = false;
+                trigger.removeAttribute('aria-busy');
                 trigger.click();
             } catch (error) {
                 console.warn('Không tải được danh mục KTV cho bộ lọc.', error);
                 showToast('Chưa thể tải đầy đủ danh sách KTV để lọc.', 'error');
             } finally {
                 trigger.disabled = false;
+                trigger.removeAttribute('aria-busy');
             }
         }, { capture: true });
     });
@@ -7989,13 +8156,16 @@ function renderClassOverview(data) {
     </tr>`;
 
     const hasRows = data.summaryRows.length > 0;
+    const isClassLoading = !hasRows && (state.assignmentsLoading || state.technicianCatalogLoading) && !state.assignmentsLoaded;
     if (scroll) scroll.hidden = !hasRows;
     if (legend) legend.hidden = !hasRows;
     if (empty) {
         empty.hidden = hasRows;
-        empty.textContent = state.classOverviewSelectedClasses !== null
-            ? 'Không có lớp nào thuộc bộ lọc đã chọn.'
-            : 'Chưa có lớp học để tổng hợp.';
+        empty.textContent = isClassLoading
+            ? 'Đang tải danh sách và tiến độ các lớp…'
+            : (state.classOverviewSelectedClasses !== null
+                ? 'Không có lớp nào thuộc bộ lọc đã chọn.'
+                : 'Chưa có lớp học để tổng hợp.');
     }
     body.querySelectorAll('.class-overview-open').forEach(element => {
         element.addEventListener('click', () => {
@@ -8251,6 +8421,8 @@ function renderClassMatrixReport() {
     const deviceReset = document.getElementById('classDeviceReset');
     if (deviceReset) deviceReset.hidden = data.selectedDeviceNames.length === data.allGroups.length;
 
+    const isClassMatrixLoading = !state.assignmentsLoaded
+        && (state.assignmentsLoading || state.technicianCatalogLoading);
     if (deviceProgressList) {
         const deviceSearch = state.classMatrixDeviceStatSearch.trim().toLocaleLowerCase('vi');
         const visibleDeviceStats = data.deviceStats
@@ -8273,7 +8445,9 @@ function renderClassMatrixReport() {
                 <strong>${item.completedPeople}/${item.totalPeople}</strong>
                 <small>${item.assignedLabs} bài được giao</small>
             </button>
-        `).join('') || '<span class="class-device-progress-empty">Không có thiết bị phù hợp trong phạm vi lớp.</span>';
+        `).join('') || (isClassMatrixLoading
+            ? '<span class="class-device-progress-empty">Đang tải dữ liệu thiết bị theo lớp…</span>'
+            : '<span class="class-device-progress-empty">Không có thiết bị phù hợp trong phạm vi lớp.</span>');
         deviceProgressList.querySelectorAll('[data-class-device-stat]').forEach(button => {
             button.addEventListener('click', () => {
                 const device = button.dataset.classDeviceStat;
@@ -8296,9 +8470,9 @@ function renderClassMatrixReport() {
         ? data.summaryRows.reduce((sum, row) => sum + row.fullyCompletedCount, 0)
         : data.fullyCompletedPeople;
     const personnelRate = personnelTotal ? Math.round((personnelCompleted / personnelTotal) * 100) : 0;
-    setEl('classPersonnelCompleted', `${personnelCompleted}/${personnelTotal}`);
-    setEl('classPersonnelRate', `${personnelRate}%`);
-    setEl('classPersonnelScope', data.selectedClass?.name || 'Tất cả lớp');
+    setEl('classPersonnelCompleted', isClassMatrixLoading && !personnelTotal ? '…' : `${personnelCompleted}/${personnelTotal}`);
+    setEl('classPersonnelRate', isClassMatrixLoading && !personnelTotal ? '…' : `${personnelRate}%`);
+    setEl('classPersonnelScope', isClassMatrixLoading && !personnelTotal ? 'Đang tải dữ liệu lớp…' : (data.selectedClass?.name || 'Tất cả lớp'));
     const personnelSummary = document.getElementById('classPersonnelSummaryOpen');
     if (personnelSummary) personnelSummary.setAttribute(
         'aria-label',
@@ -9526,7 +9700,7 @@ function initDateRangePicker() {
         state.startDate = state.tempStartDate;
         state.endDate = state.tempEndDate || state.tempStartDate;
         if (state.startDate) state.regionUsageYear = parseDate(state.startDate).getFullYear();
-        state.dashboardReportStatus = 'loading';
+        if (dashboardViewNeedsReport()) state.dashboardReportStatus = 'loading';
         state.learnerTablePage = 1;
         state.learnerDetailPage = 1;
         state.realtimePage = 1;
@@ -9546,7 +9720,7 @@ function initDateRangePicker() {
         state.startDate = fmtDate(first);
         state.endDate = fmtDate(last);
         state.regionUsageYear = nowClear.getFullYear();
-        state.dashboardReportStatus = 'loading';
+        if (dashboardViewNeedsReport()) state.dashboardReportStatus = 'loading';
         state.learnerTablePage = 1;
         state.learnerDetailPage = 1;
         state.realtimePage = 1;
@@ -9996,7 +10170,7 @@ async function fetchTechnicianSessionsForExport() {
             include_sessions: '1'
         });
         if (cursor) query.set('cursor', cursor);
-        const response = await fetch(`${API_BASE_URL}/dashboard/all?${query}`);
+        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 25_000);
         if (!response.ok) throw new Error(`API dữ liệu xuất báo cáo trả về HTTP ${response.status}`);
         const data = (await response.json()).data || {};
         collected.push(...mapApiSessions(data.sessions || []).filter(item => (
@@ -10030,6 +10204,8 @@ let trainingAssignmentsRequest = null;
 async function ensureTrainingAssignmentsLoaded({ force = false } = {}) {
     if (state.assignmentsLoaded && !force) return trainingAssignments;
     if (trainingAssignmentsRequest) return trainingAssignmentsRequest;
+    state.assignmentsLoading = true;
+    if (activeDashboardView === 'class_matrix' || activeDashboardView === 'instructors') renderAll();
     trainingAssignmentsRequest = (async () => {
     // The shared endpoint still requires a valid range, but assignment progress
     // and compact counters are cumulative and intentionally ignore overview dates.
@@ -10041,7 +10217,7 @@ async function ensureTrainingAssignmentsLoaded({ force = false } = {}) {
         include_sessions: '0',
         include_assignments: '1'
     });
-    const response = await fetch(`${API_BASE_URL}/dashboard/all?${query}`);
+    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 30_000);
     if (!response.ok) throw new Error(`API tiến độ lớp trả về HTTP ${response.status}`);
     const payload = await response.json();
     const data = payload.data || {};
@@ -10054,8 +10230,27 @@ async function ensureTrainingAssignmentsLoaded({ force = false } = {}) {
     initializeInstructorClasses();
     if (['instructors', 'class_matrix', 'analytics', 'technicians'].includes(activeDashboardView)) renderAll();
         return trainingAssignments;
-    })().finally(() => { trainingAssignmentsRequest = null; });
+    })().finally(() => {
+        trainingAssignmentsRequest = null;
+        state.assignmentsLoading = false;
+        if (activeDashboardView === 'class_matrix' || activeDashboardView === 'instructors') renderAll();
+    });
     return trainingAssignmentsRequest;
+}
+
+async function ensureRegionMatrixForExport() {
+    if (dashboardReport?.matrix && dashboardReportMatchesSelectedPeriod()) {
+        return dashboardReport.matrix;
+    }
+    const report = await fetchDashboardReport(dashboardReportQuery('matrix', activeDashboardView));
+    if (report) {
+        dashboardReportsByView[activeDashboardView] = mergeDashboardReportSection(
+            dashboardReportsByView[activeDashboardView] || null,
+            report
+        );
+        dashboardReport = dashboardReportsByView[activeDashboardView];
+    }
+    return dashboardReport?.matrix || null;
 }
 
 async function refreshAssignmentsForClassExport() {
@@ -10165,9 +10360,15 @@ async function handleReportExportDownload() {
     if (reportExportBusy || !ensureReportExportAllowed()) return;
     const type = getSelectedReportExportType();
     setReportExportBusy(true);
-    setReportExportStatus(type === 'class_matrix' ? 'Đang đồng bộ dữ liệu lớp mới nhất…' : 'Đang chuẩn bị file báo cáo…', 'info');
+    setReportExportStatus(
+        type === 'class_matrix'
+            ? 'Đang đồng bộ dữ liệu lớp mới nhất…'
+            : (type === 'region' ? 'Đang đồng bộ báo cáo khu vực…' : 'Đang chuẩn bị file báo cáo…'),
+        'info'
+    );
     try {
         if (type === 'class_matrix') await refreshAssignmentsForClassExport();
+        if (type === 'region') await ensureRegionMatrixForExport();
         if (type === 'activity' && activeDashboardView === 'technicians') {
             setReportExportStatus('Đang tải các trang dữ liệu chi tiết để xuất báo cáo…', 'info');
             technicianExportSessions = await fetchTechnicianSessionsForExport();
@@ -10194,6 +10395,22 @@ function initReportExport() {
         input.addEventListener('change', () => {
             setReportExportStatus();
             updateReportExportDialog();
+            if (input.checked && input.value === 'region' && (!dashboardReport?.matrix || !dashboardReportMatchesSelectedPeriod())) {
+                setReportExportStatus('Đang tải bảng tổng hợp theo khu vực…', 'info');
+                ensureRegionMatrixForExport()
+                    .then(() => {
+                        if (getSelectedReportExportType() === 'region') {
+                            setReportExportStatus();
+                            updateReportExportDialog();
+                        }
+                    })
+                    .catch(error => {
+                        console.warn('Không tải được bảng tổng hợp khu vực để xem trước xuất báo cáo.', error);
+                        if (getSelectedReportExportType() === 'region') {
+                            setReportExportStatus('Không tải được dữ liệu theo khu vực cho kỳ đã chọn.', 'error');
+                        }
+                    });
+            }
         });
     });
     document.getElementById('reportExportBackdrop')?.addEventListener('click', event => {
@@ -10774,19 +10991,26 @@ function switchDashboardView(viewName, { updateHistory = true, focusHeading = tr
     });
 
     if (activeDashboardView === 'overview' || activeDashboardView === 'analytics') {
-        if (dashboardReportsByView[activeDashboardView]) {
-            dashboardReport = dashboardReportsByView[activeDashboardView];
-        }
+        dashboardReport = dashboardReportsByView[activeDashboardView] || null;
     }
-    renderAll();
     const reportMissingForView = dashboardViewNeedsReport()
         && (!dashboardReport
             || !dashboardReportMatchesSelectedPeriod()
-            || (activeDashboardView === 'analytics' && dashboardReport?.meta?.includes_branch_drilldown !== true));
-    if (state.dashboardDataLoaded
+            || (activeDashboardView === 'analytics' && (!dashboardReport?.matrix || dashboardReport?.meta?.includes_branch_drilldown !== true))
+            || (activeDashboardView === 'overview' && !dashboardReport?.summary));
+    if (!reportMissingForView
+        && state.dashboardReportStatus === 'loading'
+        && dashboardReportLoadingView !== activeDashboardView) {
+        state.dashboardReportStatus = 'ready';
+        state.dashboardReportDetailsLoading = false;
+    }
+    const shouldReloadReport = state.dashboardDataLoaded
         && reportMissingForView
-        && state.dashboardReportStatus !== 'loading') {
+        && !(state.dashboardReportStatus === 'loading' && dashboardReportLoadingView === activeDashboardView);
+    if (shouldReloadReport) {
         reloadDashboardReport();
+    } else {
+        renderAll();
     }
     if (activeDashboardView === 'roster') {
         setDataSourceLabel('Hồ sơ KTV từ cơ sở dữ liệu');
@@ -11232,7 +11456,7 @@ async function loadRosterList() {
         const params = appendRosterFilters(new URLSearchParams());
         params.set('page', String(state.rosterPage));
         params.set('include_meta', '0');
-        const resp = await fetch(`${API_BASE_URL}/roster/list?${params}`);
+        const resp = await fetchWithTimeout(`${API_BASE_URL}/roster/list?${params}`, {}, 25_000);
         if (!resp.ok) {
             let detail = '';
             try {
@@ -11285,7 +11509,7 @@ async function loadRosterMeta(force = false) {
 
     const request = (async () => {
         try {
-            const response = await fetch(`${API_BASE_URL}/roster/meta`);
+            const response = await fetchWithTimeout(`${API_BASE_URL}/roster/meta`, {}, 25_000);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const json = await response.json();
             const data = json.data || {};
@@ -11307,7 +11531,7 @@ async function loadRosterMeta(force = false) {
 
 async function loadRosterRegions() {
     if (state.rosterRegionsLoaded) return;
-    const resp = await fetch(`${API_BASE_URL}/roster/regions`, { cache: 'force-cache' });
+    const resp = await fetchWithTimeout(`${API_BASE_URL}/roster/regions`, { cache: 'force-cache' }, 25_000);
     if (!resp.ok) throw new Error('Không tải được danh mục khu vực.');
     const json = await resp.json();
     state.rosterRegions = json.data?.items || [];
@@ -11694,7 +11918,7 @@ async function loadRosterHistory() {
         emptyEl.innerHTML = '<span class="table-state-spinner" aria-hidden="true"></span><span>Đang tải lịch sử nhập…</span>';
     }
     try {
-        const resp = await fetch(`${API_BASE_URL}/roster/history`);
+        const resp = await fetchWithTimeout(`${API_BASE_URL}/roster/history`, {}, 25_000);
         if (!resp.ok) throw new Error('Failed to load history');
         const json = await resp.json();
         if (requestSequence !== state.rosterHistoryRequestSequence) return false;
@@ -11920,7 +12144,7 @@ async function loadTrainingClasses() {
     if (body && !state.classLoaded) body.innerHTML = '<tr><td colspan="7">Đang tải danh sách lớp...</td></tr>';
     trainingClassesRequest = (async () => {
     try {
-        const response = await fetch(`${API_BASE_URL}/classes`, { credentials: 'include' });
+        const response = await fetchWithTimeout(`${API_BASE_URL}/classes`, { credentials: 'include' }, 25_000);
         const json = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(json.error?.message || `HTTP ${response.status}`);
         state.classItems = json.items || [];
@@ -12003,11 +12227,19 @@ function resetTrainingClassForm() {
     updateTrainingClassSummary();
 }
 
-async function openTrainingClassEditor(classId) {
-    if (!classId) return;
+async function openTrainingClassEditor(classId, triggerButton = null) {
+    if (!classId || classEditorOpenInFlight) return;
+    classEditorOpenInFlight = true;
+    const previousText = triggerButton?.textContent || '';
+    if (triggerButton) {
+        triggerButton.disabled = true;
+        triggerButton.setAttribute('aria-busy', 'true');
+        triggerButton.textContent = 'Đang mở…';
+    }
+    try {
     const [catalogLoaded, response] = await Promise.all([
         loadTrainingClassCatalog(),
-        fetch(`${API_BASE_URL}/classes/${encodeURIComponent(classId)}`, { credentials: 'include' })
+        fetchWithTimeout(`${API_BASE_URL}/classes/${encodeURIComponent(classId)}`, { credentials: 'include' }, 25_000)
     ]);
     const json = await response.json().catch(() => ({}));
     if (!catalogLoaded || !response.ok) {
@@ -12050,6 +12282,14 @@ async function openTrainingClassEditor(classId) {
         showToast(`${unavailableMemberCount} KTV đã ngừng hoạt động không được đưa vào danh sách chỉnh sửa.`, 'info');
     }
     window.setTimeout(() => name?.focus(), 0);
+    } finally {
+        classEditorOpenInFlight = false;
+        if (triggerButton) {
+            triggerButton.disabled = false;
+            triggerButton.removeAttribute('aria-busy');
+            if (previousText) triggerButton.textContent = previousText;
+        }
+    }
 }
 
 let classConfigModalReturnFocus = null;
@@ -12059,7 +12299,7 @@ async function loadTrainingClassCatalog() {
         return true;
     }
     try {
-        const response = await fetch(`${API_BASE_URL}/classes/catalog`, { credentials: 'include' });
+        const response = await fetchWithTimeout(`${API_BASE_URL}/classes/catalog`, { credentials: 'include' }, 25_000);
         const json = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(json.error?.message || `HTTP ${response.status}`);
         state.classCatalog = json.data || { members: [], devices: [] };
@@ -12479,7 +12719,7 @@ function initTrainingClasses() {
     document.getElementById('classTableBody')?.addEventListener('click', event => {
         const button = event.target.closest('[data-edit-class-id]');
         if (!button) return;
-        openTrainingClassEditor(button.dataset.editClassId).catch(error => {
+        openTrainingClassEditor(button.dataset.editClassId, button).catch(error => {
             showToast(`Không thể mở lớp để chỉnh sửa: ${error.message}`, 'error');
         });
     });
