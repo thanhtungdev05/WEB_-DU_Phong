@@ -158,10 +158,13 @@ MIME = {
 
 NHAT_KY = os.path.join(_HERE, "nhat_ky.log")
 _khoa_ky = threading.Lock()
+_MIKROTIK_DEBUG_LOG = os.environ.get("MIKROTIK_DEBUG_LOG", "0").strip() == "1"
 
 
 def _ghi(dong):
-    """In ra man hinh VA ghi vao src/nhat_ky.log de tra cuu sau."""
+    """In ra man hinh VA ghi vao src/nhat_ky.log khi bat MIKROTIK_DEBUG_LOG=1."""
+    if not _MIKROTIK_DEBUG_LOG:
+        return
     print("  " + dong)
     try:
         with _khoa_ky, open(NHAT_KY, "a", encoding="utf-8") as f:
@@ -1627,6 +1630,9 @@ class H(BaseHTTPRequestHandler):
             khoa_cong_khach = goi[8:40]
             khoa_rieng = os.urandom(32)
             with _khoa:
+                if len(_phien) >= 1000:
+                    for old_id in sorted(_phien.keys())[:200]:
+                        _phien.pop(old_id, None)
                 ma_phien = _id_ke_tiep[0]
                 _id_ke_tiep[0] += 1
                 _phien[ma_phien] = mat_ma.PhienMayChu(

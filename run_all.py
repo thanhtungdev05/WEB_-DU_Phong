@@ -770,6 +770,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if client_ip:
             headers['X-Forwarded-For'] = client_ip
             headers['X-FTC-Client-IP'] = client_ip
+        headers['Connection'] = 'close'
 
         body = b''
         if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
@@ -890,6 +891,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if client_ip:
             headers['X-Forwarded-For'] = client_ip
             headers['X-FTC-Client-IP'] = client_ip
+        headers['Connection'] = 'close'
 
         body = b''
         if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
@@ -1340,6 +1342,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             original_end_headers = self.end_headers
             real_wfile = self.wfile
             cache_control_sent = False
+            content_length_sent = False
             resp_status = 200
             pending_headers = []
             resp_content_type = ''
@@ -1407,7 +1410,9 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     self.send_response = custom_send_response
 
                 def custom_send_header(keyword, value):
-                    nonlocal cache_control_sent, resp_content_type, resp_content_encoding
+                    nonlocal cache_control_sent, content_length_sent, resp_content_type, resp_content_encoding
+                    if keyword.lower() == 'content-length':
+                        content_length_sent = True
                     response_path = self.path.split('?', 1)[0].lower()
                     extension = os.path.splitext(response_path)[1]
                     static_extensions = {
@@ -1470,6 +1475,11 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                         else:
                             cache_value = 'no-cache, must-revalidate'
                         original_send_header('Cache-Control', cache_value)
+                    # HTTP/1.0 simulator handlers (or responses without Content-Length) must
+                    # close the socket so HTTP/1.1 reverse proxies (Render/Cloudflare) do not hang.
+                    if getattr(handler_class, 'protocol_version', 'HTTP/1.0') < 'HTTP/1.1' or not content_length_sent:
+                        self.close_connection = True
+                        original_send_header('Connection', 'close')
 
                 def custom_end_headers():
                     nonlocal capturing_html, capture_buf, headers_flushed
@@ -1518,6 +1528,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                             continue
                         original_send_header(hk, hv)
                     original_send_header('Content-Length', str(len(body_out)))
+                    content_length_sent = True
                     _emit_cookies_and_cache()
                     headers_flushed = True
                     original_end_headers()

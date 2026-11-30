@@ -77,7 +77,42 @@ if [ -n "$DATABASE_URL" ] || [ -n "$PGHOST" ]; then
             fi
         fi
     fi
+else
+    echo "No database configured (DATABASE_URL/PG*); skipping migrations."
+fi
 
+cleanup() {
+    echo "Stopping servers..."
+    kill "$MASTER_PID" "$PHP_PID" "$DJANGO_PID" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+# 2. PHP API server (built-in, PATH_INFO routing: /api/index.php/<resource>).
+#    Lang nghe theo API_BIND_HOST (127.0.0.1 hoac 0.0.0.0 trong container network).
+#    Enable OPcache for CLI SAPI and stream logs to container stdout/stderr.
+start_php_server() {
+    PHP_CLI_SERVER_WORKERS="${PHP_API_WORKERS:-6}" \
+        php \
+        -d post_max_size=30M \
+        -d upload_max_filesize=30M \
+        -d memory_limit="${PHP_MEMORY_LIMIT:-192M}" \
+        -d max_execution_time="${PHP_MAX_EXECUTION_TIME:-60}" \
+        -d opcache.enable_cli=1 \
+        -d opcache.memory_consumption=32 \
+        -d opcache.max_accelerated_files=4000 \
+        -d opcache.validate_timestamps="${PHP_OPCACHE_VALIDATE_TIMESTAMPS:-0}" \
+        -S ${API_BIND_HOST}:${API_PORT} -t /app &
+    PHP_PID=$!
+}
+start_php_server
+
+# 3. Master Dispatcher: start immediately after PHP migrations so PORT (/health/live,
+#    portal, API, simulators) is reachable within seconds on Render while Django Admin boots.
+START_PHP=0 START_DJANGO=0 API_PORT=${API_PORT} DJANGO_PORT=${DJANGO_PORT} python3 run_all.py &
+MASTER_PID=$!
+
+# 4. Django Admin migrations & production WSGI server, internal-only.
+if [ -n "$DATABASE_URL" ] || [ -n "$PGHOST" ]; then
     if [ "$database_available" -eq 1 ]; then
         echo "Running Django Admin migrations (auth, sessions, contenttypes only)..."
         if ! DJANGO_SETTINGS_MODULE=admin_site.settings \
@@ -117,62 +152,42 @@ if [ -n "$DATABASE_URL" ] || [ -n "$PGHOST" ]; then
             fi
         fi
     fi
-else
-    echo "No database configured (DATABASE_URL/PG*); skipping migrations."
 fi
 
-# 2. PHP API server (built-in, PATH_INFO routing: /api/index.php/<resource>).
-#    Lang nghe theo API_BIND_HOST (127.0.0.1 hoac 0.0.0.0 trong container network).
-#    Enable OPcache for CLI SAPI and stream logs to container stdout/stderr.
-PHP_CLI_SERVER_WORKERS="${PHP_API_WORKERS:-4}" \
-    php \
-    -d post_max_size=30M \
-    -d upload_max_filesize=30M \
-    -d memory_limit="${PHP_MEMORY_LIMIT:-192M}" \
-    -d max_execution_time="${PHP_MAX_EXECUTION_TIME:-60}" \
-    -d opcache.enable_cli=1 \
-    -d opcache.memory_consumption=64 \
-    -d opcache.max_accelerated_files=4000 \
-    -d opcache.validate_timestamps="${PHP_OPCACHE_VALIDATE_TIMESTAMPS:-0}" \
-    -S ${API_BIND_HOST}:${API_PORT} -t /app &
-PHP_PID=$!
-
-# 3. Django Admin — production WSGI server, internal-only.
 #    Default to 1 preloaded worker (4 threads) to keep 512 MB Render memory headroom.
-DJANGO_SETTINGS_MODULE=admin_site.settings \
-    gunicorn admin_site.wsgi:application \
-    --chdir /app/admin_app \
-    --bind ${DJANGO_BIND_HOST}:${DJANGO_PORT} \
-    --workers "${DJANGO_WORKERS:-1}" \
-    --threads "${DJANGO_THREADS:-4}" \
-    --preload \
-    --max-requests "${DJANGO_MAX_REQUESTS:-1000}" \
-    --max-requests-jitter "${DJANGO_MAX_REQUESTS_JITTER:-100}" \
-    --timeout 30 \
-    --access-logfile - \
-    --error-logfile - &
-DJANGO_PID=$!
+start_django_server() {
+    DJANGO_SETTINGS_MODULE=admin_site.settings \
+        gunicorn admin_site.wsgi:application \
+        --chdir /app/admin_app \
+        --bind ${DJANGO_BIND_HOST}:${DJANGO_PORT} \
+        --workers "${DJANGO_WORKERS:-1}" \
+        --threads "${DJANGO_THREADS:-4}" \
+        --preload \
+        --max-requests "${DJANGO_MAX_REQUESTS:-1000}" \
+        --max-requests-jitter "${DJANGO_MAX_REQUESTS_JITTER:-100}" \
+        --timeout 30 \
+        --access-logfile - \
+        --error-logfile - &
+    DJANGO_PID=$!
+}
+start_django_server
 
 echo "Django Admin running on ${DJANGO_BIND_HOST}:${DJANGO_PORT} (proxied as /admin/)"
-
-# 4. Master Dispatcher: portal + all device simulators + proxy /api/* + /admin/*
-START_PHP=0 START_DJANGO=0 API_PORT=${API_PORT} DJANGO_PORT=${DJANGO_PORT} python3 run_all.py &
-MASTER_PID=$!
 
 echo "============================================================="
 echo "  Portal + Devices + API + Admin: http://localhost:${PORT}  (single-port)"
 echo "  Admin panel: http://localhost:${PORT}/admin/"
 echo "============================================================="
 
-cleanup() {
-    echo "Stopping servers..."
-    kill "$MASTER_PID" "$PHP_PID" "$DJANGO_PID" 2>/dev/null || true
-}
-trap cleanup EXIT INT TERM
-
-while kill -0 "$MASTER_PID" 2>/dev/null \
-   && kill -0 "$PHP_PID" 2>/dev/null \
-   && kill -0 "$DJANGO_PID" 2>/dev/null; do
+while kill -0 "$MASTER_PID" 2>/dev/null; do
+    if ! kill -0 "$PHP_PID" 2>/dev/null; then
+        echo "WARNING: PHP API server (PID $PHP_PID) exited; restarting..."
+        start_php_server
+    fi
+    if ! kill -0 "$DJANGO_PID" 2>/dev/null; then
+        echo "WARNING: Django Admin Gunicorn server (PID $DJANGO_PID) exited; restarting..."
+        start_django_server
+    fi
     sleep 2
 done
 

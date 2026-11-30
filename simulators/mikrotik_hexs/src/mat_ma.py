@@ -51,7 +51,20 @@ class RC4:
 
     def xor(self, du_lieu):
         """Tuong duong cryptUint8Array — XOR thuan, khong co xu ly gi them."""
-        return bytes(b ^ self.gen() for b in du_lieu)
+        S = self.S
+        i = self.i
+        j = self.j
+        out = bytearray(len(du_lieu))
+        for idx, b in enumerate(du_lieu):
+            i = (i + 1) & 255
+            si = S[i]
+            j = (j + si) & 255
+            sj = S[j]
+            S[i], S[j] = sj, si
+            out[idx] = b ^ S[(si + sj) & 255]
+        self.i = i
+        self.j = j
+        return bytes(out)
 
 
 # --------------------------------------------------------------------------
