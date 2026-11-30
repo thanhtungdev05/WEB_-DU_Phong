@@ -444,6 +444,72 @@ class DispatcherSecurityTests(unittest.TestCase):
         handler.headers = {'Referer': 'http://127.0.0.1:8080/webfig/'}
         self.assertEqual(handler.detect_simulator(), 'sim_mikrotik_hexs')
 
+    def test_dispatcher_timeout_and_no_ktv_cookie_on_health_or_api(self):
+        self.assertEqual(run_all.MasterDispatcher.timeout, 15)
+        status, headers, _ = self.request('/health/live')
+        normalized = {k.lower(): v for k, v in headers.items()}
+        self.assertEqual(status, 200)
+        self.assertNotIn('set-cookie', normalized)
+
+    def test_end_headers_preserves_upstream_security_headers_without_duplicates(self):
+        handler = run_all.MasterDispatcher.__new__(run_all.MasterDispatcher)
+        handler.path = '/admin/'
+        handler.headers = {}
+        handler._ktv_id = 'test-client'
+        handler._headers_buffer = [
+            b'HTTP/1.1 200 OK\r\n',
+            b'X-Frame-Options: DENY\r\n',
+        ]
+        added = []
+        handler.send_header = lambda k, v: added.append((k, v))
+        orig_end = run_all.SimpleHTTPRequestHandler.end_headers
+        run_all.SimpleHTTPRequestHandler.end_headers = lambda self_: None
+        try:
+            handler.end_headers()
+        finally:
+            run_all.SimpleHTTPRequestHandler.end_headers = orig_end
+        header_names = [k.lower() for k, _ in added]
+        self.assertNotIn('x-frame-options', header_names)
+        self.assertIn('x-content-type-options', header_names)
+        self.assertNotIn('set-cookie', header_names)
+
+    def test_proxy_streaming_decision_and_lru_gzip_cache(self):
+        # Binary / workbook / already-encoded payloads stream directly instead of buffering.
+        self.assertTrue(run_all._should_stream_proxy_response(
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            accept_encoding='gzip',
+            method='GET',
+            status=200,
+        ))
+        self.assertTrue(run_all._should_stream_proxy_response(
+            content_type='application/json',
+            content_encoding='gzip',
+            accept_encoding='gzip',
+            method='GET',
+            status=200,
+        ))
+        # Compressible JSON with gzip-capable client stays on the compression path.
+        self.assertFalse(run_all._should_stream_proxy_response(
+            content_type='application/json; charset=utf-8',
+            accept_encoding='br, gzip',
+            method='GET',
+            status=200,
+        ))
+        # Static gzip cache uses OrderedDict LRU eviction.
+        self.assertIsInstance(run_all.STATIC_GZIP_CACHE, run_all.OrderedDict)
+
+    def test_oversized_mesh_lab_request_body_returns_413(self):
+        status, _, _ = self.request(
+            '/api/mesh-lab/topology',
+            method='POST',
+            headers={
+                'Content-Type': 'application/json',
+                'Content-Length': str(run_all.MAX_PROXY_REQUEST_BODY_BYTES + 1),
+            },
+            body=b'',
+        )
+        self.assertEqual(status, 413)
+
 
 if __name__ == '__main__':
     unittest.main()

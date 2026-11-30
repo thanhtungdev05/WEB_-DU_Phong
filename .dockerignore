@@ -55,3 +55,57 @@ sim_be12000/reference/source/
 
 # PHP runtime
 php_api.log
+
+# Local virtualenvs, build/test/tool artifacts & non-runtime directories
+.venv/
+venv/
+node_modules/
+.pytest_cache/
+.ruff_cache/
+.agents/
+FCU_2026/
+temp/
+tests/
+docs/
+reports/
+tools/
+admin_app/staticfiles/
+simulate_*.py
+Bao_Cao_*
+lab_architecture_audit_report.html
+db_sync_report.md
+Infographic*
+api/migrations.zip
+sim_ac1000f/
+sim_ac1000HI/
+sim_ax3000c/
+sim_ax3000gz/
+sim_ax3000hv2/
+sim_ax3000s/
+sim_be12000/
+sim_be15000/
+sim_vigor2927/
+
+# Local environments, tests, docs, and non-runtime artifacts
+.venv/
+venv/
+node_modules/
+.pytest_cache/
+.ruff_cache/
+.agents/
+FCU_2026/
+temp/
+tests/
+docs/
+reports/
+tools/
+admin_app/staticfiles/
+api/migrations.zip
+simulate_*.py
+Bao_Cao_*
+lab_architecture_audit_report.html
+Infographic*.png
+sim_ac1000*/
+sim_ax3000*/
+sim_be*/
+sim_vigor*/

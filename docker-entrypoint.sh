@@ -123,21 +123,34 @@ fi
 
 # 2. PHP API server (built-in, PATH_INFO routing: /api/index.php/<resource>).
 #    Lang nghe theo API_BIND_HOST (127.0.0.1 hoac 0.0.0.0 trong container network).
+#    Enable OPcache for CLI SAPI and stream logs to container stdout/stderr.
 PHP_CLI_SERVER_WORKERS="${PHP_API_WORKERS:-4}" \
-    php -d post_max_size=30M -d upload_max_filesize=30M -d memory_limit=512M \
-    -S ${API_BIND_HOST}:${API_PORT} -t /app > /tmp/php_api.log 2>&1 &
+    php \
+    -d post_max_size=30M \
+    -d upload_max_filesize=30M \
+    -d memory_limit="${PHP_MEMORY_LIMIT:-192M}" \
+    -d max_execution_time="${PHP_MAX_EXECUTION_TIME:-60}" \
+    -d opcache.enable_cli=1 \
+    -d opcache.memory_consumption=64 \
+    -d opcache.max_accelerated_files=4000 \
+    -d opcache.validate_timestamps="${PHP_OPCACHE_VALIDATE_TIMESTAMPS:-0}" \
+    -S ${API_BIND_HOST}:${API_PORT} -t /app &
 PHP_PID=$!
 
 # 3. Django Admin — production WSGI server, internal-only.
+#    Default to 1 preloaded worker (4 threads) to keep 512 MB Render memory headroom.
 DJANGO_SETTINGS_MODULE=admin_site.settings \
     gunicorn admin_site.wsgi:application \
     --chdir /app/admin_app \
     --bind ${DJANGO_BIND_HOST}:${DJANGO_PORT} \
-    --workers "${DJANGO_WORKERS:-2}" \
+    --workers "${DJANGO_WORKERS:-1}" \
     --threads "${DJANGO_THREADS:-4}" \
+    --preload \
+    --max-requests "${DJANGO_MAX_REQUESTS:-1000}" \
+    --max-requests-jitter "${DJANGO_MAX_REQUESTS_JITTER:-100}" \
     --timeout 30 \
     --access-logfile - \
-    --error-logfile - > /tmp/django_admin.log 2>&1 &
+    --error-logfile - &
 DJANGO_PID=$!
 
 echo "Django Admin running on ${DJANGO_BIND_HOST}:${DJANGO_PORT} (proxied as /admin/)"
@@ -163,5 +176,13 @@ while kill -0 "$MASTER_PID" 2>/dev/null \
     sleep 2
 done
 
-echo "ERROR: A required service exited unexpectedly."
+if ! kill -0 "$MASTER_PID" 2>/dev/null; then
+    echo "ERROR: Master dispatcher (PID $MASTER_PID) exited unexpectedly."
+elif ! kill -0 "$PHP_PID" 2>/dev/null; then
+    echo "ERROR: PHP API server (PID $PHP_PID) exited unexpectedly."
+elif ! kill -0 "$DJANGO_PID" 2>/dev/null; then
+    echo "ERROR: Django Admin Gunicorn server (PID $DJANGO_PID) exited unexpectedly."
+else
+    echo "ERROR: A required service exited unexpectedly."
+fi
 exit 1
