@@ -12,9 +12,13 @@ Không có dependency ngoài stdlib + psycopg (đã có sẵn qua Django).
 """
 from __future__ import annotations
 
+import ctypes
+import gc
+import glob
 import logging
 import os
 import sys
+import tempfile
 import threading
 import time
 import json
@@ -32,6 +36,7 @@ CRITICAL_THRESHOLD_PCT = 92
 STORAGE_CHECK_INTERVAL_SEC = 12 * 3600     # 12 giờ (giảm đánh thức compute Neon)
 CLEANUP_INTERVAL_SEC       = 24 * 3600     # 24 giờ
 KEEPALIVE_INTERVAL_SEC     = 10 * 60       # 10 phút; chỉ dùng khi bật self-health ping
+MEMORY_TRIM_INTERVAL_SEC   = 5 * 60        # 5 phút; giải phóng glibc arenas & /tmp cache cục bộ
 FIRST_RUN_DELAY_SEC        = 60            # Chờ 60s sau startup để DB ổn định
 QUOTA_CHECK_INTERVAL_SEC   = 15 * 60       # Neon API; không đánh thức compute nên không tốn CU-hours
 QUOTA_TRANSIENT_MAX_BACKOFF_SEC = 4 * 3600
@@ -565,6 +570,51 @@ def _keepalive_worker():
         time.sleep(KEEPALIVE_INTERVAL_SEC)
 
 
+def trim_process_memory(cache_max_age_sec: int = 900) -> dict[str, int | bool]:
+    """Reclaim freed Python/glibc heap and stale /tmp report cache without touching PostgreSQL."""
+    collected = gc.collect()
+    trimmed = False
+    if sys.platform.startswith("linux"):
+        try:
+            libc = ctypes.CDLL("libc.so.6")
+            trimmed = bool(libc.malloc_trim(0))
+        except Exception:
+            trimmed = False
+
+    removed_cache_files = 0
+    cache_dir = os.environ.get("DASHBOARD_REPORT_CACHE_DIR", "").strip()
+    if not cache_dir:
+        cache_dir = os.path.join(tempfile.gettempdir(), "ftc-dashboard-report-cache-v1")
+    if os.path.isdir(cache_dir) and cache_max_age_sec > 0:
+        cutoff = time.time() - cache_max_age_sec
+        for path in glob.glob(os.path.join(cache_dir, "report-*.json")):
+            try:
+                if os.path.getmtime(path) < cutoff:
+                    os.unlink(path)
+                    removed_cache_files += 1
+                    lock_path = path + ".lock"
+                    if os.path.isfile(lock_path):
+                        os.unlink(lock_path)
+            except OSError:
+                pass
+    return {
+        "gc_collected": collected,
+        "malloc_trimmed": trimmed,
+        "removed_cache_files": removed_cache_files,
+    }
+
+
+def _memory_trim_worker():
+    """Periodic local memory & /tmp cache maintenance (never wakes Neon compute)."""
+    time.sleep(FIRST_RUN_DELAY_SEC + 60)
+    while True:
+        try:
+            trim_process_memory()
+        except Exception as exc:
+            log.debug("memory_trim_worker error: %s", exc)
+        time.sleep(MEMORY_TRIM_INTERVAL_SEC)
+
+
 # ── Public API ───────────────────────────────────────────────────
 
 def start(enabled: bool = True):
@@ -591,6 +641,7 @@ def start(enabled: bool = True):
     threads = [
         ("storage-monitor", _storage_monitor_worker),
         ("session-cleanup", _cleanup_worker),
+        ("memory-trim", _memory_trim_worker),
     ]
     if os.environ.get("NEON_API_KEY", "").strip():
         threads.append(("neon-quota-monitor", _quota_monitor_worker))

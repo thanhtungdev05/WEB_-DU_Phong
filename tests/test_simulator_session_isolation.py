@@ -545,6 +545,73 @@ class SimulatorSessionIsolationTests(unittest.TestCase):
                 for k in [sid for sid, sess in ap_srv.SESSIONS.items() if sess.get("client_key") in (ktv_a, ktv_b)]:
                     ap_srv.SESSIONS.pop(k, None)
 
+    def test_session_caches_enforce_ttl_bounds_without_disk_bloat(self):
+        import inspect
+        import time as _time
+        _orig_argv = sys.argv[:]
+        try:
+            sys.argv = [sys.argv[0]]
+            import simulators.ont_be6500c.src.config_store as ont_cs
+            import simulators.sim_ONT_be6500c.src.config_store as sym_ont_cs
+            import simulators.ax3000gz_v2.src.config_store as gz2_cs
+            import simulators.sim_be12000.src.server as be12_srv
+            import simulators.mikrotik_hexs.src.mat_ma as mk_mat_ma
+            import simulators.mikrotik_hexs.src.server as mk_srv
+        finally:
+            sys.argv = _orig_argv
+
+        # 1. MikroTik long-poll & packet-wait bounds
+        sig = inspect.signature(mk_mat_ma.PhienMayChu.giai_goi)
+        self.assertEqual(sig.parameters["cho_toi_da"].default, 5)
+        self.assertIn("ph.lay_goi_day(10, so_hieu)", inspect.getsource(mk_srv.H.do_POST))
+        self.assertLessEqual(mk_srv._KHO_TTL_SECONDS, 3600)
+
+        # 2. sim_be12000 memory-only KTV session creates no user-*.json on disk
+        be12_handler = be12_srv.Handler.__new__(be12_srv.Handler)
+        be12_handler.headers = {"X-KTV-Session-ID": "ktv_mem_only_test"}
+        be12_handler.path = "/"
+        try:
+            sim = be12_handler._get_or_create_user_sim()
+            self.assertIsNone(sim["state_file"])
+            stale_file = os.path.join(be12_srv.THU_MUC, "state", "user-ktv_mem_only_test.json")
+            self.assertFalse(os.path.exists(stale_file))
+        finally:
+            with be12_srv._SIM_LOCK:
+                be12_srv._USER_SIMS.pop("ktv_mem_only_test", None)
+
+        # 3. TTL eviction removes expired keys without wiping active users across ONT_BE6500C / BE6500C / AX3000GZ_V2
+        now = _time.time()
+        with ont_cs._lock:
+            ont_cs._USER_CACHES["ktv_ttl_expired"] = {"dummy": 1}
+            ont_cs._USER_LAST_SEEN["ktv_ttl_expired"] = now - ont_cs._USER_TTL_SECONDS - 60
+            ont_cs.dat_nguoi_dung_hien_tai("ktv_ttl_active")
+            ont_cs._tai()
+            self.assertNotIn("ktv_ttl_expired", ont_cs._USER_CACHES)
+            self.assertIn("ktv_ttl_active", ont_cs._USER_CACHES)
+            ont_cs._USER_CACHES.pop("ktv_ttl_active", None)
+            ont_cs._USER_LAST_SEEN.pop("ktv_ttl_active", None)
+            ont_cs.dat_nguoi_dung_hien_tai(None)
+
+        with sym_ont_cs._lock:
+            sym_ont_cs._USER_CACHES["ktv_ttl_expired"] = {"dummy": 1}
+            sym_ont_cs._USER_LAST_SEEN["ktv_ttl_expired"] = now - sym_ont_cs._USER_TTL_SECONDS - 60
+            sym_ont_cs.dat_nguoi_dung_hien_tai("ktv_ttl_active")
+            sym_ont_cs._tai()
+            self.assertNotIn("ktv_ttl_expired", sym_ont_cs._USER_CACHES)
+            self.assertIn("ktv_ttl_active", sym_ont_cs._USER_CACHES)
+            sym_ont_cs._USER_CACHES.pop("ktv_ttl_active", None)
+            sym_ont_cs._USER_LAST_SEEN.pop("ktv_ttl_active", None)
+            sym_ont_cs.dat_nguoi_dung_hien_tai(None)
+
+        with gz2_cs._STORE_LOCK:
+            gz2_cs._USER_STORES["ktv_gz2_expired"] = gz2_cs.ConfigStore()
+            gz2_cs._USER_LAST_SEEN["ktv_gz2_expired"] = now - gz2_cs._USER_TTL_SECONDS - 60
+            gz2_cs.get_user_store("ktv_gz2_active")
+            self.assertNotIn("ktv_gz2_expired", gz2_cs._USER_STORES)
+            self.assertIn("ktv_gz2_active", gz2_cs._USER_STORES)
+            gz2_cs._USER_STORES.pop("ktv_gz2_active", None)
+            gz2_cs._USER_LAST_SEEN.pop("ktv_gz2_active", None)
+
 
 if __name__ == "__main__":
     unittest.main()

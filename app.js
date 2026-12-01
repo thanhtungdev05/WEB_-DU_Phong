@@ -4150,9 +4150,8 @@
       resetEndpoints.add('/sim_vigor2927/api/reset');
     } else if (normDev === 'mikrotik_hexs') {
       resetEndpoints.add('/sim_mikrotik_hexs/api/reset');
-      resetEndpoints.add('/sim_mikrotik_hexs/ftc_dat_lai');
     }
-    if (devResetUrl) {
+    if (devResetUrl && normDev !== 'mikrotik_hexs') {
       resetEndpoints.add(devResetUrl);
     }
 
@@ -4175,9 +4174,15 @@
             'X-KTV-Session-ID': ktvId
           }
         }, 3000).then(function (response) {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return true;
-        }).catch(function () {
+          if (response.ok) return true;
+          if (response.status === 404 || response.status === 405 || response.status === 501) {
+            const methodErr = new Error(`HTTP ${response.status}`);
+            methodErr.allowGetFallback = true;
+            throw methodErr;
+          }
+          return false;
+        }).catch(function (err) {
+          if (!err || !err.allowGetFallback) return false;
           return doFetch(resetUrl, {
             method: 'GET',
             credentials: 'same-origin',

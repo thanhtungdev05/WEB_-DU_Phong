@@ -20,9 +20,15 @@ import ipaddress
 import gzip
 import io
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
+
+try:
+    threading.stack_size(524288)
+except (RuntimeError, ValueError):
+    pass
 
 # Guardian: monitor Neon storage + cleanup sessions + giữ Render alive
 try:
@@ -163,10 +169,11 @@ PORT = int(os.environ.get('PORT', '8080'))
 API_PORT = int(os.environ.get('API_PORT', '8082'))
 DJANGO_PORT = int(os.environ.get('DJANGO_PORT', '8083'))
 try:
-    API_PROXY_TIMEOUT_SECONDS = int(os.environ.get('API_PROXY_TIMEOUT_SECONDS', '90'))
+    API_PROXY_TIMEOUT_SECONDS = int(os.environ.get('API_PROXY_TIMEOUT_SECONDS', '25'))
 except ValueError:
-    API_PROXY_TIMEOUT_SECONDS = 90
+    API_PROXY_TIMEOUT_SECONDS = 25
 API_PROXY_TIMEOUT_SECONDS = max(10, min(API_PROXY_TIMEOUT_SECONDS, 300))
+API_EXPORT_PROXY_TIMEOUT_SECONDS = max(API_PROXY_TIMEOUT_SECONDS, 65)
 
 # Import các Handler của từng thiết bị (bảo vệ sys.argv khi nạp từ pytest/test runner)
 _orig_argv = sys.argv[:]
@@ -281,8 +288,8 @@ API_GZIP_CONTENT_TYPES = {
 STATIC_GZIP_EXTENSIONS = {'.html', '.css', '.js', '.json', '.svg', '.xml', '.txt', '.map'}
 STATIC_GZIP_CACHE = OrderedDict()
 STATIC_GZIP_CACHE_LOCK = threading.Lock()
-STATIC_GZIP_CACHE_MAX_ENTRIES = 1024
-STATIC_GZIP_CACHE_MAX_BYTES = 24 * 1024 * 1024
+STATIC_GZIP_CACHE_MAX_ENTRIES = 256
+STATIC_GZIP_CACHE_MAX_BYTES = 4 * 1024 * 1024
 _STATIC_GZIP_CACHE_BYTES = 0
 CACHEABLE_STATIC_EXTENSIONS = {
     '.css', '.js', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif',
@@ -911,10 +918,15 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             'host', 'date', 'server', 'x-powered-by'
         }
         try:
+            proxy_timeout = (
+                API_EXPORT_PROXY_TIMEOUT_SECONDS
+                if '/reports' in self.path
+                else API_PROXY_TIMEOUT_SECONDS
+            )
             conn = http.client.HTTPConnection(
                 '127.0.0.1',
                 API_PORT,
-                timeout=API_PROXY_TIMEOUT_SECONDS,
+                timeout=proxy_timeout,
             )
             conn.request(method, self.path, body=body, headers=headers)
             resp = conn.getresponse()
@@ -1592,7 +1604,40 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         self.dispatch('PATCH')
 
 
-class DualStackServer(ThreadingHTTPServer):
+try:
+    DISPATCHER_MAX_THREADS = max(16, min(int(os.environ.get('DISPATCHER_MAX_THREADS', '48') or '48'), 256))
+except ValueError:
+    DISPATCHER_MAX_THREADS = 48
+
+
+class _BoundedPoolHTTPServerMixin:
+    daemon_threads = True
+
+    def _ensure_pool(self):
+        pool = getattr(self, '_request_pool', None)
+        if pool is None:
+            pool = ThreadPoolExecutor(
+                max_workers=DISPATCHER_MAX_THREADS,
+                thread_name_prefix='ftc-http',
+            )
+            self._request_pool = pool
+        return pool
+
+    def process_request(self, request, client_address):
+        try:
+            self._ensure_pool().submit(self.process_request_thread, request, client_address)
+        except RuntimeError:
+            self.close_request(request)
+
+    def server_close(self):
+        pool = getattr(self, '_request_pool', None)
+        self._request_pool = None
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
+        super().server_close()
+
+
+class DualStackServer(_BoundedPoolHTTPServerMixin, ThreadingHTTPServer):
     address_family = socket.AF_INET6
     daemon_threads = True
     # Windows SO_REUSEADDR cho phep bind trung cong -> chi bat tren Linux/Docker
@@ -1846,7 +1891,7 @@ def start_server():
                 return
             super(type(self), self).handle_error(request, client_address)
 
-        fallback_srv = type('IPv4Server', (ThreadingHTTPServer,), {
+        fallback_srv = type('IPv4Server', (_BoundedPoolHTTPServerMixin, ThreadingHTTPServer), {
             'allow_reuse_address': False,
             'request_queue_size': 8192,
             'handle_error': _fallback_handle_error,

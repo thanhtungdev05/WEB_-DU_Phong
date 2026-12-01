@@ -429,6 +429,7 @@ class DispatcherSecurityTests(unittest.TestCase):
         st_webfig, _, body_webfig = self.request('/webfig/', headers={'Cookie': 'current_sim=sim_ax3000hv2'})
         self.assertEqual(st_webfig, 200)
         self.assertIn(b'WebFig', body_webfig)
+        self.assertIn(b'Storage.prototype', body_webfig)
         self.assertIn(b'_ftcMkSafeClear', body_webfig)
         self.assertIn(b'/sim_mikrotik_hexs/index.html', body_webfig)
 
@@ -527,6 +528,11 @@ class DispatcherSecurityTests(unittest.TestCase):
             body=b'',
         )
         self.assertEqual(status, 413)
+
+    def test_free_tier_memory_and_pool_bounds(self):
+        self.assertTrue(issubclass(run_all.DualStackServer, run_all._BoundedPoolHTTPServerMixin))
+        self.assertLessEqual(run_all.STATIC_GZIP_CACHE_MAX_BYTES, 4 * 1024 * 1024)
+        self.assertLessEqual(run_all.API_PROXY_TIMEOUT_SECONDS, 30)
 
 
 if __name__ == '__main__':

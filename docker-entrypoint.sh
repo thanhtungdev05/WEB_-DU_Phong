@@ -91,7 +91,7 @@ trap cleanup EXIT INT TERM
 #    Lang nghe theo API_BIND_HOST (127.0.0.1 hoac 0.0.0.0 trong container network).
 #    Enable OPcache for CLI SAPI and stream logs to container stdout/stderr.
 start_php_server() {
-    PHP_CLI_SERVER_WORKERS="${PHP_API_WORKERS:-6}" \
+    PHP_CLI_SERVER_WORKERS="${PHP_API_WORKERS:-3}" \
         php \
         -d post_max_size=30M \
         -d upload_max_filesize=30M \
@@ -162,8 +162,9 @@ start_django_server() {
         --chdir /app/admin_app \
         --bind ${DJANGO_BIND_HOST}:${DJANGO_PORT} \
         --workers "${DJANGO_WORKERS:-1}" \
-        --threads "${DJANGO_THREADS:-4}" \
+        --threads "${DJANGO_THREADS:-2}" \
         --preload \
+        --worker-tmp-dir /tmp \
         --max-requests "${DJANGO_MAX_REQUESTS:-1000}" \
         --max-requests-jitter "${DJANGO_MAX_REQUESTS_JITTER:-100}" \
         --timeout 30 \

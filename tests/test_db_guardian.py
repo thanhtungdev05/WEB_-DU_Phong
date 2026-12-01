@@ -316,6 +316,24 @@ class ZaloChannelTests(unittest.TestCase):
             db_guardian.send_alert("z", 1, "msg")
         zalo.assert_called_once_with("msg")
 
+    def test_trim_process_memory_evicts_stale_report_cache_only(self):
+        import tempfile
+        import time as _time
+        with tempfile.TemporaryDirectory() as tmpdir:
+            stale = os.path.join(tmpdir, f"report-{'a' * 64}.json")
+            fresh = os.path.join(tmpdir, f"report-{'b' * 64}.json")
+            with open(stale, "w", encoding="utf-8") as f:
+                f.write("{}")
+            with open(fresh, "w", encoding="utf-8") as f:
+                f.write("{}")
+            old_ts = _time.time() - 1200
+            os.utime(stale, (old_ts, old_ts))
+            with patch.dict(os.environ, {"DASHBOARD_REPORT_CACHE_DIR": tmpdir}):
+                res = db_guardian.trim_process_memory(cache_max_age_sec=900)
+            self.assertEqual(res["removed_cache_files"], 1)
+            self.assertFalse(os.path.exists(stale))
+            self.assertTrue(os.path.exists(fresh))
+
 
 if __name__ == "__main__":
     unittest.main()

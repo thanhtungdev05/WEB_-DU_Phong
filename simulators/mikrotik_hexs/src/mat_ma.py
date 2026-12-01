@@ -25,6 +25,7 @@ KHUNG GOI SAU KHI CO KHOA (ham encryptUint8Array):
 """
 import hashlib
 import struct
+import time
 
 # --------------------------------------------------------------------------
 # RC4 — ban sao 1-1 cua class RC4 trong master-min.js (~offset 4264)
@@ -215,8 +216,10 @@ class PhienMayChu:
         self.truy_van = {}      # id phien truy van -> {duong_dan, i}
         self.tv_id_ke_tiep = 0
         self.dieu_kien_day = threading.Condition()
+        self.last_seen = time.time()
 
     def them_goi_day(self, the):
+        self.last_seen = time.time()
         with self.dieu_kien_day:
             self.hang_day.append(the)
             self.dieu_kien_day.notify_all()
@@ -226,14 +229,16 @@ class PhienMayChu:
         Cho toi `cho_toi_da` giay. Co goi thi tra ngay (kem so hieu cua yeu
         cau kenh cho dai dang treo), khong co thi tra None.
         """
+        self.last_seen = time.time()
         with self.dieu_kien_day:
             if not self.dieu_kien_day.wait_for(lambda: bool(self.hang_day),
                                                cho_toi_da):
                 return None
             the = self.hang_day.pop(0)
+        self.last_seen = time.time()
         return the + [(0xFF0003, 0x09, 2), (0xFF0006, 0x08, so_hieu)]
 
-    def giai_goi(self, goi, cho_toi_da=30):
+    def giai_goi(self, goi, cho_toi_da=5):
         """
         Giai 1 goi tu trinh duyet -> tra ve noi dung M2 tho (da bo dem).
 
@@ -244,6 +249,7 @@ class PhienMayChu:
         """
         if len(goi) < 16:
             raise ValueError(f"goi qua ngan: {len(goi)}")
+        self.last_seen = time.time()
         ma, seq = struct.unpack(">II", goi[:8])
 
         with self.dieu_kien:
@@ -256,10 +262,12 @@ class PhienMayChu:
                 raise ValueError("8 byte dem cuoi khong phai dau cach — sai khoa")
             self.rxseq += len(goi) - 8
             self.dieu_kien.notify_all()
+        self.last_seen = time.time()
         return ma, seq, ro[:-8]
 
     def dung_goi(self, noi_dung):
         """Dong goi noi dung M2 de gui ve trinh duyet."""
+        self.last_seen = time.time()
         dau = struct.pack(">II", self.ma_phien, self.txseq)
         than = self.tx.xor(bytes(noi_dung) + DEM)
         self.txseq += len(noi_dung) + 8

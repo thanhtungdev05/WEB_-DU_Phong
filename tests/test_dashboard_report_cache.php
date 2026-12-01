@@ -52,6 +52,13 @@ cache_assert(dashboard_report_cache_read($path, 60) === $payload, 'Cache payload
 touch($path, time() - 120);
 cache_assert(dashboard_report_cache_read($path, 60) === null, 'Expired cache payloads must not be served.');
 
-unlink($path);
+$freshPath = $directory . DIRECTORY_SEPARATOR . 'report-' . str_repeat('b', 64) . '.json';
+dashboard_report_cache_write($freshPath, $payload);
+touch($path, time() - 1200);
+dashboard_report_cache_prune($directory, 16, 900);
+cache_assert(!is_file($path), 'Expired report cache files must be evicted even when below maximumFiles.');
+cache_assert(is_file($freshPath), 'Fresh report cache files must be preserved when pruning.');
+
+unlink($freshPath);
 rmdir($directory);
 echo "Dashboard report cache tests passed.\n";

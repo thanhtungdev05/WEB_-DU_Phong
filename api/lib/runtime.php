@@ -249,7 +249,10 @@ function parse_database_url_to_pdo_params(string $databaseUrl): array
     $query = [];
     parse_str((string)($parts['query'] ?? ''), $query);
     $sslmode = env_value('PGSSLMODE', (string)($query['sslmode'] ?? 'prefer'));
-    $connectTimeout = env_value('PGCONNECT_TIMEOUT', isset($query['connect_timeout']) ? (string)$query['connect_timeout'] : null);
+    $rawConnectTimeout = env_value('PGCONNECT_TIMEOUT', isset($query['connect_timeout']) ? (string)$query['connect_timeout'] : '5');
+    $connectTimeout = ($rawConnectTimeout !== null && preg_match('/^\d+$/', trim($rawConnectTimeout)) === 1 && (int)$rawConnectTimeout > 0)
+        ? trim($rawConnectTimeout)
+        : '5';
     $options = env_value('PGOPTIONS', isset($query['options']) ? (string)$query['options'] : null);
 
     return [
@@ -323,7 +326,10 @@ function create_database_connection(): PDO
         $user = env_value('PGUSER');
         $password = env_value('PGPASSWORD', '');
         $sslmode = env_value('PGSSLMODE', 'prefer');
-        $connectTimeout = env_value('PGCONNECT_TIMEOUT');
+        $rawConnectTimeout = env_value('PGCONNECT_TIMEOUT', '5');
+        $connectTimeout = ($rawConnectTimeout !== null && preg_match('/^\d+$/', trim($rawConnectTimeout)) === 1 && (int)$rawConnectTimeout > 0)
+            ? trim($rawConnectTimeout)
+            : '5';
         $options = env_value('PGOPTIONS');
 
         if (!$dbname || !$user) {

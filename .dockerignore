@@ -9,6 +9,7 @@ __pycache__
 vendor
 scratch
 sim_state.json
+simulators/sim_be12000/src/state/user-*.json
 *.log
 *.tmp
 *.bak

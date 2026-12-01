@@ -111,17 +111,29 @@ function dashboard_report_cache_write(string $path, array $payload): void
     }
 }
 
-function dashboard_report_cache_prune(string $directory, int $maximumFiles): void
+function dashboard_report_cache_prune(string $directory, int $maximumFiles, int $maximumAgeSeconds = 900): void
 {
     $paths = glob($directory . DIRECTORY_SEPARATOR . 'report-*.json') ?: [];
-    if (count($paths) > $maximumFiles) {
-        $mtimes = [];
-        foreach ($paths as $path) {
-            $mtimes[$path] = @filemtime($path) ?: 0;
+    $expireBefore = $maximumAgeSeconds > 0 ? time() - $maximumAgeSeconds : null;
+    $remaining = [];
+    foreach ($paths as $path) {
+        if (preg_match('/^report-[a-f0-9]{64}\.json$/D', basename($path)) !== 1 || !is_file($path)) {
+            continue;
         }
-        arsort($mtimes, SORT_NUMERIC);
-        foreach (array_slice(array_keys($mtimes), $maximumFiles) as $path) {
-            if (preg_match('/^report-[a-f0-9]{64}\.json$/D', basename($path)) && is_file($path)) {
+        $mtime = @filemtime($path);
+        if ($expireBefore !== null && is_int($mtime) && $mtime < $expireBefore) {
+            @unlink($path);
+            if (is_file($path . '.lock')) {
+                @unlink($path . '.lock');
+            }
+            continue;
+        }
+        $remaining[$path] = is_int($mtime) ? $mtime : 0;
+    }
+    if (count($remaining) > $maximumFiles) {
+        arsort($remaining, SORT_NUMERIC);
+        foreach (array_slice(array_keys($remaining), $maximumFiles) as $path) {
+            if (is_file($path)) {
                 @unlink($path);
                 if (is_file($path . '.lock')) {
                     @unlink($path . '.lock');
@@ -210,7 +222,8 @@ function dashboard_report_cached_payload(PDO $pdo, array $query, ?int $statement
         dashboard_report_cache_write($path, $payload);
         dashboard_report_cache_prune(
             $directory,
-            env_int('DASHBOARD_REPORT_CACHE_MAX_FILES', 64, 8, 512)
+            env_int('DASHBOARD_REPORT_CACHE_MAX_FILES', 16, 4, 512),
+            env_int('DASHBOARD_REPORT_CACHE_PRUNE_AGE_SECONDS', 900, 60, 86400)
         );
     } finally {
         if (is_resource($lock)) {
