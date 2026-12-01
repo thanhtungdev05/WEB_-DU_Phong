@@ -2697,6 +2697,7 @@
       const btnIamLogout = document.getElementById('btn-iam-logout');
       if (btnIamLogout) {
         btnIamLogout.addEventListener('click', function () {
+          clearChallengeGuideSeen();
           fetch('/api/index.php/auth/logout', { method: 'POST', credentials: 'include' })
             .then(function () {
               window.location.href = '/login/index.html';
@@ -2746,12 +2747,90 @@
     return _currentUser;
   }
 
+  // ── Popup thông báo & hướng dẫn Challenge Tuần 5 (hiện 1 lần mỗi phiên đăng nhập) ──
+  const CHALLENGE_GUIDE_KEY = 'ftc_challenge_guide_seen';
+  const CHALLENGE_GUIDE_VERSION = 'w5';
+  let _challengeGuideShownMarker = null;
+
+  function sanitizeChallengeGuideMarker(userId) {
+    const cleanUser = String(userId || 'user').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 56) || 'user';
+    return CHALLENGE_GUIDE_VERSION + '_' + cleanUser;
+  }
+
+  function readChallengeGuideCookie() {
+    try {
+      if (typeof document === 'undefined') return '';
+      const cookies = String(document.cookie || '').split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const part = cookies[i].trim();
+        if (part.indexOf(CHALLENGE_GUIDE_KEY + '=') === 0) {
+          return decodeURIComponent(part.slice(CHALLENGE_GUIDE_KEY.length + 1));
+        }
+      }
+    } catch (_) { }
+    return '';
+  }
+
+  function hasSeenChallengeGuide(marker) {
+    if (_challengeGuideShownMarker === marker) return true;
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage && sessionStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) {
+        return true;
+      }
+    } catch (_) { }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage && localStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) {
+        return true;
+      }
+    } catch (_) { }
+    return readChallengeGuideCookie() === marker;
+  }
+
+  function markChallengeGuideSeen(marker) {
+    _challengeGuideShownMarker = marker;
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        sessionStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
+      }
+    } catch (_) { }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
+      }
+    } catch (_) { }
+    try {
+      if (typeof document !== 'undefined') {
+        document.cookie = CHALLENGE_GUIDE_KEY + '=' + encodeURIComponent(marker) + '; path=/; SameSite=Lax';
+      }
+    } catch (_) { }
+  }
+
+  function clearChallengeGuideSeen() {
+    _challengeGuideShownMarker = null;
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        sessionStorage.removeItem(CHALLENGE_GUIDE_KEY);
+      }
+    } catch (_) { }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.removeItem(CHALLENGE_GUIDE_KEY);
+      }
+    } catch (_) { }
+    try {
+      if (typeof document !== 'undefined') {
+        document.cookie = CHALLENGE_GUIDE_KEY + '=; path=/; Max-Age=0; SameSite=Lax';
+      }
+    } catch (_) { }
+  }
+
   function clearSimulatorSessionStorage(iframeWin) {
     try {
       const st = iframeWin && iframeWin.sessionStorage;
       if (!st) return;
       const keepKeys = new Set([
         'ktv_client_id',
+        CHALLENGE_GUIDE_KEY,
         'ftc_consumed_iam_state'
       ]);
       const keysToRemove = [];
@@ -2761,6 +2840,166 @@
       }
       keysToRemove.forEach(function (k) { st.removeItem(k); });
     } catch (_) { }
+  }
+
+  function showChallengeGuideOnce(userId) {
+    const CHALLENGE_GUIDE_BANNER = '/assets/challenge-week5-banner.jpg?v=d9982999a98fd030';
+    const marker = sanitizeChallengeGuideMarker(userId);
+    if (hasSeenChallengeGuide(marker)) return;
+    markChallengeGuideSeen(marker);
+    if (document.getElementById('challenge-guide-modal')) return;
+
+    const previousFocus = document.activeElement;
+    const overlay = document.createElement('div');
+    overlay.id = 'challenge-guide-modal';
+    overlay.className = 'challenge-guide-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'challenge-guide-title');
+    overlay.innerHTML = `
+      <div class="challenge-guide-box">
+        <button type="button" class="challenge-guide-close" aria-label="Đóng thông báo thử thách">&times;</button>
+        <h2 id="challenge-guide-title" class="cg-sr-only">Bứt phá tay nghề - Thử thách tuần 5: Đấu trường cấu hình</h2>
+        <div class="challenge-guide-scroll">
+          <div class="challenge-guide-banner-wrap">
+            <img src="${CHALLENGE_GUIDE_BANNER}" alt="Thử thách tuần 5 - Đấu trường cấu hình (Từ 1/12 đến 23:59 ngày 06/12)" width="1024" height="512" class="challenge-guide-banner">
+          </div>
+          <div class="challenge-guide-body">
+            <div class="cg-highlights">
+              <div class="cg-card cg-card-blue">
+                <div class="cg-card-head">THỜI GIAN</div>
+                <div class="cg-card-val">Từ ngày <strong>01/12</strong> tới <strong>23:59 06/12</strong></div>
+              </div>
+              <div class="cg-card cg-card-blue">
+                <div class="cg-card-head">NỀN TẢNG THI</div>
+                <div class="cg-card-val"><strong>Web Giả lập thiết bị</strong></div>
+              </div>
+              <div class="cg-card cg-card-gold">
+                <div class="cg-card-head">GIẢI THƯỞNG</div>
+                <div class="cg-card-val">Top 30 KTV điểm cao nhất:<br><span class="cg-prize-pill">100 gold/giải</span></div>
+              </div>
+            </div>
+
+            <div class="cg-section cg-steps-section">
+              <div class="cg-section-title">CÁC BƯỚC THỰC HIỆN</div>
+              <div class="cg-steps-grid">
+                <div class="cg-step">
+                  <span class="cg-step-num">Bước 1</span>
+                  <span class="cg-step-text">Truy cập <strong>MOBIX</strong> – Chọn <strong>“Tiện ích”</strong>.</span>
+                </div>
+                <div class="cg-step">
+                  <span class="cg-step-num">Bước 2</span>
+                  <span class="cg-step-text">Chọn <strong>Giả lập thiết bị</strong> tại mục <strong>“Diễn đàn”</strong>.</span>
+                </div>
+                <div class="cg-step">
+                  <span class="cg-step-num">Bước 3</span>
+                  <span class="cg-step-text">Thực hiện <strong>đăng nhập</strong>.</span>
+                </div>
+                <div class="cg-step cg-step-highlight">
+                  <span class="cg-step-num">Bước 4</span>
+                  <span class="cg-step-text">Chọn thiết bị <strong>“Router MikroTik”</strong>.</span>
+                </div>
+                <div class="cg-step cg-step-highlight">
+                  <span class="cg-step-num">Bước 5</span>
+                  <span class="cg-step-text">Làm <strong>6 bài cấu hình</strong> ở chế độ <strong>Thực hành</strong>.</span>
+                </div>
+              </div>
+              <div class="cg-note">
+                <span class="cg-note-badge">Lưu ý</span>
+                <span>Với KTV đăng nhập lần đầu tiên vui lòng thực hiện các bước theo hệ thống hướng dẫn để xác minh tài khoản.</span>
+              </div>
+            </div>
+
+            <div class="cg-rules-grid">
+              <div class="cg-rule-card">
+                <div class="cg-rule-head">GHI NHẬN HOÀN THÀNH KHI</div>
+                <ul class="cg-rule-list">
+                  <li class="cg-rule-item">
+                    <span class="cg-icon cg-icon-pass" aria-hidden="true">✓</span>
+                    <span>KTV thực hiện đầy đủ yêu cầu của bài thi.</span>
+                  </li>
+                  <li class="cg-rule-item">
+                    <span class="cg-icon cg-icon-pass" aria-hidden="true">✓</span>
+                    <span>KTV nộp bài trên hệ thống và không bị báo lỗi.</span>
+                  </li>
+                  <li class="cg-rule-item cg-rule-warn">
+                    <span class="cg-icon cg-icon-fail" aria-hidden="true">✕</span>
+                    <span>Trường hợp hệ thống báo lỗi sau khi nộp bài, bài thi được xác định là <strong>CHƯA HOÀN THÀNH</strong> và KTV cần làm lại bài.</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="cg-rule-card">
+                <div class="cg-rule-head">NGUYÊN TẮC CHẤM ĐIỂM VÀ XẾP HẠNG</div>
+                <ul class="cg-rule-list">
+                  <li class="cg-rule-item">
+                    <span class="cg-icon cg-icon-dot" aria-hidden="true">•</span>
+                    <span>Thử thách gồm <strong>06 bài thi</strong>, tổng điểm tối đa <strong>100 điểm</strong>.</span>
+                  </li>
+                  <li class="cg-rule-item">
+                    <span class="cg-icon cg-icon-dot" aria-hidden="true">•</span>
+                    <span><strong>Được ghi nhận xét giải:</strong> Hoàn thành và nhận điểm đầy đủ cả <strong>6 bài thi</strong>.</span>
+                  </li>
+                  <li class="cg-rule-item">
+                    <span class="cg-icon cg-icon-dot" aria-hidden="true">•</span>
+                    <span><strong>Xếp hạng Top 30:</strong> KTV có điểm cao nhất. Trường hợp bằng điểm, xét <strong>thời gian hoàn thành</strong> để xác định thứ hạng.</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="challenge-guide-actions">
+          <button type="button" class="challenge-guide-ok">Đã hiểu, bắt đầu</button>
+        </div>
+      </div>`;
+
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        try { previousFocus.focus(); } catch (_) { }
+      }
+    }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    overlay.querySelector('.challenge-guide-close').addEventListener('click', close);
+    overlay.querySelector('.challenge-guide-ok').addEventListener('click', function () {
+      // Chuyển thẳng vào thiết bị Router MikroTik (không đổi nếu đang làm bài dở và người dùng từ chối rời đi).
+      const target = 'mikrotik_hexs';
+      const alreadyThere = normalizeDeviceId(currentDeviceId) === target;
+      if (!alreadyThere && confirmLeavePracticeSession()) {
+        if (practiceScreen && practiceScreen.classList.contains('visible')) backToLesson();
+        selectDevice(target);
+        // Danh mục thiết bị có thể chưa tải xong: thử lại ngắn nếu chưa chuyển được.
+        let retries = 20;
+        const timer = setInterval(function () {
+          if (normalizeDeviceId(currentDeviceId) === target || --retries <= 0) {
+            clearInterval(timer);
+            return;
+          }
+          selectDevice(target);
+        }, 500);
+      }
+      close();
+    });
+    document.addEventListener('keydown', onKey);
+    // portal.html dùng viewport cố định 1280px nên trên điện thoại trang bị thu nhỏ.
+    // Tính hệ số bù để nút/chữ của popup vẫn đủ lớn (~44px+) và nội dung đọc rõ trên màn hình nhỏ.
+    const screenObj = (typeof window !== 'undefined' && window.screen) ? window.screen : null;
+    const innerW = (typeof window !== 'undefined' && typeof window.innerWidth === 'number') ? window.innerWidth : 0;
+    const deviceWidth = (screenObj && (screenObj.width || screenObj.height))
+      ? Math.min(screenObj.width || 0, screenObj.height || 0)
+      : innerW;
+    const isTouchPhone = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (isTouchPhone && deviceWidth > 0 && deviceWidth <= 820) {
+      const boost = Math.max(1, innerW / deviceWidth);
+      overlay.classList.add('is-mobile');
+      overlay.style.setProperty('--cg-boost', boost.toFixed(2));
+    }
+    document.body.appendChild(overlay);
+    overlay.querySelector('.challenge-guide-ok').focus();
   }
 
   function requestCurrentUserSession() {
@@ -2980,6 +3219,7 @@
           btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
         }
         startSessionHeartbeat();
+        showChallengeGuideOnce(user.technician_id);
         return loadCatalogWithOfflineFallback().then(function () {
           return _guestGuideMode ? null : user;
         });
