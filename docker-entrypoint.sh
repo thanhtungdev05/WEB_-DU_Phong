@@ -97,7 +97,7 @@ start_php_server() {
         -d upload_max_filesize=30M \
         -d memory_limit="${PHP_MEMORY_LIMIT:-192M}" \
         -d max_execution_time="${PHP_MAX_EXECUTION_TIME:-60}" \
-        -d opcache.enable_cli=1 \
+        -d opcache.enable_cli="${PHP_OPCACHE_ENABLE_CLI:-0}" \
         -d opcache.memory_consumption=32 \
         -d opcache.max_accelerated_files=4000 \
         -d opcache.validate_timestamps="${PHP_OPCACHE_VALIDATE_TIMESTAMPS:-0}" \
@@ -154,6 +154,7 @@ if [ -n "$DATABASE_URL" ] || [ -n "$PGHOST" ]; then
     fi
 fi
 
+# 4. Django Admin migrations & production WSGI server, internal-only.
 #    Default to 1 preloaded worker (4 threads) to keep 512 MB Render memory headroom.
 start_django_server() {
     DJANGO_SETTINGS_MODULE=admin_site.settings \

@@ -50,12 +50,26 @@ const portalHtml = read('portal.html');
 const portalCss = read('styles.css');
 const portalApp = read('app.js');
 
+const personalDashboardHtml = read('personal-dashboard.html');
+assert.match(
+  portalHtml,
+  /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?family=Inter:wght@300;400;500;600;700&display=swap" media="print" onload="this\.media='all'">/,
+  'portal.html must load Google Fonts non-blocking.'
+);
+assert.match(
+  personalDashboardHtml,
+  /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this\.media='all'">/,
+  'personal-dashboard.html must load Google Fonts non-blocking.'
+);
 assert.doesNotMatch(portalCss, /@import\s+url\(/, 'styles.css must not use render-blocking @import for Google Fonts.');
 const heroImgBlock = portalCss.match(/\.hero-image-wrap\s+img\s*\{[^}]*\}/);
 assert.ok(heroImgBlock, '.hero-image-wrap img rule must exist in styles.css.');
 assert.doesNotMatch(heroImgBlock[0], /min-width:\s*1100px/, '.hero-image-wrap img must not force min-width: 1100px.');
 assert.doesNotMatch(portalHtml, /devices\/ax3000hv2\/tooltips\/bai6\.js/, 'portal.html must not load removed 0-byte tooltip script.');
-assert.ok((portalHtml.match(/ defer><\/script>/g) || []).length >= 190, 'Portal device and app scripts must use defer.');
+assert.doesNotMatch(portalHtml, / defer><\/script>/, 'Portal bottom-of-body scripts must keep normal fetch priority instead of defer.');
+
+const indexHtml = read('index.html');
+assert.match(indexHtml, /#071632/, 'index.html redirect page must use dark background to avoid blank white flash.');
 
 assert.match(portalApp, /function startLearningCatalogPrefetch\(\)/, 'Portal must prefetch learning catalog in parallel with auth session.');
 assert.match(
@@ -75,8 +89,8 @@ const dashboardApp = read('dashboard-authen/js/app.js');
 const systemMonitor = read('dashboard-authen/js/system_monitor.js');
 const apiPhp = read('api/index.php');
 
-assert.match(dashboardHtml, /<script src="js\/app\.js\?v=[a-f0-9]{16}" defer><\/script>/, 'Dashboard app.js must be deferred.');
-assert.match(dashboardHtml, /<script src="js\/system_monitor\.js\?v=[a-f0-9]{16}" defer><\/script>/, 'Dashboard system_monitor.js must be deferred.');
+assert.match(dashboardHtml, /<script src="js\/app\.js\?v=[a-f0-9]{16}"><\/script>/, 'Dashboard app.js must keep normal fetch priority at bottom of body.');
+assert.match(dashboardHtml, /<script src="js\/system_monitor\.js\?v=[a-f0-9]{16}"><\/script>/, 'Dashboard system_monitor.js must keep normal fetch priority at bottom of body.');
 assert.match(apiPhp, /\$summaryOnly = isset\(\$_GET\['summary'\]\)/, '/roster/regions must support ?summary=1 compact payload.');
 assert.match(dashboardApp, /summary:\s*'1'/, 'fetchAndBuildRegionCatalog() must request compact summary=1 payload.');
 assert.match(dashboardApp, /REGION_SUMMARY_CACHE_KEY/, 'fetchAndBuildRegionCatalog() must cache summary by dashboard version.');

@@ -426,7 +426,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
     server_version = 'FTC'
     sys_version = ''
     protocol_version = 'HTTP/1.1'
-    timeout = 15
+    timeout = 75
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)

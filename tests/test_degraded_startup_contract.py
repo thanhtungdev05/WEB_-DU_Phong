@@ -53,7 +53,7 @@ class DegradedStartupContractTests(unittest.TestCase):
         self.assertNotIn('unzip', final_stage)
 
     def test_entrypoint_enables_php_opcache_and_bounded_gunicorn_workers(self):
-        self.assertIn('opcache.enable_cli=1', self.entrypoint)
+        self.assertIn('opcache.enable_cli="${PHP_OPCACHE_ENABLE_CLI:-0}"', self.entrypoint)
         self.assertIn('memory_limit="${PHP_MEMORY_LIMIT:-192M}"', self.entrypoint)
         self.assertIn('--workers "${DJANGO_WORKERS:-1}"', self.entrypoint)
         self.assertIn('--preload', self.entrypoint)

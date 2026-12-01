@@ -463,7 +463,7 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertEqual(handler.detect_simulator(), 'sim_mikrotik_hexs')
 
     def test_dispatcher_timeout_and_no_ktv_cookie_on_health_or_api(self):
-        self.assertEqual(run_all.MasterDispatcher.timeout, 15)
+        self.assertEqual(run_all.MasterDispatcher.timeout, 75)
         status, headers, _ = self.request('/health/live')
         normalized = {k.lower(): v for k, v in headers.items()}
         self.assertEqual(status, 200)
