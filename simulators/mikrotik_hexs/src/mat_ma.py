@@ -27,6 +27,15 @@ import hashlib
 import struct
 import time
 
+try:
+    from cryptography.hazmat.primitives.asymmetric.x25519 import (
+        X25519PrivateKey as _X25519PrivateKey,
+        X25519PublicKey as _X25519PublicKey,
+    )
+except Exception:  # pragma: no cover - fallback to pure-Python RFC 7748 ladder
+    _X25519PrivateKey = None
+    _X25519PublicKey = None
+
 # --------------------------------------------------------------------------
 # RC4 — ban sao 1-1 cua class RC4 trong master-min.js (~offset 4264)
 # Diem KHAC RC4 chuan: sau khi nap khoa co vong lam nong 768 buoc.
@@ -137,11 +146,26 @@ _NEN = (9).to_bytes(32, "little")
 
 def khoa_cong(khoa_rieng):
     """Khoa cong tu khoa rieng, THU TU BYTE KIEU MIKROTIK."""
+    if _X25519PrivateKey is not None:
+        try:
+            priv = _X25519PrivateKey.from_private_bytes(bytes(khoa_rieng)[::-1])
+            return priv.public_key().public_bytes_raw()[::-1]
+        except ValueError:
+            pass
     return _nhan_thang(bytes(khoa_rieng)[::-1], _NEN)[::-1]
 
 
 def bi_mat_chung(khoa_rieng, khoa_cong_doi_phuong):
     """Bi mat chung, ca vao lan ra deu THU TU BYTE KIEU MIKROTIK."""
+    if _X25519PrivateKey is not None and _X25519PublicKey is not None:
+        try:
+            priv = _X25519PrivateKey.from_private_bytes(bytes(khoa_rieng)[::-1])
+            pub_le = bytearray(bytes(khoa_cong_doi_phuong)[::-1])
+            pub_le[31] &= 127
+            pub = _X25519PublicKey.from_public_bytes(bytes(pub_le))
+            return priv.exchange(pub)[::-1]
+        except ValueError:
+            pass
     return _nhan_thang(bytes(khoa_rieng)[::-1],
                        bytes(khoa_cong_doi_phuong)[::-1])[::-1]
 
@@ -188,7 +212,7 @@ DEM = b" " * 8          # this.padding trong ma goc: dung 8 dau cach
 
 
 class PhienMayChu:
-    def __init__(self, ma_phien, khoa_rieng, khoa_cong_khach):
+    def __init__(self, ma_phien, khoa_rieng, khoa_cong_khach, client_key=None):
         import threading
         # RC4 la mat ma DONG — phai giai ma theo DUNG THU TU trinh duyet da
         # ma hoa, KHONG phai thu tu goi den. Trinh duyet gui nhieu yeu cau
@@ -199,6 +223,7 @@ class PhienMayChu:
         self.dieu_kien = threading.Condition()
         self.khoa_gui = threading.Lock()
         self.ma_phien = ma_phien
+        self.client_key = client_key
         master = bi_mat_chung(khoa_rieng, khoa_cong_khach)
         self.rx = RC4(dan_xuat_khoa(master, False, True))   # nhan tu trinh duyet
         self.tx = RC4(dan_xuat_khoa(master, True, True))    # gui ve trinh duyet

@@ -560,11 +560,51 @@ class SimulatorSessionIsolationTests(unittest.TestCase):
         finally:
             sys.argv = _orig_argv
 
-        # 1. MikroTik long-poll & packet-wait bounds
+        # 1. MikroTik long-poll & packet-wait bounds (client-paced 40ms, unpaced <= 1.5s)
         sig = inspect.signature(mk_mat_ma.PhienMayChu.giai_goi)
         self.assertEqual(sig.parameters["cho_toi_da"].default, 5)
-        self.assertIn("ph.lay_goi_day(10, so_hieu)", inspect.getsource(mk_srv.H.do_POST))
+        post_src = inspect.getsource(mk_srv.H.do_POST)
+        self.assertIn('self.headers.get("X-Mk-Paced") == "1"', post_src)
+        self.assertIn("ph.lay_goi_day(cho_day, so_hieu)", post_src)
+        self.assertNotIn("ph.lay_goi_day(10, so_hieu)", post_src)
         self.assertLessEqual(mk_srv._KHO_TTL_SECONDS, 3600)
+        self.assertGreaterEqual(mk_srv._KHO_MAX_SESSIONS, 1500)
+        self.assertGreaterEqual(mk_srv._PHIEN_MAX_SESSIONS, 1500)
+
+        # 1b. Native X25519 parity + cross-KTV live push isolation in MikroTik
+        for _ in range(10):
+            priv = os.urandom(32)
+            peer = bytearray(os.urandom(32))
+            peer[0] |= 0x80  # MSB in MikroTik big-endian == bit 255 in little-endian u
+            self.assertEqual(
+                mk_mat_ma.khoa_cong(priv),
+                mk_mat_ma._nhan_thang(priv[::-1], mk_mat_ma._NEN)[::-1],
+            )
+            self.assertEqual(
+                mk_mat_ma.bi_mat_chung(priv, bytes(peer)),
+                mk_mat_ma._nhan_thang(priv[::-1], bytes(peer)[::-1])[::-1],
+            )
+
+        ph_a1 = mk_mat_ma.PhienMayChu(9001, os.urandom(32), os.urandom(32), client_key="cookie:ktv:A")
+        ph_a2 = mk_mat_ma.PhienMayChu(9002, os.urandom(32), os.urandom(32), client_key="cookie:ktv:A")
+        ph_b1 = mk_mat_ma.PhienMayChu(9003, os.urandom(32), os.urandom(32), client_key="cookie:ktv:B")
+        ph_a1.dang_ky.add((24, 1))
+        ph_a2.dang_ky.add((24, 1))
+        ph_b1.dang_ky.add((24, 1))
+        with mk_srv._khoa:
+            mk_srv._phien[9001] = ph_a1
+            mk_srv._phien[9002] = ph_a2
+            mk_srv._phien[9003] = ph_b1
+        try:
+            mk_srv._KHO_CONTEXT.key = "cookie:ktv:A"
+            mk_srv._day_cho_cac_phien((24, 1), {0x0C: (0x21, b"RTR-A")}, tru_phien=9001)
+            self.assertEqual(len(ph_a1.hang_day), 0)
+            self.assertEqual(len(ph_a2.hang_day), 1, "Same KTV second tab must receive live push")
+            self.assertEqual(len(ph_b1.hang_day), 0, "Different KTV must NEVER receive another KTV's live push")
+        finally:
+            with mk_srv._khoa:
+                for sid in (9001, 9002, 9003):
+                    mk_srv._phien.pop(sid, None)
 
         # 2. sim_be12000 memory-only KTV session creates no user-*.json on disk
         be12_handler = be12_srv.Handler.__new__(be12_srv.Handler)

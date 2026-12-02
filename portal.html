@@ -36,18 +36,20 @@
       } catch (e) { }
 
       try {
-        var cid = sessionStorage.getItem('ktv_client_id') || localStorage.getItem('ktv_client_id');
-        if (!cid) {
+        var cid = window._ktvClientId || '';
+        if (!cid) { try { cid = sessionStorage.getItem('ktv_client_id') || ''; } catch (e) { } }
+        if (!cid) { try { cid = localStorage.getItem('ktv_client_id') || ''; } catch (e) { } }
+        if (!cid && document.cookie) {
           var m = document.cookie.match(/(?:^|;\s*)ktv_client_id=([^;]+)/);
           if (m) cid = m[1];
         }
         if (!cid) {
           cid = 'ktv_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10);
         }
+        window._ktvClientId = cid;
         try { sessionStorage.setItem('ktv_client_id', cid); } catch (e) { }
         try { localStorage.setItem('ktv_client_id', cid); } catch (e) { }
-        document.cookie = 'ktv_client_id=' + cid + '; Max-Age=86400; Path=/; SameSite=Lax';
-        window._ktvClientId = cid;
+        try { document.cookie = 'ktv_client_id=' + cid + '; Max-Age=86400; Path=/; SameSite=Lax'; } catch (e) { }
       } catch (e) { }
 
       // Chặn các lỗi Uncaught Promise do Extension bên ngoài (content.js) inject vào console
@@ -641,7 +643,7 @@
 
   <script src="devices/index.js?v=8d805151246db7d9"></script>
   <script src="data.js?v=fcd4ab3f5c1cc956"></script>
-  <script src="app.js?v=e89a61af961c1167"></script>
+  <script src="app.js?v=49a88c2aa4f9d1b7"></script>
 
 </body>
 

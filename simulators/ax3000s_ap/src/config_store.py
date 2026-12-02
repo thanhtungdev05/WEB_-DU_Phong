@@ -1827,8 +1827,8 @@ _USER_STORES: dict[str, ConfigStore] = {}
 _USER_LAST_SEEN: dict[str, float] = {}
 _STORE_LOCK = threading.RLock()
 _STORE_CTX = threading.local()
-_MAX_SESSIONS = 10000
-_SESSION_TTL_SEC = 14400
+_MAX_SESSIONS = max(10, int(os.environ.get("FTC_SIM_MAX_SESSIONS", "100") or 100))
+_SESSION_TTL_SEC = max(60, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
 
 
 def bind_user(user_key: str | None) -> None:
@@ -1839,7 +1839,7 @@ def current_user_key() -> str:
     return getattr(_STORE_CTX, "key", "default")
 
 
-def _gc_user_stores_unlocked(now: float) -> None:
+def _gc_user_stores_unlocked(now: float, reserve_slot: bool = False) -> None:
     expired = [
         k for k, ts in _USER_LAST_SEEN.items()
         if k != "default" and (now - ts) > _SESSION_TTL_SEC
@@ -1847,12 +1847,13 @@ def _gc_user_stores_unlocked(now: float) -> None:
     for k in expired:
         _USER_STORES.pop(k, None)
         _USER_LAST_SEEN.pop(k, None)
-    if len(_USER_STORES) > _MAX_SESSIONS:
+    limit = max(1, _MAX_SESSIONS - (1 if reserve_slot else 0))
+    if len(_USER_STORES) > limit:
         oldest = sorted(
             ((ts, k) for k, ts in _USER_LAST_SEEN.items() if k != "default"),
             key=lambda item: item[0],
         )
-        excess = len(_USER_STORES) - _MAX_SESSIONS
+        excess = len(_USER_STORES) - limit
         for _, k in oldest[:excess]:
             _USER_STORES.pop(k, None)
             _USER_LAST_SEEN.pop(k, None)
@@ -1865,7 +1866,7 @@ def get_user_store(user_key: str | None = None) -> ConfigStore:
         store = _USER_STORES.get(key)
         if store is None:
             if len(_USER_STORES) >= _MAX_SESSIONS:
-                _gc_user_stores_unlocked(now)
+                _gc_user_stores_unlocked(now, reserve_slot=True)
             if key == "default":
                 store = ConfigStore(path=STATE_PATH, persist=True)
             else:

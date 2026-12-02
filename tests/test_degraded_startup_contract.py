@@ -54,6 +54,11 @@ class DegradedStartupContractTests(unittest.TestCase):
 
     def test_entrypoint_enables_php_opcache_and_bounded_gunicorn_workers(self):
         self.assertIn('opcache.enable_cli="${PHP_OPCACHE_ENABLE_CLI:-0}"', self.entrypoint)
+        self.assertIn('PHP_CLI_SERVER_WORKERS="${PHP_API_WORKERS:-4}"', self.entrypoint)
+        self.assertIn('DJANGO_LAZY_START="${DJANGO_LAZY_START:-1}"', self.entrypoint)
+        self.assertIn('FTC_SIM_LIGHT_MAX_SESSIONS="${FTC_SIM_LIGHT_MAX_SESSIONS:-1500}"', self.entrypoint)
+        self.assertIn('FTC_SIM_MAX_SESSIONS="${FTC_SIM_MAX_SESSIONS:-100}"', self.entrypoint)
+        self.assertIn('FTC_SIM_SESSION_TTL="${FTC_SIM_SESSION_TTL:-1800}"', self.entrypoint)
         self.assertIn('memory_limit="${PHP_MEMORY_LIMIT:-192M}"', self.entrypoint)
         self.assertIn('--workers "${DJANGO_WORKERS:-1}"', self.entrypoint)
         self.assertIn('--preload', self.entrypoint)

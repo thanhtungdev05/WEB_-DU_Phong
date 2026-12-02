@@ -24,6 +24,7 @@ TRANG THAI HIEN TAI: phat lai khung tra loi THAT da thu tu thiet bi
 (src/du_lieu_goc/), chi thay lai id phien va so hieu yeu cau. Day la MUC 3
 (dung hop dong giao tiep). Muc 4 (kho cau hinh) se noi o GD4.
 """
+import gzip
 import os
 import struct
 import sys
@@ -99,8 +100,18 @@ _KHO_LOCK = threading.RLock()
 _KHO_THEO_KTV = {}
 _KHO_LAST_SEEN = {}
 _KHO_CONTEXT = threading.local()
-_KHO_TTL_SECONDS = 3600
-_KHO_MAX_SESSIONS = 300
+_KHO_TTL_SECONDS = max(60, int(os.environ.get("FTC_SIM_SESSION_TTL", "3600") or 3600))
+_KHO_MAX_SESSIONS = max(
+    50,
+    int(
+        os.environ.get(
+            "FTC_MIKROTIK_MAX_SESSIONS",
+            os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS", "1500"),
+        )
+        or 1500
+    ),
+)
+_PHIEN_MAX_SESSIONS = _KHO_MAX_SESSIONS
 
 
 def _kho_cua_ktv(key):
@@ -162,6 +173,11 @@ MIME = {
     ".png": "image/png", ".svg": "image/svg+xml", ".gif": "image/gif",
     ".jg": "text/plain", ".ttf": "font/ttf",
 }
+_COMPRESSIBLE_MIMES = {
+    "text/html", "application/javascript", "text/css", "text/plain", "image/svg+xml",
+}
+_WWW_CACHE_LOCK = threading.Lock()
+_WWW_STATIC_CACHE = {}  # p -> (raw_bytes, gzip_bytes_or_none, kieu)
 
 NHAT_KY = os.path.join(_HERE, "nhat_ky.log")
 _khoa_ky = threading.Lock()
@@ -183,6 +199,7 @@ def _ghi(dong):
 _khoa = threading.Lock()
 _phien = {}          # id -> PhienMayChu
 _id_ke_tiep = [7]    # thiet bi that cap id nho tang dan; bat dau tu 7
+_lan_quet_phien_cuoi = [0.0]
 
 
 def _nap_du_lieu():
@@ -1188,10 +1205,14 @@ def _day_cho_cac_phien(duong_dan, truong, tru_phien=None):
     if not truong:
         return
     dd = tuple(duong_dan)
+    nguon_key = getattr(_KHO_CONTEXT, "key", "anonymous")
     with _khoa:
         cac = list(_phien.items())
     for ma, p in cac:
         if ma == tru_phien or dd not in p.dang_ky:
+            continue
+        ph_key = getattr(p, "client_key", None)
+        if ph_key is not None and ph_key != nguon_key:
             continue
         p.them_goi_day([(T_PHIEN, 0x88, [ma]),
                         (T_DUONG_DAN, 0x88, list(dd))]
@@ -1411,13 +1432,24 @@ class H(BaseHTTPRequestHandler):
     sys_version = ""
 
     # ---------------------------------------------------------------- tinh
-    def _tra(self, ma, than, kieu="text/html"):
+    def _tra(self, ma, than, kieu="text/html", than_gzip=None):
+        gui = than
+        da_nen = False
+        if than_gzip is not None:
+            chap_nhan = (self.headers.get("Accept-Encoding", "") or "").lower()
+            if "gzip" in chap_nhan and "gzip;q=0" not in chap_nhan.replace(" ", ""):
+                gui = than_gzip
+                da_nen = True
         self.send_response(ma)
         self.send_header("Content-Type", kieu)
-        self.send_header("Content-Length", str(len(than)))
+        if da_nen:
+            self.send_header("Content-Encoding", "gzip")
+        if than_gzip is not None:
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(gui)))
         self.end_headers()
         try:
-            self.wfile.write(than)
+            self.wfile.write(gui)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -1575,22 +1607,59 @@ class H(BaseHTTPRequestHandler):
             _ghi(f"[tep] xin tep {ten_tep!r} -> 404 (khong co, SPA van chay tiep)")
             return self._tra(404, b"", "text/plain")
 
+        cached_entry = _WWW_STATIC_CACHE.get(p)
+        if cached_entry is not None:
+            raw, raw_gz, kieu = cached_entry
+            return self._tra(200, raw, kieu, than_gzip=raw_gz)
+
         duong_dan = os.path.normpath(os.path.join(WWW, p.lstrip("/")))
         if not duong_dan.startswith(WWW) or not os.path.isfile(duong_dan):
             return self._tra(404, b"404 Not Found", "text/plain")
         kieu = MIME.get(os.path.splitext(duong_dan)[1], "application/octet-stream")
         with open(duong_dan, "rb") as f:
             raw = f.read()
-        if p == "/webfig/index.html":
+        if p == "/index.html":
+            login_guard = (
+                b'<script>(function(){try{'
+                b'var mem={};var ok=false;'
+                b'try{if(window.sessionStorage){window.sessionStorage.getItem("__t");ok=true;}}catch(_e){ok=false;}'
+                b'if(!ok){try{Object.defineProperty(window,"sessionStorage",{configurable:true,value:{'
+                b'getItem:function(k){return Object.prototype.hasOwnProperty.call(mem,k)?mem[k]:null;},'
+                b'setItem:function(k,v){mem[k]=String(v);},'
+                b'removeItem:function(k){delete mem[k];},'
+                b'clear:function(){mem={};}'
+                b'}});}catch(_e2){}}'
+                b'document.addEventListener("submit",function(ev){try{'
+                b'var f=ev.target;if(f&&f.id==="login"){'
+                b'var u=document.getElementById("name"),pw=document.getElementById("password");'
+                b'if(u&&pw){window.name="login="+u.value+"|"+pw.value;}'
+                b'}}catch(_s){}},true);'
+                b'}catch(_err){}})();</script>\n'
+            )
+            raw = raw.replace(
+                b'<script src="script.js"></script>',
+                login_guard + b'<script src="script.js"></script>',
+                1,
+            )
+        elif p == "/webfig/index.html":
             raw = raw.replace(
                 b'if (location.pathname.endsWith("/webfig")) location.href = "/webfig/";',
                 b'if (location.pathname.endsWith("/webfig")) location.replace(location.pathname + "/" + location.search + location.hash);',
             )
             webfig_guard = (
                 b'\n<script>(function(){try{'
-                b'var st=window.sessionStorage;'
-                b'if(st&&location.search.indexOf("autologin=1")!==-1&&!st.getItem("name")){'
-                b'st.setItem("name","admin");st.setItem("password","admin");}'
+                b'var mem={};var st=null;'
+                b'try{st=window.sessionStorage;if(st)st.getItem("__t");}catch(_se){st=null;}'
+                b'if(!st){st={getItem:function(k){return Object.prototype.hasOwnProperty.call(mem,k)?mem[k]:null;},'
+                b'setItem:function(k,v){mem[k]=String(v);},removeItem:function(k){delete mem[k];},clear:function(){mem={};}};'
+                b'try{Object.defineProperty(window,"sessionStorage",{configurable:true,value:st});}catch(_d){}}'
+                b'try{var initU=st.getItem("name"),initP=st.getItem("password");'
+                b'if(initU!=null&&initP!=null){window._ftcMkUser=initU;window._ftcMkPass=initP;}'
+                b'else if(window.name&&window.name.indexOf("login=")===0){'
+                b'var parts=window.name.slice(6).split("|");if(parts.length>=2){window._ftcMkUser=parts[0];window._ftcMkPass=parts.slice(1).join("|");}}'
+                b'}catch(_i){}'
+                b'if(location.search.indexOf("autologin=1")!==-1&&!st.getItem("name")){'
+                b'try{st.setItem("name","admin");st.setItem("password","admin");window._ftcMkUser="admin";window._ftcMkPass="admin";}catch(_a0){}}'
                 b'var sp=window.Storage&&window.Storage.prototype;'
                 b'var mkSafeClear=function(orig){return function(){'
                 b'var tgt=(this&&typeof this.getItem==="function")?this:st;'
@@ -1605,27 +1674,59 @@ class H(BaseHTTPRequestHandler):
                 b'var origProtoClear=sp.clear;sp._ftcMkSafeClear=true;sp.clear=mkSafeClear(origProtoClear);}'
                 b'if(st&&!st._ftcMkSafeClear){'
                 b'try{var origClear=st.clear.bind(st);st._ftcMkSafeClear=true;st.clear=mkSafeClear(origClear);}catch(_e3){}}'
+                b'window._ftcMkWebfigTpl="<!doctype html><html lang=en><meta charset=\\"utf-8\\"><title>WebFig</title><div id=\\"startup\\"><h1 id=\\"startup_progress\\">Connecting</h1></div><div id=\\"page\\"></div></html>";'
+                b'window._ftcMkStaticCache=window._ftcMkStaticCache||{};'
                 b'if(typeof window.fetch==="function"&&!window._ftcMkFetchPatched){'
                 b'window._ftcMkFetchPatched=true;var origFetch=window.fetch.bind(window);'
+                b'var fetchTextCached=function(pathKey,rawInput,rawInit){'
+                b'var c=window._ftcMkStaticCache;if(c[pathKey])return c[pathKey].then(function(txt){return new Response(txt,{status:200,headers:{"Content-Type":"text/plain"}});});'
+                b'var loadOnce=function(attempt){return origFetch(rawInput,rawInit).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.text();}).catch(function(err){'
+                b'if(attempt<1)return new Promise(function(res){setTimeout(res,350);}).then(function(){return loadOnce(attempt+1);});'
+                b'delete c[pathKey];throw err;});};'
+                b'c[pathKey]=loadOnce(0);'
+                b'if(pathKey==="/webfig/list"){c[pathKey].then(function(listTxt){try{'
+                b'var re=/unique:\\s*"([^"]+\\.jg)"/g,m;while((m=re.exec(listTxt))!==null){var jgPath="/webfig/"+m[1];if(!c[jgPath])fetchTextCached(jgPath,jgPath);}'
+                b'}catch(_pf){}}).catch(function(){});}'
+                b'return c[pathKey].then(function(txt){return new Response(txt,{status:200,headers:{"Content-Type":"text/plain"}});});};'
                 b'window.fetch=function(input,init){'
                 b'var u=(typeof input==="string")?input:((input&&input.url)||"");'
                 b'var pathOnly=String(u).split("?",1)[0];'
                 b'var isWebfigFetch=(pathOnly==="/webfig"||pathOnly==="/webfig/");'
-                b'if(!isWebfigFetch)return origFetch(input,init);'
-                b'var opts=init?Object.assign({},init):{};var timer=null;'
-                b'if(!opts.signal&&typeof AbortController==="function"){'
-                b'var ctrl=new AbortController();opts.signal=ctrl.signal;'
-                b'timer=setTimeout(function(){try{ctrl.abort();}catch(_a){}},8000);}'
-                b'return origFetch(input,opts).then(function(resp){'
-                b'if(timer)clearTimeout(timer);'
-                b'if(resp&&resp.ok){try{resp.clone().text().then(function(txt){'
-                b'if(txt&&txt.indexOf("startup_progress")!==-1)window._ftcMkWebfigTpl=txt;'
-                b'}).catch(function(){});}catch(_c){}}return resp;'
-                b'}).catch(function(err){'
-                b'if(timer)clearTimeout(timer);'
-                b'if(window._ftcMkWebfigTpl&&typeof Response==="function"){'
-                b'return new Response(window._ftcMkWebfigTpl,{status:200,headers:{"Content-Type":"text/html"}});}'
-                b'throw err;});};}'
+                b'if(isWebfigFetch&&window._ftcMkWebfigTpl&&typeof Response==="function"){'
+                b'return Promise.resolve(new Response(window._ftcMkWebfigTpl,{status:200,headers:{"Content-Type":"text/html"}}));}'
+                b'if(typeof Response==="function"&&(pathOnly==="/webfig/list"||(pathOnly.indexOf("/webfig/")===0&&pathOnly.slice(-3)===".jg"))){'
+                b'return fetchTextCached(pathOnly,input,init);}'
+                b'return origFetch(input,init);};}'
+                b'if(window.XMLHttpRequest&&!window.XMLHttpRequest.prototype._ftcMkPaced){'
+                b'var xp=window.XMLHttpRequest.prototype;xp._ftcMkPaced=true;'
+                b'var xo=xp.open,xs=xp.send;'
+                b'xp.open=function(m,u){this._ftcIsJsproxy=(typeof u==="string"&&u.indexOf("/jsproxy")===0);return xo.apply(this,arguments);};'
+                b'xp.send=function(){if(this._ftcIsJsproxy){try{this.setRequestHeader("X-Mk-Paced","1");}catch(_xh){}}return xs.apply(this,arguments);};}'
+                b'if(typeof window.receive==="function"&&typeof window.post_notification_request==="function"&&!window._ftcMkNotifPatched){'
+                b'window._ftcMkNotifPatched=true;window._ftcMkNotifTimer=0;window._ftcMkImmediateNotif=true;'
+                b'var origReceive=window.receive,origPostNotif=window.post_notification_request,origPost=window.post,origDisconnect=window.disconnect;'
+                b'window.receive=function(msg){if(msg&&msg.Uff0002)window._ftcMkImmediateNotif=true;return origReceive.apply(this,arguments);};'
+                b'window.post_notification_request=function(){'
+                b'if(window._ftcMkNotifTimer){clearTimeout(window._ftcMkNotifTimer);window._ftcMkNotifTimer=0;}'
+                b'if(!window.session)return;'
+                b'if(window._ftcMkImmediateNotif){window._ftcMkImmediateNotif=false;return origPostNotif.apply(this,arguments);}'
+                b'var delay=document.hidden?6000:2500;'
+                b'window._ftcMkNotifTimer=setTimeout(function(){window._ftcMkNotifTimer=0;if(window.session)origPostNotif();},delay);};'
+                b'if(typeof origPost==="function"){window.post=function(req,cb,errCb){'
+                b'var res=origPost.apply(this,arguments);'
+                b'if(cb!==window.receive&&req&&(req.Uff0001||req.uff0007!=null)&&window._ftcMkNotifTimer){'
+                b'clearTimeout(window._ftcMkNotifTimer);window._ftcMkNotifTimer=setTimeout(function(){window._ftcMkNotifTimer=0;if(window.session)origPostNotif();},25);}'
+                b'return res;};}'
+                b'if(typeof origDisconnect==="function"){window.disconnect=function(){'
+                b'if(window._ftcMkNotifTimer){clearTimeout(window._ftcMkNotifTimer);window._ftcMkNotifTimer=0;}'
+                b'window._ftcMkImmediateNotif=true;var dres=origDisconnect.apply(this,arguments);'
+                b'try{var spEl=document.getElementById("startup_progress");if(spEl&&!spEl.innerText)spEl.innerText="Connecting";}catch(_sp){}'
+                b'return dres;};}}'
+                b'if(typeof window.initSession==="function"&&!window._ftcMkInitSessionPatched){'
+                b'window._ftcMkInitSessionPatched=true;var origInitSession=window.initSession;'
+                b'window.initSession=function(){try{var p=origInitSession.apply(this,arguments);'
+                b'if(p&&typeof p.catch==="function")p.catch(function(err){if(typeof window.disconnect==="function")window.disconnect(err);});'
+                b'return p;}catch(err2){if(typeof window.disconnect==="function")window.disconnect(err2);}};}'
                 b'if(typeof window.autoLogin==="function"){'
                 b'var origAuto=window.autoLogin;'
                 b'window.autoLogin=function(){'
@@ -1648,7 +1749,12 @@ class H(BaseHTTPRequestHandler):
                 b'<script src="master-min-99e951c770b2.js"></script>' + webfig_guard,
                 1,
             )
-        self._tra(200, raw, kieu)
+        raw_gz = None
+        if kieu in _COMPRESSIBLE_MIMES and len(raw) >= 512:
+            raw_gz = gzip.compress(raw, compresslevel=6)
+        with _WWW_CACHE_LOCK:
+            _WWW_STATIC_CACHE[p] = (raw, raw_gz, kieu)
+        self._tra(200, raw, kieu, than_gzip=raw_gz)
 
     # ------------------------------------------------------------- jsproxy
     def do_POST(self):
@@ -1666,27 +1772,38 @@ class H(BaseHTTPRequestHandler):
         if len(goi) == 40 and goi[:8] == b"\x00" * 8:
             khoa_cong_khach = goi[8:40]
             khoa_rieng = os.urandom(32)
+            # Tinh toan X25519 ben ngoai khoa toan cuc `_khoa` de nhieu KTV
+            # dang nhap song song khong chan nhau tren Render Free (0.1 CPU).
+            khoa_cong_may_chu = mat_ma.khoa_cong(khoa_rieng)
+            ph_moi = mat_ma.PhienMayChu(
+                0,
+                khoa_rieng,
+                khoa_cong_khach,
+                client_key=getattr(_KHO_CONTEXT, "key", "anonymous"),
+            )
             with _khoa:
                 now = time.time()
-                expired_ids = [
-                    sid for sid, ph_obj in _phien.items()
-                    if now - getattr(ph_obj, "last_seen", now) > 1800
-                ]
-                for old_id in expired_ids:
-                    _phien.pop(old_id, None)
-                if len(_phien) >= 300:
-                    oldest = sorted(
-                        _phien.items(),
-                        key=lambda kv: getattr(kv[1], "last_seen", 0.0),
-                    )[:60]
-                    for old_id, _ in oldest:
+                if now - _lan_quet_phien_cuoi[0] >= 15.0 or len(_phien) >= _PHIEN_MAX_SESSIONS:
+                    _lan_quet_phien_cuoi[0] = now
+                    expired_ids = [
+                        sid for sid, ph_obj in _phien.items()
+                        if now - getattr(ph_obj, "last_seen", now) > 1800
+                    ]
+                    for old_id in expired_ids:
                         _phien.pop(old_id, None)
+                    if len(_phien) >= _PHIEN_MAX_SESSIONS:
+                        evict_count = max(60, len(_phien) - _PHIEN_MAX_SESSIONS + 1)
+                        oldest = sorted(
+                            _phien.items(),
+                            key=lambda kv: getattr(kv[1], "last_seen", 0.0),
+                        )[:evict_count]
+                        for old_id, _ in oldest:
+                            _phien.pop(old_id, None)
                 ma_phien = _id_ke_tiep[0]
                 _id_ke_tiep[0] += 1
-                _phien[ma_phien] = mat_ma.PhienMayChu(
-                    ma_phien, khoa_rieng, khoa_cong_khach)
-            than = (struct.pack(">I", ma_phien) + b"\x00" * 4
-                    + mat_ma.khoa_cong(khoa_rieng))
+                ph_moi.ma_phien = ma_phien
+                _phien[ma_phien] = ph_moi
+            than = struct.pack(">I", ma_phien) + b"\x00" * 4 + khoa_cong_may_chu
             _ghi(f"[bat tay] cap id phien {ma_phien}")
             return self._tra(200, than, "msg")
 
@@ -1729,9 +1846,11 @@ class H(BaseHTTPRequestHandler):
         la_kenh_cho = (not duong_dan and lenh is None and not la_dang_nhap)
 
         if la_kenh_cho:
-            # Cho toi 10s xem co goi DAY nao khong (co su kien ghi se danh thuc
-            # ngay qua notify_all), giam 5x vong lap poll /jsproxy tren 0.15 vCPU.
-            the = ph.lay_goi_day(10, so_hieu)
+            # Khi trinh duyet da co bo dieu nhip X-Mk-Paced=1 (setTimeout 2.5s phia client),
+            # chi cho toi da 40ms de lay goi day va tra thread ve pool ngay lap tuc
+            # (thay vi giu cung 1 thread tren server suot 10s cho moi tab KTV).
+            cho_day = 0.04 if self.headers.get("X-Mk-Paced") == "1" else 1.2
+            the = ph.lay_goi_day(cho_day, so_hieu)
             if the is None:
                 the = [(T_PHIEN, 0x88, [ma_phien]), (T_LOAI, 0x09, 2),
                        (T_SO_HIEU, 0x08, so_hieu)]

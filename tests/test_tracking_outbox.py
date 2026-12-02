@@ -34,6 +34,18 @@ class TrackingOutboxContractTests(unittest.TestCase):
         self.assertIn("WHERE submission_id = :submission_id", handler)
         self.assertIn("tracking/submission-conflict", handler)
 
+    def test_submit_uses_exponential_jittered_retry_with_idempotent_payload(self):
+        self.assertIn("function computeRetryDelayMs(", APP_JS)
+        self.assertIn("Math.random() * jitterMs", APP_JS)
+        send_block = APP_JS[APP_JS.index("function sendTrackingTimer"):]
+        send_block = send_block[:send_block.index("function startPracticeTimer")]
+        self.assertIn("exponential: true", send_block)
+        self.assertIn("retry500: true", send_block)
+        self.assertLess(
+            send_block.index("const payload = buildTrackingPayload("),
+            send_block.index("fetchWithRetry('/api/index.php/tracking/timer'"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

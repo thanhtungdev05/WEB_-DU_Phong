@@ -23,23 +23,28 @@
   // Đảm bảo định danh phiên KTV độc lập theo từng trình duyệt, chống đụng độ NAT IP trong phòng đào tạo
   // và giữ bền vững qua 3 tầng (sessionStorage + localStorage + Cookie 24h) khi chuyển sóng 4G/5G hoặc reload tab di động
   function getKtvClientId() {
-    let cid = '';
+    let cid = (typeof window !== 'undefined' && window._ktvClientId) ? String(window._ktvClientId) : '';
     try {
-      cid = sessionStorage.getItem('ktv_client_id') || localStorage.getItem('ktv_client_id') || '';
-      if (!cid && document.cookie) {
+      if (!cid) { try { cid = sessionStorage.getItem('ktv_client_id') || ''; } catch (_) { } }
+      if (!cid) { try { cid = localStorage.getItem('ktv_client_id') || ''; } catch (_) { } }
+      if (!cid && typeof document !== 'undefined' && document.cookie) {
         const match = document.cookie.match(/(?:^|;\s*)ktv_client_id=([^;]+)/);
         if (match) cid = match[1];
       }
       if (!cid) {
         cid = 'ktv_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10);
       }
+      if (typeof window !== 'undefined') {
+        window._ktvClientId = cid;
+      }
       try { sessionStorage.setItem('ktv_client_id', cid); } catch (_) { }
       try { localStorage.setItem('ktv_client_id', cid); } catch (_) { }
       if (typeof document !== 'undefined') {
-        document.cookie = 'ktv_client_id=' + cid + '; Max-Age=86400; Path=/; SameSite=Lax';
+        try { document.cookie = 'ktv_client_id=' + cid + '; Max-Age=86400; Path=/; SameSite=Lax'; } catch (_) { }
       }
     } catch (e) {
       if (!cid) cid = 'ktv_' + Date.now().toString(36);
+      if (typeof window !== 'undefined') window._ktvClientId = cid;
     }
     return cid;
   }
@@ -268,24 +273,44 @@
   }
   window.fetchWithTimeout = fetchWithTimeout;
 
-  // Tự động thử lại khi mạng di động 4G/5G chuyển trạm (handover) hoặc rớt gói tạm thời
-  function fetchWithRetry(url, options, timeoutMs, maxRetries) {
+  function computeRetryDelayMs(attempt, retryOptions) {
+    const opts = retryOptions || {};
+    const baseMs = typeof opts.baseDelayMs === 'number' ? opts.baseDelayMs : 350;
+    const jitterMs = typeof opts.jitterMs === 'number' ? opts.jitterMs : 200;
+    const maxDelayMs = typeof opts.maxDelayMs === 'number' ? opts.maxDelayMs : 8000;
+    const growth = opts.exponential
+      ? baseMs * Math.pow(2, Math.max(0, attempt - 1))
+      : attempt * baseMs;
+    return Math.min(maxDelayMs, Math.round(growth + Math.random() * jitterMs));
+  }
+
+  // Tự động thử lại có độ trễ ngẫu nhiên (jitter) khi mạng di động 4G/5G chuyển trạm hoặc máy chủ cao điểm tạm thời
+  function fetchWithRetry(url, options, timeoutMs, maxRetries, retryOptions) {
     const retries = typeof maxRetries === 'number' ? maxRetries : 2;
     const timeout = typeof timeoutMs === 'number' ? timeoutMs : 6000;
+    const opts = retryOptions || {};
     let attempt = 0;
+    function shouldRetryStatus(status) {
+      if (status === 408 || status === 429 || status === 502 || status === 503 || status === 504) {
+        return true;
+      }
+      return Boolean(opts.retry500 && status === 500);
+    }
     function execute() {
       attempt += 1;
       return fetchWithTimeout(url, options, timeout).then(function (response) {
-        if ((response.status === 502 || response.status === 503 || response.status === 504) && attempt <= retries) {
+        if (shouldRetryStatus(response.status) && attempt <= retries) {
+          const delayMs = computeRetryDelayMs(attempt, opts);
           return new Promise(function (resolve) {
-            setTimeout(resolve, attempt * 350);
+            setTimeout(resolve, delayMs);
           }).then(execute);
         }
         return response;
       }).catch(function (error) {
         if (attempt <= retries) {
+          const delayMs = computeRetryDelayMs(attempt, opts);
           return new Promise(function (resolve) {
-            setTimeout(resolve, attempt * 350);
+            setTimeout(resolve, delayMs);
           }).then(execute);
         }
         throw error;
@@ -5795,7 +5820,13 @@
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
-    }, 8000, 2)
+    }, 10000, 4, {
+      exponential: true,
+      baseDelayMs: 600,
+      jitterMs: 900,
+      maxDelayMs: 7000,
+      retry500: true
+    })
       .then(function (res) {
         if (!res.ok) {
           return res.json().catch(function () { return {}; }).then(function (err) {

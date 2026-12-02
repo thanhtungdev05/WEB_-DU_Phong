@@ -83,15 +83,29 @@ fi
 
 cleanup() {
     echo "Stopping servers..."
-    kill "$MASTER_PID" "$PHP_PID" "$DJANGO_PID" 2>/dev/null || true
+    kill "$MASTER_PID" "$PHP_PID" ${DJANGO_PID:-} 2>/dev/null || true
+    wait "$MASTER_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
+
+DJANGO_LAZY_START="${DJANGO_LAZY_START:-1}"
+FTC_SIM_LIGHT_MAX_SESSIONS="${FTC_SIM_LIGHT_MAX_SESSIONS:-1500}"
+FTC_SIM_MAX_SESSIONS="${FTC_SIM_MAX_SESSIONS:-100}"
+FTC_SIM_SESSION_TTL="${FTC_SIM_SESSION_TTL:-1800}"
+export FTC_SIM_LIGHT_MAX_SESSIONS FTC_SIM_MAX_SESSIONS FTC_SIM_SESSION_TTL
+
+django_lazy_enabled() {
+    case "$DJANGO_LAZY_START" in
+        1|true|TRUE|yes|YES|on|ON) return 0 ;;
+        *) return 1 ;;
+    esac
+}
 
 # 2. PHP API server (built-in, PATH_INFO routing: /api/index.php/<resource>).
 #    Lang nghe theo API_BIND_HOST (127.0.0.1 hoac 0.0.0.0 trong container network).
 #    Enable OPcache for CLI SAPI and stream logs to container stdout/stderr.
 start_php_server() {
-    PHP_CLI_SERVER_WORKERS="${PHP_API_WORKERS:-3}" \
+    PHP_CLI_SERVER_WORKERS="${PHP_API_WORKERS:-4}" \
         php \
         -d post_max_size=30M \
         -d upload_max_filesize=30M \
@@ -108,7 +122,12 @@ start_php_server
 
 # 3. Master Dispatcher: start immediately after PHP migrations so PORT (/health/live,
 #    portal, API, simulators) is reachable within seconds on Render while Django Admin boots.
-START_PHP=0 START_DJANGO=0 API_PORT=${API_PORT} DJANGO_PORT=${DJANGO_PORT} python3 run_all.py &
+if django_lazy_enabled; then
+    DJANGO_ON_DEMAND_FLAG=1
+else
+    DJANGO_ON_DEMAND_FLAG=0
+fi
+START_PHP=0 START_DJANGO=0 DJANGO_ON_DEMAND=${DJANGO_ON_DEMAND_FLAG} API_PORT=${API_PORT} DJANGO_PORT=${DJANGO_PORT} python3 run_all.py &
 MASTER_PID=$!
 
 # 4. Django Admin migrations & production WSGI server, internal-only.
@@ -155,7 +174,7 @@ if [ -n "$DATABASE_URL" ] || [ -n "$PGHOST" ]; then
 fi
 
 # 4. Django Admin migrations & production WSGI server, internal-only.
-#    Default to 1 preloaded worker (4 threads) to keep 512 MB Render memory headroom.
+#    Default to on-demand Gunicorn (1 preloaded worker, 2 threads) to save ~100 MB RAM on 512 MB Render Free.
 start_django_server() {
     DJANGO_SETTINGS_MODULE=admin_site.settings \
         gunicorn admin_site.wsgi:application \
@@ -172,9 +191,13 @@ start_django_server() {
         --error-logfile - &
     DJANGO_PID=$!
 }
-start_django_server
-
-echo "Django Admin running on ${DJANGO_BIND_HOST}:${DJANGO_PORT} (proxied as /admin/)"
+if django_lazy_enabled; then
+    DJANGO_PID=""
+    echo "Django Admin configured in on-demand mode on ${DJANGO_BIND_HOST}:${DJANGO_PORT} (spawns on first /admin/ request)."
+else
+    start_django_server
+    echo "Django Admin running on ${DJANGO_BIND_HOST}:${DJANGO_PORT} (proxied as /admin/)"
+fi
 
 echo "============================================================="
 echo "  Portal + Devices + API + Admin: http://localhost:${PORT}  (single-port)"
@@ -186,7 +209,7 @@ while kill -0 "$MASTER_PID" 2>/dev/null; do
         echo "WARNING: PHP API server (PID $PHP_PID) exited; restarting..."
         start_php_server
     fi
-    if ! kill -0 "$DJANGO_PID" 2>/dev/null; then
+    if ! django_lazy_enabled && [ -n "$DJANGO_PID" ] && ! kill -0 "$DJANGO_PID" 2>/dev/null; then
         echo "WARNING: Django Admin Gunicorn server (PID $DJANGO_PID) exited; restarting..."
         start_django_server
     fi
@@ -197,7 +220,7 @@ if ! kill -0 "$MASTER_PID" 2>/dev/null; then
     echo "ERROR: Master dispatcher (PID $MASTER_PID) exited unexpectedly."
 elif ! kill -0 "$PHP_PID" 2>/dev/null; then
     echo "ERROR: PHP API server (PID $PHP_PID) exited unexpectedly."
-elif ! kill -0 "$DJANGO_PID" 2>/dev/null; then
+elif ! django_lazy_enabled && [ -n "$DJANGO_PID" ] && ! kill -0 "$DJANGO_PID" 2>/dev/null; then
     echo "ERROR: Django Admin Gunicorn server (PID $DJANGO_PID) exited unexpectedly."
 else
     echo "ERROR: A required service exited unexpectedly."

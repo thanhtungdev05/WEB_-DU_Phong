@@ -50,6 +50,17 @@ FREE_COMPUTE_LIMIT_HOURS = 100.0
 FREE_DATA_TRANSFER_LIMIT_GB = 5.0
 _alert_state: dict[str, tuple[int, float]] = {}
 _alert_lock = threading.Lock()
+_idle_reaper_lock = threading.Lock()
+_idle_reapers: list = []
+
+
+def register_idle_reaper(fn) -> None:
+    """Register a zero-arg callback invoked during periodic memory trimming."""
+    if not callable(fn):
+        return
+    with _idle_reaper_lock:
+        if fn not in _idle_reapers:
+            _idle_reapers.append(fn)
 _neon_project_cache: dict[str, str] = {}
 _neon_quota_runtime: dict[str, float | int | None] = {
     "consecutive_failures": 0,
@@ -571,7 +582,24 @@ def _keepalive_worker():
 
 
 def trim_process_memory(cache_max_age_sec: int = 900) -> dict[str, int | bool]:
-    """Reclaim freed Python/glibc heap and stale /tmp report cache without touching PostgreSQL."""
+    """Reclaim freed Python/glibc heap, idle on-demand Django Admin, and stale /tmp report cache without touching PostgreSQL."""
+    reaped_django = False
+    with _idle_reaper_lock:
+        reapers = list(_idle_reapers)
+    if not reapers:
+        for mod_name in ("run_all", "__main__"):
+            mod = sys.modules.get(mod_name)
+            reaper = getattr(mod, "reap_idle_django_admin", None) if mod is not None else None
+            if callable(reaper):
+                reapers.append(reaper)
+                break
+    for reaper in reapers:
+        try:
+            if reaper():
+                reaped_django = True
+        except Exception:
+            pass
+
     collected = gc.collect()
     trimmed = False
     if sys.platform.startswith("linux"):
@@ -601,6 +629,7 @@ def trim_process_memory(cache_max_age_sec: int = 900) -> dict[str, int | bool]:
         "gc_collected": collected,
         "malloc_trimmed": trimmed,
         "removed_cache_files": removed_cache_files,
+        "reaped_django": reaped_django,
     }
 
 

@@ -44,7 +44,7 @@ _disp = Dispatcher(THU_MUC, _store, _session, _CGI_MAP_OBJ)
 GLOBAL_SIM = {"store": _store, "session": _session, "disp": _disp, "chi_tiet": False}
 _USER_SIMS = {}
 _USER_SIM_TTL_SECONDS = 1800
-_MAX_USER_SIMS = 60
+_MAX_USER_SIMS = 40
 
 
 def _cap_nhat_store_topo(store, slave_list, client_list):

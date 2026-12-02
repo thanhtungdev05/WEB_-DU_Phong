@@ -266,7 +266,7 @@ class ConfigStore:
 _USER_STORES: dict[str, ConfigStore] = {}
 _USER_LAST_SEEN: dict[str, float] = {}
 _USER_TTL_SECONDS = 1800
-_MAX_USER_STORES = 180
+_MAX_USER_STORES = 60
 _STORE_LOCK = threading.RLock()
 _STORE_CTX = threading.local()
 

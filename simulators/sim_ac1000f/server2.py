@@ -89,14 +89,22 @@ USER_STATES = {}
 # thi /internal/reset luon tra 403 (mac dinh an toan).
 _ADMIN_TOKEN = os.environ.get("FTC_SIM_ADMIN_TOKEN", "")
 _SESSION_TTL = float(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800)
+_MAX_SESSIONS = max(10, int(os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS", "1500") or 1500))
 _LAST_SEEN = {}
 
 
-def _gc_sessions_unlocked(now):
+def _gc_sessions_unlocked(now, reserve_slot=False):
     het_han = [k for k, t in list(_LAST_SEEN.items()) if now - t > _SESSION_TTL]
     for k in het_han:
         USER_STATES.pop(k, None)
         _LAST_SEEN.pop(k, None)
+    limit = max(1, _MAX_SESSIONS - (1 if reserve_slot else 0))
+    if len(USER_STATES) > limit:
+        sap_xep = sorted(_LAST_SEEN.items(), key=lambda x: x[1])
+        so_can_xoa = len(USER_STATES) - limit
+        for k, _ in sap_xep[:so_can_xoa]:
+            USER_STATES.pop(k, None)
+            _LAST_SEEN.pop(k, None)
     return len(het_han)
 
 
@@ -116,6 +124,8 @@ def get_client_state(key):
     with _STATE_LOCK:
         _LAST_SEEN[key] = time.time()
         if key not in USER_STATES:
+            if len(USER_STATES) >= _MAX_SESSIONS:
+                _gc_sessions_unlocked(_LAST_SEEN[key], reserve_slot=True)
             USER_STATES[key] = {}
         return USER_STATES[key]
 

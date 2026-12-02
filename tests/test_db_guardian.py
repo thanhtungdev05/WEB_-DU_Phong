@@ -334,6 +334,33 @@ class ZaloChannelTests(unittest.TestCase):
             self.assertFalse(os.path.exists(stale))
             self.assertTrue(os.path.exists(fresh))
 
+    def test_trim_process_memory_invokes_registered_and_main_idle_reaper(self):
+        import sys
+        import types
+        called = []
+        db_guardian._idle_reapers.clear()
+        try:
+            # 1. Fallback to __main__ when run directly via `python3 run_all.py` (no "run_all" in sys.modules)
+            fake_main = types.SimpleNamespace(reap_idle_django_admin=lambda: (called.append("main") or True))
+            with patch.dict(sys.modules, {"__main__": fake_main}, clear=False):
+                saved_run_all = sys.modules.pop("run_all", None)
+                try:
+                    res = db_guardian.trim_process_memory(cache_max_age_sec=0)
+                finally:
+                    if saved_run_all is not None:
+                        sys.modules["run_all"] = saved_run_all
+            self.assertTrue(res["reaped_django"])
+            self.assertEqual(called, ["main"])
+
+            # 2. Explicit register_idle_reaper callback wins deterministically
+            called.clear()
+            db_guardian.register_idle_reaper(lambda: (called.append("registered") or True))
+            res2 = db_guardian.trim_process_memory(cache_max_age_sec=0)
+            self.assertTrue(res2["reaped_django"])
+            self.assertEqual(called, ["registered"])
+        finally:
+            db_guardian._idle_reapers.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

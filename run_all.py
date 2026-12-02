@@ -5,9 +5,13 @@ Master Server (Port 8080) cho Hệ thống giả lập mạng FPT.
 Đóng vai trò điều hướng (Dispatcher) các request tới đúng server con
 và proxy /api/* sang PHP nội bộ — toàn bộ chạy trên 1 cổng duy nhất (8080).
 """
+import atexit
+import hashlib
+import importlib
 import os
 import posixpath
 import re
+import signal
 import sys
 import threading
 import time
@@ -20,6 +24,7 @@ import ipaddress
 import gzip
 import io
 from collections import OrderedDict
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -175,73 +180,114 @@ except ValueError:
 API_PROXY_TIMEOUT_SECONDS = max(10, min(API_PROXY_TIMEOUT_SECONDS, 300))
 API_EXPORT_PROXY_TIMEOUT_SECONDS = max(API_PROXY_TIMEOUT_SECONDS, 65)
 
-# Import các Handler của từng thiết bị (bảo vệ sys.argv khi nạp từ pytest/test runner)
-_orig_argv = sys.argv[:]
 try:
-    if len(sys.argv) > 1 and not sys.argv[1].isdigit():
-        sys.argv = [sys.argv[0]]
-    import simulators.sim_ac1000f.server2 as ac1000f
+    DISPATCHER_SOCKET_TIMEOUT = max(5, min(int(os.environ.get('DISPATCHER_SOCKET_TIMEOUT', '15') or '15'), 120))
+except ValueError:
+    DISPATCHER_SOCKET_TIMEOUT = 15
+try:
+    DISPATCHER_KEEPALIVE_IDLE_TIMEOUT = max(1.0, min(float(os.environ.get('DISPATCHER_KEEPALIVE_IDLE_TIMEOUT', '3.0') or '3.0'), 15.0))
+except ValueError:
+    DISPATCHER_KEEPALIVE_IDLE_TIMEOUT = 3.0
+
+# Registry các simulator theo cơ chế nạp lười (lazy-import) khi có request thực tế,
+# giúp giảm thời gian boot và tiết kiệm hàng chục MB RAM trên Render Free (512 MB).
+_SIM_SPECS = {
+    'sim_ac1000f': ('ac1000f', 'simulators.sim_ac1000f.server2', 'H'),
     # AX3000CV2 firmware 0.5.3 (fw_053/)
-    import simulators.sim_ax3000c.server_fw053 as ax3000c
-    import simulators.sim_ax3000gz.server as ax3000gz
-    import simulators.ax3000gz_v2.src.server as ax3000gz_v2
-    import simulators.ac1000z.src.server as ac1000z
-    import simulators.sim_ax3000hv2.server2 as ax3000hv2
-    import simulators.sim_ax3000s.server as ax3000s
-    import simulators.sim_be12000.src.server as be12000
-    import simulators.sim_be15000.server as be15000
-    import simulators.sim_ac1000HI.src.server as ac1000HI
-    import simulators.sim_vigor2927.src.server as vigor2927
-    import simulators.sim_ONT_be6500c.src.server as be6500c
-    import simulators.ont_be6500c.src.server as ONT_be6500c
-    import simulators.mikrotik_hexs.src.server as mikrotik_hexs
-    import simulators.ac1000cv2.src.server as ac1000cv2
-    import simulators.ax1800gz.src.server as ax1800gz
-    import simulators.ax3000s_ap.src.server as ax3000s_ap
-finally:
-    sys.argv = _orig_argv
-
-# Mapping từ device id sang module
-SIM_MODULES = {
-    'sim_ac1000f': ac1000f,
-    'sim_ax3000c': ax3000c,
-    'sim_ax3000gz': ax3000gz,
-    'sim_ax3000gz_v2': ax3000gz_v2,
-    'sim_ax3000hv2': ax3000hv2,
-    'sim_ax3000s': ax3000s,
-    'sim_be12000': be12000,
-    'sim_be15000': be15000,
-    'sim_ac1000HI': ac1000HI,
-    'sim_vigor2927': vigor2927,
-    'sim_be6500c': be6500c,
-    'sim_ONT_be6500c': ONT_be6500c,
-    'sim_mikrotik_hexs': mikrotik_hexs,
-    'sim_ac1000cv2': ac1000cv2,
-    'sim_ac1000z': ac1000z,
-    'sim_ax1800gz': ax1800gz,
-    'sim_ax3000s_ap': ax3000s_ap
+    'sim_ax3000c': ('ax3000c', 'simulators.sim_ax3000c.server_fw053', 'Handler'),
+    'sim_ax3000gz': ('ax3000gz', 'simulators.sim_ax3000gz.server', 'H'),
+    'sim_ax3000gz_v2': ('ax3000gz_v2', 'simulators.ax3000gz_v2.src.server', 'Handler'),
+    'sim_ax3000hv2': ('ax3000hv2', 'simulators.sim_ax3000hv2.server2', 'H'),
+    'sim_ax3000s': ('ax3000s', 'simulators.sim_ax3000s.server', 'H'),
+    'sim_be12000': ('be12000', 'simulators.sim_be12000.src.server', 'Handler'),
+    'sim_be15000': ('be15000', 'simulators.sim_be15000.server', 'H'),
+    'sim_ac1000HI': ('ac1000HI', 'simulators.sim_ac1000HI.src.server', 'H'),
+    'sim_vigor2927': ('vigor2927', 'simulators.sim_vigor2927.src.server', 'H'),
+    'sim_be6500c': ('be6500c', 'simulators.sim_ONT_be6500c.src.server', 'H'),
+    'sim_ONT_be6500c': ('ONT_be6500c', 'simulators.ont_be6500c.src.server', 'H'),
+    'sim_mikrotik_hexs': ('mikrotik_hexs', 'simulators.mikrotik_hexs.src.server', 'H'),
+    'sim_ac1000cv2': ('ac1000cv2', 'simulators.ac1000cv2.src.server', 'H'),
+    'sim_ac1000z': ('ac1000z', 'simulators.ac1000z.src.server', 'RouterHandler'),
+    'sim_ax1800gz': ('ax1800gz', 'simulators.ax1800gz.src.server', 'ZteF6600Handler'),
+    'sim_ax3000s_ap': ('ax3000s_ap', 'simulators.ax3000s_ap.src.server', 'AX3000SHandler'),
 }
+_SIM_ALIAS_TO_ID = {spec[0]: sim_id for sim_id, spec in _SIM_SPECS.items()}
+_SIM_IMPORT_LOCK = threading.RLock()
+_LOADED_SIM_MODULES = {}
 
-# Các class Handler của từng thiết bị
-SIM_HANDLERS = {
-    'sim_ac1000f': ac1000f.H,
-    'sim_ax3000c': ax3000c.Handler,
-    'sim_ax3000gz': ax3000gz.H,
-    'sim_ax3000gz_v2': ax3000gz_v2.Handler,
-    'sim_ax3000hv2': ax3000hv2.H,
-    'sim_ax3000s': ax3000s.H,
-    'sim_be12000': be12000.Handler,
-    'sim_be15000': be15000.H,
-    'sim_ac1000HI': ac1000HI.H,
-    'sim_vigor2927': vigor2927.H,
-    'sim_be6500c': be6500c.H,
-    'sim_ONT_be6500c': ONT_be6500c.H,
-    'sim_mikrotik_hexs': mikrotik_hexs.H,
-    'sim_ac1000cv2': ac1000cv2.H,
-    'sim_ac1000z': ac1000z.RouterHandler,
-    'sim_ax1800gz': ax1800gz.ZteF6600Handler,
-    'sim_ax3000s_ap': ax3000s_ap.AX3000SHandler
-}
+
+def _load_sim_module(sim_id: str):
+    cached = _LOADED_SIM_MODULES.get(sim_id)
+    if cached is not None:
+        return cached
+    spec = _SIM_SPECS.get(sim_id)
+    if spec is None:
+        raise KeyError(sim_id)
+    alias, module_path, _ = spec
+    with _SIM_IMPORT_LOCK:
+        cached = _LOADED_SIM_MODULES.get(sim_id)
+        if cached is not None:
+            return cached
+        orig_argv = sys.argv[:]
+        try:
+            if len(sys.argv) > 1 and not sys.argv[1].isdigit():
+                sys.argv = [sys.argv[0]]
+            mod = importlib.import_module(module_path)
+        finally:
+            sys.argv = orig_argv
+        _LOADED_SIM_MODULES[sim_id] = mod
+        globals()[alias] = mod
+        return mod
+
+
+class _LazySimModules(Mapping):
+    def __getitem__(self, key):
+        return _load_sim_module(key)
+
+    def __contains__(self, key):
+        return key in _SIM_SPECS
+
+    def __iter__(self):
+        return iter(_SIM_SPECS)
+
+    def __len__(self):
+        return len(_SIM_SPECS)
+
+    def keys(self):
+        return _SIM_SPECS.keys()
+
+
+class _LazySimHandlers(Mapping):
+    def __getitem__(self, key):
+        spec = _SIM_SPECS.get(key)
+        if spec is None:
+            raise KeyError(key)
+        mod = _load_sim_module(key)
+        return getattr(mod, spec[2])
+
+    def __contains__(self, key):
+        return key in _SIM_SPECS
+
+    def __iter__(self):
+        return iter(_SIM_SPECS)
+
+    def __len__(self):
+        return len(_SIM_SPECS)
+
+    def keys(self):
+        return _SIM_SPECS.keys()
+
+
+def __getattr__(name: str):
+    sim_id = _SIM_ALIAS_TO_ID.get(name)
+    if sim_id is not None:
+        return _load_sim_module(sim_id)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+# Mapping từ device id sang module & class Handler (nạp theo nhu cầu)
+SIM_MODULES = _LazySimModules()
+SIM_HANDLERS = _LazySimHandlers()
 
 # File/thư mục Portal luôn do Portal phục vụ (chống bị 'cướp' bởi Referer/Cookie)
 PORTAL_PATHS = {'/', '/index.html', '/styles.css', '/app.js', '/data.js', '/portal.html',
@@ -388,9 +434,114 @@ def encode_api_response(data, content_type='', accept_encoding='', content_encod
     return gzip.compress(data, compresslevel=2, mtime=0), True
 
 
+PORTAL_BUNDLE_PREFIX = '/assets/portal-devices-bundle.'
+_PORTAL_BUNDLE_LOCK = threading.Lock()
+_PORTAL_BUNDLE_CACHE = None
+_PORTAL_SCRIPT_TAG_RE = re.compile(r'<script\s+src="([^"?]+)(?:\?v=[^"]+)?"\s*></script>')
+
+
+def get_portal_bundle_state():
+    """Build and cache an in-memory gzipped bundle of the ~200 device scripts in portal.html.
+
+    Keeps portal.html untouched on disk (preserving static asset version contracts)
+    while collapsing ~200 synchronous HTTP requests per mobile/WebView load into 1 immutable bundle.
+    """
+    global _PORTAL_BUNDLE_CACHE
+    portal_path = os.path.join(BASE_DIR, 'portal.html')
+    try:
+        portal_st = os.stat(portal_path)
+    except OSError:
+        return None
+
+    now = time.monotonic()
+    is_prod = os.environ.get('APP_ENV', '').strip().lower() == 'production'
+    cached = _PORTAL_BUNDLE_CACHE
+    if cached is not None and cached['portal_sig'] == (portal_st.st_mtime_ns, portal_st.st_size):
+        if is_prod or (now - cached['checked_at']) < 2.0:
+            return cached
+        # In local development, verify none of the referenced device scripts changed on disk.
+        try:
+            max_dep_ns = max(os.stat(p).st_mtime_ns for p in cached['dep_paths'])
+        except OSError:
+            max_dep_ns = -1
+        if max_dep_ns == cached['max_dep_ns']:
+            cached['checked_at'] = now
+            return cached
+
+    with _PORTAL_BUNDLE_LOCK:
+        cached = _PORTAL_BUNDLE_CACHE
+        if cached is not None and cached['portal_sig'] == (portal_st.st_mtime_ns, portal_st.st_size) and is_prod:
+            return cached
+        try:
+            with open(portal_path, 'r', encoding='utf-8') as f:
+                html_text = f.read()
+        except OSError:
+            return None
+
+        start_idx = html_text.find('<script src="devices/')
+        app_idx = html_text.find('<script src="app.js')
+        if start_idx < 0 or app_idx <= start_idx:
+            return None
+
+        script_block = html_text[start_idx:app_idx]
+        rel_paths = _PORTAL_SCRIPT_TAG_RE.findall(script_block)
+        if len(rel_paths) < 10:
+            return None
+        # Ensure the block contains only plain script tags and comments/whitespace.
+        stripped_block = _PORTAL_SCRIPT_TAG_RE.sub('', script_block)
+        stripped_block = re.sub(r'<!--[\s\S]*?-->', '', stripped_block).strip()
+        if stripped_block:
+            return None
+
+        dep_paths = []
+        chunks = []
+        max_dep_ns = portal_st.st_mtime_ns
+        max_mtime = portal_st.st_mtime
+        base_real = os.path.realpath(BASE_DIR)
+        for rel in rel_paths:
+            full_path = os.path.realpath(os.path.join(BASE_DIR, rel.lstrip('/')))
+            if not (full_path.startswith(base_real + os.sep) and os.path.isfile(full_path)):
+                return None
+            st = os.stat(full_path)
+            if st.st_mtime_ns > max_dep_ns:
+                max_dep_ns = st.st_mtime_ns
+            if st.st_mtime > max_mtime:
+                max_mtime = st.st_mtime
+            dep_paths.append(full_path)
+            with open(full_path, 'rb') as sf:
+                chunks.append(sf.read().replace(b'\r\n', b'\n'))
+
+        bundle_raw = b'\n;\n'.join(chunks) + b'\n'
+        bundle_hash = hashlib.sha256(bundle_raw).hexdigest()[:16]
+        bundle_url = f'{PORTAL_BUNDLE_PREFIX}{bundle_hash}.js'
+        bundle_gzip = gzip.compress(bundle_raw, compresslevel=6, mtime=0)
+        del chunks, bundle_raw
+
+        rewritten_html = (
+            html_text[:start_idx]
+            + f'<script src="{bundle_url}"></script>\n  '
+            + html_text[app_idx:]
+        ).encode('utf-8')
+        rewritten_html_gzip = gzip.compress(rewritten_html, compresslevel=5, mtime=0)
+
+        state = {
+            'portal_sig': (portal_st.st_mtime_ns, portal_st.st_size),
+            'max_dep_ns': max_dep_ns,
+            'mtime': max_mtime,
+            'checked_at': now,
+            'dep_paths': tuple(dep_paths),
+            'bundle_url': bundle_url,
+            'bundle_gzip': bundle_gzip,
+            'portal_html': rewritten_html,
+            'portal_html_gzip': rewritten_html_gzip,
+        }
+        _PORTAL_BUNDLE_CACHE = state
+        return state
+
+
 def is_portal_path(path):
     """True neu path thuoc Portal (dung chung cho cac buoc detect_simulator)."""
-    if path in PORTAL_PATHS:
+    if path in PORTAL_PATHS or path.startswith(PORTAL_BUNDLE_PREFIX):
         return True
     # Ngoai le cho API cua simulator ONT BE6500C (khong phai cua Portal/PHP)
     if path.startswith('/api/v1/data/'):
@@ -429,20 +580,199 @@ def is_public_root_path(path):
         return True
     return any(normalized_path.startswith(prefix) for prefix in PUBLIC_ROOT_PREFIXES)
 
+_ACTIVE_HTTP_LOCK = threading.Lock()
+_ACTIVE_HTTP_CONNS = 0
+
+
+def _active_http_connections() -> int:
+    return _ACTIVE_HTTP_CONNS
+
+
+def _should_shed_keepalive() -> bool:
+    limit = max(8, DISPATCHER_MAX_THREADS // 3)
+    return _ACTIVE_HTTP_CONNS > limit
+
+
+_DJANGO_LAZY_LOCK = threading.Lock()
+_LAZY_DJANGO_PROC = None
+_DJANGO_LAST_USED_TS = 0.0
+_DJANGO_LAST_PROBE_OK_TS = 0.0
+try:
+    DJANGO_IDLE_TIMEOUT_SECONDS = max(120, int(os.environ.get('DJANGO_IDLE_TIMEOUT_SECONDS', '900') or '900'))
+except ValueError:
+    DJANGO_IDLE_TIMEOUT_SECONDS = 900
+try:
+    DJANGO_START_TIMEOUT_SECONDS = max(5.0, min(float(os.environ.get('DJANGO_START_TIMEOUT_SECONDS', '25.0') or '25.0'), 60.0))
+except ValueError:
+    DJANGO_START_TIMEOUT_SECONDS = 25.0
+
+
+def _terminate_proc_group(proc) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        if os.name != 'nt' and hasattr(os, 'killpg'):
+            os.killpg(proc.pid, signal.SIGTERM)
+        else:
+            proc.terminate()
+        proc.wait(timeout=5)
+    except Exception:
+        try:
+            if os.name != 'nt' and hasattr(os, 'killpg'):
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except Exception:
+            pass
+
+
+def _is_local_port_open(port: int, timeout: float = 0.25) -> bool:
+    try:
+        with socket.create_connection(('127.0.0.1', port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def ensure_django_admin_ready() -> bool:
+    """Spawn Django Admin on demand when DJANGO_ON_DEMAND=1 so idle containers save ~90-110 MB RAM."""
+    global _LAZY_DJANGO_PROC, _DJANGO_LAST_USED_TS, _DJANGO_LAST_PROBE_OK_TS
+    now = time.monotonic()
+    _DJANGO_LAST_USED_TS = now
+    if (now - _DJANGO_LAST_PROBE_OK_TS) < 5.0:
+        return True
+    if _is_local_port_open(DJANGO_PORT, timeout=0.2):
+        _DJANGO_LAST_PROBE_OK_TS = now
+        return True
+    if os.environ.get('DJANGO_ON_DEMAND', '0').strip().lower() not in ('1', 'true', 'yes', 'on'):
+        return False
+
+    with _DJANGO_LAZY_LOCK:
+        if _is_local_port_open(DJANGO_PORT, timeout=0.2):
+            _DJANGO_LAST_PROBE_OK_TS = time.monotonic()
+            return True
+        if _LAZY_DJANGO_PROC is None or _LAZY_DJANGO_PROC.poll() is not None:
+            admin_dir = os.path.join(BASE_DIR, 'admin_app')
+            manage_py = os.path.join(admin_dir, 'manage.py')
+            if not os.path.isfile(manage_py):
+                return False
+            env = dict(os.environ)
+            env.setdefault('DJANGO_SETTINGS_MODULE', 'admin_site.settings')
+            gunicorn_bin = shutil.which('gunicorn')
+            if gunicorn_bin and os.name != 'nt':
+                cmd = [
+                    gunicorn_bin,
+                    'admin_site.wsgi:application',
+                    '--chdir', admin_dir,
+                    '--bind', f"{env.get('DJANGO_BIND_HOST', '127.0.0.1')}:{DJANGO_PORT}",
+                    '--workers', str(env.get('DJANGO_WORKERS', '1')),
+                    '--threads', str(env.get('DJANGO_THREADS', '2')),
+                    '--preload',
+                    '--worker-tmp-dir', '/tmp',
+                    '--max-requests', str(env.get('DJANGO_MAX_REQUESTS', '1000')),
+                    '--max-requests-jitter', str(env.get('DJANGO_MAX_REQUESTS_JITTER', '100')),
+                    '--timeout', '30',
+                    '--access-logfile', '-',
+                    '--error-logfile', '-',
+                ]
+                cwd = admin_dir
+            else:
+                cmd = [sys.executable, manage_py, 'runserver', f'127.0.0.1:{DJANGO_PORT}', '--noreload']
+                cwd = BASE_DIR
+            try:
+                popen_kwargs = {'cwd': cwd, 'env': env}
+                if os.name != 'nt':
+                    popen_kwargs['start_new_session'] = True
+                _LAZY_DJANGO_PROC = subprocess.Popen(cmd, **popen_kwargs)
+                print(f"[ADMIN] On-demand Django Admin spawned (pid {_LAZY_DJANGO_PROC.pid}) on 127.0.0.1:{DJANGO_PORT}")
+            except Exception as exc:
+                print(f"[ADMIN] Failed to spawn on-demand Django Admin: {exc}")
+                _LAZY_DJANGO_PROC = None
+                return False
+
+        deadline = time.monotonic() + DJANGO_START_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            if _LAZY_DJANGO_PROC is not None and _LAZY_DJANGO_PROC.poll() is not None:
+                break
+            if _is_local_port_open(DJANGO_PORT, timeout=0.25):
+                _DJANGO_LAST_PROBE_OK_TS = time.monotonic()
+                return True
+            time.sleep(0.15)
+    return _is_local_port_open(DJANGO_PORT, timeout=0.25)
+
+
+def stop_lazy_django_admin() -> bool:
+    """Terminate on-demand Django Admin unconditionally during server shutdown."""
+    global _LAZY_DJANGO_PROC, _DJANGO_LAST_PROBE_OK_TS
+    with _DJANGO_LAZY_LOCK:
+        proc = _LAZY_DJANGO_PROC
+        if proc is None:
+            return False
+        _LAZY_DJANGO_PROC = None
+        _DJANGO_LAST_PROBE_OK_TS = 0.0
+    _terminate_proc_group(proc)
+    return True
+
+
+def reap_idle_django_admin() -> bool:
+    """Stop on-demand Django Admin after DJANGO_IDLE_TIMEOUT_SECONDS of inactivity to reclaim RAM."""
+    global _LAZY_DJANGO_PROC, _DJANGO_LAST_PROBE_OK_TS
+    if _LAZY_DJANGO_PROC is None:
+        return False
+    with _DJANGO_LAZY_LOCK:
+        proc = _LAZY_DJANGO_PROC
+        if proc is None:
+            return False
+        if proc.poll() is not None:
+            _LAZY_DJANGO_PROC = None
+            _DJANGO_LAST_PROBE_OK_TS = 0.0
+            return False
+        if (time.monotonic() - _DJANGO_LAST_USED_TS) < DJANGO_IDLE_TIMEOUT_SECONDS:
+            return False
+        _LAZY_DJANGO_PROC = None
+        _DJANGO_LAST_PROBE_OK_TS = 0.0
+    _terminate_proc_group(proc)
+    print("[ADMIN] Stopped idle on-demand Django Admin to reclaim RAM.")
+    return True
+
+
+atexit.register(stop_lazy_django_admin)
+
+
 class MasterDispatcher(SimpleHTTPRequestHandler):
     server_version = 'FTC'
     sys_version = ''
     protocol_version = 'HTTP/1.1'
-    timeout = 75
+    timeout = DISPATCHER_SOCKET_TIMEOUT
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
     def handle(self):
+        global _ACTIVE_HTTP_CONNS
+        with _ACTIVE_HTTP_LOCK:
+            _ACTIVE_HTTP_CONNS += 1
         try:
-            super().handle()
-        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, socket.timeout, TimeoutError):
+            self.close_connection = True
+            self.handle_one_request()
+            while not self.close_connection:
+                try:
+                    if hasattr(self.connection, 'settimeout'):
+                        self.connection.settimeout(DISPATCHER_KEEPALIVE_IDLE_TIMEOUT)
+                    if hasattr(self.rfile, 'peek') and not self.rfile.peek(1):
+                        self.close_connection = True
+                        break
+                    if hasattr(self.connection, 'settimeout'):
+                        self.connection.settimeout(self.timeout)
+                except (socket.timeout, TimeoutError, ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+                    self.close_connection = True
+                    break
+                self.handle_one_request()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, socket.timeout, TimeoutError, OSError):
             pass
+        finally:
+            with _ACTIVE_HTTP_LOCK:
+                _ACTIVE_HTTP_CONNS = max(0, _ACTIVE_HTTP_CONNS - 1)
 
     def send_head(self):
         """Send response code and headers for static files, compressing with gzip when accepted."""
@@ -571,6 +901,10 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if not skip_ktv_cookie:
             if getattr(self, '_ktv_id', None) and 'ktv_client_id=' not in self.headers.get('Cookie', ''):
                 self.send_header('Set-Cookie', f'ktv_client_id={self._ktv_id}; Path=/; SameSite=Lax')
+        if _should_shed_keepalive():
+            self.close_connection = True
+            if b'connection' not in existing_headers:
+                self.send_header('Connection', 'close')
         SimpleHTTPRequestHandler.end_headers(self)
 
     def list_directory(self, path):
@@ -796,6 +1130,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade',
             'host', 'date', 'server', 'x-powered-by'
         }
+        ensure_django_admin_ready()
         try:
             conn = http.client.HTTPConnection('127.0.0.1', DJANGO_PORT, timeout=30)
             conn.request(method, self.path, body=body, headers=headers)
@@ -1428,7 +1763,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     response_path = self.path.split('?', 1)[0].lower()
                     extension = os.path.splitext(response_path)[1]
                     static_extensions = {
-                        '.js', '.css', '.png', '.jpg', '.jpeg', '.gif', '.svg',
+                        '.js', '.css', '.jg', '.png', '.jpg', '.jpeg', '.gif', '.svg',
                         '.ico', '.webp', '.woff', '.woff2', '.ttf', '.eot', '.map',
                     }
                     is_static = method in ('GET', 'HEAD') and extension in static_extensions
@@ -1460,7 +1795,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     response_path = self.path.split('?', 1)[0].lower()
                     extension = os.path.splitext(response_path)[1]
                     static_extensions = {
-                        '.js', '.css', '.png', '.jpg', '.jpeg', '.gif', '.svg',
+                        '.js', '.css', '.jg', '.png', '.jpg', '.jpeg', '.gif', '.svg',
                         '.ico', '.webp', '.woff', '.woff2', '.ttf', '.eot', '.map',
                     }
                     is_static = method in ('GET', 'HEAD') and extension in static_extensions
@@ -1487,9 +1822,13 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                         else:
                             cache_value = 'no-cache, must-revalidate'
                         original_send_header('Cache-Control', cache_value)
-                    # HTTP/1.0 simulator handlers (or responses without Content-Length) must
-                    # close the socket so HTTP/1.1 reverse proxies (Render/Cloudflare) do not hang.
-                    if getattr(handler_class, 'protocol_version', 'HTTP/1.0') < 'HTTP/1.1' or not content_length_sent:
+                    # HTTP/1.0 simulator handlers (or responses without Content-Length, or under high pool load) must
+                    # close the socket so HTTP/1.1 reverse proxies do not hang and worker threads are freed immediately.
+                    if (
+                        getattr(handler_class, 'protocol_version', 'HTTP/1.0') < 'HTTP/1.1'
+                        or not content_length_sent
+                        or _should_shed_keepalive()
+                    ):
                         self.close_connection = True
                         original_send_header('Connection', 'close')
 
@@ -1578,9 +1917,63 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             path = self.path.split('?')[0]
             if path == '/':
                 self.path = '/index.html'
+            if path == '/portal.html' or path.startswith(PORTAL_BUNDLE_PREFIX):
+                if self._serve_portal_bundle_or_html(method, path):
+                    return
             return super().do_HEAD() if method == 'HEAD' else super().do_GET()
         else:
             self.send_error(404, "Not Found")
+
+    def _serve_portal_bundle_or_html(self, method: str, path: str) -> bool:
+        """Serve rewritten portal.html and its single immutable device-scripts bundle."""
+        if path == '/portal.html' and ('nobundle=1' in self.path):
+            return False
+        state = get_portal_bundle_state()
+        if state is None:
+            if path.startswith(PORTAL_BUNDLE_PREFIX):
+                self.send_error(404, 'File not found')
+                return True
+            return False
+
+        if path.startswith(PORTAL_BUNDLE_PREFIX) and path != state['bundle_url']:
+            self.send_error(404, 'File not found')
+            return True
+
+        mtime = state['mtime']
+        if 'If-Modified-Since' in self.headers and 'If-None-Match' not in self.headers:
+            try:
+                ims_dt = parsedate_to_datetime(self.headers.get('If-Modified-Since'))
+                if int(ims_dt.timestamp()) >= int(mtime):
+                    self.send_response(304)
+                    self.end_headers()
+                    return True
+            except Exception:
+                pass
+
+        want_gzip = accepts_gzip(self.headers.get('Accept-Encoding', ''))
+        if path == '/portal.html':
+            ctype = 'text/html; charset=utf-8'
+            payload = state['portal_html_gzip'] if want_gzip else state['portal_html']
+            compressed = want_gzip
+        else:
+            ctype = 'application/javascript; charset=utf-8'
+            payload = state['bundle_gzip'] if want_gzip else gzip.decompress(state['bundle_gzip'])
+            compressed = want_gzip
+
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(payload)))
+        self.send_header('Last-Modified', self.date_time_string(mtime))
+        if compressed:
+            self.send_header('Content-Encoding', 'gzip')
+            self.send_header('Vary', 'Accept-Encoding')
+        self.end_headers()
+        if method != 'HEAD' and payload:
+            try:
+                self.wfile.write(payload)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+        return True
 
     def do_GET(self):
         self.dispatch('GET')
@@ -1605,9 +1998,9 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
 
 
 try:
-    DISPATCHER_MAX_THREADS = max(16, min(int(os.environ.get('DISPATCHER_MAX_THREADS', '48') or '48'), 256))
+    DISPATCHER_MAX_THREADS = max(16, min(int(os.environ.get('DISPATCHER_MAX_THREADS', '96') or '96'), 256))
 except ValueError:
-    DISPATCHER_MAX_THREADS = 48
+    DISPATCHER_MAX_THREADS = 96
 
 
 class _BoundedPoolHTTPServerMixin:
@@ -1908,16 +2301,30 @@ def start_server():
     print(f"   TCP Queue Backlog:      8192 ket noi cho")
     print("=" * 65)
 
-    # Khởi động DB Guardian: monitor Neon storage, dọn session, giữ Render alive
+    # Khởi động DB Guardian: monitor Neon storage, dọn session, thu hồi Django Admin nhàn rỗi
     if db_guardian is not None:
+        if hasattr(db_guardian, 'register_idle_reaper'):
+            db_guardian.register_idle_reaper(reap_idle_django_admin)
         _guardian_enabled = os.environ.get('DB_GUARDIAN_ENABLED', '1').strip() != '0'
         db_guardian.start(enabled=_guardian_enabled)
 
+    def _handle_shutdown_signal(_signum, _frame):
+        raise SystemExit(0)
+
+    for _sig_name in ('SIGTERM', 'SIGINT'):
+        _sig = getattr(signal, _sig_name, None)
+        if _sig is not None:
+            try:
+                signal.signal(_sig, _handle_shutdown_signal)
+            except (ValueError, OSError):
+                pass
+
     try:
         srv.serve_forever()
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit):
         print("\nDa tat may chu.")
     finally:
+        stop_lazy_django_admin()
         if php_proc is not None:
             php_proc.terminate()
         if django_proc is not None:

@@ -75,7 +75,7 @@ USER_STATES = {}
 # thi /internal/reset luon tra 403 (mac dinh an toan).
 _ADMIN_TOKEN = os.environ.get("FTC_SIM_ADMIN_TOKEN", "")
 _SESSION_TTL = float(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800)
-_MAX_SESSIONS = 10000
+_MAX_SESSIONS = max(10, int(os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS", "10000") or 10000))
 _LAST_SEEN = {}
 _HV2_STATIC_CACHE = {}
 _HV2_TEXT_CACHE = {}

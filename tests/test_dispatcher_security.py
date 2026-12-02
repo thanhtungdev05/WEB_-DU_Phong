@@ -13,7 +13,11 @@ from urllib.parse import urlencode
 # Some legacy simulator modules read sys.argv[1] as a port at import time.
 # Isolate the dispatcher import from unittest's module/discovery arguments.
 _original_argv = sys.argv
+_saved_api_timeout = os.environ.pop('API_PROXY_TIMEOUT_SECONDS', None) if 'os' in globals() else None
+import os
+_saved_api_timeout = os.environ.get('API_PROXY_TIMEOUT_SECONDS')
 try:
+    os.environ['API_PROXY_TIMEOUT_SECONDS'] = '25'
     sys.argv = [sys.argv[0]]
     _repo_root = str(Path(__file__).resolve().parent.parent)
     if _repo_root not in sys.path:
@@ -21,6 +25,10 @@ try:
     import run_all
 finally:
     sys.argv = _original_argv
+    if _saved_api_timeout is None:
+        os.environ.pop('API_PROXY_TIMEOUT_SECONDS', None)
+    else:
+        os.environ['API_PROXY_TIMEOUT_SECONDS'] = _saved_api_timeout
 
 
 class DispatcherSecurityTests(unittest.TestCase):
@@ -431,7 +439,21 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertIn(b'WebFig', body_webfig)
         self.assertIn(b'Storage.prototype', body_webfig)
         self.assertIn(b'_ftcMkSafeClear', body_webfig)
+        self.assertIn(b'_ftcMkInitSessionPatched', body_webfig)
+        self.assertIn(b'_ftcMkStaticCache', body_webfig)
         self.assertIn(b'/sim_mikrotik_hexs/index.html', body_webfig)
+
+        # 1a. Heavy WebFig schema (.jg ~795 KB raw) is gzipped in RAM and marked immutable
+        st_jg, hdrs_jg, body_jg = self.request(
+            '/webfig/roteros-6fb93413ec27.jg',
+            headers={'Accept-Encoding': 'gzip'},
+        )
+        norm_jg = {k.lower(): v for k, v in hdrs_jg.items()}
+        self.assertEqual(st_jg, 200)
+        self.assertEqual(norm_jg.get('content-encoding'), 'gzip')
+        self.assertIn('immutable', norm_jg.get('cache-control', ''))
+        self.assertLess(len(body_jg), 150000)
+        self.assertGreater(len(gzip.decompress(body_jg)), 750000)
 
         # 1b. Background reset of another device (e.g. ONT AC1000F on portal boot) must NOT overwrite current_sim cookie
         st_bg_reset, hdrs_bg_reset, _ = self.request(
@@ -464,11 +486,41 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertEqual(handler.detect_simulator(), 'sim_mikrotik_hexs')
 
     def test_dispatcher_timeout_and_no_ktv_cookie_on_health_or_api(self):
-        self.assertEqual(run_all.MasterDispatcher.timeout, 75)
+        self.assertEqual(run_all.MasterDispatcher.timeout, 15)
+        self.assertLessEqual(run_all.DISPATCHER_KEEPALIVE_IDLE_TIMEOUT, 5.0)
+        self.assertGreaterEqual(run_all.DISPATCHER_MAX_THREADS, 96)
         status, headers, _ = self.request('/health/live')
         normalized = {k.lower(): v for k, v in headers.items()}
         self.assertEqual(status, 200)
         self.assertNotIn('set-cookie', normalized)
+
+    def test_portal_serves_single_immutable_device_bundle_over_http(self):
+        status, headers, body = self.request('/portal.html', headers={'Accept-Encoding': 'gzip'})
+        normalized = {k.lower(): v for k, v in headers.items()}
+        self.assertEqual(status, 200)
+        self.assertEqual(normalized.get('content-encoding'), 'gzip')
+        html = gzip.decompress(body).decode('utf-8')
+        self.assertNotIn('devices/ac1000f/lessons/bai1.js', html)
+        self.assertIn('src="app.js?v=', html)
+        m = re.search(r'<script src="(/assets/portal-devices-bundle\.[0-9a-f]{16}\.js)"></script>', html)
+        self.assertIsNotNone(m, 'Served portal.html must reference the combined device bundle')
+        bundle_url = m.group(1)
+
+        b_status, b_headers, b_body = self.request(
+            bundle_url,
+            headers={'Accept-Encoding': 'gzip', 'Cookie': 'current_sim=sim_mikrotik_hexs'},
+        )
+        b_norm = {k.lower(): v for k, v in b_headers.items()}
+        self.assertEqual(b_status, 200)
+        self.assertEqual(b_norm.get('content-encoding'), 'gzip')
+        self.assertIn('immutable', b_norm.get('cache-control', ''))
+        self.assertNotIn('set-cookie', b_norm)
+        bundle_js = gzip.decompress(b_body).decode('utf-8')
+        self.assertIn('DEVICE_MIKROTIK_HEXS', bundle_js)
+        self.assertIn('window.DEVICES', bundle_js)
+
+        miss_status, _, _ = self.request('/assets/portal-devices-bundle.0000000000000000.js')
+        self.assertEqual(miss_status, 404)
 
     def test_end_headers_preserves_upstream_security_headers_without_duplicates(self):
         handler = run_all.MasterDispatcher.__new__(run_all.MasterDispatcher)
@@ -533,6 +585,8 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertTrue(issubclass(run_all.DualStackServer, run_all._BoundedPoolHTTPServerMixin))
         self.assertLessEqual(run_all.STATIC_GZIP_CACHE_MAX_BYTES, 4 * 1024 * 1024)
         self.assertLessEqual(run_all.API_PROXY_TIMEOUT_SECONDS, 30)
+        self.assertGreaterEqual(run_all.DJANGO_START_TIMEOUT_SECONDS, 20.0)
+        self.assertTrue(callable(run_all.stop_lazy_django_admin))
 
 
 if __name__ == '__main__':
