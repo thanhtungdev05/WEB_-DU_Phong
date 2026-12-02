@@ -755,12 +755,25 @@
         : 'p3_mesh';
       if (window._isEmbeddedPortalLesson) {
         try { localStorage.removeItem(getWorkspaceCacheKey()); } catch (_) {}
+        try {
+          const resetUrl = (typeof buildScopedMeshApiUrl === 'function')
+            ? buildScopedMeshApiUrl('/api/mesh-lab/reset')
+            : '/api/mesh-lab/reset';
+          await fetch(resetUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
+          });
+        } catch (_) {}
+        window.__lastGrading4Step = null;
+        window.__grading4StepDirty = true;
         loadPresetTopology(targetInitialScenario);
         _workspaceReady = true;
         if (typeof syncTopologyNodesToBackend === 'function') {
           await syncTopologyNodesToBackend(null, false);
         }
         await saveWorkspaceNow(false);
+        renderMeshConfigSpecCard();
         return;
       }
       const savedWs = await tryLoadSavedWorkspace();
@@ -835,5 +848,202 @@
         badge.style.display = 'inline-flex';
       }
     }
+
+    function renderMeshConfigSpecCard() {
+      const card = document.getElementById('mesh-config-spec-card');
+      const body = document.getElementById('mesh-spec-body');
+      const titleEl = document.getElementById('mesh-spec-lesson-title');
+      if (!card || !body) return;
+
+      const sp = new URLSearchParams(window.location.search || '');
+      const labId = (window._embeddedPortalLabId || sp.get('lab') || '').trim();
+      const devId = (window._embeddedPortalDeviceId || sp.get('device') || '').trim();
+      const isHv2 = (labId === 'LAB_AX3000HV2_07' || devId === 'ax3000hv2');
+      const isCv2 = (labId === 'LAB_AX3000CV2_07' || devId === 'ax3000c');
+
+      if (titleEl) {
+        titleEl.textContent = isHv2
+          ? 'Bài 7: ONT AX3000HV2 ↔ AX3000CV2'
+          : (isCv2 ? 'Bài 7: AX3000CV2 ↔ AX3000CV2' : 'Thông Số Cấu Hình Mesh');
+      }
+
+      const dev1Name = isHv2 ? 'ONT AX3000HV2 (Chính)' : 'AX3000CV2 thứ 1 (Chính)';
+      const dev1RoleText = isHv2 ? 'Mesh Setting ➔ Bật Mesh (Mesh Controller)' : 'EasyMesh: Bật • MeshRole = Controller';
+      const dev2Name = isHv2 ? 'AP AX3000CV2 (Phụ)' : 'AX3000CV2 thứ 2 (Phụ)';
+      const wifiSepText = isCv2 ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Tách tần số:</span> <span class="mesh-spec-val" style="color:#f59e0b;">Tắt "Use separate SSID"</span></div>' : '';
+      const diagramSrc = isHv2 ? 'assets/mesh_ax3000hv2_cv2_diagram.jpg?v=1' : 'assets/mesh_ax3000cv2_pair_diagram.jpg?v=1';
+
+      body.innerHTML = `
+        <div style="text-align:center;margin-bottom:4px;background:#0b1120;border-radius:6px;padding:4px;border:1px solid #334155;">
+          <img src="${diagramSrc}" alt="Sơ đồ Bài 7" style="max-width:100%;height:auto;border-radius:4px;cursor:pointer;display:block;margin:0 auto;box-shadow:0 2px 8px rgba(0,0,0,0.4);" onclick="if(window.parent&&typeof window.parent._ftcMoXemAnh==='function'){window.parent._ftcMoXemAnh(this.src);}else if(typeof window._ftcMoXemAnh==='function'){window._ftcMoXemAnh(this.src);}" title="Nhấp vào để phóng to toàn màn hình">
+          <div style="font-size:10px;color:#94a3b8;margin-top:3px;cursor:pointer;" onclick="if(window.parent&&typeof window.parent._ftcMoXemAnh==='function'){window.parent._ftcMoXemAnh('${diagramSrc}');}else if(typeof window._ftcMoXemAnh==='function'){window._ftcMoXemAnh('${diagramSrc}');}">
+            🔍 <i>Nhấp ảnh để phóng to toàn màn hình</i>
+          </div>
+        </div>
+        <div class="mesh-spec-sec highlight">
+          <div class="mesh-spec-sec-head">🖥️ 1. Thiết Bị 1: ${dev1Name}</div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Chế độ Mesh:</span>
+            <span class="mesh-spec-val active-tag">${dev1RoleText}</span>
+          </div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">PPPoE User:</span>
+            <span class="mesh-spec-val copyable" onclick="copySpecText('sgfdl-123456-789')" title="Click sao chép">sgfdl-123456-789 📋</span>
+          </div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">PPPoE Pass:</span>
+            <span class="mesh-spec-val copyable" onclick="copySpecText('d123456')" title="Click sao chép">d123456 📋</span>
+          </div>
+          ${wifiSepText}
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Wi-Fi SSID:</span>
+            <span class="mesh-spec-val copyable" onclick="copySpecText('FPT Telecom')" title="Click sao chép">FPT Telecom 📋</span>
+          </div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Mật khẩu Wi-Fi:</span>
+            <span class="mesh-spec-val copyable" onclick="copySpecText('fpt12345')" title="Click sao chép">fpt12345 📋</span>
+          </div>
+        </div>
+
+        <div class="mesh-spec-sec">
+          <div class="mesh-spec-sec-head">📡 2. Thiết Bị 2: ${dev2Name}</div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Chế độ Mesh:</span>
+            <span class="mesh-spec-val">Mặc định (EasyMesh: Bật, Role: Agent)</span>
+          </div>
+        </div>
+
+        <div class="mesh-spec-sec highlight" style="border-color:#10b981;background:rgba(16,185,129,0.08);">
+          <div class="mesh-spec-sec-head" style="color:#34d399;">🔌 3. Đấu Nối Cáp Mạng (Backhaul LAN-LAN)</div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Công cụ nối cáp:</span>
+            <span class="mesh-spec-val">Nối Cáp Mạng (CAT.6A)</span>
+          </div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Đấu nối cổng:</span>
+            <span class="mesh-spec-val active-tag" style="color:#34d399;">LAN 1 (Chính) ➔ LAN 1 (Phụ)</span>
+          </div>
+        </div>
+
+        <div class="mesh-spec-sec">
+          <div class="mesh-spec-sec-head" style="color:#cbd5e1;">🗺️ 4. Kiểm Tra Topology & Nộp Bài</div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Xác nhận:</span>
+            <span class="mesh-spec-val">Trang Topology hiển thị Agent kết nối</span>
+          </div>
+        </div>
+      `;
+
+      if (window._isEmbeddedPortalLesson) {
+        if (window.innerWidth >= 768) {
+          openMeshConfigSpecCard();
+        } else {
+          closeMeshConfigSpecCard();
+        }
+      }
+      initMeshSpecDraggable();
+    }
+
+    function toggleMeshConfigSpecCard(e) {
+      if (e) e.stopPropagation();
+      const card = document.getElementById('mesh-config-spec-card');
+      const pill = document.getElementById('mesh-config-spec-pill');
+      if (!card) return;
+      const isHidden = (card.style.display === 'none' || card.classList.contains('minimized'));
+      if (isHidden) {
+        openMeshConfigSpecCard();
+      } else {
+        closeMeshConfigSpecCard();
+      }
+    }
+
+    function openMeshConfigSpecCard(e) {
+      if (e) e.stopPropagation();
+      const card = document.getElementById('mesh-config-spec-card');
+      const pill = document.getElementById('mesh-config-spec-pill');
+      if (card) {
+        card.style.display = 'flex';
+        card.classList.remove('minimized');
+      }
+      if (pill) pill.style.display = 'none';
+    }
+
+    function closeMeshConfigSpecCard(e) {
+      if (e) e.stopPropagation();
+      const card = document.getElementById('mesh-config-spec-card');
+      const pill = document.getElementById('mesh-config-spec-pill');
+      if (card) {
+        card.style.display = 'none';
+        card.classList.add('minimized');
+      }
+      if (pill && window._isEmbeddedPortalLesson) {
+        pill.style.display = 'inline-flex';
+      }
+    }
+
+    function copySpecText(text) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        if (typeof showToast === 'function') {
+          showToast('📋 Đã sao chép: ' + text, 1500);
+        }
+      } catch (_) {}
+    }
+
+    function initMeshSpecDraggable() {
+      const card = document.getElementById('mesh-config-spec-card');
+      const handle = document.getElementById('mesh-spec-drag-handle');
+      if (!card || !handle || handle._hasDragInit) return;
+      handle._hasDragInit = true;
+      let isDragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+      handle.addEventListener('mousedown', function (e) {
+        if (e.target.closest('button')) return;
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        const rect = card.getBoundingClientRect();
+        origLeft = rect.left;
+        origTop = rect.top;
+        card.style.right = 'auto';
+        card.style.bottom = 'auto';
+        card.style.left = origLeft + 'px';
+        card.style.top = origTop + 'px';
+        e.preventDefault();
+      });
+
+      document.addEventListener('mousemove', function (e) {
+        if (!isDragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        card.style.left = Math.max(10, Math.min(window.innerWidth - card.offsetWidth - 10, origLeft + dx)) + 'px';
+        card.style.top = Math.max(10, Math.min(window.innerHeight - card.offsetHeight - 10, origTop + dy)) + 'px';
+      });
+
+      document.addEventListener('mouseup', function () {
+        isDragging = false;
+      });
+    }
+
+    window.toggleMeshConfigSpecCard = toggleMeshConfigSpecCard;
+    window.openMeshConfigSpecCard = openMeshConfigSpecCard;
+    window.closeMeshConfigSpecCard = closeMeshConfigSpecCard;
+    window.copySpecText = copySpecText;
+    window.renderMeshConfigSpecCard = renderMeshConfigSpecCard;
+
+    document.addEventListener('DOMContentLoaded', function () {
+      if (window._isEmbeddedPortalLesson) {
+        renderMeshConfigSpecCard();
+      }
+    });
 
     checkAccessAndInit();

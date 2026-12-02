@@ -1806,6 +1806,193 @@
       background: #0369a1 !important;
     }
 
+    /* Khung Thong So Cau Hinh Bai Thuc Hanh Mesh */
+    .mesh-config-spec-card {
+      position: fixed;
+      top: 50px;
+      right: 18px;
+      width: 320px;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 80px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1.5px solid #38bdf8;
+      border-radius: 9px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 18px rgba(56, 189, 248, 0.22);
+      color: #f8fafc;
+      z-index: 1250;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      backdrop-filter: blur(10px);
+      animation: cptPopIn 0.15s ease-out;
+      font-family: var(--font-sans, system-ui, sans-serif);
+    }
+    .mesh-config-spec-card.minimized {
+      display: none !important;
+    }
+    .mesh-config-spec-pill {
+      position: fixed;
+      bottom: 86px;
+      right: 18px;
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #ffffff;
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1.5px solid #38bdf8;
+      font-size: 11.5px;
+      font-weight: 800;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 12px rgba(56, 189, 248, 0.35);
+      cursor: pointer;
+      z-index: 1240;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .mesh-config-spec-pill:hover {
+      transform: translateY(-2px);
+      background: linear-gradient(135deg, #0369a1, #0284c7);
+    }
+    .mesh-spec-header {
+      background: linear-gradient(90deg, #1e293b, #0f172a);
+      padding: 8px 12px;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: move;
+      user-select: none;
+    }
+    .mesh-spec-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .mesh-spec-badge {
+      background: #0284c7;
+      color: #e0f2fe;
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+    .mesh-spec-ctrls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .mesh-spec-btn-min, .mesh-spec-btn-close {
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .mesh-spec-btn-min:hover, .mesh-spec-btn-close:hover {
+      background: #334155;
+      color: #fff;
+    }
+    .mesh-spec-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .mesh-spec-sec {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mesh-spec-sec.highlight {
+      border-color: #38bdf8;
+      background: rgba(2, 132, 199, 0.12);
+    }
+    .mesh-spec-sec-head {
+      font-size: 11px;
+      font-weight: 800;
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 2px;
+    }
+    .mesh-spec-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10.5px;
+    }
+    .mesh-spec-key {
+      color: #94a3b8;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .mesh-spec-val {
+      color: #f1f5f9;
+      font-weight: 700;
+      font-family: var(--font-mono, monospace);
+      text-align: right;
+      word-break: break-all;
+    }
+    .mesh-spec-val.active-tag {
+      color: #4ade80;
+    }
+    .mesh-spec-val.copyable {
+      background: #0f172a;
+      padding: 1px 5px;
+      border-radius: 3px;
+      border: 1px solid #475569;
+      cursor: pointer;
+      color: #7dd3fc;
+    }
+    .mesh-spec-val.copyable:hover {
+      border-color: #38bdf8;
+      color: #38bdf8;
+      background: #1e293b;
+    }
+    body.portal-lesson-embed .btn-mesh-spec-toggle {
+      display: inline-flex !important;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      height: 26px;
+      width: auto !important;
+      background: rgba(56, 189, 248, 0.15) !important;
+      color: #38bdf8 !important;
+      border: 1px solid #38bdf8 !important;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    body.portal-lesson-embed .btn-mesh-spec-toggle:hover {
+      background: rgba(56, 189, 248, 0.3) !important;
+    }
+    body.portal-lesson-embed #btn-mesh-spec-ribbon {
+      display: inline-flex !important;
+      background: rgba(56, 189, 248, 0.12);
+      border-color: #38bdf8;
+      color: #38bdf8;
+      font-weight: 700;
+    }
+
     .palette-item.palette-item-recommended {
       border-color: #0284c7 !important;
       background: rgba(2, 132, 199, 0.08) !important;
@@ -2443,6 +2630,9 @@
       <button id="btn-dual-device-split" class="tool-btn" onclick="toggleDualDeviceSplitView()" title="Xếp 2 cửa sổ thiết bị song song (Left 50% / Right 50%) để cấu hình và so sánh trực tiếp">
         <span>⚡ Xếp 2 Cửa Sổ (50/50)</span>
       </button>
+      <button id="btn-mesh-spec-ribbon" class="tool-btn" onclick="toggleMeshConfigSpecCard()" title="Bật / Tắt Khung Thông Số Cấu Hình">
+        <span>📋 Khung Cấu Hình</span>
+      </button>
       <span id="btn-apply-fw-sync" class="hud-chip good" style="cursor:pointer;" onclick="triggerAutoCrossDeviceSync(true)" title="Tự động truyền cấu hình thời gian thực từ Thiết bị A qua dây cáp sang Thiết bị B (Zero-Click Auto-Sync)">
         <span class="hud-dot"></span> <span id="auto-sync-ribbon-text">Auto-Sync Cáp (A➔B): BẬT</span>
       </span>
@@ -2467,7 +2657,7 @@
       <div class="canvas-quick-guide">
         <span>📌 <b>Bước 1 &amp; 2:</b> Kéo đúng 2 thiết bị của bài học từ kệ dưới lên Canvas ➔ <b>Double-click</b> thiết bị để mở giao diện cấu hình Mode Mesh, PPPoE &amp; Wi-Fi</span>
         <span>•</span>
-        <span>🔌 <b>Bước 3:</b> Bấm <b>Nối Cáp Mạng</b> để nối dây (LAN-LAN hoặc LAN-WAN cho ZTE)</span>
+        <span>🔌 <b>Bước 3 (Đấu nối cáp chuẩn FPT):</b> Bấm <b>Nối Cáp Mạng</b> ➔ Chọn cổng <b>LAN 1</b> (Chính) ➔ Chọn cổng <b>LAN 1</b> (Phụ)</span>
         <span>•</span>
         <span>🕸️ <b>Bước 4:</b> Kiểm tra Sơ đồ Topology Mesh và bấm <b>Nộp bài</b></span>
       </div>
@@ -2670,6 +2860,7 @@
       </div>
       <div class="cisco-title-controls">
         <button class="cisco-win-btn btn-back-canvas-embed" onclick="closeDeviceWindow(1)" title="Đóng giao diện thiết bị để quay lại Sơ đồ Canvas">⬅ Sơ đồ Canvas</button>
+        <button class="cisco-win-btn btn-mesh-spec-toggle" onclick="toggleMeshConfigSpecCard()" title="Xem khung thông số cấu hình bài thực hành">📋 Thông số</button>
         <button id="cisco-win-split-btn" class="cisco-win-btn split-btn" onclick="toggleDualDeviceSplitView()" title="Chia đôi màn hình 50/50 song song 2 thiết bị">⚡ 50/50</button>
         <button id="cisco-win-min-btn" class="cisco-win-btn" onclick="toggleMinimizeDeviceWindow(1)" title="Thu nhỏ xuống góc dưới">—</button>
         <button id="cisco-win-compact-btn" class="cisco-win-btn" onclick="toggleCompactDeviceWindow(1)" title="Thu gọn kích thước cửa sổ">🗗</button>
@@ -2843,6 +3034,7 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
       </div>
       <div class="cisco-title-controls">
         <button class="cisco-win-btn btn-back-canvas-embed" onclick="closeDeviceWindow(2)" title="Đóng giao diện thiết bị để quay lại Sơ đồ Canvas">⬅ Sơ đồ Canvas</button>
+        <button class="cisco-win-btn btn-mesh-spec-toggle" onclick="toggleMeshConfigSpecCard()" title="Xem khung thông số cấu hình bài thực hành">📋 Thông số</button>
         <button id="cisco-win-split-btn-2" class="cisco-win-btn split-btn" onclick="toggleDualDeviceSplitView()" title="Chia đôi màn hình 50/50 song song 2 thiết bị">⚡ 50/50</button>
         <button id="cisco-win-min-btn-2" class="cisco-win-btn" onclick="toggleMinimizeDeviceWindow(2)" title="Thu nhỏ xuống góc dưới">—</button>
         <button id="cisco-win-compact-btn-2" class="cisco-win-btn" onclick="toggleCompactDeviceWindow(2)" title="Thu gọn kích thước cửa sổ">🗗</button>
@@ -3428,18 +3620,38 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
     </div>
   </div>
 
+  <!-- KHUNG THÔNG SỐ CẤU HÌNH BÀI THỰC HÀNH MESH (HUD / QUICK REFERENCE) -->
+  <div id="mesh-config-spec-card" class="mesh-config-spec-card" onclick="event.stopPropagation()">
+    <div class="mesh-spec-header" id="mesh-spec-drag-handle">
+      <div class="mesh-spec-title">
+        <span class="mesh-spec-badge">THÔNG SỐ BÀI 7</span>
+        <span id="mesh-spec-lesson-title">Khung Cấu Hình Chuẩn</span>
+      </div>
+      <div class="mesh-spec-ctrls">
+        <button type="button" class="mesh-spec-btn-min" onclick="toggleMeshConfigSpecCard(event)" title="Thu gọn / Mở rộng khung">—</button>
+        <button type="button" class="mesh-spec-btn-close" onclick="closeMeshConfigSpecCard(event)" title="Ẩn khung (Bấm 📋 Khung Cấu Hình để mở lại)">✕</button>
+      </div>
+    </div>
+    <div class="mesh-spec-body" id="mesh-spec-body"></div>
+  </div>
+
+  <div id="mesh-config-spec-pill" class="mesh-config-spec-pill" onclick="openMeshConfigSpecCard(event)" title="Bấm để mở Khung Thông Số Cấu Hình">
+    <span>📋 Khung Cấu Hình</span>
+    <span style="font-size:9px;">▲</span>
+  </div>
+
   <div id="toast-box" class="toast-box">Thông báo</div>
 
   <!-- FPT NetLab Studio Modular Architecture -->
   <script src="/js/mesh-lab/catalog.js?v=20261125mobilex4"></script>
   <script src="/js/mesh-lab/physics-ns3.js?v=20261125mobilex4"></script>
   <script src="/js/mesh-lab/network-stack.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/canvas.js?v=20261125mobilex4"></script>
+  <script src="/js/mesh-lab/canvas.js?v=5899694ccb45fa3b"></script>
   <script src="/js/mesh-lab/pdu-dispatcher.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/chassis-view.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/firmware-sync.js?v=20261125mobilex4"></script>
+  <script src="/js/mesh-lab/chassis-view.js?v=856e4484199b7fe5"></script>
+  <script src="/js/mesh-lab/firmware-sync.js?v=9b328e478281b289"></script>
   <script src="/js/mesh-lab/cli-terminal.js?v=20261125mobilex4"></script>
   <script src="/js/mesh-lab/containerlab.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/main.js?v=20261125mobilex4"></script>
+  <script src="/js/mesh-lab/main.js?v=403c39a944e6fa77"></script>
 </body>
 </html>

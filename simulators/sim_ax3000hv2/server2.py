@@ -231,6 +231,15 @@ def apply_sim_state_to_html(html_str, show_success=False, page_path="", state=No
         save_payload = {
             "meshEnabled": str(st_safe_msg.get("mesh_active", "1")) != "0",
         }
+        p_path_lower = (page_path or "").lower()
+        if "mesh_basic_setting" in p_path_lower and show_success:
+            save_payload["meshSaved"] = True
+            save_payload["meshRole"] = "controller" if str(st_safe_msg.get("mesh_Role", "1")) == "1" else "agent"
+        if st_safe_msg.get("pppUserName") or st_safe_msg.get("Username"):
+            save_payload["pppoeUser"] = str(st_safe_msg.get("pppUserName") or st_safe_msg.get("Username"))
+        if st_safe_msg.get("pppPassword") or st_safe_msg.get("Password"):
+            save_payload["pppoePass"] = str(st_safe_msg.get("pppPassword") or st_safe_msg.get("Password"))
+        save_payload["savedPage"] = p_path_lower
         if st_safe_msg.get("ESSID"):
             save_payload["ssid"] = str(st_safe_msg["ESSID"])
         if st_safe_msg.get("ESSID_5g"):
@@ -250,7 +259,7 @@ def apply_sim_state_to_html(html_str, show_success=False, page_path="", state=No
         if "bandsteering_enable" in st_safe_msg:
             save_payload["bandSteering"] = str(st_safe_msg["bandsteering_enable"]) != "0"
         save_payload_js = json.dumps(save_payload, ensure_ascii=False)
-        show_badge_js = "true" if (show_success and "wifi_basic" in (page_path or "").lower()) else "false"
+        is_fresh_js = "true" if show_success else "false"
         save_js = f"""<script type="text/javascript">
 document._ftcIsSaved = true;
 window.addEventListener("DOMContentLoaded", function() {{
@@ -258,20 +267,15 @@ window.addEventListener("DOMContentLoaded", function() {{
     // Lang nghe thay doi input -> reset co neu nguoi dung sua lai
     document.addEventListener('input', function() {{ document._ftcIsSaved = false; }});
     document.addEventListener('change', function() {{ document._ftcIsSaved = false; }});
-    // Hien thong bao xac nhan luu CHI khi chay trong Mesh Lab (khong anh huong portal.html)
-    if ({show_badge_js} && window.__FPT_MESH_NODE_ID) {{
-        var badgeHost = document.getElementById('firstDiv');
-        if (badgeHost) {{
-            badgeHost.innerHTML = '<span style="display:inline-block;margin-left:10px;padding:4px 10px;border-radius:4px;background:#e6f9ef;border:1px solid #18cd6c;color:#0f7a43;font-weight:bold;font-size:12px;font-family:Arial,sans-serif;">&#10003; Saved &amp; Synced to Mesh AP</span>';
-        }}
-    }}
     // Thong bao len Portal (app.js) / Mesh Lab qua postMessage
-    try {{
-        window.top.postMessage({{ type: 'FTC_SAVE_SUCCESS', source: 'ax3000hv2', nodeId: window.__FPT_MESH_NODE_ID || '', simId: 'sim_ax3000hv2', data: {save_payload_js} }}, '*');
-    }} catch(e) {{}}
+    var msgPayload = {{ type: 'FTC_SAVE_SUCCESS', source: 'ax3000hv2', isFreshSave: {is_fresh_js}, nodeId: window.__FPT_MESH_NODE_ID || '', simId: 'sim_ax3000hv2', data: {save_payload_js} }};
+    try {{ window.top.postMessage(msgPayload, '*'); }} catch(e) {{}}
+    try {{ if (window.parent && window.parent.parent && window.parent.parent !== window.top) window.parent.parent.postMessage(msgPayload, '*'); }} catch(e) {{}}
 }});
 try {{
-    window.top.postMessage({{ type: 'FTC_SAVE_SUCCESS', source: 'ax3000hv2', nodeId: window.__FPT_MESH_NODE_ID || '', simId: 'sim_ax3000hv2', data: {save_payload_js} }}, '*');
+    var msgPayloadInit = {{ type: 'FTC_SAVE_SUCCESS', source: 'ax3000hv2', isFreshSave: {is_fresh_js}, nodeId: window.__FPT_MESH_NODE_ID || '', simId: 'sim_ax3000hv2', data: {save_payload_js} }};
+    window.top.postMessage(msgPayloadInit, '*');
+    if (window.parent && window.parent.parent && window.parent.parent !== window.top) window.parent.parent.postMessage(msgPayloadInit, '*');
 }} catch(e) {{}}
 </script>"""
         if re.search(r'</head>', html_str, re.IGNORECASE):

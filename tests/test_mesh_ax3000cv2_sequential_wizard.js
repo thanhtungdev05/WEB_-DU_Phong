@@ -49,6 +49,8 @@ function createMockDoc(hash, selectors) {
       const parts = sel.split(',').map(s => s.trim());
       for (const p of parts) {
         if (selectors[p]) return selectors[p];
+        const base = p.replace(/:not\([^)]*\)/g, '').trim();
+        if (selectors[base]) return selectors[base];
       }
       return null;
     },
@@ -57,6 +59,8 @@ function createMockDoc(hash, selectors) {
       const res = [];
       for (const p of parts) {
         if (selectors[p]) res.push(selectors[p]);
+        const base = p.replace(/:not\([^)]*\)/g, '').trim();
+        if (selectors[base]) res.push(selectors[base]);
       }
       return res;
     }
@@ -211,11 +215,20 @@ function createMockDoc(hash, selectors) {
 
 // 6. Test Topology & Submit Phase
 {
-  const docTopo = createMockDoc('#/status/easymesh', {});
+  const docTopoMenu = createMockDoc('#/network/wifi', {
+    'li.el-submenu.is-opened > .el-submenu__title[data-ftc-menu="Status"]': {}
+  });
+  const resTopoMenu = T.getMeshBai7LiveStep(docTopoMenu, 'topo');
+  assert.strictEqual(resTopoMenu.length, 1);
+  assert(resTopoMenu[0].text.includes('Bước 22'), 'Should show Bước 22 EasyMesh Topo submenu');
+  assert(resTopoMenu[0].selector.includes('data-ftc-menu="EasyMesh Topo"'), 'Bước 22 selector must match exact capital-M EasyMesh Topo attribute');
+
+  const docTopo = createMockDoc('#/status/easymeshtopo', {});
   const resTopo = T.getMeshBai7LiveStep(docTopo, 'topo');
   assert.strictEqual(resTopo.length, 1);
   assert(resTopo[0].text.includes('Bước 23'), 'Should show Bước 23 Submit');
-  assert.strictEqual(resTopo[0].text, 'Bước 23: Kiểm tra Topology và bấm "Nộp bài & Chấm điểm"');
+  assert(resTopo[0].text.includes('Topology') || resTopo[0].text.includes('Agent'), 'Should guide checking Topology / Agent');
+  assert(resTopo[0].selector.includes('#visTopology'), 'Bước 23 selector must target #visTopology on #/status/easymeshtopo');
 }
 
 // 7. Verify concise tooltip wording in app.js for Bài 7
@@ -231,5 +244,58 @@ assert(appCode.includes('Bước 22: Double-click hoặc bấm ⚙️ Mở kiể
 assert(appCode.includes('Nhập Username: admin'), 'app.js must have reactive Login Username step');
 assert(appCode.includes('Nhập Password: admin'), 'app.js must have reactive Login Password step');
 assert(appCode.includes('Bấm Log In'), 'app.js must have reactive Login submit step');
+
+// 8. Verify Wi-Fi SSID sync safety fixes in firmware-sync.js & app.js
+const syncCode = fs.readFileSync(path.join(__dirname, '../js/mesh-lab/firmware-sync.js'), 'utf8');
+assert(syncCode.includes("node.catalogKey === 'ax3000hv2' || node.catalogKey === 'ax3000c'"), 'firmware-sync.js must skip live typing auto-sync on ax3000c');
+assert(syncCode.includes("t === 'checkbox' || t === 'radio'"), 'firmware-sync.js isButtonInput must exclude checkbox and radio from text input extraction');
+assert(syncCode.includes("if (sNode.id !== syncSrcId)"), 'firmware-sync.js must not reload active controller node iframe during sync');
+assert(appCode.replace(/\r\n/g, '\n').includes("const liveStep = window.TOOLTIPS_AX3000C.getMeshBai7LiveStep(doc, 'wifi');\n          if (Array.isArray(liveStep)) return liveStep;"), 'app.js must check Array.isArray for AX3000C wifi liveStep');
+
+// 9. Verify real browser doc does not skip default-valued steps (Bước 5, Bước 9, Bước 14)
+{
+  const swOn = { classList: { contains: c => c === 'is-checked' }, querySelector: () => null, addEventListener: () => {} };
+  const roleAgent = { value: 'Agent', addEventListener: () => {} };
+  const realMeshDoc = Object.assign(createMockDoc('#/network/easymesh', {
+    '.el-form-item[data-ftc-nhan="Enabled"] .el-switch': swOn,
+    '.el-form-item[data-ftc-nhan="MeshRole"] input': roleAgent
+  }), { addEventListener: () => {} });
+  const r5 = T.getMeshBai7LiveStep(realMeshDoc, 'easymesh');
+  assert.strictEqual(r5.length, 1);
+  assert(r5[0].text.includes('Bước 5'), 'Real browser doc must show Bước 5 before confirm even when Enabled defaults to on');
+  realMeshDoc._ftcCv2Step5Confirmed = true;
+  const r6 = T.getMeshBai7LiveStep(realMeshDoc, 'easymesh');
+  assert.strictEqual(r6.length, 1);
+  assert(r6[0].text.includes('Bước 6'), 'After confirming Bước 5, must advance to Bước 6');
+
+  const realWanDoc = Object.assign(createMockDoc('#/network/wan', {
+    '.el-form-item[data-ftc-nhan="Connection Type"] input': { value: 'PPPoE' },
+    '.el-form-item[data-ftc-nhan="PPP Username"] input': { value: '' }
+  }), { addEventListener: () => {} });
+  const r9 = T.getMeshBai7LiveStep(realWanDoc, 'wan');
+  assert.strictEqual(r9.length, 1);
+  assert(r9[0].text.includes('Bước 9'), 'Real browser doc must show Bước 9 before confirm even when Connection Type defaults to PPPoE');
+  realWanDoc._ftcCv2Step9Confirmed = true;
+  const r10 = T.getMeshBai7LiveStep(realWanDoc, 'wan');
+  assert.strictEqual(r10.length, 1);
+  assert(r10[0].text.includes('Bước 10'), 'After confirming Bước 9, must advance to Bước 10');
+
+  const sepOff = { classList: { contains: () => false }, querySelector: () => null, addEventListener: () => {} };
+  const realWifiDoc = Object.assign(createMockDoc('#/network/wifi', {
+    '.el-switch[data-ftc-cong-tac="Use separate SSID"]': sepOff,
+    '#pane-hostssid .el-form-item[data-ftc-nhan="SSID"] input': { value: 'FPT Telecom-0A91' }
+  }), { addEventListener: () => {} });
+  const r14 = T.getMeshBai7LiveStep(realWifiDoc, 'wifi');
+  assert.strictEqual(r14.length, 1);
+  assert(r14[0].text.includes('Bước 14'), 'Real browser doc must show Bước 14 before confirm even when Use separate SSID defaults to off');
+  realWifiDoc._ftcCv2Step14Confirmed = true;
+  const r15 = T.getMeshBai7LiveStep(realWifiDoc, 'wifi');
+  assert.strictEqual(r15.length, 1);
+  assert(r15[0].text.includes('Bước 15'), 'After confirming Bước 14, must advance to Bước 15');
+}
+
+// 10. Verify app.js does not use generic _hasClickedSaveInGuide to skip Wi-Fi steps
+assert(appCode.includes('_ftcWifiStep2Saved'), 'app.js must use dedicated _ftcWifiStep2Saved flag so saving WAN does not skip Wi-Fi steps');
+assert(appCode.includes('target.scrollIntoView'), 'app.js must auto-scroll offscreen targets into view on step transition');
 
 console.log('✅ ALL SEQUENTIAL WIZARD TESTS (WITH CONNECTION TYPE & PASSPHRASE FIXES) PASSED SUCCESSFULLY!');

@@ -1010,10 +1010,18 @@
         if (studioState.wireStartNodeId) {
           const srcNode = studioState.nodes.find(n => n.id === studioState.wireStartNodeId);
           const srcName = srcNode ? srcNode.name : studioState.wireStartNodeId;
-          const portLabel = studioState.wireStartPortId || 'Auto';
-          guideEl.innerHTML = `<span>⚡ Đang cầm đầu dây từ <b>${srcName} [${portLabel}]</b> ➔ Hãy chạm vào <b>Thiết bị thứ 2</b> để cắm dây!</span>`;
+          const portLabel = studioState.wireStartPortId || 'LAN 1';
+          if (window._isEmbeddedPortalLesson) {
+            guideEl.innerHTML = `<span>⚡ Đang cầm đầu dây từ <b>${srcName} [${portLabel}]</b> ➔ Hãy click vào <b>Thiết bị thứ 2</b> và chọn cổng <b>LAN 1 (1GE)</b> để hoàn tất đấu nối!</span>`;
+          } else {
+            guideEl.innerHTML = `<span>⚡ Đang cầm đầu dây từ <b>${srcName} [${portLabel}]</b> ➔ Hãy chạm vào <b>Thiết bị thứ 2</b> để cắm dây!</span>`;
+          }
         } else {
-          guideEl.innerHTML = `<span>🔌 Chế độ nối cáp đang bật ➔ Hãy chạm vào <b>Thiết bị 1</b> trên sơ đồ để chọn cổng cắm cáp!</span>`;
+          if (window._isEmbeddedPortalLesson) {
+            guideEl.innerHTML = `<span>🔌 <b>Hướng dẫn đấu nối chuẩn FPT:</b> Click <b>Thiết bị Chính (Controller)</b> chọn cổng <b>LAN 1 (1GE)</b> ➔ Sau đó chọn tiếp <b>LAN 1</b> trên Thiết bị Phụ!</span>`;
+          } else {
+            guideEl.innerHTML = `<span>🔌 Chế độ nối cáp đang bật ➔ Hãy chạm vào <b>Thiết bị 1</b> trên sơ đồ để chọn cổng cắm cáp!</span>`;
+          }
         }
         return;
       }
@@ -1531,6 +1539,12 @@
         : `🔌 BƯỚC 1/2: CHỌN CỔNG — ${node.name}`;
 
       listEl.innerHTML = '';
+      if (window._isEmbeddedPortalLesson) {
+        const hintBox = document.createElement('div');
+        hintBox.style.cssText = 'padding:6px 10px;margin-bottom:6px;background:rgba(2,132,199,0.18);border:1px solid #38bdf8;border-radius:5px;font-size:11px;color:#e0f2fe;font-weight:700;display:flex;align-items:center;gap:6px;';
+        hintBox.innerHTML = `<span>👉 Hướng dẫn đấu nối: Hãy chọn cổng <b>LAN 1 (1GE)</b></span>`;
+        listEl.appendChild(hintBox);
+      }
       if (isTargetSelection) {
         const candidates = (studioState.nodes || []).filter(n => n.id !== studioState.wireStartNodeId && n.category !== 'core');
         if (candidates.length > 1) {
@@ -1563,9 +1577,15 @@
 
         const jackIcon = p.type === 'fiber' ? '🟢' : (p.type === 'wifi' ? '🟣' : (p.speed >= 10000 ? '🟨' : (p.speed >= 2500 ? '🟦' : '⬜')));
         const spdLabel = p.speed >= 1000 ? `${p.speed / 1000}G` : `${p.speed}M`;
-        const statusBadge = existingLink
+        const isRecommendedLan1 = (p.id === 'LAN1_1GE' || p.id === 'LAN1');
+        let statusBadge = existingLink
           ? `<span class="cpt-port-popup-badge" style="color:#fbbf24;">Đang cắm (Đổi)</span>`
           : `<span class="cpt-port-popup-badge" style="color:#4ade80;">${spdLabel} • Trống</span>`;
+        if (window._isEmbeddedPortalLesson && isRecommendedLan1 && !existingLink) {
+          statusBadge = `<span class="cpt-port-popup-badge" style="color:#38bdf8;font-weight:800;">⭐ LAN 1 (Chuẩn Mesh)</span>`;
+          item.style.borderColor = '#38bdf8';
+          item.style.background = 'rgba(56, 189, 248, 0.12)';
+        }
 
         item.innerHTML = `
           <div class="cpt-port-popup-left">

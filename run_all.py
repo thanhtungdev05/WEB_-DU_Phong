@@ -63,9 +63,9 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'return u;}}'
         f'function notifySave(url){{'
         f'try{{var msg={{type:"fpt_mesh_fw_saved",nodeId:N,simId:S,url:String(url||""),ts:Date.now()}};'
-        f'if(window.parent&&window.parent!==window)window.parent.postMessage(msg,window.location.origin);'
-        f'if(window.top&&window.top!==window&&window.top!==window.parent)window.top.postMessage(msg,window.location.origin);'
-        f'}}catch(_e){{}}}}'
+        f'var w=window,d=0;while(w&&w.parent&&w.parent!==w&&d<8){{w=w.parent;d++;try{{w.postMessage(msg,window.location.origin);}}catch(_p){{}}}}}}catch(_e){{}}}}'
+
+
         f'function isCfgWrite(method,url,bodyStr){{'
         f'var m=String(method||"GET").toUpperCase(),u=String(url||""),b=String(bodyStr||"");'
         f'if(m!=="POST"&&m!=="PUT"&&m!=="PATCH")return false;'
@@ -103,6 +103,8 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'var m=(f.getAttribute("method")||"GET").toUpperCase();'
         f'if(m==="POST"&&!/login|wlogin/i.test(act||location.pathname))setTimeout(function(){{notifySave(act||location.pathname);}},350);'
         f'}},true);'
+        f'if(window.HTMLFormElement&&HTMLFormElement.prototype&&!HTMLFormElement.prototype.__fptSubHook){{var _ofs=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.__fptSubHook=1;HTMLFormElement.prototype.submit=function(){{try{{var a=this.getAttribute("action");if(a&&a[0]==="/")this.setAttribute("action",rw(a));}}catch(_s){{}}return _ofs.apply(this,arguments);}};}}'
+        f'if(location.search&&location.search.indexOf("save_success=1")!==-1){{notifySave(location.pathname+location.search);if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){{notifySave(location.pathname+location.search);}});}}'
         f'}})();</script>'
     )
     return script.encode('utf-8')
@@ -614,6 +616,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 # Ho tro khi referer chua ten simulator trong query hoac duong dan long nhau
                 if ('/' + sim_id + '/') in referer or ('/' + sim_id + '?') in referer or referer.endswith('/' + sim_id):
                     return sim_id
+            if ref_path == '/webfig' or ref_path.startswith('/webfig/'):
+                return 'sim_mikrotik_hexs'
 
         # 3. Ngoại lệ cho AX3000CV2 (fw 0.5.3) khi không có Referer hoặc Referer trỏ tới sim_ax3000c:
         # 1. Các asset tĩnh Vue Webpack (/js/, /css/, /fonts/, /img/, /views/, /icons/, /i18n/, /logo-fpt.ico)
@@ -656,6 +660,16 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             or path in ('/sim/backend-ext.js', '/sim/net-mock.js')
         ):
             return 'sim_ax3000s'
+
+        # Fallback an toan cho tai nguyen doc nhat cua MikroTik hEX S (/webfig, /jsproxy, logo/winbox assets)
+        if (
+            path == '/webfig'
+            or path.startswith('/webfig/')
+            or path == '/jsproxy'
+            or path.startswith('/jsproxy/')
+            or path in ('/winbox.png', '/license.png', '/mikrotik_logo.png', '/progress.gif')
+        ):
+            return 'sim_mikrotik_hexs'
 
         # 3. Kiểm tra Cookie (Fallback an toàn nhất)
         cookie = self.headers.get('Cookie', '')
@@ -1371,6 +1385,15 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     self.send_error(501, 'Unsupported method')
                     return
                 res = handler_method()
+                if active_node_id and method == 'POST' and sim_id == 'sim_ax3000hv2' and 'reset' not in self.path.lower():
+                    try:
+                        _hv2_st = mod.get_client_state(self._ktv_id)
+                        if isinstance(_hv2_st, dict):
+                            _hv2_st['_webgui_touched'] = True
+                            if 'mesh_basic_setting' in self.path.lower() or 'mesh_basic_setting' in (self.headers.get('Referer') or '').lower():
+                                _hv2_st['_mesh_setting_saved'] = True
+                    except Exception:
+                        pass
                 if capturing_html and capture_buf is not None:
                     self.wfile = real_wfile
                     raw_html = capture_buf.getvalue()

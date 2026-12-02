@@ -271,13 +271,16 @@
         // Sửa sau khi nạp: một số trang gốc ẩn khối nội dung chính mặc định
         // (vd wancfg ẩn #wanindex rồi không show lại). Hiện lại nếu form không mở.
         function afterLoadFix() {
-          setTimeout(function () {
+          function revealWanIndexIfNeeded() {
             var wi = jQuery("#wanindex");
             if (wi.length) {
               var wf = jQuery("#wanform");
               if (!wf.length || !wf.is(":visible")) wi.show();
             }
-          }, 500);
+          }
+          setTimeout(revealWanIndexIfNeeded, 80);
+          setTimeout(revealWanIndexIfNeeded, 240);
+          setTimeout(revealWanIndexIfNeeded, 500);
         }
         // Điều hướng: chuyển submenu + highlight tab + nạp ĐÚNG view (trực tiếp, không qua statechange).
         function navTo(href, el) {

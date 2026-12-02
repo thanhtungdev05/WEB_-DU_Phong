@@ -111,6 +111,8 @@ def update_client_state(key, data):
         return copy.deepcopy(get_client_state(key))
     with _STATE_LOCK:
         st = get_client_state(key)
+        if data.get("_webgui_touched"):
+            st["_webgui_touched"] = True
         if isinstance(data.get("lan"), dict):
             st["lan"].update(data["lan"])
         if isinstance(data.get("radios"), list):

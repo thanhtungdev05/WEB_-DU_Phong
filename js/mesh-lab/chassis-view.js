@@ -343,6 +343,9 @@
         iframe.onload = () => {
           attachWebGuiTwoWayBridge(iframe, node);
           applyMobileWebGuiScale(slot);
+          if (typeof notifyParentTopologyChanged === 'function') {
+            notifyParentTopologyChanged();
+          }
         };
         iframe.src = scopedUrl;
       };

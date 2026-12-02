@@ -240,6 +240,9 @@
               try {
                 const childDoc = frm.contentDocument || (frm.contentWindow && frm.contentWindow.document);
                 if (childDoc) bindBridgeToDoc(childDoc, node);
+                if (typeof notifyParentTopologyChanged === 'function') {
+                  notifyParentTopologyChanged();
+                }
               } catch (_) {}
             });
           }
@@ -274,7 +277,7 @@
       const handleLiveDomChange = (ev) => {
         const targetEl = ev && ev.target;
         if (!targetEl) return;
-        if (node && node.catalogKey === 'ax3000hv2') return;
+        if (node && (node.catalogKey === 'ax3000hv2' || node.catalogKey === 'ax3000c')) return;
         const extracted = extractConfigFromFirmwareDom(targetDoc, node, targetEl);
         if (extracted.length > 0 || (targetEl.tagName === 'INPUT' || targetEl.tagName === 'SELECT')) {
           scheduleAutoCrossDeviceSync('firmware_input', 260, extracted.length > 0);
@@ -285,7 +288,7 @@
       targetDoc.addEventListener('change', handleLiveDomChange, true);
 
       targetDoc.addEventListener('click', (ev) => {
-        if (node && node.catalogKey === 'ax3000hv2') return;
+        if (node && (node.catalogKey === 'ax3000hv2' || node.catalogKey === 'ax3000c')) return;
         const t = ev.target;
         if (!t) return;
         const txt = ((t.textContent || t.value || '') + '').toLowerCase();
@@ -470,7 +473,7 @@
           if (!el) return false;
           const t = String(el.type || '').toLowerCase();
           const tag = String(el.tagName || '').toUpperCase();
-          return tag === 'BUTTON' || (tag === 'INPUT' && (t === 'button' || t === 'submit' || t === 'reset'));
+          return tag === 'BUTTON' || (tag === 'INPUT' && (t === 'button' || t === 'submit' || t === 'reset' || t === 'checkbox' || t === 'radio'));
         };
         const findInDocs = (sel) => {
           if (changedElement && changedElement.matches && !isButtonInput(changedElement)) {
@@ -506,8 +509,13 @@
         // 1. Extract SSID (from explicit changedElement or known SSID selectors)
         const ssidSelectors = [
           '#Txt_SSID', '#SSID', '#essid', '#wlan_ssid', '#Frm_SSID', '#ssid_2g', '#ssid_5g',
-          'input[name*="ssid" i]', 'input[id*="ssid" i]', 'input[placeholder*="SSID" i]',
-          '[data-ftc-nhan*="SSID" i] input', '[data-ftc-nhan*="Wi-Fi" i] input',
+          '#pane-hostssid [data-ftc-nhan="SSID"] input:not([type="checkbox"]):not([type="radio"])',
+          '[data-ftc-nhan="SSID"] input:not([type="checkbox"]):not([type="radio"])',
+          'input[name*="ssid" i]:not([type="checkbox"]):not([type="radio"])',
+          'input[id*="ssid" i]:not([type="checkbox"]):not([type="radio"])',
+          'input[placeholder*="SSID" i]:not([type="checkbox"]):not([type="radio"])',
+          '[data-ftc-nhan*="SSID" i] input:not([type="checkbox"]):not([type="radio"])',
+          '[data-ftc-nhan*="Wi-Fi" i] input:not([type="checkbox"]):not([type="radio"])',
           '[name="cbid.wireless.default_radio0.ssid"]', '[name="cbid.wireless.default_radio1.ssid"]',
           '[name="wlSsid"]', '[name="wlanSsid"]', '[name="2G_SSID"]', '[name="5G_SSID"]',
           'input[id*="wlSsid" i]', 'input[id*="wlanSsid" i]', '#wifi_ssid', '#wireless_ssid'
@@ -1219,7 +1227,7 @@
           if (!el) return false;
           const t = String(el.type || '').toLowerCase();
           const tag = String(el.tagName || '').toUpperCase();
-          return tag === 'BUTTON' || (tag === 'INPUT' && (t === 'button' || t === 'submit' || t === 'reset'));
+          return tag === 'BUTTON' || (tag === 'INPUT' && (t === 'button' || t === 'submit' || t === 'reset' || t === 'checkbox' || t === 'radio'));
         };
         const skipDomInputOverwrite = (
           node.catalogKey === 'ax3000hv2' ||
@@ -1680,9 +1688,34 @@
       } catch (_) {}
     }
 
+    function refreshOpenAx3000cSpaIframe(sIframe, sNode) {
+      try {
+        if (!sIframe || !sNode || sNode.catalogKey !== 'ax3000c') return;
+        const win = sIframe.contentWindow;
+        const doc = sIframe.contentDocument || (win && win.document);
+        if (!win || !doc) return;
+        const hash = String((win.location && win.location.hash) || '').toLowerCase();
+        if (!hash || hash.includes('login')) return;
+        const seenVms = new Set();
+        doc.querySelectorAll('.el-main *, #app *').forEach(el => {
+          const vm = el && el.__vue__;
+          if (!vm || seenVms.has(vm)) return;
+          seenVms.add(vm);
+          ['getWiFi', 'getEasyMesh', 'getLan4', 'load', 'update'].forEach(fn => {
+            if (typeof vm[fn] === 'function') {
+              try { vm[fn](); } catch (_) {}
+            }
+          });
+        });
+      } catch (_) {}
+    }
+
     // Master Zero-Click Auto-Sync Execution (also aliased as triggerManualCrossDeviceSync for API compatibility)
     async function triggerAutoCrossDeviceSync(showNotification = false, reason = 'auto') {
       const activeNode = studioState.nodes.find(n => n.id === studioState.activeDeviceWindowNodeId);
+      const gwNode = studioState.nodes.find(n => n.category === 'gateway' && n.power) ||
+                     studioState.nodes.find(n => n.category === 'gateway') ||
+                     activeNode;
       const iframe = document.getElementById('device-sim-iframe');
 
       let extracted = [];
@@ -1690,12 +1723,27 @@
         extracted = extractConfigFromFirmwareDom(iframe, activeNode, null);
       }
 
-      const syncedCount = propagateFirmwareStateAcrossLinks(true);
+      const preferBackend = Boolean(
+        reason === 'cable_plugged' ||
+        (gwNode && ['ax3000hv2', 'ax3000c', 'ax3000gz_v2', 'ax1800gz', 'ax3000s'].includes(gwNode.catalogKey))
+      );
+      const syncSrcId = (gwNode && gwNode.id) || (activeNode ? activeNode.id : null);
 
-      await syncTopologyNodesToBackend(activeNode ? activeNode.id : null, false);
+      await syncTopologyNodesToBackend(syncSrcId, preferBackend);
+      const syncedCount = propagateFirmwareStateAcrossLinks(true);
       await syncZteBackend();
 
       renderCanvas();
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({
+            type: 'FTC_MESH_LAB_SAVED',
+            nodeId: syncSrcId || '',
+            grading: window.__lastGrading4Step || null,
+            ts: Date.now()
+          }, window.location.origin);
+        }
+      } catch (_) {}
       [1, 2].forEach(slot => {
         const sNodeId = (studioState.activeWindowSlots && studioState.activeWindowSlots[slot]) || (slot === 1 ? studioState.activeDeviceWindowNodeId : null);
         if (!sNodeId) return;
@@ -1706,12 +1754,17 @@
         const winIp = getSlotEl('win-dev-ip', slot);
         if (winIp) winIp.textContent = `[${sNode.ip}]`;
         const sIframe = getSlotEl('device-sim-iframe', slot);
-        if (sIframe) injectLinkedStateIntoFirmwareDom(sIframe, sNode);
+        if (sIframe) {
+          injectLinkedStateIntoFirmwareDom(sIframe, sNode);
+          if (sNode.id !== syncSrcId) {
+            refreshOpenAx3000cSpaIframe(sIframe, sNode);
+          }
+        }
         renderFwLinkSyncOverlay(sNode, slot);
       });
       clearTopologyPendingSync();
 
-      if (showNotification) {
+      if (showNotification && !window._isEmbeddedPortalLesson) {
         const gwNode = studioState.nodes.find(n => n.category === 'gateway') || activeNode;
         const ssid = (gwNode && gwNode.firmwareConfig && gwNode.firmwareConfig.ssid) || 'FPT_Telecom_WiFi7';
         const extraStr = extracted.length > 0 ? ` (${extracted.join(', ')})` : '';
@@ -2107,7 +2160,7 @@
           }
         } catch (_) {}
 
-        if ((simId === 'sim_ax3000hv2' || simId === 'sim_ax3000c') && typeof showToast === 'function') {
+        if (!window._isEmbeddedPortalLesson && (simId === 'sim_ax3000hv2' || simId === 'sim_ax3000c') && typeof showToast === 'function') {
           const syncModes = backendZteState && backendZteState.adapter_sync && backendZteState.adapter_sync.sync_modes;
           const syncedAgents = syncModes
             ? studioState.nodes.filter(n => n.id !== srcNode.id && syncModes[n.id] === 'ap_mesh').map(n => n.name)
@@ -2144,23 +2197,30 @@
           const sIframe = getSlotEl('device-sim-iframe', slot);
           if (sIframe && sNode.id !== srcNode.id) {
             injectLinkedStateIntoFirmwareDom(sIframe, sNode);
+            refreshOpenAx3000cSpaIframe(sIframe, sNode);
           }
           renderFwLinkSyncOverlay(sNode, slot);
         });
       }
 
       window.addEventListener('message', function(ev) {
-        if (ev.origin !== window.location.origin) return;
+        if (ev.origin && ev.origin !== 'null' && ev.origin !== window.location.origin) return;
         const msg = ev.data;
         if (!msg || typeof msg !== 'object') return;
         if (msg.type !== 'fpt_mesh_fw_saved' && msg.type !== 'FTC_SAVE_SUCCESS') return;
+        if (msg.type === 'FTC_SAVE_SUCCESS' && msg.isFreshSave === false) return;
         const iframe1 = document.getElementById('device-sim-iframe');
         const iframe2 = document.getElementById('device-sim-iframe-2');
         let targetNodeId = msg.nodeId;
         if (!targetNodeId && ev.source) {
           try {
-            if (iframe1 && iframe1.contentWindow === ev.source) targetNodeId = iframe1.dataset && iframe1.dataset.loadedNodeId;
-            else if (iframe2 && iframe2.contentWindow === ev.source) targetNodeId = iframe2.dataset && iframe2.dataset.loadedNodeId;
+            const w1 = iframe1 && iframe1.contentWindow;
+            const w2 = iframe2 && iframe2.contentWindow;
+            if (w1 && (ev.source === w1 || ev.source.parent === w1)) {
+              targetNodeId = iframe1.dataset && iframe1.dataset.loadedNodeId;
+            } else if (w2 && (ev.source === w2 || ev.source.parent === w2)) {
+              targetNodeId = iframe2.dataset && iframe2.dataset.loadedNodeId;
+            }
           } catch (_) {}
         }
         if (!targetNodeId) {
@@ -2181,6 +2241,10 @@
           if (d.password5g) {
             targetNode.firmwareConfig.password5g = String(d.password5g).trim();
           }
+          if (d.pppoeUser) targetNode.firmwareConfig.pppoeUser = String(d.pppoeUser).trim();
+          if (d.pppoePass) targetNode.firmwareConfig.pppoePass = String(d.pppoePass).trim();
+          if (d.meshRole) targetNode.firmwareConfig.meshRole = String(d.meshRole).trim();
+          if (d.meshSaved !== undefined) targetNode.firmwareConfig.meshWebguiSaved = Boolean(d.meshSaved);
           if (d.authMode2g) {
             targetNode.firmwareConfig.security2g = String(d.authMode2g).trim();
             targetNode.firmwareConfig.securityMode = String(d.authMode2g).trim();

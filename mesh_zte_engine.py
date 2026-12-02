@@ -1916,6 +1916,8 @@ def _read_live_or_fw_node_cfg(node: dict, base_ktv_id: str) -> dict:
         req_exp = bool(node.get("requireExplicitMeshMode") or fw.get("requireExplicitMeshMode"))
         if sim_id == "sim_ax3000c" and req_exp:
             mesh_sync_adapter.ensure_ax3000c_mesh_lesson_agent_default(skey)
+        elif sim_id == "sim_ax3000s" and req_exp:
+            mesh_sync_adapter.ensure_ax3000s_mesh_lesson_default(skey)
         b_cfg = mesh_sync_adapter.read_node_backend_config(sim_id, skey, fw)
         # If workspace node explicitly injected test overrides without touching WebGUI, allow explicit test fields
         if not b_cfg.get("webguiTouched"):
@@ -2200,16 +2202,19 @@ def evaluate_mesh_4step_grading(
                     f"Thiết bị phụ ({s_name}) phải để Mesh Role là Agent (hiện đang là '{s_role}')."
                 )
         elif spec["secondary_catalog"] == "ax3000c":
-            step1_pass = p_mesh_en and s_mesh_en and s_role.lower() == "agent"
+            primary_role_ok = (p_role.lower() == "controller") if spec["primary_catalog"] == "ax3000s" else True
+            step1_pass = p_mesh_en and primary_role_ok and s_mesh_en and s_role.lower() == "agent"
             step1_actual = (
-                f"{p_name}: Mesh={'Bật' if p_mesh_en else 'Tắt'} | "
-                f"{s_name} (AX3000CV2): EasyMesh={'Bật' if s_mesh_en else 'Tắt'}, Role={s_role}"
+                f"{p_name}: Mesh={'Bật' if p_mesh_en else 'Tắt'}"
+                + (f", Role={p_role}" if spec["primary_catalog"] == "ax3000s" else "")
+                + f" | {s_name} (AX3000CV2): EasyMesh={'Bật' if s_mesh_en else 'Tắt'}, Role={s_role}"
             )
-            step1_fb = (
-                "Chính xác! Thiết bị đã chọn đúng chế độ Mesh."
-                if step1_pass
-                else f"Vui lòng bật EasyMesh và chọn Mesh Role = Agent trên thiết bị AX3000CV2 ({s_name})."
-            )
+            if step1_pass:
+                step1_fb = "Chính xác! Thiết bị đã chọn đúng chế độ Mesh."
+            elif not p_mesh_en or not primary_role_ok:
+                step1_fb = f"Vui lòng bật Mesh Enable và chọn Role = Controller trên thiết bị chính ({p_name})."
+            else:
+                step1_fb = f"Vui lòng bật EasyMesh và chọn Mesh Role = Agent trên thiết bị AX3000CV2 ({s_name})."
         else:
             step1_pass = p_mesh_en and s_mesh_en
             step1_actual = f"{p_name}: Mesh={'Bật' if p_mesh_en else 'Tắt'} | {s_name}: Mesh={'Bật' if s_mesh_en else 'Tắt'}"
@@ -2460,13 +2465,18 @@ def evaluate_mesh_4step_grading(
                 "passed": s_mesh_en and s_role.lower() == "agent",
             })
         elif spec["secondary_catalog"] == "ax3000c":
+            p_role_ok = (p_role.lower() == "controller") if spec["primary_catalog"] == "ax3000s" else True
             atomic_details.append({
                 "id": "step1_primary_mesh",
                 "name": f"Bước 1 (Mode Mesh): Chế độ Mesh ({p_std['model']})",
                 "label": f"Bước 1 (Mode Mesh): Chế độ Mesh ({p_std['model']})",
-                "expected": "Bật",
-                "actual": "Bật" if p_mesh_en else "Tắt",
-                "passed": p_mesh_en,
+                "expected": "Mesh Enable: Bật, Role: Controller" if spec["primary_catalog"] == "ax3000s" else "Bật",
+                "actual": (
+                    f"Mesh Enable: {'Bật' if p_mesh_en else 'Tắt'}, Role: {p_role}"
+                    if spec["primary_catalog"] == "ax3000s"
+                    else ("Bật" if p_mesh_en else "Tắt")
+                ),
+                "passed": p_mesh_en and p_role_ok,
             })
             atomic_details.append({
                 "id": "step1_secondary_mode",
@@ -2643,6 +2653,7 @@ def evaluate_mesh_4step_grading(
             "all_passed": all_passed,
             "device_pair_valid": True,
             "device_pair_error": "",
+            "primary_mesh_saved": bool(p_cfg.get("meshWebguiSaved", False)),
             "total_rules": len(rules),
             "passed_rules": passed_count,
             "rules": rules,

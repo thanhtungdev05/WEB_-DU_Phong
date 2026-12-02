@@ -358,6 +358,122 @@ class TestMeshAx3000SAx3000Cv2(unittest.TestCase):
         self.assertEqual(host_5g.get("ssid"), "FPT_AX3000S_5G_FAST")
         self.assertEqual(host_5g.get("key"), "FastPassword5G99")
 
+    def test_7_portal_4step_grading_full_flow_for_lab_ax3000s_07(self):
+        """End-to-end 4-step Portal grading for LAB_AX3000S_07 enforces Mesh Controller, PPPoE, both 2.4G & 5G Wi-Fi, and LAN-LAN wiring."""
+        ont = {
+            "id": "node-1",
+            "catalogKey": "ax3000s",
+            "simId": "sim_ax3000s",
+            "name": "AX3000S_1",
+            "model": "AX3000S",
+            "category": "gateway",
+            "role": "master",
+            "ip": "192.168.1.1",
+            "mac": "AC:9E:17:10:20:30",
+            "power": True,
+            "requireExplicitMeshMode": True,
+            "firmwareConfig": {"requireExplicitMeshMode": True, "hasKtvCustomConfig": False},
+        }
+        ap = {
+            "id": "node-2",
+            "catalogKey": "ax3000c",
+            "simId": "sim_ax3000c",
+            "name": "AX3000C_2",
+            "model": "AX3000C",
+            "category": "ap",
+            "role": "slave",
+            "ip": "192.168.1.200",
+            "mac": "5C:1A:6F:C3:A2:61",
+            "power": True,
+            "requireExplicitMeshMode": True,
+            "firmwareConfig": {"requireExplicitMeshMode": True, "hasKtvCustomConfig": False},
+        }
+
+        # 1. Before any Web GUI configuration or wiring -> all 4 steps fail
+        st0, _, raw0 = self._req(
+            "POST",
+            "/api/mesh-lab/grade",
+            body={
+                "scenario": "p3_mesh_ax3000s",
+                "lab_id": "LAB_AX3000S_07",
+                "grading_mode": "4step",
+                "workspace": {"nodes": [ont, ap], "links": []},
+            },
+        )
+        self.assertEqual(st0, 200)
+        g0 = json.loads(raw0.decode("utf-8"))
+        self.assertFalse(g0["passed"])
+        rules0 = {r["id"]: r["passed"] for r in g0["rules"]}
+        self.assertFalse(rules0["step1_mesh_mode"])
+        self.assertFalse(rules0["step2_ont_pppoe_wifi"])
+        self.assertFalse(rules0["step3_wiring"])
+        self.assertFalse(rules0["step4_mesh_topology"])
+
+        # 2. Save Mesh Controller + WAN PPPoE + ONLY 2.4G Wi-Fi (5G still empty) -> Step 1 passes, Step 2 MUST fail
+        self._req(
+            "POST",
+            "/mesh-node/node-1/sim_ax3000s/api/sim-state",
+            body={
+                "_webgui_touched": True,
+                "mesh": {"enable": 1, "role": "Controller", "meshroleexchange": 1, "saved": True},
+                "wan": {"proto": "pppoe", "networktype": "pppoe", "userName": "sgfdl-123456-789", "uPsd": "d123456"},
+                "radios": [
+                    {"band": "2.4G", "ssid": "FPT Telecom", "password": "fpt12345", "enable": 1},
+                    {"band": "5G", "ssid": "", "password": "", "enable": 1},
+                ],
+            },
+        )
+        _, _, raw1 = self._req(
+            "POST",
+            "/api/mesh-lab/grade",
+            body={
+                "scenario": "p3_mesh_ax3000s",
+                "lab_id": "LAB_AX3000S_07",
+                "grading_mode": "4step",
+                "workspace": {"nodes": [ont, ap], "links": []},
+            },
+        )
+        g1 = json.loads(raw1.decode("utf-8"))
+        rules1 = {r["id"]: r["passed"] for r in g1["rules"]}
+        self.assertTrue(rules1["step1_mesh_mode"])
+        self.assertFalse(rules1["step2_ont_pppoe_wifi"], "Must fail Step 2 when 5G SSID/Password is still unconfigured")
+
+        # 3. Also configure 5G Wi-Fi + wire LAN1 -> LAN1 -> ALL 4 steps PASS!
+        self._req(
+            "POST",
+            "/mesh-node/node-1/sim_ax3000s/api/sim-state",
+            body={
+                "_webgui_touched": True,
+                "radios": [
+                    {"band": "2.4G", "ssid": "FPT Telecom", "password": "fpt12345", "enable": 1},
+                    {"band": "5G", "ssid": "FPT Telecom", "password": "fpt12345", "enable": 1},
+                ],
+            },
+        )
+        lan_link = {
+            "id": "link_lan1_lan1",
+            "srcId": "node-1",
+            "srcPort": "LAN1_1GE",
+            "tgtId": "node-2",
+            "tgtPort": "LAN1_1GE",
+            "cableType": "ETH_CAT6A",
+            "speedMbps": 1000,
+        }
+        _, _, raw2 = self._req(
+            "POST",
+            "/api/mesh-lab/grade",
+            body={
+                "scenario": "p3_mesh_ax3000s",
+                "lab_id": "LAB_AX3000S_07",
+                "grading_mode": "4step",
+                "workspace": {"nodes": [ont, ap], "links": [lan_link]},
+            },
+        )
+        g2 = json.loads(raw2.decode("utf-8"))
+        self.assertTrue(g2["passed"], f"Expected full 4-step pass, got: {g2}")
+        self.assertEqual(g2["status_label"], "ĐẠT")
+        self.assertEqual(g2["passed_rules"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()

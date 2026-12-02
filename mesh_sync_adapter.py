@@ -325,6 +325,7 @@ def normalize_cfg(raw: dict[str, Any] | None = None) -> dict[str, Any]:
     sec_base = _normalize_security(src.get("security") or src.get("securityMode"))
     sec2g = _normalize_security(src.get("security2g") or src.get("authMode2g") or sec_base)
     sec5g = _normalize_security(src.get("security5g") or src.get("authMode5g") or sec_base)
+    has_explicit_dns = bool(src.get("dns1") or src.get("primaryDns") or src.get("primary_dns") or src.get("dns2") or src.get("secondaryDns") or src.get("secondary_dns"))
     dns1 = str(src.get("dns1") or src.get("primaryDns") or src.get("primary_dns") or "8.8.8.8").strip() or lan_ip
     dns2 = str(src.get("dns2") or src.get("secondaryDns") or src.get("secondary_dns") or "8.8.4.4").strip() or "8.8.4.4"
     gateway_ip = str(src.get("gatewayIp") or src.get("gateway_ip") or lan_ip).strip() or lan_ip
@@ -356,6 +357,7 @@ def normalize_cfg(raw: dict[str, Any] | None = None) -> dict[str, Any]:
         "dhcpLease": str(src.get("dhcpLease") or src.get("leaseTime") or src.get("lease_time") or "86400"),
         "dns1": dns1,
         "dns2": dns2,
+        "hasExplicitDns": has_explicit_dns,
         "meshRole": str(src.get("meshRole") or "Controller"),
         "opMode": str(src.get("opMode") or ""),
         "wanIp": str(src.get("wanIp") or src.get("wan_ip") or "").strip(),
@@ -373,6 +375,7 @@ def normalize_cfg(raw: dict[str, Any] | None = None) -> dict[str, Any]:
         "rootHostname": str(src.get("rootHostname") or ""),
         "rootLanIp": str(src.get("rootLanIp") or ""),
         "rootSerial": str(src.get("rootSerial") or ""),
+        "rootModel": str(src.get("rootModel") or ""),
         "pppoeUser": str(src.get("pppoeUser") or src.get("pppUser") or ""),
         "pppoePass": str(src.get("pppoePass") or src.get("pppPass") or ""),
         "wanProto": str(src.get("wanProto") or ""),
@@ -383,6 +386,7 @@ def normalize_cfg(raw: dict[str, Any] | None = None) -> dict[str, Any]:
         "topologyPeers": list(src.get("topologyPeers") or []),
         "untouchedViolations": list(src.get("untouchedViolations") or []),
         "webguiTouched": bool(src.get("webguiTouched", False)),
+        "meshWebguiSaved": bool(src.get("meshWebguiSaved", False)),
     }
 
 
@@ -734,6 +738,19 @@ def _write_ax3000s(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
         return
 
     st = mod.get_client_state(session_key)
+    preserve_source_webgui = (mode == "source") and bool(
+        cfg.get("webguiTouched") or cfg.get("requireExplicitMeshMode")
+    )
+    if preserve_source_webgui:
+        mesh_cur = copy.deepcopy(st.get("mesh", {}))
+        mesh_cur["nodes"] = cfg["meshNodes"]
+        mod.update_client_state(session_key, {
+            "mesh": mesh_cur,
+            "clients": cfg["clients"],
+        })
+        _meta_set("sim_ax3000s", session_key, cfg)
+        return
+
     radios = copy.deepcopy(st.get("radios", []))
     for idx, r in enumerate(radios):
         r["ssid"] = cfg["ssid5g"] if idx > 0 else cfg["ssid"]
@@ -750,10 +767,24 @@ def _write_ax3000s(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
             "dns1": cfg["dns1"], "dns2": cfg["dns2"],
         },
         "radios": radios,
-        "mesh": {"enable": True, "role": cfg["meshRole"], "nodes": cfg["meshNodes"]},
+        "mesh": {"enable": bool(cfg.get("meshEnabled", True)), "role": cfg["meshRole"], "nodes": cfg["meshNodes"]},
         "clients": cfg["clients"],
     })
     _meta_set("sim_ax3000s", session_key, cfg)
+
+
+def ensure_ax3000s_mesh_lesson_default(session_key: str) -> None:
+    """Ensure an untouched AX3000S node in a Mesh Lesson starts with Mesh disabled so KTV explicitly configures Controller."""
+    mod = _get_sim_module("sim_ax3000s")
+    if mod is None:
+        return
+    st = mod.get_client_state(session_key)
+    if not st.get("_mesh_lesson_initialized") and not st.get("_webgui_touched"):
+        st["_mesh_lesson_initialized"] = True
+        if isinstance(st.get("mesh"), dict):
+            st["mesh"]["enable"] = 0
+            st["mesh"]["role"] = "Auto"
+            st["mesh"]["meshroleexchange"] = 0
 
 
 def _read_ax3000s(mod, session_key: str) -> dict[str, Any]:
@@ -763,7 +794,8 @@ def _read_ax3000s(mod, session_key: str) -> dict[str, Any]:
     wan = st.get("wan", {})
     radios = st.get("radios", [])
     r0 = radios[0] if len(radios) > 0 else {}
-    r1 = radios[1] if len(radios) > 1 else r0
+    has_r1 = len(radios) > 1
+    r1 = radios[1] if has_r1 else r0
     mesh = st.get("mesh", {})
     mesh_nodes = mesh.get("nodes") or meta.get("meshNodes") or []
     topo_peers = [n.get("name") or n.get("ip") or "Agent" for n in mesh_nodes if isinstance(n, dict)]
@@ -772,12 +804,50 @@ def _read_ax3000s(mod, session_key: str) -> dict[str, Any]:
         violations.append("Cấu hình LAN / DHCP")
     if st.get("port_forwards"):
         violations.append("Cấu hình Port Forwarding")
+
+    mesh_en_raw = mesh.get("enable")
+    if mesh_en_raw is None:
+        mesh_enabled = bool(meta.get("meshEnabled", True))
+    elif isinstance(mesh_en_raw, (int, float)):
+        mesh_enabled = int(mesh_en_raw) != 0
+    elif isinstance(mesh_en_raw, str):
+        mesh_enabled = mesh_en_raw.strip().lower() not in ("0", "false", "no", "off")
+    else:
+        mesh_enabled = bool(mesh_en_raw)
+
+    raw_role = str(mesh.get("role") or meta.get("meshRole") or "Controller").strip()
+    if raw_role.lower() in ("1", "controller"):
+        mesh_role = "Controller"
+    elif raw_role.lower() in ("2", "agent"):
+        mesh_role = "Agent"
+    elif raw_role.lower() in ("3", "auto"):
+        mesh_role = "Auto"
+    else:
+        mesh_role = raw_role
+
+    mesh_saved = bool(mesh.get("saved") or st.get("_mesh_setting_saved"))
+    pppoe_user = str(wan.get("userName") or wan.get("pppoename") or wan.get("username") or "").strip()
+    pppoe_pass = str(wan.get("uPsd") or wan.get("pppoepwd") or wan.get("password") or "").strip()
+    wan_proto = str(wan.get("proto") or wan.get("networktype") or "dhcp").strip().lower()
+    webgui_touched = bool(
+        mesh_saved
+        or st.get("_webgui_touched")
+        or pppoe_user
+        or r0.get("ssid")
+        or (has_r1 and r1.get("ssid"))
+    )
+
+    ssid_2g = r0.get("ssid") or meta.get("ssid") or "FPT_AX3000S"
+    ssid_5g = (r1.get("ssid") or meta.get("ssid5g") or "FPT_AX3000S") if has_r1 else ssid_2g
+    pass_2g = r0.get("password") or meta.get("password") or "12345678"
+    pass_5g = (r1.get("password") or meta.get("password5g") or "12345678") if has_r1 else pass_2g
+
     raw = {
         **meta,
-        "ssid": r0.get("ssid") or meta.get("ssid") or "FPT_AX3000S",
-        "ssid5g": r1.get("ssid") or meta.get("ssid5g") or r0.get("ssid") or "FPT_AX3000S",
-        "password": r0.get("password") or meta.get("password") or "12345678",
-        "password5g": r1.get("password") or meta.get("password5g") or r0.get("password") or meta.get("password") or "12345678",
+        "ssid": ssid_2g,
+        "ssid5g": ssid_5g,
+        "password": pass_2g,
+        "password5g": pass_5g,
         "security": r0.get("security") or meta.get("security") or "WPA2/WPA3-PSK",
         "security2g": r0.get("security") or meta.get("security2g") or meta.get("security") or "WPA2/WPA3-PSK",
         "security5g": r1.get("security") or meta.get("security5g") or r0.get("security") or "WPA2/WPA3-PSK",
@@ -796,9 +866,13 @@ def _read_ax3000s(mod, session_key: str) -> dict[str, Any]:
         "wanGateway": wan.get("gateway") or meta.get("wanGateway") or "",
         "wanDns1": wan.get("dns1") or meta.get("wanDns1") or "",
         "wanDns2": wan.get("dns2") or meta.get("wanDns2") or "",
-        "pppoeUser": str(wan.get("userName") or wan.get("username") or "").strip(),
-        "pppoePass": str(wan.get("uPsd") or wan.get("password") or "").strip(),
-        "meshRole": mesh.get("role") or meta.get("meshRole") or "Controller",
+        "wanProto": wan_proto,
+        "pppoeUser": pppoe_user,
+        "pppoePass": pppoe_pass,
+        "meshEnabled": mesh_enabled,
+        "meshRole": mesh_role,
+        "meshWebguiSaved": mesh_saved,
+        "webguiTouched": webgui_touched,
         "meshNodes": mesh_nodes,
         "topologyPeerCount": len(topo_peers),
         "topologyPeers": topo_peers,
@@ -811,7 +885,18 @@ def _read_ax3000s(mod, session_key: str) -> dict[str, Any]:
         "password": raw["password"],
         "password5g": raw["password5g"],
     })
-    return _to_frontend_contract(raw)
+    out = _to_frontend_contract(raw)
+    out["meshEnabled"] = mesh_enabled
+    out["meshRole"] = mesh_role
+    out["meshWebguiSaved"] = mesh_saved
+    out["webguiTouched"] = webgui_touched
+    out["wanProto"] = wan_proto
+    out["pppoeUser"] = pppoe_user
+    out["pppoePass"] = pppoe_pass
+    out["topologyPeerCount"] = len(topo_peers)
+    out["topologyPeers"] = topo_peers
+    out["untouchedViolations"] = violations
+    return out
 
 
 def _write_ax3000gz(mod, session_key: str, cfg: dict[str, Any], mode: str) -> None:
@@ -1207,7 +1292,7 @@ def _build_ax3000c_easymesh_topo(kho, cfg: dict[str, Any], is_router_wan: bool =
     ctrl_entry["mapdevice"] = "true"
     ctrl_entry["ip"] = ctrl_ip
     ctrl_entry["hostname"] = ctrl_host
-    ctrl_entry["modelname"] = "AP-AX3000CV2"
+    ctrl_entry["modelname"] = str(cfg.get("rootModel") or "AP-AX3000CV2")
     ctrl_entry["ipv6"] = ["fd00:db80::1"]
     ctrl_entry["info"] = _make_info(ctrl_mac, "1000")
     ctrl_entry["legacy_devices"] = ctrl_clients
@@ -1340,6 +1425,30 @@ def _write_ax3000c(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
             b["encryption"] = b_enc
             b["sae"] = b_sae
         kho.ghi("data_repo.weboui.wifi_get", wifi_doc)
+        try:
+            uci_td_mod = sys.modules.get("ax3000c_uci_tac_dong") or importlib.import_module("simulators.sim_ax3000c.fw_053.src.ax3000c_uci_tac_dong")
+            cay_uci = copy.deepcopy(kho.doc("uci.cay_cau_hinh") or {})
+            td = uci_td_mod.TacDong(cay_uci)
+            uci_td_mod.wifi_set(td, {"host": wifi_doc["host"]})
+            if td.ket_qua():
+                kho.ghi("uci.cay_cau_hinh", cay_uci)
+        except Exception:
+            pass
+
+        try:
+            dev_info = copy.deepcopy(kho.doc("data_repo.webinfo.devices") or {})
+            if isinstance(dev_info.get("lan"), dict):
+                dev_info["lan"]["up"] = True
+                dev_info["lan"]["ipv4-address"] = [{"address": cfg["lanIp"], "mask": 24}]
+                kho.ghi("data_repo.webinfo.devices", dev_info)
+            if_dump = copy.deepcopy(kho.doc("network.interface.dump") or {})
+            if isinstance(if_dump.get("interface"), list):
+                for iface in if_dump["interface"]:
+                    if isinstance(iface, dict) and iface.get("interface") == "lan":
+                        iface["ipv4-address"] = [{"address": cfg["lanIp"], "mask": 24}]
+                kho.ghi("network.interface.dump", if_dump)
+        except Exception:
+            pass
 
         adv_doc = copy.deepcopy(kho.doc("data_repo.weboui.wifiadv_get") or {"adv": {"2G": {}, "5G": {}}})
         adv = adv_doc.setdefault("adv", {})
@@ -1730,9 +1839,10 @@ def _write_ac1000f(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
         st["StartIp"] = cfg["dhcpStart"]
         st["EndIp"] = cfg["dhcpEnd"]
         st["dhcp_LeaseTime"] = str(cfg["dhcpLease"])
-        st["dnsTypeRadio"] = "1"
-        st["PrimaryDns"] = cfg["dns1"]
-        st["SecondDns"] = cfg["dns2"]
+        if cfg.get("hasExplicitDns") or cfg.get("PrimaryDns"):
+            st["dnsTypeRadio"] = "1"
+            st["PrimaryDns"] = cfg["dns1"]
+            st["SecondDns"] = cfg["dns2"]
     _meta_set("sim_ac1000f", session_key, cfg)
 
 
@@ -1790,28 +1900,36 @@ def _write_ax3000hv2(mod, session_key: str, cfg: dict[str, Any], mode: str) -> N
                 return existing
             return "WPAPSKWPA2PSK"
 
-        st["ESSID"] = cfg["ssid"]
-        st["ESSID_5g"] = cfg["ssid5g"]
-        st["PreSharedKey"] = cfg["password"]
-        st["PreSharedKey1"] = cfg["password"]
-        st["PreSharedKey_5g"] = cfg.get("password5g") or cfg["password"]
-        st["WEP_Selection"] = _to_hv2_auth(cfg.get("security2g") or cfg.get("security") or "", str(st.get("WEP_Selection") or ""))
-        st["WEP_Selection_5g"] = _to_hv2_auth(cfg.get("security5g") or cfg.get("security") or "", str(st.get("WEP_Selection_5g") or ""))
-        st["ESSID_HIDE_Selection"] = "1" if cfg.get("hideSsid2g") else "0"
-        st["ESSID_HIDE_Selection_5g"] = "1" if cfg.get("hideSsid5g") else "0"
-        st["uiViewIPAddr"] = cfg["lanIp"]
-        st["uiViewNetMask"] = cfg["netmask"]
-        st["StartIp"] = cfg["dhcpStart"]
-        st["PoolSize"] = str(_pool_size(cfg["dhcpStart"], cfg["dhcpEnd"]))
-        st["dhcp_LeaseTime"] = str(cfg["dhcpLease"])
-        st["dnsTypeRadio"] = "1"
-        st["PrimaryDns"] = cfg["dns1"]
-        st["SecondDns"] = cfg["dns2"]
+        preserve_source_webgui = (mode == "source") and (
+            bool(cfg.get("webguiTouched") or cfg.get("requireExplicitMeshMode"))
+            or (not cfg.get("hasKtvCustomConfig") and str(cfg.get("ssid") or "") in ("", "FPT Telecom-1691"))
+        )
+        if not preserve_source_webgui:
+            st["ESSID"] = cfg["ssid"]
+            st["ESSID_5g"] = cfg["ssid5g"]
+            st["PreSharedKey"] = cfg["password"]
+            st["PreSharedKey1"] = cfg["password"]
+            st["PreSharedKey_5g"] = cfg.get("password5g") or cfg["password"]
+            st["WEP_Selection"] = _to_hv2_auth(cfg.get("security2g") or cfg.get("security") or "", str(st.get("WEP_Selection") or ""))
+            st["WEP_Selection_5g"] = _to_hv2_auth(cfg.get("security5g") or cfg.get("security") or "", str(st.get("WEP_Selection_5g") or ""))
+            st["ESSID_HIDE_Selection"] = "1" if cfg.get("hideSsid2g") else "0"
+            st["ESSID_HIDE_Selection_5g"] = "1" if cfg.get("hideSsid5g") else "0"
+        if mode != "source":
+            st["uiViewIPAddr"] = cfg["lanIp"]
+            st["uiViewNetMask"] = cfg["netmask"]
+            st["StartIp"] = cfg["dhcpStart"]
+            st["PoolSize"] = str(_pool_size(cfg["dhcpStart"], cfg["dhcpEnd"]))
+            st["dhcp_LeaseTime"] = str(cfg["dhcpLease"])
+            if cfg.get("hasExplicitDns") or cfg.get("PrimaryDns"):
+                st["dnsTypeRadio"] = "1"
+                st["PrimaryDns"] = cfg["dns1"]
+                st["SecondDns"] = cfg["dns2"]
 
-        if "meshEnabled" in cfg and cfg["meshEnabled"] is not None:
-            st["mesh_active"] = "1" if bool(cfg["meshEnabled"]) else "0"
-        elif "mesh_active" not in st:
-            st["mesh_active"] = "1"
+        if not preserve_source_webgui:
+            if "meshEnabled" in cfg and cfg["meshEnabled"] is not None:
+                st["mesh_active"] = "1" if bool(cfg["meshEnabled"]) else "0"
+            elif "mesh_active" not in st:
+                st["mesh_active"] = "1"
 
         if cfg.get("rootMac"):
             st["_mesh_root_mac"] = str(cfg["rootMac"]).lower()
@@ -1896,6 +2014,22 @@ def _read_ax3000hv2(mod, session_key: str) -> dict[str, Any]:
         violations.append("Cấu hình Wi-Fi IoT")
     if st.get("virServ_list"):
         violations.append("Cấu hình Port Forwarding")
+    mesh_saved = (
+        bool(st.get("_mesh_setting_saved"))
+        or str(st.get("Save_Flag", "0")) == "1"
+        or str(st.get("SaveAll_Flag", "0")) == "1"
+    )
+    webgui_touched = bool(
+        mesh_saved
+        or st.get("_webgui_touched")
+        or any(
+            k in st
+            for k in (
+                "pppUserName", "pppPassword", "Username", "Password",
+                "wan_PPPUsername", "saveFlag", "uiViewIPAddr", "StartIp", "PrimaryDns",
+            )
+        )
+    )
     raw = {
         **meta,
         "ssid": st.get("ESSID") or meta.get("ssid") or "FPT Telecom-1691",
@@ -1922,6 +2056,8 @@ def _read_ax3000hv2(mod, session_key: str) -> dict[str, Any]:
         "topologyPeerCount": len(topo_peers),
         "topologyPeers": topo_peers,
         "untouchedViolations": violations,
+        "webguiTouched": webgui_touched,
+        "meshWebguiSaved": mesh_saved,
     }
     return _to_frontend_contract(raw)
 
@@ -2708,8 +2844,12 @@ def sync_all_nodes_backend(
                 req_explicit = bool(n.get("requireExplicitMeshMode") or (n.get("firmwareConfig") or {}).get("requireExplicitMeshMode"))
                 if sim_id == "sim_ax3000c" and req_explicit:
                     ensure_ax3000c_mesh_lesson_agent_default(skey)
-                existing_b = read_node_backend_config(sim_id, skey, n.get("firmwareConfig")) if (req_explicit or sim_id == "sim_ax3000c") else {}
+                elif sim_id == "sim_ax3000s" and req_explicit:
+                    ensure_ax3000s_mesh_lesson_default(skey)
+                existing_b = read_node_backend_config(sim_id, skey, n.get("firmwareConfig")) if (req_explicit or sim_id in ("sim_ax3000c", "sim_ax3000hv2", "sim_ax3000s")) else {}
                 if (prefer_backend_source and nid == source_node_id) or req_explicit or existing_b.get("webguiTouched"):
+                    cfg = existing_b or read_node_backend_config(sim_id, skey, n.get("firmwareConfig"))
+                elif sim_id == "sim_ax3000hv2" and not (n.get("firmwareConfig") or {}).get("hasKtvCustomConfig"):
                     cfg = existing_b or read_node_backend_config(sim_id, skey, n.get("firmwareConfig"))
                 else:
                     fw = dict(n.get("firmwareConfig") or {})
@@ -2734,6 +2874,12 @@ def sync_all_nodes_backend(
                     if isinstance(cn.get("firmwareConfig"), dict):
                         cn["firmwareConfig"]["meshRole"] = cn["meshRole"]
                         cn["firmwareConfig"]["meshEnabled"] = cb.get("meshEnabled", True)
+                except Exception:
+                    pass
+            elif csim == "sim_ax3000s" and req_exp:
+                try:
+                    cskey = make_node_session_key(base_ktv_id, cid)
+                    ensure_ax3000s_mesh_lesson_default(cskey)
                 except Exception:
                     pass
 
@@ -2777,7 +2923,7 @@ def sync_all_nodes_backend(
         root_actual_role = str(root_cfg.get("meshRole") or "Controller")
         root_actual_mesh_enabled = True if root_cfg.get("meshEnabled") is None else bool(root_cfg.get("meshEnabled"))
         root_mesh_enabled = root_actual_mesh_enabled
-        if root_req_explicit and root_sim == "sim_ax3000c" and root_actual_role.lower() != "controller":
+        if root_req_explicit and root_sim in ("sim_ax3000c", "sim_ax3000s") and root_actual_role.lower() != "controller":
             root_mesh_enabled = False
 
         # Build topology & client tables per component before writing stores
@@ -3016,6 +3162,10 @@ def sync_all_nodes_backend(
         comp_root_mac = str(root_node.get("mac") or root_mac_default)
         comp_root_host = str(root_node.get("name") or root_host_default)
         comp_root_ip = str(effective_cfg[root_id].get("lanIp") or "192.168.100.1")
+        comp_root_model = (
+            "ONT-AX3000HV2" if root_sim == "sim_ax3000hv2"
+            else ("AP-AX3000CV2" if root_sim == "sim_ax3000c" else str(root_node.get("model") or root_host_default))
+        )
 
         for nid in bfs_order:
             if nid not in effective_cfg:
@@ -3034,17 +3184,19 @@ def sync_all_nodes_backend(
                 cfg_out["rootMac"] = comp_root_mac
                 cfg_out["rootHostname"] = comp_root_host
                 cfg_out["rootLanIp"] = comp_root_ip
+                cfg_out["rootModel"] = comp_root_model
                 if nid == root_id:
                     cfg_out["requireExplicitMeshMode"] = root_req_explicit
-                    if root_sim in ("sim_ax3000hv2", "sim_ax3000c"):
+                    cfg_out["meshWebguiSaved"] = bool(root_cfg.get("meshWebguiSaved", False))
+                    if root_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000s"):
                         cfg_out["meshEnabled"] = root_actual_mesh_enabled
-                    if root_req_explicit and root_sim == "sim_ax3000c" and root_actual_role.lower() != "controller":
+                    if root_req_explicit and root_sim in ("sim_ax3000c", "sim_ax3000s") and root_actual_role.lower() != "controller":
                         cfg_out["meshRole"] = root_actual_role
                     else:
                         cfg_out["meshRole"] = "Controller"
                     sync_modes[nid] = "source"
                     write_mode = "source"
-                elif root_sim in ("sim_ax3000hv2", "sim_ax3000c"):
+                elif root_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000s"):
                     cfg_out["meshEnabled"] = root_mesh_enabled
                     write_mode = "ap_mesh"
                 else:
@@ -3164,12 +3316,49 @@ def reset_workspace(base_ktv_id: str, extra_nodes: list[dict[str, Any]] | None =
             if is_valid_node_id(nid) and sid in _ADAPTER_TABLE:
                 targets.append((sid, make_node_session_key(safe_ktv, nid)))
 
-    # Also reset any cached _NODE_META entries belonging to this KTV
+    # Also reset any cached _NODE_META entries and common node-1..node-6 stores belonging to this KTV
     prefix = f"{safe_ktv}__mn_"
     with _ADAPTER_LOCK:
         for sim_id, skey in list(_NODE_META.keys()):
             if skey == safe_ktv or skey.startswith(prefix):
                 targets.append((sim_id, skey))
+
+    for def_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000gz_v2", "sim_ax1800gz", "sim_ax3000s", "sim_be12000", "sim_be15000"):
+        for idx in range(1, 7):
+            targets.append((def_sim, make_node_session_key(safe_ktv, f"node-{idx}")))
+
+    try:
+        hv2_mod = _get_sim_module("sim_ax3000hv2")
+        if hv2_mod is not None:
+            hv2_lock = getattr(hv2_mod, "_STATE_LOCK", contextlib.nullcontext())
+            with hv2_lock:
+                user_states = getattr(hv2_mod, "USER_STATES", None)
+                last_seen = getattr(hv2_mod, "_LAST_SEEN", None)
+                if isinstance(user_states, dict):
+                    for k in list(user_states.keys()):
+                        if k == safe_ktv or str(k).startswith(prefix):
+                            user_states.pop(k, None)
+                            if isinstance(last_seen, dict):
+                                last_seen.pop(k, None)
+    except Exception:
+        pass
+
+    try:
+        kho_mod = sys.modules.get("ax3000c_kho_cau_hinh") or importlib.import_module("simulators.sim_ax3000c.fw_053.src.ax3000c_kho_cau_hinh")
+        kho_lock = getattr(kho_mod, "_KHO_LOCK", contextlib.nullcontext())
+        cookie_prefix = f"cookie:{prefix}"
+        with kho_lock:
+            kho_map = getattr(kho_mod, "_KHO_THEO_KTV", None)
+            kho_seen = getattr(kho_mod, "_KHO_LAST_SEEN", None)
+            if isinstance(kho_map, dict):
+                for k in list(kho_map.keys()):
+                    ks = str(k)
+                    if ks in (safe_ktv, f"cookie:{safe_ktv}") or ks.startswith(prefix) or ks.startswith(cookie_prefix):
+                        kho_map.pop(k, None)
+                        if isinstance(kho_seen, dict):
+                            kho_seen.pop(k, None)
+    except Exception:
+        pass
 
     seen = set()
     reset_count = 0

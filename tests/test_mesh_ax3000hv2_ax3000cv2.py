@@ -485,8 +485,255 @@ class TestMeshAx3000Hv2Ax3000Cv2(unittest.TestCase):
         self.assertIn('var wifi_ssid_5g = "FPT_5G"', saved_html)
         self.assertIn('var wifi_pwd_2g = "Pass24G88"', saved_html)
         self.assertIn('var wifi_pwd_5g = "Pass5G999"', saved_html)
-        self.assertIn('Saved &amp; Synced to Mesh AP', saved_html)
+        self.assertNotIn('Saved &amp; Synced to Mesh AP', saved_html)
         self.assertIn("nodeId: window.__FPT_MESH_NODE_ID || ''", saved_html)
+
+    def test_08_mesh_4step_grading_lab_ax3000hv2_07(self):
+        # 1) When devices are mismatched (e.g. 2 AX3000CV2 instead of AX3000HV2 + AX3000CV2), grading fails device_pair_valid
+        wrong_pair_payload = {
+            "scenario": "p3_mesh_ax3000hv2",
+            "lab_id": "LAB_AX3000HV2_07",
+            "grading_mode": "4step",
+            "workspace": {
+                "nodes": [
+                    {
+                        "id": "c1",
+                        "catalogKey": "ax3000c",
+                        "simId": "sim_ax3000c",
+                        "name": "AP1",
+                        "firmwareConfig": {},
+                    },
+                    {
+                        "id": "c2",
+                        "catalogKey": "ax3000c",
+                        "simId": "sim_ax3000c",
+                        "name": "AP2",
+                        "firmwareConfig": {},
+                    },
+                ],
+                "links": [],
+            },
+        }
+        st, _, data = self._req("POST", "/api/mesh-lab/grade", wrong_pair_payload)
+        self.assertEqual(st, 200)
+        res_wrong = json.loads(data.decode("utf-8"))
+        self.assertFalse(res_wrong["device_pair_valid"])
+        self.assertFalse(res_wrong["passed"])
+        self.assertIn("Sai thiết bị", res_wrong["device_pair_error"])
+
+        # 2) Correct pair with full passing configuration:
+        # ONT AX3000HV2: Mesh Controller, PPPoE sgfdl-210208-218/fpt12345, Wi-Fi FPT Telecom/fpt12345
+        # AP AX3000CV2: Agent
+        # Links: LAN1_1GE -> LAN1_1GE
+        full_pass_payload = {
+            "scenario": "p3_mesh_ax3000hv2",
+            "lab_id": "LAB_AX3000HV2_07",
+            "grading_mode": "4step",
+            "workspace": {
+                "nodes": [
+                    {
+                        "id": "ont_hv2",
+                        "catalogKey": "ax3000hv2",
+                        "simId": "sim_ax3000hv2",
+                        "name": "ONT_AX3000HV2",
+                        "firmwareConfig": {
+                            "hasKtvCustomConfig": True,
+                            "meshEnabled": True,
+                            "meshRole": "Controller",
+                            "pppoeUser": "sgfdl-210208-218",
+                            "pppoePass": "fpt12345",
+                            "ssid": "FPT Telecom",
+                            "ssid5g": "FPT Telecom",
+                            "password": "fpt12345",
+                            "password5g": "fpt12345",
+                            "topologyPeerCount": 1,
+                            "topologyPeers": ["AP_AX3000CV2"],
+                        },
+                    },
+                    {
+                        "id": "ap_cv2",
+                        "catalogKey": "ax3000c",
+                        "simId": "sim_ax3000c",
+                        "name": "AP_AX3000CV2",
+                        "firmwareConfig": {
+                            "hasKtvCustomConfig": True,
+                            "meshEnabled": True,
+                            "meshRole": "Agent",
+                            "ssid": "FPT Telecom",
+                            "ssid5g": "FPT Telecom",
+                            "password": "fpt12345",
+                            "password5g": "fpt12345",
+                        },
+                    },
+                ],
+                "links": [
+                    {
+                        "srcId": "ont_hv2",
+                        "srcPort": "LAN1_1GE",
+                        "tgtId": "ap_cv2",
+                        "tgtPort": "LAN1_1GE",
+                        "cableType": "ETH_CAT6A",
+                    }
+                ],
+            },
+        }
+        st, _, data = self._req("POST", "/api/mesh-lab/grade", full_pass_payload)
+        self.assertEqual(st, 200)
+        res_pass = json.loads(data.decode("utf-8"))
+        self.assertTrue(res_pass["device_pair_valid"])
+        self.assertTrue(res_pass["passed"])
+        self.assertEqual(res_pass["status_label"], "ĐẠT")
+        for rule in res_pass["rules"]:
+            self.assertTrue(rule["passed"], f"Rule {rule['id']} expected to pass: {rule}")
+
+    def test_09_reset_clears_node_state_and_cable_plug_syncs_backend_hv2_to_cv2(self):
+        import sys
+        kho_mod = sys.modules["ax3000c_kho_cau_hinh"]
+
+        # Start clean
+        st, _, _ = self._req("POST", "/api/mesh-lab/reset", body={})
+        self.assertEqual(st, 200)
+
+        stale_ws_nodes = [
+            {
+                "id": "node-1",
+                "catalogKey": "ax3000hv2",
+                "simId": "sim_ax3000hv2",
+                "name": "AX3000HV2_1",
+                "model": "AX3000HV2",
+                "category": "gateway",
+                "ip": "192.168.1.1",
+                "mac": "20:BE:B4:0B:16:91",
+                "power": True,
+                "firmwareConfig": {
+                    "ssid": "FPT Telecom-1691",
+                    "ssid5g": "FPT Telecom-1691",
+                    "password": "24BA7659",
+                    "password5g": "24BA7659",
+                    "lanIp": "192.168.1.1",
+                    "meshEnabled": True,
+                },
+            },
+            {
+                "id": "node-2",
+                "catalogKey": "ax3000c",
+                "simId": "sim_ax3000c",
+                "name": "AX3000CV2_2",
+                "model": "AX3000CV2",
+                "category": "ap",
+                "ip": "192.168.100.200",
+                "mac": "30:60:0A:DB:D5:8F",
+                "power": True,
+                "firmwareConfig": {
+                    "ssid": "FPT Telecom-0A91",
+                    "ssid5g": "FPT Telecom-0A91",
+                    "password": "24c1e15f",
+                    "password5g": "24c1e15f",
+                    "lanIp": "192.168.100.200",
+                    "meshEnabled": True,
+                    "meshRole": "Agent",
+                },
+            },
+        ]
+
+        # 1) Before Mesh Setting Save: primary_mesh_saved must be False
+        st, _, raw0 = self._req("POST", "/api/mesh-lab/sync-topology", body={
+            "scenario": "p3_mesh_ax3000hv2",
+            "lab_id": "LAB_AX3000HV2_07",
+            "nodes": stale_ws_nodes,
+            "links": [],
+            "prefer_backend_source": False,
+        })
+        self.assertEqual(st, 200)
+        g0 = json.loads(raw0.decode("utf-8"))["grading_4step"]
+        self.assertFalse(g0["primary_mesh_saved"])
+
+        # Dragging standalone node-1 must NOT pre-mark wifi_basic.asp as already saved
+        st, _, wb_init_raw = self._req("GET", "/mesh-node/node-1/sim_ax3000hv2/cgi-bin/wifi_basic.asp")
+        self.assertEqual(st, 200)
+        self.assertNotIn("document._ftcIsSaved = true", wb_init_raw.decode("utf-8", errors="replace"))
+
+        # 2) Save Mesh Setting on node-1 -> redirect page contains multi-ancestor postMessage shim
+        st, hdrs, _ = self._req(
+            "POST",
+            "/mesh-node/node-1/sim_ax3000hv2/cgi-bin/mesh_basic_setting.asp",
+            body="SaveAll_Flag=1&Save_Flag=1&mesh_active=1&mesh_Role=1",
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Referer": f"http://127.0.0.1:{self.port}/mesh-node/node-1/sim_ax3000hv2/cgi-bin/mesh_basic_setting.asp",
+            },
+        )
+        self.assertEqual(st, 302)
+        loc = hdrs.get("Location") or hdrs.get("location") or ""
+        self.assertIn("save_success=1", loc)
+        st, _, saved_html_raw = self._req("GET", loc)
+        self.assertEqual(st, 200)
+        saved_html = saved_html_raw.decode("utf-8", errors="replace")
+        self.assertIn("while(w&&w.parent&&w.parent!==w", saved_html)
+        self.assertIn('indexOf("save_success=1")!==-1', saved_html)
+
+        # 3) Save WAN PPPoE & Host SSID on node-1 via real ASP POSTs
+        st, _, _ = self._req(
+            "POST",
+            "/mesh-node/node-1/sim_ax3000hv2/cgi-bin/home_wan.asp",
+            body="Username=sgfdl-210208-218&Password=fpt12345&pppUserName=sgfdl-210208-218&pppPassword=fpt12345",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        self.assertIn(st, (200, 302))
+        st, _, _ = self._req(
+            "POST",
+            "/mesh-node/node-1/sim_ax3000hv2/cgi-bin/wifi_basic.asp",
+            body="ESSID=FPT+Telecom&PreSharedKey=fpt12345&ESSID_5g=FPT+Telecom&PreSharedKey_5g=fpt12345",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        self.assertIn(st, (200, 302))
+
+        # 4) Wire LAN1 <-> LAN1 even with prefer_backend_source=False and stale frontend firmwareConfig:
+        # webguiTouched=True must preserve HV2 backend config and push 100% to CV2!
+        links = [{
+            "srcId": "node-1",
+            "srcPort": "LAN1_1GE",
+            "tgtId": "node-2",
+            "tgtPort": "LAN1",
+            "cableType": "ETH_CAT6A",
+            "speed": 1000,
+        }]
+        st, _, sync_raw = self._req("POST", "/api/mesh-lab/sync-topology", body={
+            "scenario": "p3_mesh_ax3000hv2",
+            "lab_id": "LAB_AX3000HV2_07",
+            "nodes": stale_ws_nodes,
+            "links": links,
+            "prefer_backend_source": False,
+        })
+        self.assertEqual(st, 200)
+        sync_res = json.loads(sync_raw.decode("utf-8"))
+        g_final = sync_res["grading_4step"]
+        self.assertTrue(g_final["primary_mesh_saved"])
+        self.assertTrue(g_final["passed"], f"Expected 4-step pass after sync: {g_final}")
+
+        # Verify AP AX3000CV2 backend store received full Wi-Fi, UCI wireless, LAN IP, and Topology
+        ap_skey = "ktv_hv2_mesh_test__mn_node-2"
+        kho_ap = kho_mod._kho_cua_ktv(ap_skey)
+        wifi_ap = (kho_ap.doc("data_repo.weboui.wifi_get") or {}).get("host", {})
+        self.assertEqual(wifi_ap.get("2G", {}).get("ssid"), "FPT Telecom")
+        self.assertEqual(wifi_ap.get("2G", {}).get("key"), "fpt12345")
+        self.assertEqual(wifi_ap.get("5G", {}).get("ssid"), "FPT Telecom")
+        self.assertEqual(wifi_ap.get("5G", {}).get("key"), "fpt12345")
+        dev_info = kho_ap.doc("data_repo.webinfo.devices") or {}
+        self.assertEqual(dev_info.get("lan", {}).get("ipv4-address", [{}])[0].get("address"), "192.168.1.200")
+        topo_ap = kho_ap.doc("network.topology") or {}
+        ctrl_entry = topo_ap.get("20:BE:B4:0B:16:91") or topo_ap.get("20:be:b4:0b:16:91") or {}
+        self.assertEqual(ctrl_entry.get("modelname"), "ONT-AX3000HV2")
+
+        # 5) Overwrite workspace with empty nodes (simulating page reload) then call reset:
+        # node-1 HV2 state MUST still be wiped completely clean!
+        self._req("POST", "/api/mesh-lab/workspace", body={"nodes": [], "links": []})
+        st, _, _ = self._req("POST", "/api/mesh-lab/reset", body={})
+        self.assertEqual(st, 200)
+
+        st, _, wan_after_reset = self._req("GET", "/mesh-node/node-1/sim_ax3000hv2/cgi-bin/home_wan.asp")
+        self.assertEqual(st, 200)
+        self.assertNotIn("sgfdl-210208-218", wan_after_reset.decode("utf-8", errors="replace"))
 
 
 if __name__ == "__main__":
