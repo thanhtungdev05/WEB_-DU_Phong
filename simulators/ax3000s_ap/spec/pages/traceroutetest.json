@@ -1,0 +1,118 @@
+{
+  "view": "traceroutetest",
+  "htm": "/luci-static/resources/view/skgwfpt/traceroutetest.htm",
+  "js": "/luci-static/resources/view/skgwfpt/traceroutetest.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/traceroutetest",
+      "route": "system/Diagnostic/traceroutetest",
+      "title": "Traceroute Test",
+      "view": "traceroutetest",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "path": "traceroutetest",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 9,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "diag_tracert_url",
+      "name": "diag_tracert_url"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "diag_tracert_maxhops",
+      "name": "diag_tracert_maxhops"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "diag_tracert_timeout",
+      "name": "diag_tracert_timeout"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "diag_tracert_numoftries",
+      "name": "diag_tracert_numoftries"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_tracert_protocol",
+      "name": "diag_tracert_protocol"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_tracert_interface",
+      "name": "diag_tracert_interface"
+    },
+    {
+      "tag": "textarea",
+      "type": "",
+      "id": "diag_tracert_result",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_start",
+      "name": "button_start"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_stop",
+      "name": "button_stop"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "diag.tracert",
+      "method": "tracert_conf_get",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "diag.tracert",
+      "method": "tracert_conf_get",
+      "args_expr": "start_data"
+    },
+    {
+      "object": "diag.tracert",
+      "method": "tracert_result",
+      "args_expr": "start_data"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "diag.tracert",
+      "method": "tracert_param_config",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "diag.tracert",
+      "method": "tracert_start",
+      "args_expr": "start_data"
+    },
+    {
+      "object": "diag.tracert",
+      "method": "tracert_stop",
+      "args_expr": "start_data"
+    }
+  ],
+  "cgi_endpoints": []
+}

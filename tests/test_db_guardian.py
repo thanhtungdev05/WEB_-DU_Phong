@@ -167,6 +167,64 @@ class NeonQuotaAlertTests(unittest.TestCase):
         with patch.dict(os.environ, {"NEON_API_KEY": ""}):
             self.assertEqual(db_guardian.check_neon_quota(), {})
 
+    @patch("db_guardian.send_alert")
+    @patch("db_guardian._get_db_connection")
+    def test_check_storage_alerts_on_warn_critical_and_skips_standby_by_default(self, mock_get_conn, mock_alert):
+        mock_conn = MagicMock()
+        mock_cur = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cur
+        mock_get_conn.return_value.__enter__.return_value = mock_conn
+
+        env = {
+            "DATABASE_ACTIVE": "primary",
+            "DATABASE_URL": "postgresql://primary.example/db",
+            "FALLBACK_DATABASE_URL": "postgresql://standby.example/db",
+            "DB_GUARDIAN_CHECK_STANDBY": "0",
+        }
+        with patch.dict(os.environ, env):
+            # Below 80% -> clears alert (rank 0) and does NOT wake standby DB.
+            mock_cur.fetchone.return_value = (150.0,)
+            db_guardian.check_storage()
+            mock_get_conn.assert_called_once_with("postgresql://primary.example/db")
+            self.assertEqual(mock_alert.call_args.args[:2], ("neon_storage", 0))
+
+            # >= 80% -> WARN alert (rank 1)
+            mock_cur.fetchone.return_value = (420.0,)
+            db_guardian.check_storage()
+            self.assertEqual(mock_alert.call_args.args[:2], ("neon_storage", 1))
+
+            # >= 92% -> CRITICAL alert (rank 3)
+            mock_cur.fetchone.return_value = (480.0,)
+            db_guardian.check_storage()
+            self.assertEqual(mock_alert.call_args.args[:2], ("neon_storage", 3))
+
+        # Enabling DB_GUARDIAN_CHECK_STANDBY=1 probes standby DB as well.
+        mock_get_conn.reset_mock()
+        with patch.dict(os.environ, {**env, "DB_GUARDIAN_CHECK_STANDBY": "1"}):
+            mock_cur.fetchone.return_value = (150.0,)
+            db_guardian.check_storage()
+            self.assertEqual(mock_get_conn.call_count, 2)
+
+    def test_next_quota_backoff_scales_on_errors_and_resets_on_success(self):
+        self.assertEqual(
+            db_guardian.next_quota_backoff_sec(0, None),
+            db_guardian.QUOTA_CHECK_INTERVAL_SEC,
+        )
+        self.assertEqual(
+            db_guardian.next_quota_backoff_sec(1, 401),
+            db_guardian.QUOTA_AUTH_ERROR_BACKOFF_SEC,
+        )
+        self.assertEqual(
+            db_guardian.next_quota_backoff_sec(1, 403),
+            db_guardian.QUOTA_AUTH_ERROR_BACKOFF_SEC,
+        )
+        first_transient = db_guardian.next_quota_backoff_sec(1, 500)
+        second_transient = db_guardian.next_quota_backoff_sec(2, 500)
+        capped_transient = db_guardian.next_quota_backoff_sec(10, 500)
+        self.assertEqual(first_transient, db_guardian.QUOTA_CHECK_INTERVAL_SEC)
+        self.assertEqual(second_transient, db_guardian.QUOTA_CHECK_INTERVAL_SEC * 2)
+        self.assertEqual(capped_transient, db_guardian.QUOTA_TRANSIENT_MAX_BACKOFF_SEC)
+
 
 class ZaloChannelTests(unittest.TestCase):
     def setUp(self):
@@ -257,6 +315,24 @@ class ZaloChannelTests(unittest.TestCase):
         with patch("db_guardian.send_zalo") as zalo, patch("db_guardian.send_webhook"):
             db_guardian.send_alert("z", 1, "msg")
         zalo.assert_called_once_with("msg")
+
+    def test_trim_process_memory_evicts_stale_report_cache_only(self):
+        import tempfile
+        import time as _time
+        with tempfile.TemporaryDirectory() as tmpdir:
+            stale = os.path.join(tmpdir, f"report-{'a' * 64}.json")
+            fresh = os.path.join(tmpdir, f"report-{'b' * 64}.json")
+            with open(stale, "w", encoding="utf-8") as f:
+                f.write("{}")
+            with open(fresh, "w", encoding="utf-8") as f:
+                f.write("{}")
+            old_ts = _time.time() - 1200
+            os.utime(stale, (old_ts, old_ts))
+            with patch.dict(os.environ, {"DASHBOARD_REPORT_CACHE_DIR": tmpdir}):
+                res = db_guardian.trim_process_memory(cache_max_age_sec=900)
+            self.assertEqual(res["removed_cache_files"], 1)
+            self.assertFalse(os.path.exists(stale))
+            self.assertTrue(os.path.exists(fresh))
 
 
 if __name__ == "__main__":

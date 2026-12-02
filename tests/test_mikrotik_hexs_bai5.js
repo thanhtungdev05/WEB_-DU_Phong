@@ -1,7 +1,7 @@
 /**
  * tests/test_mikrotik_hexs_bai5.js
  * Kiểm thử chi tiết Bài 5: Cấu hình Policy Routing (MikroTik hEX S)
- * - 43 bước tooltip tuần tự theo mô hình PBR 2-PC / 2-WAN thực tế
+ * - 45 bước tooltip tuần tự theo mô hình PBR 2-PC / 2-WAN thực tế
  * - Kiểm tra quy trình chuẩn: Nhấn Apply lưu cấu hình trước, sau đó nhấn OK đóng form
  * - Kiểm tra bước nhập Dst. Address: 0.0.0.0/0 và Gateway: %pppoe-out1 / %pppoe-out2
  * - Đầy đủ 3 phần cấu hình:
@@ -49,7 +49,7 @@ assert.ok(lesson.instructions.some(txt => txt.includes('%pppoe-out1')), 'Hướn
 assert.ok(lesson.instructions.some(txt => txt.includes('%pppoe-out2')), 'Hướng dẫn bài học phải chứa %pppoe-out2');
 console.log('✔ Metadata và hướng dẫn bài 5 chuẩn xác.');
 
-console.log('\n--- TEST 2: KIỂM TRA 43 BƯỚC TOOLTIPS TUẦN TỰ (APPLY -> OK, DST. ADDRESS, %PPPOE-OUT) ---');
+console.log('\n--- TEST 2: KIỂM TRA 45 BƯỚC TOOLTIPS TUẦN TỰ (APPLY -> OK, DST. ADDRESS, %PPPOE-OUT) ---');
 const tooltips = sandbox.window.TOOLTIPS_MIKROTIK_HEXS['mikrotik_hexs-bai5'];
 assert.ok(Array.isArray(tooltips), 'Danh sách tooltips phải là mảng');
 console.log(`- Tổng số tooltips: ${tooltips.length}`);
@@ -62,12 +62,12 @@ assert.ok(stepTexts.includes('Bước 2: Chọn mục Tables'), 'Có Bước 2: 
 assert.ok(stepTexts.includes('Bước 3: Chọn Add New để tạo bảng định tuyến 1 (ra-wan1)'), 'Có Bước 3: Add New bảng 1');
 assert.ok(stepTexts.includes('Bước 4: Nhập Name: ra-wan1'), 'Có Bước 4: Nhập Name: ra-wan1');
 assert.ok(stepTexts.includes('Bước 5: Tích chọn ô FIB'), 'Có Bước 5: Tích chọn ô FIB');
-assert.ok(stepTexts.includes('Bước 6: Nhấn Apply để lưu cấu hình bảng ra-wan1'), 'Có Bước 6: Nhấn Apply bảng 1');
+assert.ok(stepTexts.includes('Bước 6: Nhấn Apply để lưu bảng ra-wan1'), 'Có Bước 6: Nhấn Apply lưu bảng 1');
 assert.ok(stepTexts.includes('Bước 7: Nhấn OK để đóng cửa sổ bảng ra-wan1'), 'Có Bước 7: Nhấn OK đóng bảng 1');
 assert.ok(stepTexts.includes('Bước 8: Tiếp tục chọn Add New để tạo bảng định tuyến 2 (ra-wan2)'), 'Có Bước 8: Add New bảng 2');
 assert.ok(stepTexts.includes('Bước 9: Nhập Name: ra-wan2'), 'Có Bước 9: Nhập Name: ra-wan2');
 assert.ok(stepTexts.includes('Bước 10: Tích chọn ô FIB'), 'Có Bước 10: Tích chọn ô FIB');
-assert.ok(stepTexts.includes('Bước 11: Nhấn Apply để lưu cấu hình bảng ra-wan2'), 'Có Bước 11: Nhấn Apply bảng 2');
+assert.ok(stepTexts.includes('Bước 11: Nhấn Apply để lưu bảng ra-wan2'), 'Có Bước 11: Nhấn Apply lưu bảng 2');
 assert.ok(stepTexts.includes('Bước 12: Nhấn OK để đóng cửa sổ bảng ra-wan2'), 'Có Bước 12: Nhấn OK đóng bảng 2');
 
 // Phần 2: Bước 13 đến Bước 31 (IP > Firewall > Mangle)
@@ -109,7 +109,7 @@ assert.ok(stepTexts.includes('Bước 43: Chọn Routing Table: ra-wan2'), 'Có 
 assert.ok(stepTexts.includes('Bước 44: Nhấn Apply để lưu cấu hình tuyến WAN 2'), 'Có Bước 44: Nhấn Apply tuyến WAN 2');
 assert.ok(stepTexts.includes('Bước 45: Nhấn OK để đóng cửa sổ tuyến WAN 2 và hoàn thành bài tập'), 'Có Bước 45: Nhấn OK tuyến WAN 2');
 
-console.log('✔ Toàn bộ 43 bước hướng dẫn Apply -> OK, Dst. Address và %pppoe-out được định nghĩa chuẩn xác.');
+console.log('✔ Toàn bộ 45 bước hướng dẫn Apply -> OK, Dst. Address và %pppoe-out được định nghĩa chuẩn xác.');
 
 console.log('\n--- TEST 3: KIỂM TRA CHẤM ĐIỂM CUSTOMGRADING VÀ LƯU TRẠNG THÁI ---');
 const customGrading = lesson.grading.customGrading;

@@ -1,0 +1,238 @@
+{
+  "view": "wlanMapSettingAll",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanMapSettingAll.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanMapSettingAll.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/advance/wlanMapSettingAll",
+      "route": "wlan/advance/wlanMapSettingAll",
+      "title": "Multiple SSID",
+      "view": "wlanMapSettingAll",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "type": "skview",
+        "path": "wlanMapSettingAll"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 30,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_BandSteeringEnable_2",
+      "name": "Chk_BandSteeringEnable_2"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_SsidEnable_2G_2",
+      "name": "Chk_SsidEnable_2G_2"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID_2G_2",
+      "name": "Txt_SSID_2G_2"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AuthMode_2G_2",
+      "name": "Sel_AuthMode_2G_2"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk_2G_2",
+      "name": "Pwd_WpaPsk_2G_2"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_SsidEnable_5G_2",
+      "name": "Chk_SsidEnable_5G_2"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID_5G_2",
+      "name": "Txt_SSID_5G_2"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AuthMode_5G_2",
+      "name": "Sel_AuthMode_5G_2"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk_5G_2",
+      "name": "Pwd_WpaPsk_5G_2"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_apply",
+      "name": "button_apply"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_BandSteeringEnable_3",
+      "name": "Chk_BandSteeringEnable_3"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_SsidEnable_2G_3",
+      "name": "Chk_SsidEnable_2G_3"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID_2G_3",
+      "name": "Txt_SSID_2G_3"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AuthMode_2G_3",
+      "name": "Sel_AuthMode_2G_3"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk_2G_3",
+      "name": "Pwd_WpaPsk_2G_3"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_SsidEnable_5G_3",
+      "name": "Chk_SsidEnable_5G_3"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID_5G_3",
+      "name": "Txt_SSID_5G_3"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AuthMode_5G_3",
+      "name": "Sel_AuthMode_5G_3"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk_5G_3",
+      "name": "Pwd_WpaPsk_5G_3"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_apply",
+      "name": "button_apply"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_BandSteeringEnable_4",
+      "name": "Chk_BandSteeringEnable_4"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_SsidEnable_2G_4",
+      "name": "Chk_SsidEnable_2G_4"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID_2G_4",
+      "name": "Txt_SSID_2G_4"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AuthMode_2G_4",
+      "name": "Sel_AuthMode_2G_4"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk_2G_4",
+      "name": "Pwd_WpaPsk_2G_4"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_SsidEnable_5G_4",
+      "name": "Chk_SsidEnable_5G_4"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID_5G_4",
+      "name": "Txt_SSID_5G_4"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AuthMode_5G_4",
+      "name": "Sel_AuthMode_5G_4"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk_5G_4",
+      "name": "Pwd_WpaPsk_5G_4"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_apply",
+      "name": "button_apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "wlanMeshGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBandSteeringGet",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "reload",
+      "args_expr": "{\"band\":2}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet",
+      "args_expr": "{\"bss\":data}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBandSteeringSet",
+      "args_expr": "{\"index\":index+1,\"bandsteering_enable\":bandsteering_enable,\"bsSetssid\":0}"
+    }
+  ],
+  "cgi_endpoints": []
+}

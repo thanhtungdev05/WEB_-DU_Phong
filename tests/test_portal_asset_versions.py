@@ -129,6 +129,18 @@ class CatalogFingerprintTests(unittest.TestCase):
             rewritten,
         )
 
+    def test_catalog_fingerprint_is_crlf_invariant(self):
+        probe = ROOT / "api" / "migrations" / "zz_crlf_fingerprint_probe.sql"
+        try:
+            probe.write_bytes(b"-- line1\n-- line2\n")
+            lf_fp = self.sync.catalog_fingerprint()
+            probe.write_bytes(b"-- line1\r\n-- line2\r\n")
+            crlf_fp = self.sync.catalog_fingerprint()
+            self.assertEqual(lf_fp, crlf_fp)
+        finally:
+            if probe.exists():
+                probe.unlink()
+
 
 if __name__ == "__main__":
     unittest.main()

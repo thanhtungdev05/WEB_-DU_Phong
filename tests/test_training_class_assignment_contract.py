@@ -86,13 +86,15 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
         api = (ROOT / "api" / "index.php").read_text(encoding="utf-8")
         report = (ROOT / "api" / "lib" / "dashboard_report.php").read_text(encoding="utf-8")
         timer_scope = re.search(r"\$timerSql = 'SELECT.*?\$timerParams", api, re.S)
-        technician_scope = re.search(r"SELECT directory\.\*,.*?->fetchAll\(\);", api, re.S)
+        technician_scope = re.search(r"SELECT (?:\$directoryColumns|directory\.\*),.*?->fetchAll\(\)", api, re.S)
         self.assertIsNotNone(timer_scope)
         self.assertIsNotNone(technician_scope)
         for scope in (timer_scope.group(0), technician_scope.group(0), report):
             self.assertNotIn("job_title =", scope)
             self.assertNotIn("employee_source LIKE", scope)
-        self.assertIn("JOIN v_ktv_directory roster", report)
+        self.assertIn("FROM v_ktv_directory roster", report)
+        self.assertIn("JOIN users roster ON roster.user_id = enrollment.user_id", report)
+        self.assertIn("WHERE roster.role = 'KTV'", report)
         self.assertIn("FROM lab_assignments assignment", report)
         self.assertIn("JOIN class_enrollments enrollment", report)
         self.assertIn("SELECT (SELECT COUNT(*) FROM cohort_pairs) AS assigned_count", report)
@@ -272,7 +274,13 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
         self.assertIn("rate_eligible_practice_sessions_count", library)
         self.assertIn("legacy_incomplete_practice_sessions_count", library)
         self.assertIn("s.attempt_sequence_complete IS TRUE", library)
-        self.assertGreaterEqual(library.count("JOIN lab_catalog l ON l.lab_id = s.lab_id AND l.is_active = TRUE"), 3)
+        session_queries = library[library.index("$sessionsQuery ="):]
+        self.assertEqual(
+            session_queries.count("JOIN lab_catalog l ON l.lab_id = s.lab_id AND l.is_active = TRUE"),
+            session_queries.count("FROM timer_sessions s"),
+        )
+        self.assertEqual(session_queries.count("FROM timer_sessions s"), 2)
+        self.assertIn("GROUP BY GROUPING SETS", session_queries)
         self.assertIn("official_attempt_count", library)
         self.assertIn("has_completion_pass", library)
         self.assertIn("historical_passed_sessions_count", library)
@@ -293,6 +301,25 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
         self.assertIn("historicalPassedSessions", dashboard_js)
         self.assertRegex(dashboard_html, r'assets/personal-dashboard\.js\?v=[a-f0-9]{16}')
         self.assertRegex(dashboard_html, r'/assets/logoFPT\.png\?v=[a-f0-9]{16}')
+
+    def test_report_denominator_excludes_maintenance_team_leaders(self):
+        report = (ROOT / "api" / "lib" / "dashboard_report.php").read_text(encoding="utf-8")
+        dashboard = (ROOT / "dashboard-authen" / "js" / "app.js").read_text(encoding="utf-8")
+
+        self.assertEqual(
+            report.count("COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'"),
+            3,
+        )
+        self.assertNotIn("SELECT 1 FROM roster_people roster", report)
+        self.assertIn("function isExcludedFromKtvReportDenominator(item)", dashboard)
+        self.assertIn(
+            "!item.isTerminated && !isExcludedFromKtvReportDenominator(item) && item.email && regions.has(item.dashboardRegion)",
+            dashboard,
+        )
+        self.assertEqual(
+            dashboard.count("!technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId)"),
+            3,
+        )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,72 @@
+{
+  "view": "staticroute",
+  "htm": "/luci-static/resources/view/skgwfpt/staticroute.htm",
+  "js": "/luci-static/resources/view/skgwfpt/staticroute.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/staticroute",
+      "route": "network/staticroute",
+      "title": "Static Route",
+      "view": "staticroute",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "path": "staticroute",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 3,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_Route_Add",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_Route_Del",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "staticRouteAll_Sel",
+      "name": "selectAll"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.staticroute",
+      "method": "get_static_route",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "getWanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.vpn",
+      "method": "get",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.staticroute",
+      "method": "del_static_route",
+      "args_expr": "{\"ipver\":ipver[1],\"target\":ipmask[0],\"netmask\":Number(ipmask[1]"
+    },
+    {
+      "object": "rtweb.staticroute",
+      "method": "add_static_route",
+      "args_expr": "data"
+    }
+  ],
+  "cgi_endpoints": []
+}

@@ -99,7 +99,8 @@ _KHO_LOCK = threading.RLock()
 _KHO_THEO_KTV = {}
 _KHO_LAST_SEEN = {}
 _KHO_CONTEXT = threading.local()
-_KHO_TTL_SECONDS = 6 * 60 * 60
+_KHO_TTL_SECONDS = 3600
+_KHO_MAX_SESSIONS = 300
 
 
 def _kho_cua_ktv(key):
@@ -112,6 +113,12 @@ def _kho_cua_ktv(key):
             _KHO_THEO_KTV.pop(session_key, None)
             _KHO_LAST_SEEN.pop(session_key, None)
         if key not in _KHO_THEO_KTV:
+            if len(_KHO_THEO_KTV) >= _KHO_MAX_SESSIONS:
+                excess = len(_KHO_THEO_KTV) - _KHO_MAX_SESSIONS + 1
+                oldest_keys = [k for k, _ in sorted(_KHO_LAST_SEEN.items(), key=lambda kv: kv[1])[:excess]]
+                for old_key in oldest_keys:
+                    _KHO_THEO_KTV.pop(old_key, None)
+                    _KHO_LAST_SEEN.pop(old_key, None)
             # Never load the legacy shared cau_hinh.json: every KTV starts clean.
             _KHO_THEO_KTV[key] = kho_cau_hinh.KhoCauHinh(tu_dia=False)
             _KHO_THEO_KTV[key].sua_dong((20, 0), 9, {6: (33, b"fpt"), 5: (33, b"123")})
@@ -158,10 +165,13 @@ MIME = {
 
 NHAT_KY = os.path.join(_HERE, "nhat_ky.log")
 _khoa_ky = threading.Lock()
+_MIKROTIK_DEBUG_LOG = os.environ.get("MIKROTIK_DEBUG_LOG", "0").strip() == "1"
 
 
 def _ghi(dong):
-    """In ra man hinh VA ghi vao src/nhat_ky.log de tra cuu sau."""
+    """In ra man hinh VA ghi vao src/nhat_ky.log khi bat MIKROTIK_DEBUG_LOG=1."""
+    if not _MIKROTIK_DEBUG_LOG:
+        return
     print("  " + dong)
     try:
         with _khoa_ky, open(NHAT_KY, "a", encoding="utf-8") as f:
@@ -1361,7 +1371,7 @@ class H(BaseHTTPRequestHandler):
     def _client_key(self):
         hdr = (self.headers.get("X-KTV-Session-ID", "") or "").strip()
         if hdr:
-            return hdr
+            return f"cookie:ktv_client_id:{hdr}"
         if "?_ktv=" in getattr(self, "path", "") or "&_ktv=" in getattr(self, "path", ""):
             try:
                 from urllib.parse import parse_qs, urlparse
@@ -1572,16 +1582,73 @@ class H(BaseHTTPRequestHandler):
         with open(duong_dan, "rb") as f:
             raw = f.read()
         if p == "/webfig/index.html":
-            qs_str = self.path.split("?", 1)[1] if "?" in self.path else ""
             raw = raw.replace(
                 b'if (location.pathname.endsWith("/webfig")) location.href = "/webfig/";',
                 b'if (location.pathname.endsWith("/webfig")) location.replace(location.pathname + "/" + location.search + location.hash);',
             )
-            if "autologin=1" in qs_str:
-                inj = b'<script>try{if(!sessionStorage.getItem("name")){sessionStorage.setItem("name","admin");sessionStorage.setItem("password","admin");}}catch(e){}</script>\n'
-                raw = raw.replace(b'<script src="master-min', inj + b'<script src="master-min', 1)
+            webfig_guard = (
+                b'\n<script>(function(){try{'
+                b'var st=window.sessionStorage;'
+                b'if(st&&location.search.indexOf("autologin=1")!==-1&&!st.getItem("name")){'
+                b'st.setItem("name","admin");st.setItem("password","admin");}'
+                b'var sp=window.Storage&&window.Storage.prototype;'
+                b'var mkSafeClear=function(orig){return function(){'
+                b'var tgt=(this&&typeof this.getItem==="function")?this:st;'
+                b'var keepKtv=null,keepIam=null,u=null,pw=null;'
+                b'try{keepKtv=tgt.getItem("ktv_client_id");keepIam=tgt.getItem("ftc_consumed_iam_state");'
+                b'u=tgt.getItem("name");pw=tgt.getItem("password");'
+                b'if(u!=null&&pw!=null){window._ftcMkUser=u;window._ftcMkPass=pw;}}catch(_e){}'
+                b'orig.call(tgt);'
+                b'try{if(keepKtv!=null)tgt.setItem("ktv_client_id",keepKtv);'
+                b'if(keepIam!=null)tgt.setItem("ftc_consumed_iam_state",keepIam);}catch(_e2){}}};'
+                b'if(sp&&typeof sp.clear==="function"&&!sp._ftcMkSafeClear){'
+                b'var origProtoClear=sp.clear;sp._ftcMkSafeClear=true;sp.clear=mkSafeClear(origProtoClear);}'
+                b'if(st&&!st._ftcMkSafeClear){'
+                b'try{var origClear=st.clear.bind(st);st._ftcMkSafeClear=true;st.clear=mkSafeClear(origClear);}catch(_e3){}}'
+                b'if(typeof window.fetch==="function"&&!window._ftcMkFetchPatched){'
+                b'window._ftcMkFetchPatched=true;var origFetch=window.fetch.bind(window);'
+                b'window.fetch=function(input,init){'
+                b'var u=(typeof input==="string")?input:((input&&input.url)||"");'
+                b'var pathOnly=String(u).split("?",1)[0];'
+                b'var isWebfigFetch=(pathOnly==="/webfig"||pathOnly==="/webfig/");'
+                b'if(!isWebfigFetch)return origFetch(input,init);'
+                b'var opts=init?Object.assign({},init):{};var timer=null;'
+                b'if(!opts.signal&&typeof AbortController==="function"){'
+                b'var ctrl=new AbortController();opts.signal=ctrl.signal;'
+                b'timer=setTimeout(function(){try{ctrl.abort();}catch(_a){}},8000);}'
+                b'return origFetch(input,opts).then(function(resp){'
+                b'if(timer)clearTimeout(timer);'
+                b'if(resp&&resp.ok){try{resp.clone().text().then(function(txt){'
+                b'if(txt&&txt.indexOf("startup_progress")!==-1)window._ftcMkWebfigTpl=txt;'
+                b'}).catch(function(){});}catch(_c){}}return resp;'
+                b'}).catch(function(err){'
+                b'if(timer)clearTimeout(timer);'
+                b'if(window._ftcMkWebfigTpl&&typeof Response==="function"){'
+                b'return new Response(window._ftcMkWebfigTpl,{status:200,headers:{"Content-Type":"text/html"}});}'
+                b'throw err;});};}'
+                b'if(typeof window.autoLogin==="function"){'
+                b'var origAuto=window.autoLogin;'
+                b'window.autoLogin=function(){'
+                b'try{if(st){var curU=st.getItem("name"),curP=st.getItem("password");'
+                b'if(curU!=null&&curP!=null){window._ftcMkUser=curU;window._ftcMkPass=curP;}'
+                b'else if(window._ftcMkUser!=null&&window._ftcMkPass!=null){'
+                b'st.setItem("name",window._ftcMkUser);st.setItem("password",window._ftcMkPass);}'
+                b'else if(location.search.indexOf("autologin=1")!==-1){'
+                b'st.setItem("name","admin");st.setItem("password","admin");}}}catch(_e){}'
+                b'return origAuto.apply(this,arguments);};}'
+                b'if(typeof window.logout==="function"){'
+                b'window.logout=function(error){'
+                b'try{if(error){if(st)st.setItem("error",error);window.name="error="+error;}'
+                b'else{window.name="";window._ftcMkUser=null;window._ftcMkPass=null;}}catch(_e){}'
+                b'window.location.replace("/sim_mikrotik_hexs/index.html"+(window.location.hash||""));};}'
+                b'}catch(_err){}})();</script>'
+            )
+            raw = raw.replace(
+                b'<script src="master-min-99e951c770b2.js"></script>',
+                b'<script src="master-min-99e951c770b2.js"></script>' + webfig_guard,
+                1,
+            )
         self._tra(200, raw, kieu)
-
 
     # ------------------------------------------------------------- jsproxy
     def do_POST(self):
@@ -1600,6 +1667,20 @@ class H(BaseHTTPRequestHandler):
             khoa_cong_khach = goi[8:40]
             khoa_rieng = os.urandom(32)
             with _khoa:
+                now = time.time()
+                expired_ids = [
+                    sid for sid, ph_obj in _phien.items()
+                    if now - getattr(ph_obj, "last_seen", now) > 1800
+                ]
+                for old_id in expired_ids:
+                    _phien.pop(old_id, None)
+                if len(_phien) >= 300:
+                    oldest = sorted(
+                        _phien.items(),
+                        key=lambda kv: getattr(kv[1], "last_seen", 0.0),
+                    )[:60]
+                    for old_id, _ in oldest:
+                        _phien.pop(old_id, None)
                 ma_phien = _id_ke_tiep[0]
                 _id_ke_tiep[0] += 1
                 _phien[ma_phien] = mat_ma.PhienMayChu(
@@ -1648,10 +1729,9 @@ class H(BaseHTTPRequestHandler):
         la_kenh_cho = (not duong_dan and lenh is None and not la_dang_nhap)
 
         if la_kenh_cho:
-            # Cho toi 25 s xem co goi DAY nao khong. Co thi tra ngay — day
-            # chinh la cach thiet bi that bao cho cac trang khac biet du lieu
-            # vua doi (do that o reference/khung_ghi/*__day0.bin).
-            the = ph.lay_goi_day(2, so_hieu)
+            # Cho toi 10s xem co goi DAY nao khong (co su kien ghi se danh thuc
+            # ngay qua notify_all), giam 5x vong lap poll /jsproxy tren 0.15 vCPU.
+            the = ph.lay_goi_day(10, so_hieu)
             if the is None:
                 the = [(T_PHIEN, 0x88, [ma_phien]), (T_LOAI, 0x09, 2),
                        (T_SO_HIEU, 0x08, so_hieu)]

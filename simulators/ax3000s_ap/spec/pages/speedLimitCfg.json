@@ -1,0 +1,44 @@
+{
+  "view": "speedLimitCfg",
+  "htm": "/luci-static/resources/view/skgwfpt/speedLimitCfg.htm",
+  "js": "/luci-static/resources/view/skgwfpt/speedLimitCfg.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/speedlimitcfg",
+      "route": "network/speedlimitcfg",
+      "title": "Speed Limit Configuration",
+      "view": "speedLimitCfg",
+      "hidden": false,
+      "order": 25,
+      "action": {
+        "type": "skview",
+        "path": "speedLimitCfg"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 1,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Apply",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.sta",
+      "method": "setSta",
+      "args_expr": "{\"mac\":mac,\"hostname\":hostname,\"upspeed\":upspeed,\"downspeed\":downspeed}"
+    }
+  ],
+  "cgi_endpoints": []
+}

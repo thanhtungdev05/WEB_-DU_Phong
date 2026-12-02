@@ -1,11 +1,14 @@
 import gzip
 import hashlib
 import http.client
+import json
+import re
 import sys
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlencode
 
 # Some legacy simulator modules read sys.argv[1] as a port at import time.
 # Isolate the dispatcher import from unittest's module/discovery arguments.
@@ -34,13 +37,13 @@ class DispatcherSecurityTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(timeout=5)
 
-    def request(self, path, method='GET', headers=None):
+    def request(self, path, method='GET', headers=None, body=None):
         connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
         try:
-            connection.request(method, path, headers=headers or {})
+            connection.request(method, path, body=body, headers=headers or {})
             response = connection.getresponse()
-            body = response.read()
-            return response.status, dict(response.getheaders()), body
+            resp_body = response.read()
+            return response.status, dict(response.getheaders()), resp_body
         finally:
             connection.close()
 
@@ -58,6 +61,7 @@ class DispatcherSecurityTests(unittest.TestCase):
             '/dashboard/js/system_monitor.js',
             '/dashboard-authen/js/system_monitor.js',
             '/devices/ax3000s/data.js',
+            '/devices/ax3000s_ap/data.js',
             '/sim_be6500c/login.html',
             '/sim_ONT_be6500c/login.html',
             '/sim_ONT_be6500c/wifi__general.html',
@@ -90,6 +94,7 @@ class DispatcherSecurityTests(unittest.TestCase):
             '/sim_ax3000gz/cgi-bin/luci/admin/internet/wan',
             '/sim_ax3000hv2/cgi-bin/index.asp?page=home_wan.asp',
             '/sim_ax3000s/app.html',
+            '/sim_ax3000s_ap/cgi-bin/luci/',
             '/sim_ac1000HI/cgi-bin/index.asp?page=home_wan.asp',
             '/sim_be6500c/advanced__wan.html',
             '/sim_ONT_be6500c/advanced__wan.html',
@@ -332,6 +337,202 @@ class DispatcherSecurityTests(unittest.TestCase):
         wb_headers_lower = {k.lower(): v for k, v in wb_headers.items()}
         self.assertEqual(wb_status, 200)
         self.assertNotIn('content-encoding', wb_headers_lower)
+
+    def test_ax3000s_ap_dispatcher_routing_login_ubus_and_reset(self):
+        ktv_id = 'disp-ax3000s-ap-test-1'
+        base_cookie = f'ktv_client_id={ktv_id}; current_sim=sim_ax3000s_ap'
+
+        # 1. Login page served via dispatcher prefix
+        st_login, _, body_login = self.request('/sim_ax3000s_ap/cgi-bin/luci/', headers={'Cookie': base_cookie})
+        self.assertEqual(st_login, 200)
+        self.assertIn(b'id="fLogin"', body_login)
+        self.assertIn(b'id="luci_username"', body_login)
+
+        # 2. Authenticate via POST /sim_ax3000s_ap/cgi-bin/luci -> 302 Location + sysauth cookie
+        form = urlencode({'luci_username': 'admin', 'luci_password': 'admin'})
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        try:
+            conn.request(
+                'POST',
+                '/sim_ax3000s_ap/cgi-bin/luci',
+                body=form,
+                headers={
+                    'Cookie': base_cookie,
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+            )
+            resp_post = conn.getresponse()
+            resp_post.read()
+            st_post = resp_post.status
+            loc = resp_post.getheader('Location', '')
+            set_cookies = resp_post.headers.get_all('Set-Cookie', [])
+        finally:
+            conn.close()
+        self.assertEqual(st_post, 302)
+        self.assertIn('/sim_ax3000s_ap/cgi-bin/luci/', loc)
+        joined_cookies = '; '.join(set_cookies)
+        m_sid = re.search(r'sysauth=([a-fA-F0-9]{32})', joined_cookies)
+        self.assertIsNotNone(m_sid, f'Expected 32-hex sysauth cookie, got {set_cookies!r}')
+        sid = m_sid.group(1)
+
+        auth_cookie = f'{base_cookie}; sysauth={sid}'
+        st_main, _, body_main = self.request('/sim_ax3000s_ap/cgi-bin/luci/', headers={'Cookie': auth_cookie})
+        self.assertEqual(st_main, 200)
+        self.assertIn(b'ftc-ax3000s-ap-portal-shim', body_main)
+
+        # 3. Direct /ubus request with current_sim=sim_ax3000s_ap cookie routes to sim_ax3000s_ap (not ax3000c)
+        rpc_set = json.dumps({
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'call',
+            'params': [sid, 'rtweb.wifi', 'wlanBasicSet', {'bss': [{'band': '2.4G', 'index': 1, 'ssid': 'FPT_AP_DISP_TEST'}]}],
+        })
+        st_ubus, _, body_ubus = self.request(
+            '/ubus',
+            method='POST',
+            headers={'Cookie': auth_cookie, 'Content-Type': 'application/json'},
+            body=rpc_set,
+        )
+        self.assertEqual(st_ubus, 200)
+        self.assertEqual(json.loads(body_ubus.decode('utf-8'))['result'][0], 0)
+
+        rpc_get = json.dumps({
+            'jsonrpc': '2.0',
+            'id': 2,
+            'method': 'call',
+            'params': [sid, 'rtweb.wifi', 'wlanBasicGet', {'band': '2.4G'}],
+        })
+        st_get, _, body_get = self.request(
+            '/ubus',
+            method='POST',
+            headers={'Cookie': auth_cookie, 'Content-Type': 'application/json'},
+            body=rpc_get,
+        )
+        self.assertEqual(st_get, 200)
+        self.assertEqual(json.loads(body_get.decode('utf-8'))['result'][1]['bss'][0]['ssid'], 'FPT_AP_DISP_TEST')
+
+        # 4. Reset endpoint restores factory store for this KTV client
+        st_rst, _, _ = self.request('/sim_ax3000s_ap/api/reset', method='POST', headers={'Cookie': base_cookie})
+        self.assertEqual(st_rst, 200)
+        st_get_after, _, body_get_after = self.request(
+            '/ubus',
+            method='POST',
+            headers={'Cookie': base_cookie, 'Content-Type': 'application/json'},
+            body=rpc_get,
+        )
+        self.assertEqual(st_get_after, 200)
+        self.assertNotEqual(json.loads(body_get_after.decode('utf-8'))['result'][1]['bss'][0]['ssid'], 'FPT_AP_DISP_TEST')
+
+    def test_mikrotik_webfig_and_jsproxy_routing(self):
+        """WebFig, jsproxy, and MikroTik assets must route to sim_mikrotik_hexs without hijacking."""
+        # 1. /webfig/ routes to MikroTik even with another device cookie
+        st_webfig, _, body_webfig = self.request('/webfig/', headers={'Cookie': 'current_sim=sim_ax3000hv2'})
+        self.assertEqual(st_webfig, 200)
+        self.assertIn(b'WebFig', body_webfig)
+        self.assertIn(b'Storage.prototype', body_webfig)
+        self.assertIn(b'_ftcMkSafeClear', body_webfig)
+        self.assertIn(b'/sim_mikrotik_hexs/index.html', body_webfig)
+
+        # 1b. Background reset of another device (e.g. ONT AC1000F on portal boot) must NOT overwrite current_sim cookie
+        st_bg_reset, hdrs_bg_reset, _ = self.request(
+            '/sim_ac1000f/api/reset',
+            method='POST',
+            headers={
+                'Cookie': 'current_sim=sim_mikrotik_hexs; ktv_client_id=ktv_test_mk',
+                'X-FTC-Simulator-Reset': 'current-session',
+            },
+        )
+        self.assertEqual(st_bg_reset, 200)
+        set_cookies = [v for k, v in hdrs_bg_reset.items() if k.lower() == 'set-cookie']
+        self.assertFalse(
+            any('current_sim=' in c for c in set_cookies),
+            f'Background reset must not emit current_sim Set-Cookie: {set_cookies}',
+        )
+
+        # 2. Standalone MikroTik assets route to MikroTik without referer
+        st_winbox, _, _ = self.request('/winbox.png')
+        self.assertEqual(st_winbox, 200)
+
+        # 3. Unit test detect_simulator directly for referer and jsproxy fallback
+        handler = run_all.MasterDispatcher.__new__(run_all.MasterDispatcher)
+        handler.path = '/jsproxy'
+        handler.headers = {}
+        self.assertEqual(handler.detect_simulator(), 'sim_mikrotik_hexs')
+
+        handler.path = '/webfig/curve255-541e54a862be.js'
+        handler.headers = {'Referer': 'http://127.0.0.1:8080/webfig/'}
+        self.assertEqual(handler.detect_simulator(), 'sim_mikrotik_hexs')
+
+    def test_dispatcher_timeout_and_no_ktv_cookie_on_health_or_api(self):
+        self.assertEqual(run_all.MasterDispatcher.timeout, 75)
+        status, headers, _ = self.request('/health/live')
+        normalized = {k.lower(): v for k, v in headers.items()}
+        self.assertEqual(status, 200)
+        self.assertNotIn('set-cookie', normalized)
+
+    def test_end_headers_preserves_upstream_security_headers_without_duplicates(self):
+        handler = run_all.MasterDispatcher.__new__(run_all.MasterDispatcher)
+        handler.path = '/admin/'
+        handler.headers = {}
+        handler._ktv_id = 'test-client'
+        handler._headers_buffer = [
+            b'HTTP/1.1 200 OK\r\n',
+            b'X-Frame-Options: DENY\r\n',
+        ]
+        added = []
+        handler.send_header = lambda k, v: added.append((k, v))
+        orig_end = run_all.SimpleHTTPRequestHandler.end_headers
+        run_all.SimpleHTTPRequestHandler.end_headers = lambda self_: None
+        try:
+            handler.end_headers()
+        finally:
+            run_all.SimpleHTTPRequestHandler.end_headers = orig_end
+        header_names = [k.lower() for k, _ in added]
+        self.assertNotIn('x-frame-options', header_names)
+        self.assertIn('x-content-type-options', header_names)
+        self.assertNotIn('set-cookie', header_names)
+
+    def test_proxy_streaming_decision_and_lru_gzip_cache(self):
+        # Binary / workbook / already-encoded payloads stream directly instead of buffering.
+        self.assertTrue(run_all._should_stream_proxy_response(
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            accept_encoding='gzip',
+            method='GET',
+            status=200,
+        ))
+        self.assertTrue(run_all._should_stream_proxy_response(
+            content_type='application/json',
+            content_encoding='gzip',
+            accept_encoding='gzip',
+            method='GET',
+            status=200,
+        ))
+        # Compressible JSON with gzip-capable client stays on the compression path.
+        self.assertFalse(run_all._should_stream_proxy_response(
+            content_type='application/json; charset=utf-8',
+            accept_encoding='br, gzip',
+            method='GET',
+            status=200,
+        ))
+        # Static gzip cache uses OrderedDict LRU eviction.
+        self.assertIsInstance(run_all.STATIC_GZIP_CACHE, run_all.OrderedDict)
+
+    def test_oversized_mesh_lab_request_body_returns_413(self):
+        status, _, _ = self.request(
+            '/api/mesh-lab/topology',
+            method='POST',
+            headers={
+                'Content-Type': 'application/json',
+                'Content-Length': str(run_all.MAX_PROXY_REQUEST_BODY_BYTES + 1),
+            },
+            body=b'',
+        )
+        self.assertEqual(status, 413)
+
+    def test_free_tier_memory_and_pool_bounds(self):
+        self.assertTrue(issubclass(run_all.DualStackServer, run_all._BoundedPoolHTTPServerMixin))
+        self.assertLessEqual(run_all.STATIC_GZIP_CACHE_MAX_BYTES, 4 * 1024 * 1024)
+        self.assertLessEqual(run_all.API_PROXY_TIMEOUT_SECONDS, 30)
 
 
 if __name__ == '__main__':

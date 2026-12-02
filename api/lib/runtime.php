@@ -153,20 +153,70 @@ function resolve_database_hostaddr(string $host, ?callable $resolver = null): ?s
     // libpq may try every unreachable IPv6 address before IPv4. Supplying a
     // trusted DNS-resolved IPv4 address keeps TLS hostname verification on
     // `host` while avoiding one connect timeout per AAAA record.
-    if (!str_ends_with(strtolower($host), '.neon.tech')) {
+    $normalizedHost = strtolower(trim($host));
+    if (!str_ends_with($normalizedHost, '.neon.tech')) {
         return null;
+    }
+
+    static $memoryCache = [];
+    $cacheTtl = $resolver === null ? env_int('DB_DNS_CACHE_TTL_SECONDS', 300, 0, 3600) : 0;
+    $now = time();
+    if ($resolver === null && $cacheTtl > 0) {
+        if (isset($memoryCache[$normalizedHost]) && $memoryCache[$normalizedHost]['expires'] > $now) {
+            return $memoryCache[$normalizedHost]['ip'];
+        }
+        $cacheDir = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'ftc-dns-cache';
+        $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . hash('sha256', $normalizedHost) . '.json';
+        if (is_file($cacheFile)) {
+            $raw = @file_get_contents($cacheFile);
+            if (is_string($raw) && $raw !== '') {
+                $decoded = json_decode($raw, true);
+                if (
+                    is_array($decoded)
+                    && isset($decoded['ip'], $decoded['expires'])
+                    && is_string($decoded['ip'])
+                    && (int)$decoded['expires'] > $now
+                    && filter_var($decoded['ip'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+                ) {
+                    $memoryCache[$normalizedHost] = ['ip' => $decoded['ip'], 'expires' => (int)$decoded['expires']];
+                    return $decoded['ip'];
+                }
+            }
+        }
     }
 
     $addresses = $resolver ? $resolver($host) : gethostbynamel($host);
     if (!is_array($addresses)) {
         return null;
     }
+    $resolvedIp = null;
     foreach ($addresses as $address) {
         if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-            return $address;
+            $resolvedIp = $address;
+            break;
         }
     }
-    return null;
+
+    if ($resolvedIp !== null && $resolver === null && $cacheTtl > 0) {
+        $expires = $now + $cacheTtl;
+        $memoryCache[$normalizedHost] = ['ip' => $resolvedIp, 'expires' => $expires];
+        $cacheDir = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'ftc-dns-cache';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0700, true);
+        }
+        if (is_dir($cacheDir)) {
+            $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . hash('sha256', $normalizedHost) . '.json';
+            $tmpFile = $cacheFile . '.tmp.' . getmypid();
+            if (@file_put_contents($tmpFile, json_encode(['ip' => $resolvedIp, 'expires' => $expires])) !== false) {
+                @chmod($tmpFile, 0600);
+                @rename($tmpFile, $cacheFile);
+            } else {
+                @unlink($tmpFile);
+            }
+        }
+    }
+
+    return $resolvedIp;
 }
 
 function get_active_database_tier(): string
@@ -199,7 +249,10 @@ function parse_database_url_to_pdo_params(string $databaseUrl): array
     $query = [];
     parse_str((string)($parts['query'] ?? ''), $query);
     $sslmode = env_value('PGSSLMODE', (string)($query['sslmode'] ?? 'prefer'));
-    $connectTimeout = env_value('PGCONNECT_TIMEOUT', isset($query['connect_timeout']) ? (string)$query['connect_timeout'] : null);
+    $rawConnectTimeout = env_value('PGCONNECT_TIMEOUT', isset($query['connect_timeout']) ? (string)$query['connect_timeout'] : '5');
+    $connectTimeout = ($rawConnectTimeout !== null && preg_match('/^\d+$/', trim($rawConnectTimeout)) === 1 && (int)$rawConnectTimeout > 0)
+        ? trim($rawConnectTimeout)
+        : '5';
     $options = env_value('PGOPTIONS', isset($query['options']) ? (string)$query['options'] : null);
 
     return [
@@ -242,10 +295,13 @@ function connect_pdo_from_params(array $params): PDO
         PDO::ATTR_STRINGIFY_FETCHES => false,
     ]);
 
-    $timezoneStatement = $pdo->prepare("SELECT set_config('TimeZone', :timezone, false)");
-    $timezoneStatement->execute([
-        'timezone' => normalize_app_timezone(env_value('APP_TIMEZONE')),
-    ]);
+    $optionsHasTimezone = is_string($options) && preg_match('/(?:^|\s)-c\s*timezone=/i', $options) === 1;
+    if (!env_bool('DB_SKIP_SESSION_TIMEZONE_INIT', false) && !$optionsHasTimezone) {
+        $timezoneStatement = $pdo->prepare("SELECT set_config('TimeZone', :timezone, false)");
+        $timezoneStatement->execute([
+            'timezone' => normalize_app_timezone(env_value('APP_TIMEZONE')),
+        ]);
+    }
 
     return $pdo;
 }
@@ -270,7 +326,10 @@ function create_database_connection(): PDO
         $user = env_value('PGUSER');
         $password = env_value('PGPASSWORD', '');
         $sslmode = env_value('PGSSLMODE', 'prefer');
-        $connectTimeout = env_value('PGCONNECT_TIMEOUT');
+        $rawConnectTimeout = env_value('PGCONNECT_TIMEOUT', '5');
+        $connectTimeout = ($rawConnectTimeout !== null && preg_match('/^\d+$/', trim($rawConnectTimeout)) === 1 && (int)$rawConnectTimeout > 0)
+            ? trim($rawConnectTimeout)
+            : '5';
         $options = env_value('PGOPTIONS');
 
         if (!$dbname || !$user) {

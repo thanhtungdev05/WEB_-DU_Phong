@@ -39,6 +39,26 @@ class DegradedStartupContractTests(unittest.TestCase):
         self.assertIn("$pdo->query('SELECT 1')", self.api)
         self.assertIn("$schemaReady ? 200 : 503", self.api)
 
+    def test_docker_build_uses_multistage_layer_cache_and_php_opcache(self):
+        self.assertIn('php-opcache', self.dockerfile)
+        self.assertIn('FROM runtime_base AS php_deps', self.dockerfile)
+        self.assertIn('COPY --chown=ftc:ftc --from=php_deps /app/vendor /app/vendor', self.dockerfile)
+        self.assertIn('COPY --chown=ftc:ftc . /app', self.dockerfile)
+        self.assertLess(
+            self.dockerfile.index('COPY admin_app/requirements-admin.txt'),
+            self.dockerfile.index('COPY --chown=ftc:ftc . /app'),
+        )
+        final_stage = self.dockerfile.replace('\r\n', '\n').split('FROM runtime_base\n', 1)[1]
+        self.assertNotIn('composer install', final_stage)
+        self.assertNotIn('unzip', final_stage)
+
+    def test_entrypoint_enables_php_opcache_and_bounded_gunicorn_workers(self):
+        self.assertIn('opcache.enable_cli="${PHP_OPCACHE_ENABLE_CLI:-0}"', self.entrypoint)
+        self.assertIn('memory_limit="${PHP_MEMORY_LIMIT:-192M}"', self.entrypoint)
+        self.assertIn('--workers "${DJANGO_WORKERS:-1}"', self.entrypoint)
+        self.assertIn('--preload', self.entrypoint)
+        self.assertIn('--max-requests "${DJANGO_MAX_REQUESTS:-1000}"', self.entrypoint)
+
 
 if __name__ == '__main__':
     unittest.main()

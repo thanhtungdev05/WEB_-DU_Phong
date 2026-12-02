@@ -45,6 +45,7 @@ ALL_SIM_IDS = (
     "sim_ac1000cv2",
     "sim_ac1000z",
     "sim_ax1800gz",
+    "sim_ax3000s_ap",
 )
 
 ROUTER_DEFAULT_SIM_IDS = frozenset({"sim_vigor2927", "sim_mikrotik_hexs"})
@@ -897,6 +898,155 @@ def _read_ax3000s(mod, session_key: str) -> dict[str, Any]:
     out["topologyPeers"] = topo_peers
     out["untouchedViolations"] = violations
     return out
+
+
+def _sk_ax3000s_ap_sec_mode(security: str | None) -> str:
+    s = _normalize_security(security)
+    if s == "WPA3-SAE":
+        return "WPA3-SAE"
+    if s == "Open":
+        return "Open System"
+    if s == "WPA2-PSK":
+        return "WPA2-PSK"
+    return "WPA2-PSK/WPA3-SAE"
+
+
+def _sk_ax3000s_ap_bw(bw: str | None) -> str:
+    s = _normalize_bandwidth(bw)
+    return s.replace("MHz", "Mhz") if s.endswith("MHz") else s
+
+
+def _write_ax3000s_ap(mod, session_key: str, cfg: dict[str, Any], mode: str) -> None:
+    store = mod._cs.get_user_store(session_key)
+    with store._lock:
+        data = store._data
+        if mode == "router_wan":
+            wan_cfgs = data.setdefault("wan_configs", [])
+            if wan_cfgs:
+                w0 = wan_cfgs[0]
+                w0["ipaddr"] = cfg["wanIp"]
+                w0["subnetmask"] = cfg["wanMask"]
+                w0["gateway"] = cfg["wanGateway"]
+                w0["dns1"] = cfg["wanDns1"]
+                w0["dns2"] = cfg["wanDns2"]
+            wan_sts = data.setdefault("wan_statuses", [])
+            if wan_sts:
+                ws0 = wan_sts[0]
+                ws0["ipaddr"] = cfg["wanIp"]
+                ws0["subnetmask"] = cfg["wanMask"]
+                ws0["gateway"] = cfg["wanGateway"]
+                ws0["dns1"] = cfg["wanDns1"]
+                ws0["dns2"] = cfg["wanDns2"]
+            store._save()
+            _meta_set("sim_ax3000s_ap", session_key, cfg, {
+                "wanIp": cfg["wanIp"], "wanMask": cfg["wanMask"], "wanGateway": cfg["wanGateway"],
+                "wanDns1": cfg["wanDns1"], "wanDns2": cfg["wanDns2"], "opMode": cfg.get("opMode") or "router",
+            })
+            return
+
+        lan = data.setdefault("lan_cfg", {})
+        lan["ipaddr"] = cfg["lanIp"]
+        lan["subnetmask"] = cfg["netmask"]
+        for node in data.get("mesh", {}).get("topology", {}).get("topology information", []):
+            if node.get("role") == 1:
+                node["ipv4"] = cfg["lanIp"]
+
+        dhcp = data.setdefault("dhcp_server", {})
+        dhcp["dhcpmode"] = 1 if cfg["dhcpEnable"] else 0
+        dhcp["startip"] = cfg["dhcpStart"]
+        dhcp["endip"] = cfg["dhcpEnd"]
+        dhcp["leasetime"] = _parse_int(cfg["dhcpLease"], 86400)
+        dhcp["dnsmode"] = 1 if (cfg["dns1"] or cfg["dns2"]) else 0
+        dhcp["pridns"] = cfg["dns1"]
+        dhcp["secdns"] = cfg["dns2"]
+
+        sec_mode = _sk_ax3000s_ap_sec_mode(cfg["security"])
+        wifi = data.setdefault("wifi", {})
+        for b in wifi.get("bss", []):
+            ifname = b.get("ifname")
+            if ifname == "ra0":
+                b["enable"] = 1
+                b["status"] = "Up"
+                b["ssid"] = cfg["ssid"]
+                b["password"] = cfg["password"]
+                b["securityMode"] = sec_mode
+            elif ifname == "rai0":
+                b["enable"] = 1
+                b["status"] = "Up"
+                b["ssid"] = cfg["ssid5g"]
+                b["password"] = cfg["password"]
+                b["securityMode"] = sec_mode
+
+        bs_list = wifi.get("bandsteering", [])
+        if bs_list:
+            bs0 = bs_list[0]
+            if isinstance(bs0.get("2.4G"), dict):
+                bs0["2.4G"].update({"enable": 1, "status": "Up", "ssid": cfg["ssid"], "password": cfg["password"], "securityMode": sec_mode})
+            if isinstance(bs0.get("5G"), dict):
+                bs0["5G"].update({"enable": 1, "status": "Up", "ssid": cfg["ssid5g"], "password": cfg["password"], "securityMode": sec_mode})
+
+        bw_str = _sk_ax3000s_ap_bw(cfg["bandwidth"])
+        for r in wifi.get("radios", []):
+            if r.get("band") == "2.4G":
+                r["channel"] = cfg["channel"]
+                r["bandwidth"] = bw_str
+            elif r.get("band") == "5G":
+                r["channel"] = cfg["channel5g"]
+                r["bandwidth"] = bw_str
+
+        mesh_cfg = data.setdefault("mesh", {}).setdefault("cfg", {})
+        mesh_cfg["enable"] = True
+        mesh_role_low = str(cfg.get("meshRole") or "").strip().lower()
+        mesh_cfg["role"] = 1 if ("controller" in mesh_role_low or cfg.get("opMode") == "router") else 2
+        store._save()
+    _meta_set("sim_ax3000s_ap", session_key, cfg)
+
+
+def _read_ax3000s_ap(mod, session_key: str) -> dict[str, Any]:
+    store = mod._cs.get_user_store(session_key)
+    meta = _meta_get("sim_ax3000s_ap", session_key)
+    with store._lock:
+        data = store._data
+        lan = copy.deepcopy(data.get("lan_cfg", {}))
+        dhcp = copy.deepcopy(data.get("dhcp_server", {}))
+        wan_list = data.get("wan_configs", [])
+        wan0 = copy.deepcopy(wan_list[0]) if wan_list else {}
+        wifi = data.get("wifi", {})
+        bss = wifi.get("bss", [])
+        b2 = next((copy.deepcopy(b) for b in bss if b.get("ifname") == "ra0"), {})
+        b5 = next((copy.deepcopy(b) for b in bss if b.get("ifname") == "rai0"), b2)
+        radios = wifi.get("radios", [])
+        r2 = next((copy.deepcopy(r) for r in radios if r.get("band") == "2.4G"), {})
+        r5 = next((copy.deepcopy(r) for r in radios if r.get("band") == "5G"), r2)
+        mesh_cfg = copy.deepcopy(data.get("mesh", {}).get("cfg", {}))
+    role_val = int(mesh_cfg.get("role", 2) or 2)
+    raw = {
+        "ssid": b2.get("ssid") or "FPT_AX3000S_AP",
+        "ssid5g": b5.get("ssid") or b2.get("ssid") or "FPT_AX3000S_AP",
+        "password": b2.get("password") or "12345678",
+        "security": _normalize_security(b2.get("securityMode")),
+        "channel": _normalize_channel(r2.get("channel") or "auto"),
+        "channel5g": _normalize_channel(r5.get("channel") or "auto"),
+        "bandwidth": _normalize_bandwidth(r5.get("bandwidth") or r2.get("bandwidth") or "80MHz"),
+        "lanIp": lan.get("ipaddr") or "192.168.1.1",
+        "netmask": lan.get("subnetmask") or "255.255.255.0",
+        "dhcpEnable": int(dhcp.get("dhcpmode", 1)) == 1,
+        "dhcpStart": dhcp.get("startip") or "192.168.1.2",
+        "dhcpEnd": dhcp.get("endip") or "192.168.1.254",
+        "dhcpLease": str(dhcp.get("leasetime") or "86400"),
+        "dns1": dhcp.get("pridns") or wan0.get("dns1") or "8.8.8.8",
+        "dns2": dhcp.get("secdns") or wan0.get("dns2") or "8.8.4.4",
+        "wanIp": wan0.get("ipaddr") or "",
+        "wanMask": wan0.get("subnetmask") or "",
+        "wanGateway": wan0.get("gateway") or "",
+        "wanDns1": wan0.get("dns1") or "",
+        "wanDns2": wan0.get("dns2") or "",
+        "meshRole": "Controller" if role_val == 1 else "Agent",
+        "meshNodes": [],
+        "clients": [],
+        **meta,
+    }
+    return _to_frontend_contract(raw)
 
 
 def _write_ax3000gz(mod, session_key: str, cfg: dict[str, Any], mode: str) -> None:
@@ -2602,6 +2752,7 @@ _ADAPTER_TABLE = {
     "sim_ac1000HI": (_write_ac1000hi, _read_ac1000hi),
     "sim_ac1000cv2": (_write_ac1000cv2, _read_ac1000cv2),
     "sim_ax1800gz": (_write_ax1800gz, _read_ax1800gz),
+    "sim_ax3000s_ap": (_write_ax3000s_ap, _read_ax3000s_ap),
     "sim_vigor2927": (_write_vigor2927, _read_vigor2927),
     "sim_mikrotik_hexs": (_write_mikrotik, _read_mikrotik),
 }
@@ -2662,7 +2813,7 @@ def reset_node_backend(sim_id: str, session_key: str) -> None:
                 mesh_zte_engine.reset_lab(session_id=session_key)
             elif sim_id in ("sim_ax3000s", "sim_ax3000gz"):
                 mod.reset_client_state(session_key)
-            elif sim_id in ("sim_ax3000gz_v2", "sim_ac1000z"):
+            elif sim_id in ("sim_ax3000gz_v2", "sim_ac1000z", "sim_ax3000s_ap"):
                 cs_mod = sys.modules[mod.STORE.__module__]
                 if hasattr(cs_mod, "reset_user_store"):
                     cs_mod.reset_user_store(session_key)

@@ -1,7 +1,7 @@
 /**
  * tests/test_mikrotik_hexs_bai6.js
  * Kiểm thử chi tiết Bài 6: Cấu hình NAT Port & Hairpin NAT (MikroTik hEX S)
- * - 23 bước tooltip tuần tự theo quy trình chuẩn Việt Tuấn
+ * - 25 bước tooltip tuần tự theo quy trình chuẩn Việt Tuấn
  * - Có bước nhập Comment: Camera trước bước chọn Chain
  * - Vị trí tooltip chọn Chain đặt ở bottom, không che dấu xổ chọn
  * - Nhận diện khối Action chuẩn xác (phân biệt hàng sep và hàng thuộc tính, không kẹt bước 11)
@@ -64,7 +64,7 @@ assert.equal(loginBtnTooltip.text, 'Nhấn Login', 'Nút login phải có nhãn 
 
 const stepTexts = tooltips.map(t => t.text);
 
-// Phần 1: Bước 1 đến Bước 15
+// Phần 1: Bước 1 đến Bước 16 (Apply -> OK)
 assert.ok(stepTexts.includes('Bước 1: Chọn menu WebFig'), 'Có Bước 1: Chọn menu WebFig');
 assert.ok(stepTexts.includes('Bước 2: Chọn menu IP'), 'Có Bước 2: Chọn menu IP');
 assert.ok(stepTexts.includes('Bước 3: Chọn mục Firewall'), 'Có Bước 3: Chọn mục Firewall');
@@ -83,10 +83,10 @@ assert.ok(stepTexts.includes('Bước 11: Nhấn khối Action để mở rộng
 assert.ok(stepTexts.includes('Bước 12: Chọn Action: dst-nat'), 'Có Bước 12: Chọn Action: dst-nat');
 assert.ok(stepTexts.some(t => t.includes('Bước 13:') && t.includes('To Addresses')), 'Có Bước 13: To Addresses');
 assert.ok(stepTexts.some(t => t.includes('Bước 14:') && t.includes('To Ports')), 'Có Bước 14: To Ports');
-assert.ok(stepTexts.includes('Bước 15: Nhấn Apply để lưu cấu hình NAT Port'), 'Có Bước 15: Nhấn Apply lưu Phần 1');
-assert.ok(stepTexts.includes('Bước 16: Nhấn OK để đóng cửa sổ NAT Port'), 'Có Bước 16: Nhấn OK đóng cửa sổ Phần 1');
+assert.ok(stepTexts.includes('Bước 15: Nhấn Apply để lưu cấu hình rule NAT Port'), 'Có Bước 15: Nhấn Apply lưu Phần 1');
+assert.ok(stepTexts.includes('Bước 16: Nhấn OK để đóng cửa sổ rule NAT Port'), 'Có Bước 16: Nhấn OK đóng Phần 1');
 
-// Phần 2: Bước 17 đến Bước 25
+// Phần 2: Bước 17 đến Bước 25 (Apply -> OK)
 assert.ok(stepTexts.includes('Bước 17: Tiếp tục nhấp Add New để tạo rule thứ 2'), 'Có Bước 17: Tiếp tục nhấp Add New để tạo rule thứ 2');
 assert.ok(stepTexts.some(t => t.includes('Bước 18:') && t.includes('Src. Address')), 'Có Bước 18: Src. Address');
 assert.ok(stepTexts.some(t => t.includes('Bước 19:') && t.includes('Dst. Address')), 'Có Bước 19: Dst. Address');
@@ -94,18 +94,18 @@ assert.ok(stepTexts.some(t => t.includes('Bước 20:') && t.includes('Protocol'
 assert.ok(stepTexts.some(t => t.includes('Bước 21:') && t.includes('Dst. Port')), 'Có Bước 21: Dst. Port');
 assert.ok(stepTexts.includes('Bước 22: Nhấn khối Action để mở rộng tùy chọn'), 'Có Bước 22: Mở khối Action');
 assert.ok(stepTexts.includes('Bước 23: Chọn Action: masquerade'), 'Có Bước 23: Chọn Action: masquerade');
-assert.ok(stepTexts.includes('Bước 24: Nhấn Apply để lưu cấu hình Hairpin NAT'), 'Có Bước 24: Nhấn Apply lưu Phần 2');
-assert.ok(stepTexts.includes('Bước 25: Nhấn OK để đóng cửa sổ Hairpin NAT và hoàn thành bài tập'), 'Có Bước 25: Nhấn OK hoàn tất');
+assert.ok(stepTexts.includes('Bước 24: Nhấn Apply để lưu cấu hình rule Hairpin NAT'), 'Có Bước 24: Nhấn Apply lưu Phần 2');
+assert.ok(stepTexts.includes('Bước 25: Nhấn OK để đóng cửa sổ rule Hairpin NAT và hoàn thành bài tập'), 'Có Bước 25: Nhấn OK hoàn tất');
 
 // Kiểm tra tính an toàn của Selector (chống giật DOM và reflow)
 const step5 = tooltips.find(t => t.text.includes('Bước 5:'));
 assert.ok(step5.selector.includes('#ftc-mk6-btn-add-nat'), 'Bước 5 dùng ID tĩnh #ftc-mk6-btn-add-nat');
 assert.ok(!step5.selector.includes('text:Add New'), 'Bước 5 không dùng text:Add New');
 
-const step17 = tooltips.find(t => t.text.includes('Bước 17:'));
-assert.ok(step17.selector.includes('#ftc-mk6-btn-add-nat'), 'Bước 17 dùng ID tĩnh #ftc-mk6-btn-add-nat');
-assert.ok(!step17.selector.includes('text:Add New'), 'Bước 17 không dùng text:Add New');
-console.log('✔ Toàn bộ 23 bước hướng dẫn được định nghĩa chuẩn xác và an toàn DOM.');
+const step17Add = tooltips.find(t => t.text.includes('Bước 17:'));
+assert.ok(step17Add.selector.includes('#ftc-mk6-btn-add-nat'), 'Bước 17 dùng ID tĩnh #ftc-mk6-btn-add-nat');
+assert.ok(!step17Add.selector.includes('text:Add New'), 'Bước 17 không dùng text:Add New');
+console.log('✔ Toàn bộ 25 bước hướng dẫn được định nghĩa chuẩn xác và an toàn DOM.');
 
 console.log('\n--- TEST 3: KIỂM TRA CHẤM ĐIỂM CUSTOMGRADING VÀ LƯU TRẠNG THÁI ---');
 const customGrading = lesson.grading.customGrading;
@@ -169,7 +169,7 @@ const step16MockDoc = {
 assert.equal(sandbox.window.mkBai6Part2Xong(step16MockDoc), false, 'mkBai6Part2Xong phải trả về false khi chưa tạo Hairpin NAT tới Dst 192.168.1.10');
 
 // Kiểm tra tooltip Bước 16 (Add New tạo rule Hairpin NAT) PHẢI HIỂN THỊ
-assert.equal(step17.condition(step16MockDoc), true, 'Bước 17 phải hiển thị sau khi hoàn thành Phần 1 (Bước 16 nhấn OK)');
+assert.equal(step17Add.condition(step16MockDoc), true, 'Bước 17 phải hiển thị sau khi hoàn thành Phần 1 (Bước 16 nhấn OK)');
 console.log('✔ Chống nhận nhầm rule mặc định ftel: masquerade (Src 192.168.1.0/24): Bước 15 xong chỉ đạt 50%, nút Nộp bài không sáng sớm, Bước 16 hiển thị tiếp tục!');
 
 console.log('\n--- TEST 4: KIỂM TRA ĐẶT LẠI PHIÊN (SESSION RESET) ---');
@@ -374,13 +374,13 @@ assert.equal(step12.condition(mockDocActionOpen), false, 'Bước 12 chuyển sa
 console.log('✔ Phân biệt hàng Action: Chống kẹt hoàn toàn ở Bước 11, chuyển bước sang Bước 12 mượt mà!');
 
 console.log('\n--- TEST 8: KIỂM TRA SELECTOR NÚT OK BƯỚC 16 & BƯỚC 25 (CHỐNG TRỎ NHẦM RESET COUNTERS) ---');
-const step16 = tooltips.find(t => t.text.includes('Bước 16:') && t.text.includes('OK'));
-const step25 = tooltips.find(t => t.text.includes('Bước 25:') && t.text.includes('OK'));
-assert.ok(step16 && step25, 'Tìm thấy Bước 16 và Bước 25');
-assert.ok(!step16.selector.split(',').map(s => s.trim()).includes('a.button'), 'Bước 16 KHÔNG ĐƯỢC dùng selector chung a.button gây trỏ nhầm vào Reset Counters');
-assert.ok(!step25.selector.split(',').map(s => s.trim()).includes('a.button'), 'Bước 25 KHÔNG ĐƯỢC dùng selector chung a.button gây trỏ nhầm vào Reset Counters');
-assert.ok(step16.selector.includes('#ftc-mk6-btn-ok'), 'Bước 16 phải dùng #ftc-mk6-btn-ok');
-assert.ok(step25.selector.includes('#ftc-mk6-btn-ok'), 'Bước 25 phải dùng #ftc-mk6-btn-ok');
+const step16Ok = tooltips.find(t => t.text.includes('Bước 16:'));
+const step25Ok = tooltips.find(t => t.text.includes('Bước 25:'));
+assert.ok(step16Ok && step25Ok, 'Tìm thấy Bước 16 và Bước 25');
+assert.ok(!step16Ok.selector.split(',').map(s => s.trim()).includes('a.button'), 'Bước 16 KHÔNG ĐƯỢC dùng selector chung a.button gây trỏ nhầm vào Reset Counters');
+assert.ok(!step25Ok.selector.split(',').map(s => s.trim()).includes('a.button'), 'Bước 25 KHÔNG ĐƯỢC dùng selector chung a.button gây trỏ nhầm vào Reset Counters');
+assert.ok(step16Ok.selector.includes('#ftc-mk6-btn-ok'), 'Bước 16 phải dùng #ftc-mk6-btn-ok');
+assert.ok(step25Ok.selector.includes('#ftc-mk6-btn-ok'), 'Bước 25 phải dùng #ftc-mk6-btn-ok');
 
 const mockBtnResetCounters = { textContent: 'Reset Counters', id: '', setAttribute: () => {} };
 const mockBtnOk = { textContent: 'OK', id: '', attrs: {}, setAttribute: function (k, v) { this.attrs[k] = v; } };
@@ -450,7 +450,7 @@ assert.equal(resAfterPart1OnNat.passed, false, 'Mới xong Phần 1 ngoài bản
 assert.equal(resAfterPart1OnNat.score, 50, 'Xong Phần 1 đạt 50%');
 assert.equal(resAfterPart1OnNat.trangHienTaiDat, true, 'trangHienTaiDat = true để không báo lỗi đỏ sau khi lưu Phần 1');
 assert.equal(resAfterPart1OnNat.daVaoTrangCuoi, false, 'daVaoTrangCuoi = false để chờ làm tiếp Phần 2');
-assert.equal(step17.condition(mockDocNatAfterPart1), true, 'Trên bảng NAT sau Phần 1 phải hiện ngay Bước 17: Tiếp tục nhấp Add New để tạo rule thứ 2');
+assert.equal(step17Add.condition(mockDocNatAfterPart1), true, 'Trên bảng NAT sau Phần 1 phải hiện ngay Bước 17: Tiếp tục nhấp Add New để tạo rule thứ 2');
 
 // 9.4: Khi đang ở trong hộp thoại tạo rule Phần 2 (#IP:Firewall.NAT.new), nút Nộp bài CHƯA được sáng
 sandbox.window._FTC_MK6_CHUP_HAIRPIN = snapHairpinDu;
@@ -491,9 +491,9 @@ assert.equal(mockSimWin.location.hash, '#IP:Firewall.NAT', 'onSimSave phải t�
 console.log('✔ Kiểm tra đủ 8 thông số Phần 1, 6 thông số Phần 2, tự động chuyển hash ra bảng NAT kích hoạt Bước 16 & nút Nộp bài hoàn hảo!');
 
 console.log('\n--- TEST 10: KIỂM TRA BƯỚC 18 MỞ KHÓA SRC. ADDRESS KHI VÀO FORM PHẦN 2 (CHAIN ĐÃ MẶC ĐỊNH SRCNAT) ---');
-const step18Nut = tooltips.find(t => t.text.includes('Bước 18:') && t.text.includes('Mở khóa'));
-const step18Inp = tooltips.find(t => t.text.includes('Bước 18:') && t.text.includes('Nhập'));
-assert.ok(step18Nut && step18Inp, 'Tìm thấy Bước 18 (Mở khóa và Nhập)');
+const step17Nut = tooltips.find(t => t.text.includes('Bước 18:') && t.text.includes('Mở khóa'));
+const step17Inp = tooltips.find(t => t.text.includes('Bước 18:') && t.text.includes('Nhập'));
+assert.ok(step17Nut && step17Inp, 'Tìm thấy Bước 18 (Mở khóa và Nhập)');
 
 // Khi KTV vừa bấm Add New vào form Phần 2 (Chain mặc định là srcnat, ô Src. Address đang khóa)
 sandbox.window.mkBai6Reset();
@@ -534,11 +534,11 @@ const mockDocPart2New = {
 };
 
 // Bước 17 Mở khóa ô Src. Address PHẢI hiển thị ngay lập tức (không bị kẹt ở Chain)!
-assert.equal(step18Nut.condition(mockDocPart2New), true, 'Bước 18 (Mở khóa ô Src. Address) phải hiển thị ngay khi vừa mở form Phần 2');
-assert.equal(step18Inp.condition(mockDocPart2New), false, 'Bước 18 (Nhập) chưa hiển thị khi chưa mở khóa');
+assert.equal(step17Nut.condition(mockDocPart2New), true, 'Bước 17 (Mở khóa ô Src. Address) phải hiển thị ngay khi vừa mở form Phần 2');
+assert.equal(step17Inp.condition(mockDocPart2New), false, 'Bước 17 (Nhập) chưa hiển thị khi chưa mở khóa');
 
-console.log('✔ Bước 18 mở khóa Src. Address hiển thị ngay khi mở form Phần 2, giải phóng hoàn toàn tình trạng kẹt Chain!');
+console.log('✔ Bước 17 mở khóa Src. Address hiển thị ngay khi mở form Phần 2, giải phóng hoàn toàn tình trạng kẹt Chain!');
 
 console.log('\n================================================================');
-console.log('TẤT CẢ CÁC BÀI KIỂM THỬ BÀI 6 NAT PORT (23 BƯỚC) ĐỀU ĐẠT 100%!');
+console.log('TẤT CẢ CÁC BÀI KIỂM THỬ BÀI 6 NAT PORT (25 BƯỚC) ĐỀU ĐẠT 100%!');
 console.log('================================================================');

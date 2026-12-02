@@ -1,0 +1,51 @@
+{
+  "view": "skgLedCtrl",
+  "htm": "/luci-static/resources/view/skgwfpt/skgLedCtrl.htm",
+  "js": "/luci-static/resources/view/skgwfpt/skgLedCtrl.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/led",
+      "route": "system/led",
+      "title": "LED Control",
+      "view": "skgLedCtrl",
+      "hidden": true,
+      "order": 70,
+      "action": {
+        "type": "skview",
+        "hidden": 1,
+        "path": "skgLedCtrl"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 2,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-led-control",
+      "name": "at-led-control"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "at-sntp-btn-apply",
+      "name": "at-sntp-btn-apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.system",
+      "method": "get_led_status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.system",
+      "method": "led_control",
+      "args_expr": "{\"level\":ledFlag}"
+    }
+  ],
+  "cgi_endpoints": []
+}

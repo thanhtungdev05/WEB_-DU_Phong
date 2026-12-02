@@ -266,6 +266,79 @@ SQL;
     ];
 }
 
+function dashboard_technician_resolve_person(PDO $pdo, string $personId): ?array
+{
+    if (str_starts_with($personId, 'firebase:')) {
+        $legacyEmail = strtolower(trim(substr($personId, strlen('firebase:'))));
+        if ($legacyEmail === '') {
+            return null;
+        }
+        $stmt = $pdo->prepare(
+            <<<'SQL'
+            SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
+                   NULL::uuid AS user_id,
+                   NULL::varchar AS employee_id,
+                   LOWER(event.normalized_email) AS email,
+                   COALESCE(MAX(NULLIF(timer.name, '')), LOWER(event.normalized_email)) AS display_name,
+                   'FTC' AS region,
+                   'KTV lịch sử chưa đối chiếu khu vực' AS job_title,
+                   'FTC' AS unit_code,
+                   'FTC' AS unit_name,
+                   'FTC' AS branch_name,
+                   NULL::varchar AS class_code
+              FROM firebase_legacy_import_events event
+              JOIN timer_sessions timer ON timer.id = event.timer_session_id
+             WHERE event.account_group = 'KTV'
+               AND event.resolution_status = 'imported'
+               AND LOWER(event.normalized_email) = :email
+               AND NOT EXISTS (
+                   SELECT 1
+                     FROM users roster
+                    WHERE roster.role = 'KTV'
+                      AND roster.is_terminated = FALSE
+                      AND LOWER(roster.email) = LOWER(event.normalized_email)
+               )
+             GROUP BY LOWER(event.normalized_email)
+            SQL
+        );
+        $stmt->execute(['email' => $legacyEmail]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $personId)) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare(
+        <<<'SQL'
+        SELECT roster.user_id::text AS person_id,
+               roster.user_id,
+               roster.employee_id,
+               LOWER(roster.email) AS email,
+               roster.display_name,
+               COALESCE(
+                   NULLIF(roster.dashboard_region, ''),
+                   NULLIF(roster.region_name, ''),
+                   NULLIF(roster.region_code, ''),
+                   'FTC'
+               ) AS region,
+               roster.job_title,
+               roster.unit_code,
+               roster.unit_name,
+               roster.branch_name,
+               roster.class_code
+          FROM v_ktv_directory roster
+         WHERE roster.user_id = CAST(:user_id AS uuid)
+           AND roster.is_terminated = FALSE
+         LIMIT 1
+        SQL
+    );
+    $stmt->execute(['user_id' => $personId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
+}
+
 function dashboard_technician_session_page(
     PDO $pdo,
     string $personId,
@@ -274,25 +347,71 @@ function dashboard_technician_session_page(
     int $limit,
     array $cursor
 ): array {
-    $where = [
-        'activity.person_id = :person_id',
-        'activity.occurred_at >= CAST(:date_from AS date)',
-        "activity.occurred_at < CAST(:date_to AS date) + INTERVAL '1 day'",
+    $person = dashboard_technician_resolve_person($pdo, $personId);
+    if ($person === null) {
+        return ['rows' => [], 'has_more' => false];
+    }
+
+    $baseFilters = [
+        'NOT COALESCE(timer.is_mock, FALSE)',
+        "timer.status IN ('completed', 'failed')",
+        'COALESCE(timer.started_at, timer.finished_at, timer.created_at) >= CAST(:date_from AS date)',
+        "COALESCE(timer.started_at, timer.finished_at, timer.created_at) < CAST(:date_to AS date) + INTERVAL '1 day'",
     ];
-    $params = ['person_id' => $personId, 'date_from' => $from, 'date_to' => $to];
+    $params = ['date_from' => $from, 'date_to' => $to];
     if (isset($cursor['started_at'], $cursor['session_id'])) {
-        $where[] = '(activity.occurred_at, activity.session_id) < (:cursor_started_at, CAST(:cursor_session_id AS BIGINT))';
+        $baseFilters[] = '(COALESCE(timer.started_at, timer.finished_at, timer.created_at), timer.id) < (:cursor_started_at, CAST(:cursor_session_id AS BIGINT))';
         $params['cursor_started_at'] = (string)$cursor['started_at'];
         $params['cursor_session_id'] = (string)$cursor['session_id'];
     }
-    $predicate = implode("\n       AND ", $where);
-    $sql = dashboard_technician_activity_cte() . "\n" . <<<SQL
-SELECT activity.*
-  FROM activity
- WHERE $predicate
- ORDER BY activity.occurred_at DESC, activity.session_id DESC
- LIMIT :page_limit
-SQL;
+    $commonWhere = implode("\n           AND ", $baseFilters);
+
+    $selectColumns = <<<'SQL'
+        SELECT timer.id AS session_id,
+               COALESCE(timer.started_at, timer.finished_at, timer.created_at) AS occurred_at,
+               timer.duration_sec,
+               timer.mode,
+               timer.status,
+               timer.is_passed,
+               timer.completed_first_try,
+               timer.practice_attempt_no,
+               timer.attempt_sequence_complete,
+               timer.seed_batch,
+               timer.last_action,
+               device.device_id,
+               device.device_name,
+               lab.lab_id,
+               lab.lab_name
+          FROM timer_sessions timer
+          JOIN lab_catalog lab ON lab.lab_id = timer.lab_id AND lab.is_active = TRUE
+          JOIN device_catalog device ON device.device_id = lab.device_id AND device.is_active = TRUE
+    SQL;
+
+    // Split identity resolution into mutually exclusive branches that match
+    // migration 050's partial indexes instead of a CASE join predicate.
+    $branches = [];
+    if (!empty($person['user_id'])) {
+        $branches[] = "(\n$selectColumns\n         WHERE timer.user_id = CAST(:person_user_id AS uuid)\n           AND $commonWhere\n         ORDER BY occurred_at DESC, session_id DESC\n         LIMIT :page_limit\n    )";
+        $params['person_user_id'] = (string)$person['user_id'];
+    }
+    $email = strtolower(trim((string)($person['email'] ?? '')));
+    if ($email !== '') {
+        $branches[] = "(\n$selectColumns\n         WHERE timer.user_id IS NULL\n           AND NULLIF(timer.email, '') IS NOT NULL\n           AND LOWER(timer.email) = :person_email\n           AND $commonWhere\n         ORDER BY occurred_at DESC, session_id DESC\n         LIMIT :page_limit\n    )";
+        $params['person_email'] = $email;
+    }
+    $employeeId = trim((string)($person['employee_id'] ?? ''));
+    if ($employeeId !== '') {
+        $branches[] = "(\n$selectColumns\n         WHERE timer.user_id IS NULL\n           AND NULLIF(timer.email, '') IS NULL\n           AND NULLIF(timer.technician_id, '') IS NOT NULL\n           AND timer.technician_id = :person_employee_id\n           AND $commonWhere\n         ORDER BY occurred_at DESC, session_id DESC\n         LIMIT :page_limit\n    )";
+        $params['person_employee_id'] = $employeeId;
+    }
+    if (!$branches) {
+        return ['rows' => [], 'has_more' => false];
+    }
+
+    $sql = count($branches) === 1
+        ? substr($branches[0], 1, -1)
+        : "SELECT * FROM (\n    " . implode("\n    UNION ALL\n    ", $branches) . "\n) matched\n ORDER BY matched.occurred_at DESC, matched.session_id DESC\n LIMIT :page_limit";
+
     $statement = $pdo->prepare($sql);
     foreach ($params as $key => $value) {
         $statement->bindValue(':' . $key, $value);
@@ -302,6 +421,23 @@ SQL;
     $rows = $statement->fetchAll();
     $hasMore = count($rows) > $limit;
     if ($hasMore) array_pop($rows);
+
+    $personFields = [
+        'person_id' => $person['person_id'],
+        'employee_id' => $person['employee_id'] ?? null,
+        'email' => $person['email'] ?? null,
+        'display_name' => $person['display_name'] ?? null,
+        'region' => $person['region'] ?? 'FTC',
+        'job_title' => $person['job_title'] ?? null,
+        'unit_code' => $person['unit_code'] ?? null,
+        'unit_name' => $person['unit_name'] ?? null,
+        'branch_name' => $person['branch_name'] ?? null,
+        'class_code' => $person['class_code'] ?? null,
+    ];
+    foreach ($rows as &$row) {
+        $row = $personFields + $row;
+    }
+    unset($row);
 
     return [
         'rows' => $rows,

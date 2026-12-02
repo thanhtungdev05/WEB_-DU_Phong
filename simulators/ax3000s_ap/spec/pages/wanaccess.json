@@ -1,0 +1,54 @@
+{
+  "view": "wanaccess",
+  "htm": "/luci-static/resources/view/skgwfpt/wanaccess.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wanaccess.js",
+  "routes": [],
+  "is_sub_view": true,
+  "controls_count": 4,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "wanaccess_selInterface",
+      "name": "wanaccess_selInterface"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "wanaccess_port",
+      "name": "wanaccess_port"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "wanaccess_chk",
+      "name": "wanaccess_chk"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "wanAcessSave_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wanaccess",
+      "method": "getWanAccess",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wanaccess",
+      "method": "setWanAccess",
+      "args_expr": "{\"enable\":parseInt(enable"
+    }
+  ],
+  "cgi_endpoints": []
+}

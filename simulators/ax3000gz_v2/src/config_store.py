@@ -14,6 +14,7 @@ import json
 import os
 import re
 import threading
+import time
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -289,8 +290,24 @@ class ConfigStore:
 
 
 _USER_STORES: dict[str, ConfigStore] = {}
+_USER_LAST_SEEN: dict[str, float] = {}
+_USER_TTL_SECONDS = 1800
+_MAX_USER_STORES = 180
 _STORE_LOCK = threading.RLock()
 _STORE_CTX = threading.local()
+
+
+def _evict_user_stores_unlocked(now: float, incoming_key: str | None = None) -> None:
+    stale = [k for k, seen_at in _USER_LAST_SEEN.items() if now - seen_at > _USER_TTL_SECONDS]
+    for k in stale:
+        _USER_STORES.pop(k, None)
+        _USER_LAST_SEEN.pop(k, None)
+    if incoming_key and incoming_key not in _USER_STORES and len(_USER_STORES) >= _MAX_USER_STORES:
+        excess = len(_USER_STORES) - _MAX_USER_STORES + 1
+        oldest = [k for k, _ in sorted(_USER_LAST_SEEN.items(), key=lambda kv: kv[1])[:excess]]
+        for k in oldest:
+            _USER_STORES.pop(k, None)
+            _USER_LAST_SEEN.pop(k, None)
 
 
 def bind_user(user_key: str):
@@ -303,17 +320,23 @@ def current_user_key() -> str:
 
 def get_user_store(user_key: str | None = None) -> ConfigStore:
     key = user_key or current_user_key()
+    now = time.time()
     with _STORE_LOCK:
+        _evict_user_stores_unlocked(now, incoming_key=key)
         if key not in _USER_STORES:
             _USER_STORES[key] = ConfigStore()
+        _USER_LAST_SEEN[key] = now
         return _USER_STORES[key]
 
 
 def reset_user_store(user_key: str | None = None) -> None:
     key = user_key or current_user_key()
+    now = time.time()
     with _STORE_LOCK:
+        _evict_user_stores_unlocked(now, incoming_key=key)
         if key not in _USER_STORES:
             _USER_STORES[key] = ConfigStore()
+        _USER_LAST_SEEN[key] = now
         store = _USER_STORES[key]
     store.reset()
 

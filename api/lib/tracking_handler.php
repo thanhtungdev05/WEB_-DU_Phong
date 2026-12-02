@@ -9,8 +9,8 @@ function verify_tracking_access(): ?array
 
     if (function_exists('current_user_id') && (current_user_id() || current_email())) {
         $user = require_user();
-        if (database_boolean($user['is_terminated'] ?? false)) {
-            fail(403, 'tracking/user-terminated', 'This user is no longer active.');
+        if (database_boolean($user['is_access_blocked'] ?? false)) {
+            fail(403, 'tracking/user-blocked', 'This account has been blocked from accessing the system.');
         }
         return $user;
     }
@@ -65,9 +65,9 @@ function tracking_timer_response(array $timer): array
 
 function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
 {
-    static $memoryCache = [];
-    if (isset($memoryCache[$labId])) {
-        return $memoryCache[$labId];
+    static $memoryCache = null;
+    if ($memoryCache !== null) {
+        return $memoryCache[$labId] ?? null;
     }
 
     $cacheTtl = 300;
@@ -75,33 +75,40 @@ function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
     $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . 'active_labs.json';
     $now = time();
 
-    if (empty($memoryCache) && is_file($cacheFile) && ($now - (int)filemtime($cacheFile)) < $cacheTtl) {
+    if (is_file($cacheFile) && ($now - (int)filemtime($cacheFile)) < $cacheTtl) {
         $raw = @file_get_contents($cacheFile);
         if ($raw) {
             $decoded = json_decode($raw, true);
             if (is_array($decoded)) {
                 $memoryCache = $decoded;
+                return $memoryCache[$labId] ?? null;
             }
         }
     }
 
-    if (!isset($memoryCache[$labId])) {
-        $stmt = $pdo->query(
-            'SELECT lab.lab_id, lab.lab_name, lab.device_id, device.device_name, device.model
-               FROM lab_catalog lab
-               JOIN device_catalog device ON device.device_id = lab.device_id
-              WHERE lab.is_active = TRUE
-                AND device.is_active = TRUE'
-        );
-        $rows = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        $memoryCache = [];
-        foreach ($rows as $row) {
-            $memoryCache[(string)$row['lab_id']] = $row;
+    $stmt = $pdo->query(
+        'SELECT lab.lab_id, lab.lab_name, lab.device_id, device.device_name, device.model
+           FROM lab_catalog lab
+           JOIN device_catalog device ON device.device_id = lab.device_id
+          WHERE lab.is_active = TRUE
+            AND device.is_active = TRUE'
+    );
+    $rows = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    $memoryCache = [];
+    foreach ($rows as $row) {
+        $memoryCache[(string)$row['lab_id']] = $row;
+    }
+    if (!is_dir($cacheDir)) {
+        @mkdir($cacheDir, 0700, true);
+    }
+    if (is_dir($cacheDir)) {
+        $tmpFile = $cacheFile . '.tmp.' . getmypid();
+        if (@file_put_contents($tmpFile, json_encode($memoryCache, JSON_UNESCAPED_UNICODE), LOCK_EX) !== false) {
+            @chmod($tmpFile, 0600);
+            @rename($tmpFile, $cacheFile);
+        } else {
+            @unlink($tmpFile);
         }
-        if (!is_dir($cacheDir)) {
-            @mkdir($cacheDir, 0700, true);
-        }
-        @file_put_contents($cacheFile, json_encode($memoryCache, JSON_UNESCAPED_UNICODE), LOCK_EX);
     }
 
     return $memoryCache[$labId] ?? null;
@@ -258,8 +265,14 @@ function reserve_tracking_timer_start(array $trackingActor, array $input): array
     $email = (string)($trackingActor['email'] ?? '');
     $name = (string)($trackingActor['display_name'] ?? '');
 
-    $actorExists = $userId !== '' && (bool)$pdo->query('SELECT 1 FROM users WHERE user_id = ' . $pdo->quote($userId))->fetchColumn();
-    $validUserId = $actorExists ? $userId : null;
+    $isSyntheticBypassUser = ($userId === '00000000-0000-0000-0000-000000000001')
+        || !array_key_exists('created_at', $trackingActor);
+    if ($isSyntheticBypassUser) {
+        $actorExists = $userId !== '' && (bool)$pdo->query('SELECT 1 FROM users WHERE user_id = ' . $pdo->quote($userId))->fetchColumn();
+        $validUserId = $actorExists ? $userId : null;
+    } else {
+        $validUserId = $userId !== '' ? $userId : null;
+    }
 
     try {
         $pdo->beginTransaction();
@@ -297,26 +310,29 @@ function reserve_tracking_timer_start(array $trackingActor, array $input): array
             $lockKey = strtolower($userId . '|' . $labId);
             $lock = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))');
             $lock->execute(['lock_key' => $lockKey]);
-            $nextAttempt = $pdo->prepare(
-                <<<'SQL'
-                SELECT COALESCE(MAX(practice_attempt_no), 0) + 1
-                  FROM timer_sessions
-                 WHERE lab_id = :lab_id
-                   AND mode IN ('Thực hành', 'practice')
-                   AND (
-                       (:user_id IS NOT NULL AND user_id = CAST(:user_id AS uuid))
-                       OR (NULLIF(:email, '') IS NOT NULL AND LOWER(email) = LOWER(:email))
-                       OR (NULLIF(:technician_id, '') IS NOT NULL AND technician_id = :technician_id)
-                   )
-                SQL
-            );
-            $nextAttempt->execute([
-                'lab_id' => $labId,
-                'user_id' => $validUserId,
-                'email' => $email,
-                'technician_id' => $employeeId,
-            ]);
-            $practiceAttemptNo = (int)$nextAttempt->fetchColumn();
+            $attemptBranches = [];
+            $attemptParams = ['lab_id' => $labId];
+            if ($validUserId !== null) {
+                $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE user_id = CAST(:user_id AS uuid) AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+                $attemptParams['user_id'] = $validUserId;
+            }
+            if ($email !== '') {
+                $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE LOWER(email) = LOWER(:email) AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+                $attemptParams['email'] = $email;
+            }
+            if ($employeeId !== '') {
+                $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE technician_id = :technician_id AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+                $attemptParams['technician_id'] = $employeeId;
+            }
+            if ($attemptBranches) {
+                $nextAttempt = $pdo->prepare(
+                    'SELECT COALESCE(MAX(practice_attempt_no), 0) + 1 FROM (' . implode(' UNION ALL ', $attemptBranches) . ') attempts'
+                );
+                $nextAttempt->execute($attemptParams);
+                $practiceAttemptNo = (int)$nextAttempt->fetchColumn();
+            } else {
+                $practiceAttemptNo = 1;
+            }
         }
 
         $insert = $pdo->prepare(
@@ -603,6 +619,7 @@ function handle_tracking(array $segments, string $method): void
                        roster.email,
                        roster.display_name,
                        roster.is_terminated,
+                       roster.is_access_blocked,
                        input.technician_id IS NOT NULL
                            AND roster.employee_id = input.technician_id AS employee_match,
                        input.email IS NOT NULL
@@ -646,8 +663,8 @@ function handle_tracking(array $segments, string $method): void
             $resolvedUserId = is_array($trackingActor) ? (string)$trackingActor['user_id'] : $matchedUserId;
             if ($resolvedUserId && isset($usersById[$resolvedUserId])) {
                 $canonicalUser = $usersById[$resolvedUserId];
-                if (database_boolean($canonicalUser['is_terminated'] ?? false)) {
-                    fail(403, 'tracking/user-terminated', 'This user is no longer active.');
+                if (database_boolean($canonicalUser['is_access_blocked'] ?? false)) {
+                    fail(403, 'tracking/user-blocked', 'This account has been blocked from accessing the system.');
                 }
                 $timer['technician_id'] = (string)($canonicalUser['employee_id'] ?: $timer['technician_id']);
                 $timer['email'] = (string)($canonicalUser['email'] ?: $timer['email']);

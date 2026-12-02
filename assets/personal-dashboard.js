@@ -176,8 +176,9 @@
           throw new Error('Dữ liệu trả về không hợp lệ.');
         }
         _dashboardData = data.data;
-        renderDashboard(_dashboardData);
+        // Unhide dashboard container BEFORE rendering SVG charts so clientWidth is non-zero.
         showLoading(false);
+        renderDashboard(_dashboardData);
       })
       .catch(err => {
         console.error('[PersonalDashboard] Error loading dashboard:', err);
@@ -865,6 +866,19 @@
   }
 
   function handleLogout() {
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        sessionStorage.removeItem('ftc_challenge_guide_seen');
+      }
+    } catch (_) {}
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.removeItem('ftc_challenge_guide_seen');
+      }
+    } catch (_) {}
+    try {
+      document.cookie = 'ftc_challenge_guide_seen=; path=/; Max-Age=0; SameSite=Lax';
+    } catch (_) {}
     fetch('/api/index.php/auth/logout', {
       method: 'POST',
       credentials: 'include'

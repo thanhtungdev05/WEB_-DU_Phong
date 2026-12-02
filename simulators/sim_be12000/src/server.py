@@ -43,6 +43,8 @@ _session = Session("admin", "admin")
 _disp = Dispatcher(THU_MUC, _store, _session, _CGI_MAP_OBJ)
 GLOBAL_SIM = {"store": _store, "session": _session, "disp": _disp, "chi_tiet": False}
 _USER_SIMS = {}
+_USER_SIM_TTL_SECONDS = 1800
+_MAX_USER_SIMS = 60
 
 
 def _cap_nhat_store_topo(store, slave_list, client_list, lan_dhcp_cfg=None):
@@ -207,19 +209,20 @@ class Handler(BaseHTTPRequestHandler):
         client_id = self._client_session_info()
         now = time.time()
         with _SIM_LOCK:
-            expired = [cid for cid, s in _USER_SIMS.items() if now - s.get("last_active", now) > 14400]
+            expired = [cid for cid, s in _USER_SIMS.items() if now - s.get("last_active", now) > _USER_SIM_TTL_SECONDS]
             for cid in expired:
                 _USER_SIMS.pop(cid, None)
 
             if client_id not in _USER_SIMS:
-                import hashlib
-                raw_safe = "".join(c for c in client_id if c.isalnum() or c in ("-", "_")) or "default"
-                if len(raw_safe) > 40:
-                    safe_id = raw_safe[:22] + "_" + hashlib.sha1(client_id.encode("utf-8")).hexdigest()[:12]
-                else:
-                    safe_id = raw_safe
-                user_state_file = os.path.join(THU_MUC, "state", f"user-{safe_id}.json")
-                store = ConfigStore(user_state_file, FACTORY)
+                if len(_USER_SIMS) >= _MAX_USER_SIMS:
+                    excess = len(_USER_SIMS) - _MAX_USER_SIMS + 1
+                    oldest = sorted(
+                        _USER_SIMS.items(),
+                        key=lambda kv: kv[1].get("last_active", 0.0),
+                    )[:excess]
+                    for old_cid, _ in oldest:
+                        _USER_SIMS.pop(old_cid, None)
+                store = ConfigStore(None, FACTORY)
                 session = Session("admin", "admin")
                 disp = Dispatcher(THU_MUC, store, session, _CGI_MAP_OBJ)
                 _USER_SIMS[client_id] = {
@@ -228,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
                     "disp": disp,
                     "chi_tiet": False,
                     "last_active": now,
-                    "state_file": user_state_file
+                    "state_file": None
                 }
             sim = _USER_SIMS[client_id]
             sim["last_active"] = now

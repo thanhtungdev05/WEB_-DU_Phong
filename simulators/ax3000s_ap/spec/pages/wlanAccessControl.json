@@ -1,0 +1,88 @@
+{
+  "view": "wlanAccessControl",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanAccessControl.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanAccessControl.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/advance/wlanAccessControl",
+      "route": "wlan/advance/wlanAccessControl",
+      "title": "Access Control",
+      "view": "wlanAccessControl",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "wlanAccessControl"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 5,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AccessMode",
+      "name": "Sel_AccessMode"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_Add",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_Remove",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "seletall",
+      "name": "seletall"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi.acl",
+      "method": "getWlanAcl",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi.acl",
+      "method": "setAclCfg",
+      "args_expr": "{\"enable\":parseInt(WlanACLEnable"
+    },
+    {
+      "object": "rtweb.wifi.acl",
+      "method": "addAcl",
+      "args_expr": "{\"name\":newname,\"mac\":newmac}"
+    },
+    {
+      "object": "rtweb.wifi.acl",
+      "method": "delAcl",
+      "args_expr": "{\"name\":delname,\"mac\":delmac}"
+    },
+    {
+      "object": "rtweb.wifi.acl",
+      "method": "modifyAcl",
+      "args_expr": "{\"srcname\":srcname,\"srcmac\":srcmac,\"dstname\":dstname,\"dstmac\":dstmac}"
+    }
+  ],
+  "cgi_endpoints": []
+}

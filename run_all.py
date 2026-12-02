@@ -19,9 +19,16 @@ import http.client
 import ipaddress
 import gzip
 import io
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
+
+try:
+    threading.stack_size(524288)
+except (RuntimeError, ValueError):
+    pass
 
 # Guardian: monitor Neon storage + cleanup sessions + giữ Render alive
 try:
@@ -173,10 +180,11 @@ PORT = int(os.environ.get('PORT', '8080'))
 API_PORT = int(os.environ.get('API_PORT', '8082'))
 DJANGO_PORT = int(os.environ.get('DJANGO_PORT', '8083'))
 try:
-    API_PROXY_TIMEOUT_SECONDS = int(os.environ.get('API_PROXY_TIMEOUT_SECONDS', '90'))
+    API_PROXY_TIMEOUT_SECONDS = int(os.environ.get('API_PROXY_TIMEOUT_SECONDS', '25'))
 except ValueError:
-    API_PROXY_TIMEOUT_SECONDS = 90
+    API_PROXY_TIMEOUT_SECONDS = 25
 API_PROXY_TIMEOUT_SECONDS = max(10, min(API_PROXY_TIMEOUT_SECONDS, 300))
+API_EXPORT_PROXY_TIMEOUT_SECONDS = max(API_PROXY_TIMEOUT_SECONDS, 65)
 
 # Import các Handler của từng thiết bị (bảo vệ sys.argv khi nạp từ pytest/test runner)
 _orig_argv = sys.argv[:]
@@ -200,6 +208,7 @@ try:
     import simulators.mikrotik_hexs.src.server as mikrotik_hexs
     import simulators.ac1000cv2.src.server as ac1000cv2
     import simulators.ax1800gz.src.server as ax1800gz
+    import simulators.ax3000s_ap.src.server as ax3000s_ap
 finally:
     sys.argv = _orig_argv
 
@@ -220,7 +229,8 @@ SIM_MODULES = {
     'sim_mikrotik_hexs': mikrotik_hexs,
     'sim_ac1000cv2': ac1000cv2,
     'sim_ac1000z': ac1000z,
-    'sim_ax1800gz': ax1800gz
+    'sim_ax1800gz': ax1800gz,
+    'sim_ax3000s_ap': ax3000s_ap
 }
 
 # Các class Handler của từng thiết bị
@@ -240,7 +250,8 @@ SIM_HANDLERS = {
     'sim_mikrotik_hexs': mikrotik_hexs.H,
     'sim_ac1000cv2': ac1000cv2.H,
     'sim_ac1000z': ac1000z.RouterHandler,
-    'sim_ax1800gz': ax1800gz.ZteF6600Handler
+    'sim_ax1800gz': ax1800gz.ZteF6600Handler,
+    'sim_ax3000s_ap': ax3000s_ap.AX3000SHandler
 }
 
 # File/thư mục Portal luôn do Portal phục vụ (chống bị 'cướp' bởi Referer/Cookie)
@@ -277,7 +288,6 @@ SENSITIVE_BASENAMES = {
     'dockerfile', 'composer.json', 'composer.lock', 'docker-compose.yml',
     'requirements.txt'
 }
-SIM_DISPATCH_LOCK = threading.RLock()
 API_GZIP_MIN_BYTES = 1024
 API_GZIP_CONTENT_TYPES = {
     'application/javascript',
@@ -287,22 +297,70 @@ API_GZIP_CONTENT_TYPES = {
     'image/svg+xml',
 }
 STATIC_GZIP_EXTENSIONS = {'.html', '.css', '.js', '.json', '.svg', '.xml', '.txt', '.map'}
-STATIC_GZIP_CACHE = {}
+STATIC_GZIP_CACHE = OrderedDict()
+STATIC_GZIP_CACHE_LOCK = threading.Lock()
+STATIC_GZIP_CACHE_MAX_ENTRIES = 256
+STATIC_GZIP_CACHE_MAX_BYTES = 4 * 1024 * 1024
+_STATIC_GZIP_CACHE_BYTES = 0
+CACHEABLE_STATIC_EXTENSIONS = {
+    '.css', '.js', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif',
+    '.woff', '.woff2', '.ttf', '.eot', '.ico', '.map'
+}
+_VERSION_TOKEN_RE = re.compile(r'[0-9a-f]{16}')
+_CONTENT_HASH_RE = re.compile(r'(?:^|[._-])[a-f0-9]{8,}(?:[._-]|$)')
+_NO_KTV_COOKIE_PATHS = {'/health/live', '/healthz', '/admin', '/api'}
+_NO_KTV_COOKIE_PREFIXES = ('/api/', '/admin/', '/admin-static/', '/health/')
+MAX_PROXY_REQUEST_BODY_BYTES = 32 * 1024 * 1024
+_PROXY_STREAM_CHUNK_BYTES = 65536
 
 
 def get_compressed_static_asset(file_path, st_mtime, st_size):
-    """Retrieve or compute a cached gzip representation of a static text file."""
+    """Retrieve or compute a thread-safe LRU-cached gzip representation of a static text file."""
+    global _STATIC_GZIP_CACHE_BYTES
     cache_key = (file_path, st_mtime, st_size)
-    cached = STATIC_GZIP_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
+    with STATIC_GZIP_CACHE_LOCK:
+        cached = STATIC_GZIP_CACHE.get(cache_key)
+        if cached is not None:
+            STATIC_GZIP_CACHE.move_to_end(cache_key)
+            return cached
     with open(file_path, 'rb') as f:
         data = f.read()
     compressed = gzip.compress(data, compresslevel=5, mtime=0)
-    if len(STATIC_GZIP_CACHE) >= 256:
-        STATIC_GZIP_CACHE.clear()
-    STATIC_GZIP_CACHE[cache_key] = compressed
+    compressed_len = len(compressed)
+    with STATIC_GZIP_CACHE_LOCK:
+        existing = STATIC_GZIP_CACHE.get(cache_key)
+        if existing is not None:
+            STATIC_GZIP_CACHE.move_to_end(cache_key)
+            return existing
+        if compressed_len <= STATIC_GZIP_CACHE_MAX_BYTES:
+            while STATIC_GZIP_CACHE and (
+                len(STATIC_GZIP_CACHE) >= STATIC_GZIP_CACHE_MAX_ENTRIES
+                or _STATIC_GZIP_CACHE_BYTES + compressed_len > STATIC_GZIP_CACHE_MAX_BYTES
+            ):
+                _, evicted = STATIC_GZIP_CACHE.popitem(last=False)
+                _STATIC_GZIP_CACHE_BYTES = max(0, _STATIC_GZIP_CACHE_BYTES - len(evicted))
+            STATIC_GZIP_CACHE[cache_key] = compressed
+            _STATIC_GZIP_CACHE_BYTES += compressed_len
     return compressed
+
+
+def _is_compressible_media_type(content_type):
+    media_type = str(content_type or '').split(';', 1)[0].strip().lower()
+    return media_type.startswith('text/') or media_type in API_GZIP_CONTENT_TYPES
+
+
+def _should_stream_proxy_response(content_type='', content_encoding='', accept_encoding='',
+                                  method='GET', status=200):
+    """Stream non-compressible or already-encoded responses directly to avoid 2x RAM spikes."""
+    if method == 'HEAD':
+        return False
+    if content_encoding:
+        return True
+    if not (200 <= int(status) < 300) or int(status) == 204:
+        return False
+    if not _is_compressible_media_type(content_type):
+        return True
+    return not accepts_gzip(accept_encoding)
 
 
 def accepts_gzip(header_value):
@@ -326,8 +384,7 @@ def accepts_gzip(header_value):
 def encode_api_response(data, content_type='', accept_encoding='', content_encoding='',
                         method='GET', status=200):
     """Compress large textual API responses when the client supports gzip."""
-    media_type = str(content_type or '').split(';', 1)[0].strip().lower()
-    compressible = media_type.startswith('text/') or media_type in API_GZIP_CONTENT_TYPES
+    compressible = _is_compressible_media_type(content_type)
     eligible = (
         method != 'HEAD'
         and 200 <= int(status) < 300
@@ -339,7 +396,7 @@ def encode_api_response(data, content_type='', accept_encoding='', content_encod
     )
     if not eligible:
         return data, False
-    return gzip.compress(data, compresslevel=5, mtime=0), True
+    return gzip.compress(data, compresslevel=2, mtime=0), True
 
 
 def is_portal_path(path):
@@ -387,6 +444,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
     server_version = 'FTC'
     sys_version = ''
     protocol_version = 'HTTP/1.1'
+    timeout = 75
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
@@ -394,7 +452,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
     def handle(self):
         try:
             super().handle()
-        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, socket.timeout, TimeoutError):
             pass
 
     def send_head(self):
@@ -414,13 +472,12 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             self.send_error(404, "File not found")
             return None
         try:
-            f = open(path, 'rb')
+            fs = os.stat(path)
         except OSError:
             self.send_error(404, "File not found")
             return None
 
         try:
-            fs = os.fstat(f.fileno())
             if "If-Modified-Since" in self.headers and "If-None-Match" not in self.headers:
                 try:
                     ims = self.headers.get("If-Modified-Since")
@@ -428,7 +485,6 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     if int(ims_dt.timestamp()) >= int(fs.st_mtime):
                         self.send_response(304)
                         self.end_headers()
-                        f.close()
                         return None
                 except Exception:
                     pass
@@ -447,12 +503,16 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 and fs.st_size >= API_GZIP_MIN_BYTES
                 and accepts_gzip(accept_encoding)
             ):
-                f.close()
                 compressed_data = get_compressed_static_asset(path, fs.st_mtime, fs.st_size)
                 f = io.BytesIO(compressed_data)
                 content_length = len(compressed_data)
                 compressed = True
             else:
+                try:
+                    f = open(path, 'rb')
+                except OSError:
+                    self.send_error(404, "File not found")
+                    return None
                 content_length = fs.st_size
 
             self.send_response(200)
@@ -473,27 +533,20 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         request_url = urlparse(getattr(self, 'path', '/'))
         extension = os.path.splitext(request_url.path.lower())[1]
         download_filename = DOWNLOADABLE_ROOT_FILES.get(unquote(request_url.path))
-        cacheable_extensions = {
-            '.css', '.js', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.avif',
-            '.woff', '.woff2', '.ttf', '.eot', '.ico', '.map'
-        }
-        is_static = extension in cacheable_extensions
+        is_static = extension in CACHEABLE_STATIC_EXTENSIONS
         version_tokens = [part[2:] for part in request_url.query.split('&') if part.startswith('v=')]
         versioned_asset = is_static \
             and len(version_tokens) == 1 \
-            and re.fullmatch(r'[0-9a-f]{16}', version_tokens[0]) is not None
+            and _VERSION_TOKEN_RE.fullmatch(version_tokens[0]) is not None
         has_content_hash = is_static and bool(
-            re.search(r'(?:^|[._-])[a-f0-9]{8,}(?:[._-]|$)', os.path.basename(request_url.path))
+            _CONTENT_HASH_RE.search(os.path.basename(request_url.path))
         )
-        has_cache_control = any(
-            header.lower().startswith(b'cache-control:')
+        existing_headers = {
+            header.split(b':', 1)[0].strip().lower()
             for header in getattr(self, '_headers_buffer', [])
-        )
-        has_content_disposition = any(
-            header.lower().startswith(b'content-disposition:')
-            for header in getattr(self, '_headers_buffer', [])
-        )
-        if not has_cache_control:
+            if b':' in header
+        }
+        if b'cache-control' not in existing_headers:
             if versioned_asset or has_content_hash:
                 self.send_header('Cache-Control', 'public, max-age=31536000, immutable')
             elif is_static:
@@ -506,17 +559,27 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
                 self.send_header('Pragma', 'no-cache')
                 self.send_header('Expires', '0')
-        if download_filename and not has_content_disposition:
+        if download_filename and b'content-disposition' not in existing_headers:
             self.send_header(
                 'Content-Disposition',
                 f'attachment; filename="{download_filename}"; filename*=UTF-8\'\'{download_filename}',
             )
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('X-Frame-Options', 'SAMEORIGIN')
-        self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
-        self.send_header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
-        if not is_static:
+        if b'x-content-type-options' not in existing_headers:
+            self.send_header('X-Content-Type-Options', 'nosniff')
+        if b'x-frame-options' not in existing_headers:
+            self.send_header('X-Frame-Options', 'SAMEORIGIN')
+        if b'referrer-policy' not in existing_headers:
+            self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
+        if b'permissions-policy' not in existing_headers:
+            self.send_header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+        if b'content-security-policy' not in existing_headers:
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+        skip_ktv_cookie = (
+            is_static
+            or request_url.path in _NO_KTV_COOKIE_PATHS
+            or request_url.path.startswith(_NO_KTV_COOKIE_PREFIXES)
+        )
+        if not skip_ktv_cookie:
             if getattr(self, '_ktv_id', None) and 'ktv_client_id=' not in self.headers.get('Cookie', ''):
                 self.send_header('Set-Cookie', f'ktv_client_id={self._ktv_id}; Path=/; SameSite=Lax')
         SimpleHTTPRequestHandler.end_headers(self)
@@ -592,6 +655,14 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if path.startswith('/GponForm/'):
             return 'sim_ac1000cv2'
 
+        # Ngoại lệ cho MikroTik RouterOS WebFig: /jsproxy và /webfig là độc quyền của MikroTik
+        if (
+            path == '/jsproxy' or path.startswith(('/jsproxy/', '/jsproxy?'))
+            or path == '/webfig' or path.startswith(('/webfig/', '/webfig?'))
+            or path in ('/winbox.png', '/license.png', '/mikrotik_logo.png', '/progress.gif')
+        ):
+            return 'sim_mikrotik_hexs'
+
         # 1. Kiểm tra prefix trong URL path (Độ ưu tiên cao nhất, tuyệt đối chính xác)
         for sim_id in SIM_MODULES.keys():
             prefix = '/' + sim_id
@@ -609,6 +680,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         referer = self.headers.get('Referer', '')
         if referer:
             ref_path = urlparse(referer).path
+            if ref_path == '/webfig' or ref_path.startswith('/webfig/'):
+                return 'sim_mikrotik_hexs'
             for sim_id in SIM_MODULES.keys():
                 prefix = '/' + sim_id
                 if ref_path == prefix or ref_path.startswith(prefix + '/'):
@@ -618,6 +691,29 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     return sim_id
             if ref_path == '/webfig' or ref_path.startswith('/webfig/'):
                 return 'sim_mikrotik_hexs'
+
+        # 2b. Ưu tiên AP AX3000S khi cookie/Referer đang trỏ tới sim_ax3000s_ap
+        # trước các fallback cứng của sim_ax3000c (/ubus) và sim_ax3000s (/luci-static/*)
+        _cookie_hdr = self.headers.get('Cookie', '')
+        _cookie_sim = None
+        if _cookie_hdr:
+            _cm = re.search(r'(?:current_sim|active_sim|sim_id)=(sim_[a-zA-Z0-9_]+)', _cookie_hdr)
+            if _cm:
+                _cookie_sim = _cm.group(1)
+        _referer_hdr = self.headers.get('Referer', '')
+        if (
+            _cookie_sim == 'sim_ax3000s_ap'
+            or '/sim_ax3000s_ap/' in _referer_hdr
+            or _referer_hdr.rstrip('/').endswith('/sim_ax3000s_ap')
+        ) and not is_portal_path(path):
+            if (
+                path == '/ubus'
+                or path.startswith('/luci-static/')
+                or path.startswith('/cgi-bin/luci')
+                or path.startswith('/cgi-bin/cgi-')
+                or path.startswith('/__sim/')
+            ):
+                return 'sim_ax3000s_ap'
 
         # 3. Ngoại lệ cho AX3000CV2 (fw 0.5.3) khi không có Referer hoặc Referer trỏ tới sim_ax3000c:
         # 1. Các asset tĩnh Vue Webpack (/js/, /css/, /fonts/, /img/, /views/, /icons/, /i18n/, /logo-fpt.ico)
@@ -704,6 +800,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if client_ip:
             headers['X-Forwarded-For'] = client_ip
             headers['X-FTC-Client-IP'] = client_ip
+        headers['Connection'] = 'close'
 
         body = b''
         if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
@@ -711,14 +808,53 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 length = int(self.headers.get('Content-Length', '0') or 0)
             except ValueError:
                 length = 0
+            if length > MAX_PROXY_REQUEST_BODY_BYTES:
+                self.send_error(413, 'Request Entity Too Large')
+                return
             if length > 0:
                 body = self.rfile.read(length)
 
         conn = None
+        hop_by_hop = {
+            'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade',
+            'host', 'date', 'server', 'x-powered-by'
+        }
         try:
             conn = http.client.HTTPConnection('127.0.0.1', DJANGO_PORT, timeout=30)
             conn.request(method, self.path, body=body, headers=headers)
             resp = conn.getresponse()
+            response_status = resp.status
+            response_headers = resp.getheaders()
+            response_header_map = {key.lower(): value for key, value in response_headers}
+            upstream_content_length = response_header_map.get('content-length')
+            stream_direct = (
+                upstream_content_length is not None
+                and _should_stream_proxy_response(
+                    content_type=response_header_map.get('content-type', ''),
+                    content_encoding=response_header_map.get('content-encoding', ''),
+                    accept_encoding=self.headers.get('Accept-Encoding', ''),
+                    method=method,
+                    status=response_status,
+                )
+            )
+            if stream_direct:
+                self.send_response(response_status)
+                for k, v in response_headers:
+                    if k.lower() in hop_by_hop:
+                        continue
+                    if k.lower() == 'location':
+                        v = v.replace(f':{DJANGO_PORT}', f':{PORT}')
+                    self.send_header(k, v)
+                self.end_headers()
+                try:
+                    while True:
+                        chunk = resp.read(_PROXY_STREAM_CHUNK_BYTES)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                    pass
+                return
             data = resp.read()
         except Exception as e:
             print('[DJANGO-PROXY] Loi chuyen tiep /admin/* -> Django: %s' % e)
@@ -728,18 +864,34 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             if conn is not None:
                 conn.close()
 
-        self.send_response(resp.status)
-        hop_by_hop = {
-            'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade',
-            'host', 'date', 'server', 'x-powered-by'
-        }
-        for k, v in resp.getheaders():
-            if k.lower() in hop_by_hop or k.lower() == 'content-length':
+        data, compressed = encode_api_response(
+            data,
+            content_type=response_header_map.get('content-type', ''),
+            accept_encoding=self.headers.get('Accept-Encoding', ''),
+            content_encoding=response_header_map.get('content-encoding', ''),
+            method=method,
+            status=response_status,
+        )
+
+        self.send_response(response_status)
+        vary_values = []
+        for k, v in response_headers:
+            header_name = k.lower()
+            if header_name in hop_by_hop or header_name == 'content-length':
                 continue
-            if k.lower() == 'location':
+            if header_name == 'vary':
+                vary_values.extend(item.strip() for item in v.split(',') if item.strip())
+                continue
+            if header_name == 'location':
                 # Chuyển hướng về đúng port public 8080 nếu Django trả về port nội bộ 8083
                 v = v.replace(f':{DJANGO_PORT}', f':{PORT}')
             self.send_header(k, v)
+        if compressed:
+            self.send_header('Content-Encoding', 'gzip')
+            if not any(value.lower() == 'accept-encoding' for value in vary_values):
+                vary_values.append('Accept-Encoding')
+        if vary_values:
+            self.send_header('Vary', ', '.join(dict.fromkeys(vary_values)))
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         if method != 'HEAD':
@@ -769,6 +921,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if client_ip:
             headers['X-Forwarded-For'] = client_ip
             headers['X-FTC-Client-IP'] = client_ip
+        headers['Connection'] = 'close'
 
         body = b''
         if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
@@ -776,20 +929,60 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 length = int(self.headers.get('Content-Length', '0') or 0)
             except ValueError:
                 length = 0
+            if length > MAX_PROXY_REQUEST_BODY_BYTES:
+                self.send_error(413, 'Request Entity Too Large')
+                return
             if length > 0:
                 body = self.rfile.read(length)
 
         conn = None
+        hop_by_hop = {
+            'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade',
+            'host', 'date', 'server', 'x-powered-by'
+        }
         try:
+            proxy_timeout = (
+                API_EXPORT_PROXY_TIMEOUT_SECONDS
+                if '/reports' in self.path
+                else API_PROXY_TIMEOUT_SECONDS
+            )
             conn = http.client.HTTPConnection(
                 '127.0.0.1',
                 API_PORT,
-                timeout=API_PROXY_TIMEOUT_SECONDS,
+                timeout=proxy_timeout,
             )
             conn.request(method, self.path, body=body, headers=headers)
             resp = conn.getresponse()
             response_status = resp.status
             response_headers = resp.getheaders()
+            response_header_map = {key.lower(): value for key, value in response_headers}
+            upstream_content_length = response_header_map.get('content-length')
+            stream_direct = (
+                upstream_content_length is not None
+                and _should_stream_proxy_response(
+                    content_type=response_header_map.get('content-type', ''),
+                    content_encoding=response_header_map.get('content-encoding', ''),
+                    accept_encoding=self.headers.get('Accept-Encoding', ''),
+                    method=method,
+                    status=response_status,
+                )
+            )
+            if stream_direct:
+                self.send_response(response_status)
+                for k, v in response_headers:
+                    if k.lower() in hop_by_hop:
+                        continue
+                    self.send_header(k, v)
+                self.end_headers()
+                try:
+                    while True:
+                        chunk = resp.read(_PROXY_STREAM_CHUNK_BYTES)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                    pass
+                return
             data = resp.read()
         except Exception as e:
             print('[API-PROXY] Loi chuyen tiep /api/* -> PHP: %s' % e)
@@ -799,7 +992,6 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             if conn is not None:
                 conn.close()
 
-        response_header_map = {key.lower(): value for key, value in response_headers}
         data, compressed = encode_api_response(
             data,
             content_type=response_header_map.get('content-type', ''),
@@ -810,10 +1002,6 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         )
 
         self.send_response(response_status)
-        hop_by_hop = {
-            'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade',
-            'host', 'date', 'server', 'x-powered-by'
-        }
         vary_values = []
         for k, v in response_headers:
             header_name = k.lower()
@@ -978,8 +1166,14 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             return
 
         if method == 'POST':
-            length = int(self.headers.get('Content-Length', 0) or 0)
-            body = self.rfile.read(length).decode('utf-8', errors='replace') if length else '{}'
+            try:
+                length = int(self.headers.get('Content-Length', 0) or 0)
+            except ValueError:
+                length = 0
+            if length > MAX_PROXY_REQUEST_BODY_BYTES:
+                self.send_error(413, 'Request Entity Too Large')
+                return
+            body = self.rfile.read(length).decode('utf-8', errors='replace') if length > 0 else '{}'
             try:
                 data = json.loads(body)
             except Exception:
@@ -1230,6 +1424,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             original_end_headers = self.end_headers
             real_wfile = self.wfile
             cache_control_sent = False
+            content_length_sent = False
             resp_status = 200
             pending_headers = []
             resp_content_type = ''
@@ -1297,7 +1492,9 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     self.send_response = custom_send_response
 
                 def custom_send_header(keyword, value):
-                    nonlocal cache_control_sent, resp_content_type, resp_content_encoding
+                    nonlocal cache_control_sent, content_length_sent, resp_content_type, resp_content_encoding
+                    if keyword.lower() == 'content-length':
+                        content_length_sent = True
                     response_path = self.path.split('?', 1)[0].lower()
                     extension = os.path.splitext(response_path)[1]
                     static_extensions = {
@@ -1337,8 +1534,12 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                         '.ico', '.webp', '.woff', '.woff2', '.ttf', '.eot', '.map',
                     }
                     is_static = method in ('GET', 'HEAD') and extension in static_extensions
+                    is_background_reset = (
+                        response_path in ('/api/reset', '/ftc_dat_lai', '/ftc-dat-bai', '/sim-reset-session')
+                        or (self.headers.get('X-FTC-Simulator-Reset') or '').strip().lower() == 'current-session'
+                    )
                     if not is_static:
-                        if not active_node_id:
+                        if not active_node_id and not is_background_reset:
                             original_send_header('Set-Cookie', f'current_sim={sim_id}; Path=/; SameSite=Lax')
                         base_cookie_id = getattr(self, '_base_ktv_id', None) or getattr(self, '_ktv_id', None)
                         if base_cookie_id and 'ktv_client_id=' not in self.headers.get('Cookie', ''):
@@ -1356,6 +1557,11 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                         else:
                             cache_value = 'no-cache, must-revalidate'
                         original_send_header('Cache-Control', cache_value)
+                    # HTTP/1.0 simulator handlers (or responses without Content-Length) must
+                    # close the socket so HTTP/1.1 reverse proxies (Render/Cloudflare) do not hang.
+                    if getattr(handler_class, 'protocol_version', 'HTTP/1.0') < 'HTTP/1.1' or not content_length_sent:
+                        self.close_connection = True
+                        original_send_header('Connection', 'close')
 
                 def custom_end_headers():
                     nonlocal capturing_html, capture_buf, headers_flushed
@@ -1413,6 +1619,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                             continue
                         original_send_header(hk, hv)
                     original_send_header('Content-Length', str(len(body_out)))
+                    content_length_sent = True
                     _emit_cookies_and_cache()
                     headers_flushed = True
                     original_end_headers()
@@ -1476,11 +1683,44 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         self.dispatch('PATCH')
 
 
-class DualStackServer(ThreadingHTTPServer):
+try:
+    DISPATCHER_MAX_THREADS = max(16, min(int(os.environ.get('DISPATCHER_MAX_THREADS', '48') or '48'), 256))
+except ValueError:
+    DISPATCHER_MAX_THREADS = 48
+
+
+class _BoundedPoolHTTPServerMixin:
+    daemon_threads = True
+
+    def _ensure_pool(self):
+        pool = getattr(self, '_request_pool', None)
+        if pool is None:
+            pool = ThreadPoolExecutor(
+                max_workers=DISPATCHER_MAX_THREADS,
+                thread_name_prefix='ftc-http',
+            )
+            self._request_pool = pool
+        return pool
+
+    def process_request(self, request, client_address):
+        try:
+            self._ensure_pool().submit(self.process_request_thread, request, client_address)
+        except RuntimeError:
+            self.close_request(request)
+
+    def server_close(self):
+        pool = getattr(self, '_request_pool', None)
+        self._request_pool = None
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
+        super().server_close()
+
+
+class DualStackServer(_BoundedPoolHTTPServerMixin, ThreadingHTTPServer):
     address_family = socket.AF_INET6
     daemon_threads = True
-    # Windows SO_REUSEADDR cho phep bind trung cong -> tat de chi 1 instance chay duoc
-    allow_reuse_address = False
+    # Windows SO_REUSEADDR cho phep bind trung cong -> chi bat tren Linux/Docker
+    allow_reuse_address = (os.name != 'nt')
     request_queue_size = 8192
 
     def server_bind(self):
@@ -1492,7 +1732,7 @@ class DualStackServer(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         exc_type, exc_val, _ = sys.exc_info()
-        if exc_type in (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        if exc_type in (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, socket.timeout, TimeoutError):
             return
         super().handle_error(request, client_address)
 
@@ -1601,18 +1841,18 @@ def start_php_api():
 
     try:
         log_path = os.path.join(BASE_DIR, 'php_api.log')
-        log_file = open(log_path, 'a', encoding='utf-8', errors='replace')
         env = dict(os.environ)
         workers = env.get('PHP_API_WORKERS') or str(max(8, (os.cpu_count() or 4) * 2))
         env.setdefault('PHP_CLI_SERVER_WORKERS', workers)
-        proc = subprocess.Popen(
-            [php, '-d', 'post_max_size=30M', '-d', 'upload_max_filesize=30M', '-d', 'memory_limit=512M',
-             '-S', '127.0.0.1:%d' % API_PORT, '-t', BASE_DIR],
-            cwd=BASE_DIR,
-            env=env,
-            stdout=log_file,
-            stderr=subprocess.STDOUT,
-        )
+        with open(log_path, 'a', encoding='utf-8', errors='replace') as log_file:
+            proc = subprocess.Popen(
+                [php, '-d', 'post_max_size=30M', '-d', 'upload_max_filesize=30M', '-d', 'memory_limit=512M',
+                 '-S', '127.0.0.1:%d' % API_PORT, '-t', BASE_DIR],
+                cwd=BASE_DIR,
+                env=env,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+            )
         print("[API] PHP noi bo chi lang nghe 127.0.0.1:%d (workers: %s, pid %d, log: %s)" % (API_PORT, env['PHP_CLI_SERVER_WORKERS'], proc.pid, log_path))
         print("[API] /api/* duoc dispatcher proxy tu http://127.0.0.1:%d" % PORT)
         return proc
@@ -1646,16 +1886,16 @@ def start_django_admin():
 
     try:
         log_path = os.path.join(BASE_DIR, 'django_admin.log')
-        log_file = open(log_path, 'a', encoding='utf-8', errors='replace')
         env = dict(os.environ)
         env.setdefault('DJANGO_SETTINGS_MODULE', 'admin_site.settings')
-        proc = subprocess.Popen(
-            [sys.executable, manage_py, 'runserver', f'127.0.0.1:{DJANGO_PORT}', '--noreload'],
-            cwd=BASE_DIR,
-            env=env,
-            stdout=log_file,
-            stderr=subprocess.STDOUT,
-        )
+        with open(log_path, 'a', encoding='utf-8', errors='replace') as log_file:
+            proc = subprocess.Popen(
+                [sys.executable, manage_py, 'runserver', f'127.0.0.1:{DJANGO_PORT}', '--noreload'],
+                cwd=BASE_DIR,
+                env=env,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+            )
         print("[ADMIN] Django Admin noi bo chi lang nghe 127.0.0.1:%d (pid %d)" % (DJANGO_PORT, proc.pid))
         print("[ADMIN] /admin/ duoc dispatcher proxy tu http://127.0.0.1:%d/admin/" % PORT)
         return proc
@@ -1730,7 +1970,7 @@ def start_server():
                 return
             super(type(self), self).handle_error(request, client_address)
 
-        fallback_srv = type('IPv4Server', (ThreadingHTTPServer,), {
+        fallback_srv = type('IPv4Server', (_BoundedPoolHTTPServerMixin, ThreadingHTTPServer), {
             'allow_reuse_address': False,
             'request_queue_size': 8192,
             'handle_error': _fallback_handle_error,

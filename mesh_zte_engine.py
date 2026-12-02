@@ -324,7 +324,7 @@ def trigger_wps(session_id=None):
         return get_state(session_id=session_id)
 
 
-def update_ont_wifi(ssid, key=None, security=None, channel=None, bandwidth=None, session_id=None):
+def update_ont_wifi(ssid, key=None, security=None, channel=None, bandwidth=None, session_id=None, **kwargs):
     """Sync SSID, key, security, channel, and bandwidth to BE15000Z state."""
     with _LOCK:
         st = _st_for(session_id)
@@ -627,7 +627,8 @@ def reset_lab(session_id=None):
         _SESSION_STATES[key]["started_at"] = time.time()
         return get_state(session_id=key)
 
-def get_missions(scenario_key=None, session_id=None, workspace=None, lab_id=None, grading_mode=None):
+
+def get_missions(scenario_key=None, session_id=None, workspace=None, lab_id=None, grading_mode=None, **kwargs):
     """
     Lấy danh sách nhiệm vụ đào tạo kỹ thuật viên chuẩn Cisco Packet Tracer / Kịch bản Phase 3 / Bài học Mesh 4 Bước:
     - Nếu là bài học Mesh 4 bước (lab_id, grading_mode == '4step', hoặc scenario_key thuộc MESH_LESSON_PAIR_SPECS):
@@ -842,7 +843,7 @@ def sync_topology_nodes(slaves=None, clients=None, ssid=None, key=None, gateway_
 
 
 
-def evaluate_grading(scenario_key=None, session_id=None, workspace=None, lab_id=None, grading_mode=None):
+def evaluate_grading(scenario_key=None, session_id=None, workspace=None, lab_id=None, grading_mode=None, **kwargs):
     """
     Chấm điểm bài thực hành đào tạo kỹ thuật viên FPT Telecom:
     - Nếu là bài học Mesh 4 bước (lab_id, grading_mode == '4step', hoặc scenario_key thuộc MESH_LESSON_PAIR_SPECS):

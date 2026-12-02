@@ -3,8 +3,55 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#071632">
   <title>FTC - Giả lập Thiết bị</title>
-  <link rel="icon" type="image/png" href="/assets/logoFPT.png?v=58a119fe563bd62a">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=4e6f944506590e28">
+  <link rel="apple-touch-icon" href="/assets/logoFPT.png?v=c4742bfa94dcca41">
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #071632;
+      color: #f8fbff;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    .redirect-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .redirect-spinner {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.2);
+      border-top-color: #38bdf8;
+      animation: ftcSpin 0.8s linear infinite;
+    }
+    @keyframes ftcSpin {
+      to { transform: rotate(360deg); }
+    }
+    p {
+      margin: 0;
+      font-size: 14px;
+      color: rgba(248, 251, 255, 0.86);
+    }
+    a {
+      color: #38bdf8;
+      text-decoration: none;
+      margin-left: 6px;
+      font-weight: 600;
+    }
+    a:hover { text-decoration: underline; }
+  </style>
   <script>
     const rawSearch = window.location.search;
     const query = new URLSearchParams(rawSearch);
@@ -61,6 +108,9 @@
   </script>
 </head>
 <body>
-  <p>Đang chuyển hướng… <a href="login/index.html">Tiếp tục</a></p>
+  <div class="redirect-box" role="status" aria-live="polite">
+    <div class="redirect-spinner" aria-hidden="true"></div>
+    <p>Đang chuyển hướng… <a href="login/index.html">Tiếp tục</a></p>
+  </div>
 </body>
 </html>

@@ -7,6 +7,7 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Conditional;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -268,21 +269,18 @@ function ftc_report_xlsx_write_typed_cell(
         $excelValue = ftc_report_xlsx_date_value($value);
         if ($excelValue !== null) {
             $sheet->setCellValue($coordinate, $excelValue);
-            $sheet->getStyle($coordinate)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
             return;
         }
     } elseif ($columnType === 'time') {
         $excelValue = ftc_report_xlsx_time_value($value);
         if ($excelValue !== null) {
             $sheet->setCellValue($coordinate, $excelValue);
-            $sheet->getStyle($coordinate)->getNumberFormat()->setFormatCode('hh:mm:ss');
             return;
         }
     } elseif ($columnType === 'datetime') {
         try {
             $date = new DateTimeImmutable((string)$value);
             $sheet->setCellValue($coordinate, ExcelDate::PHPToExcel($date));
-            $sheet->getStyle($coordinate)->getNumberFormat()->setFormatCode('dd/mm/yyyy hh:mm:ss');
             return;
         } catch (Throwable) {
             // Keep malformed date values as explicit text below.
@@ -292,15 +290,12 @@ function ftc_report_xlsx_write_typed_cell(
         return;
     } elseif ($columnType === 'integer' && is_numeric($value)) {
         $sheet->setCellValueExplicit($coordinate, (int)$value, DataType::TYPE_NUMERIC);
-        $sheet->getStyle($coordinate)->getNumberFormat()->setFormatCode('#,##0');
         return;
     } elseif ($columnType === 'number' && is_numeric($value)) {
         $sheet->setCellValueExplicit($coordinate, (float)$value, DataType::TYPE_NUMERIC);
-        $sheet->getStyle($coordinate)->getNumberFormat()->setFormatCode('#,##0.00');
         return;
     } elseif ($columnType === 'percent' && is_numeric($value)) {
         $sheet->setCellValueExplicit($coordinate, (float)$value, DataType::TYPE_NUMERIC);
-        $sheet->getStyle($coordinate)->getNumberFormat()->setFormatCode('0%');
         return;
     }
 
@@ -416,15 +411,28 @@ function ftc_report_xlsx_build(array $report): Spreadsheet
             ],
             'alignment' => ['vertical' => Alignment::VERTICAL_TOP, 'wrapText' => true],
         ]);
-        for ($row = 6; $row <= $lastRow; $row += 2) {
-            $reportSheet->getStyle("A{$row}:{$lastColumn}{$row}")
-                ->getFill()
-                ->setFillType(Fill::FILL_SOLID)
-                ->getStartColor()
-                ->setRGB('F8F9FC');
-        }
+        // Single conditional formatting rule instead of cloning row styles thousands of times.
+        $zebraRule = new Conditional();
+        $zebraRule->setConditionType(Conditional::CONDITION_EXPRESSION);
+        $zebraRule->addCondition('MOD(ROW(),2)=0');
+        $zebraRule->getStyle()
+            ->getFill()
+            ->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()
+            ->setRGB('F8F9FC');
+        $existingRules = $reportSheet->getStyle($dataRange)->getConditionalStyles();
+        $existingRules[] = $zebraRule;
+        $reportSheet->getStyle($dataRange)->setConditionalStyles($existingRules);
     }
 
+    $columnNumberFormats = [
+        'date' => 'dd/mm/yyyy',
+        'time' => 'hh:mm:ss',
+        'datetime' => 'dd/mm/yyyy hh:mm:ss',
+        'integer' => '#,##0',
+        'number' => '#,##0.00',
+        'percent' => '0%',
+    ];
     foreach ($report['headers'] as $index => $header) {
         $column = Coordinate::stringFromColumnIndex($index + 1);
         $values = array_column($report['rows'], $index);
@@ -433,14 +441,17 @@ function ftc_report_xlsx_build(array $report): Spreadsheet
             ftc_report_xlsx_column_width($header, $columnType, $values)
         );
         if ($report['rows'] !== []) {
+            $columnRange = "{$column}5:{$column}{$lastRow}";
+            $columnStyle = $reportSheet->getStyle($columnRange);
             $alignment = in_array($columnType, ['integer', 'number', 'percent'], true)
                 ? Alignment::HORIZONTAL_RIGHT
                 : (in_array($columnType, ['date', 'time', 'datetime', 'boolean'], true)
                     ? Alignment::HORIZONTAL_CENTER
                     : Alignment::HORIZONTAL_LEFT);
-            $reportSheet->getStyle("{$column}5:{$column}{$lastRow}")
-                ->getAlignment()
-                ->setHorizontal($alignment);
+            $columnStyle->getAlignment()->setHorizontal($alignment);
+            if (isset($columnNumberFormats[$columnType])) {
+                $columnStyle->getNumberFormat()->setFormatCode($columnNumberFormats[$columnType]);
+            }
         }
     }
 

@@ -1,0 +1,500 @@
+Mon Mar 23 09:37:20 2026 daemon.notice procd: /etc/rc.d/S13pon: uci: Entry not found
+Mon Mar 23 09:37:20 2026 daemon.notice procd: /etc/rc.d/S13pon: killall: airoha_network: no process killed
+Mon Mar 23 09:37:20 2026 user.notice : xPON_Log: AE WAN Mode.
+Mon Mar 23 09:37:20 2026 user.notice : airoha_get_section_value: lan section is present.
+Mon Mar 23 09:37:20 2026 user.notice : airoha_get_option_value: read type from config file as [(null)].
+Mon Mar 23 09:37:20 2026 user.notice : airoha_get_option_value: type value is not present.
+Mon Mar 23 09:37:20 2026 user.notice : xPON_Log - LAN: Failed to get vlan type.
+Mon Mar 23 09:37:20 2026 user.notice : xPON_Log: Command is brctl quickleave br-lan on.
+Mon Mar 23 09:37:20 2026 daemon.notice procd: /etc/init.d/pon: uci: Entry not found
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: Connected to system UBus
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: started, version 2.85 cachesize 150
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: DNS service limited to local subnets
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: compile time options: IPv6 GNU-getopt no-DBus UBus no-i18n no-IDN DHCP no-DHCPv6 no-Lua TFTP no-conntrack no-ipset no-auth no-cryptohash no-DNSSEC no-ID loop-detect inotify dumpfile
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: UBus support enabled: connected to system bus
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: using only locally-known addresses for domain test
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: using only locally-known addresses for domain onion
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: using only locally-known addresses for domain localhost
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: using only locally-known addresses for domain local
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: using only locally-known addresses for domain invalid
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: using only locally-known addresses for domain bind
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: using only locally-known addresses for domain lan
+Mon Mar 23 09:37:21 2026 daemon.warn dnsmasq[4273]: no servers found in /tmp/resolv.conf.d/resolv.conf.auto, will retry
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: read /etc/hosts - 4 addresses
+Mon Mar 23 09:37:21 2026 daemon.info dnsmasq[4273]: read /tmp/hosts/dhcp.cfg01411c - 0 addresses
+Mon Mar 23 09:37:25 2026 authpriv.info dropbear[4340]: Not backgrounding
+Mon Mar 23 09:37:25 2026 daemon.notice procd: /etc/rc.d/S19sgmiiconfig: mknod /dev/serdes_cfg c 267 0
+Mon Mar 23 09:37:25 2026 daemon.notice procd: /etc/rc.d/S19sgmiiconfig: /bin/sh /etc/hsgmii_init.sh &
+Mon Mar 23 09:37:25 2026 daemon.notice procd: /etc/rc.d/S19sgmiiconfig: SerDes-PON=HSGMII
+Mon Mar 23 09:37:25 2026 user.notice : Added device handler type: 8021ad
+Mon Mar 23 09:37:25 2026 user.notice : Added device handler type: 8021q
+Mon Mar 23 09:37:25 2026 user.notice : Added device handler type: macvlan
+Mon Mar 23 09:37:25 2026 user.notice : Added device handler type: veth
+Mon Mar 23 09:37:25 2026 user.notice : Added device handler type: bridge
+Mon Mar 23 09:37:25 2026 user.notice : Added device handler type: Network device
+Mon Mar 23 09:37:25 2026 user.notice : Added device handler type: tunnel
+Mon Mar 23 09:37:25 2026 daemon.notice procd: /etc/rc.d/S21mt76config: /etc/rc.common: /userfs/profile.cfg: line 252: BSP: not found
+Mon Mar 23 09:37:25 2026 daemon.notice procd: /etc/rc.d/S21mt76config: skip mt76 config script
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[network.interface.wan_1_6] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[gwweb.wan.policy] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: ubus_get_defwan get failed! ret:[-1]
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.info xl2tpd[4809]: Not looking for kernel SAref support.
+Mon Mar 23 09:37:26 2026 daemon.info xl2tpd[4809]: Using l2tp kernel support.
+Mon Mar 23 09:37:26 2026 daemon.info xl2tpd[4809]: xl2tpd version xl2tpd-1.3.16 started on Mesh Router AX3000S PID:4809
+Mon Mar 23 09:37:26 2026 daemon.info xl2tpd[4809]: Written by Mark Spencer, Copyright (C) 1998, Adtran, Inc.
+Mon Mar 23 09:37:26 2026 daemon.info xl2tpd[4809]: Forked by Scott Balmos and David Stipp, (C) 2001
+Mon Mar 23 09:37:26 2026 daemon.info xl2tpd[4809]: Inherited by Jeff McAdams, (C) 2002
+Mon Mar 23 09:37:26 2026 daemon.info xl2tpd[4809]: Forked again by Xelerance (www.xelerance.com) (C) 2006-2016
+Mon Mar 23 09:37:26 2026 daemon.info xl2tpd[4809]: Listening on IP address 0.0.0.0, port 1701
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Network device 'lo' link is up
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'loopback' has link connectivity
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'lan' is enabled
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'lan' is setting up now
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'lan' is now up
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.812642] br-lan: port 1(eth0.1) entered blocking state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.812649] br-lan: port 1(eth0.1) entered disabled state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.812844] device eth0.1 entered promiscuous mode
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.815627] br-lan: port 2(eth0.2) entered blocking state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.815633] br-lan: port 2(eth0.2) entered disabled state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.815835] device eth0.2 entered promiscuous mode
+Mon Mar 23 09:37:26 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Network device 'eth0.4' link is up
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.841077] br-lan: port 3(eth0.3) entered blocking state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.841084] br-lan: port 3(eth0.3) entered disabled state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.841303] device eth0.3 entered promiscuous mode
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: bridge 'br-lan' link is up
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'lan' has link connectivity
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.850630] br-lan: port 4(eth0.4) entered blocking state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.850636] br-lan: port 4(eth0.4) entered disabled state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.850952] device eth0.4 entered promiscuous mode
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.851033] br-lan: port 4(eth0.4) entered blocking state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.851045] br-lan: port 4(eth0.4) entered forwarding state
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.851295] IPv6: ADDRCONF(NETDEV_CHANGE): br-lan: link becomes ready
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'wan_1' is enabled
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'wan_2' is enabled
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'wan_2' is setting up now
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'wan_2' is now up
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'loopback' is enabled
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'loopback' is setting up now
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: Interface 'loopback' is now up
+Mon Mar 23 09:37:26 2026 daemon.notice netifd: xPON_Log: Command is brctl quickleave br-lan on.
+Mon Mar 23 09:37:26 2026 kern.info kernel: [   45.859266] device ae_wan entered promiscuous mode
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:27 2026 user.notice firewall: Reloading firewall due to ifup of lan (br-lan)
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Found user 'nobody' (UID 65534) and group 'nogroup' (GID 65534).
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Successfully dropped root privileges.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: avahi-daemon 0.8 starting up.
+Mon Mar 23 09:37:27 2026 daemon.warn avahi-daemon[4899]: WARNING: No NSS support for mDNS detected, consider installing nss-mdns!
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: No service file found in /etc/avahi/services.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Joining mDNS multicast group on interface br-lan.IPv6 with address fe80::4685:daff:feb3:6e3e.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: New relevant interface br-lan.IPv6 for mDNS.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Joining mDNS multicast group on interface br-lan.IPv4 with address 192.168.1.1.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: New relevant interface br-lan.IPv4 for mDNS.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Joining mDNS multicast group on interface lo.IPv6 with address ::1.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: New relevant interface lo.IPv6 for mDNS.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Joining mDNS multicast group on interface lo.IPv4 with address 127.0.0.1.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: New relevant interface lo.IPv4 for mDNS.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Network interface enumeration completed.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Registering new address record for fe80::4685:daff:feb3:6e3e on br-lan.*.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Registering new address record for 192.168.1.1 on br-lan.IPv4.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Registering new address record for ::1 on lo.*.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Registering new address record for 127.0.0.1 on lo.IPv4.
+Mon Mar 23 09:37:27 2026 daemon.info avahi-daemon[4899]: Registering HINFO record with values 'ARMV7L'/'LINUX'.
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/network reload dependency on /etc/config/dhcp
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/wireless reload dependency on /etc/config/network
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/firewall reload dependency on /etc/config/luci-splash
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/firewall reload dependency on /etc/config/qos
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/firewall reload dependency on /etc/config/miniupnpd
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/dhcp reload dependency on /etc/config/odhcpd
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up non-init /etc/config/fstab reload handler: /sbin/block mount
+Mon Mar 23 09:37:27 2026 user.notice upnp daemon: external interface not found, not starting
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/system reload trigger for non-procd /etc/init.d/led
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/system reload dependency on /etc/config/luci_statistics
+Mon Mar 23 09:37:27 2026 user.notice ucitrack: Setting up /etc/config/system reload dependency on /etc/config/dhcp
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:27 2026 daemon.warn miniupnpd[5213]: Cannot get IP address for ext interface . Network is down
+Mon Mar 23 09:37:27 2026 daemon.notice miniupnpd[5213]: HTTP listening on port 5000
+Mon Mar 23 09:37:27 2026 daemon.warn miniupnpd[5213]: no HTTP IPv6 address, disabling IPv6
+Mon Mar 23 09:37:27 2026 daemon.notice miniupnpd[5213]: Listening for NAT-PMP/PCP traffic on port 5351
+Mon Mar 23 09:37:27 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.info avahi-daemon[4899]: Server startup complete. Host name is MeshRouterAX3000S.local. Local service cookie is 1215939991.
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.notice bulkdata: Start new collection session of periodic statistics in 932 sec
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:28 2026 authpriv.info ipsec_starter[5585]: Starting strongSwan 5.9.2 IPsec [starter]...
+Mon Mar 23 09:37:28 2026 authpriv.info ipsec_starter[5585]: no files found matching '/var/ipsec/ipsec.conf'
+Mon Mar 23 09:37:28 2026 daemon.info : 00[DMN] Starting IKE charon daemon (strongSwan 5.9.2, Linux 5.4.55, armv7l)
+Mon Mar 23 09:37:28 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[4273]: exiting on receipt of SIGTERM
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: Connected to system UBus
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: started, version 2.85 cachesize 150
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: DNS service limited to local subnets
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: compile time options: IPv6 GNU-getopt no-DBus UBus no-i18n no-IDN DHCP no-DHCPv6 no-Lua TFTP no-conntrack no-ipset no-auth no-cryptohash no-DNSSEC no-ID loop-detect inotify dumpfile
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: UBus support enabled: connected to system bus
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq-dhcp[5689]: DHCP, IP range 192.168.1.2 -- 192.168.1.254, lease time 1d
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: using only locally-known addresses for domain test
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: using only locally-known addresses for domain onion
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: using only locally-known addresses for domain localhost
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: using only locally-known addresses for domain local
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: using only locally-known addresses for domain invalid
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: using only locally-known addresses for domain bind
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: using only locally-known addresses for domain lan
+Mon Mar 23 09:37:29 2026 daemon.warn dnsmasq[5689]: no servers found in /tmp/resolv.conf.d/resolv.conf.auto, will retry
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: read /etc/hosts - 4 addresses
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: read /tmp/hosts/dhcp.cfg01411c - 1 addresses
+Mon Mar 23 09:37:29 2026 user.notice firewall: Reloading firewall due to ifup of wan_2 (nas_2)
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq-dhcp[5689]: read /etc/ethers - 0 addresses
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: read /etc/hosts - 4 addresses
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq[5689]: read /tmp/hosts/dhcp.cfg01411c - 1 addresses
+Mon Mar 23 09:37:29 2026 daemon.info dnsmasq-dhcp[5689]: read /etc/ethers - 0 addresses
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 authpriv.info ipsec_starter[5700]: Starting strongSwan 5.9.2 IPsec [starter]...
+Mon Mar 23 09:37:29 2026 authpriv.info ipsec_starter[5700]: no files found matching '/var/ipsec/ipsec.conf'
+Mon Mar 23 09:37:29 2026 authpriv.info ipsec_starter[5700]: starter is already running (/var/run/starter.charon.pid exists) -- no fork done
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 daemon.info : 00[CFG] loading ca certificates from '/etc/ipsec.d/cacerts'
+Mon Mar 23 09:37:29 2026 daemon.info : 00[CFG] loading aa certificates from '/etc/ipsec.d/aacerts'
+Mon Mar 23 09:37:29 2026 daemon.info : 00[CFG] loading ocsp signer certificates from '/etc/ipsec.d/ocspcerts'
+Mon Mar 23 09:37:29 2026 daemon.info : 00[CFG] loading attribute certificates from '/etc/ipsec.d/acerts'
+Mon Mar 23 09:37:29 2026 daemon.info : 00[CFG] loading crls from '/etc/ipsec.d/crls'
+Mon Mar 23 09:37:29 2026 daemon.info : 00[CFG] loading secrets from '/etc/ipsec.secrets'
+Mon Mar 23 09:37:29 2026 daemon.info : 00[CFG] expanding file expression '/var/ipsec/ipsec.secrets' failed
+Mon Mar 23 09:37:29 2026 daemon.info : 00[LIB] loaded plugins: charon aes des rc2 sha2 sha1 md5 random nonce x509 revocation constraints pubkey pkcs1 pgp dnskey sshkey pem fips-prf gmp curve25519 xcbc hmac attr kernel-netlink resolve socket-default connmark stroke vici updown xauth-generic
+Mon Mar 23 09:37:29 2026 daemon.info : 00[JOB] spawning 16 worker threads
+Mon Mar 23 09:37:29 2026 authpriv.info ipsec_starter[5585]: charon (5635) started after 380 ms
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 daemon.info tr069_upnp: UPNP CONFIG - Interface: eth0
+Mon Mar 23 09:37:29 2026 daemon.info tr069_upnp: UPNP CONFIG - InternalPort: 7547
+Mon Mar 23 09:37:29 2026 daemon.info tr069_upnp: UPNP CONFIG - Period: 30
+Mon Mar 23 09:37:29 2026 daemon.info tr069_upnp: UPNP CONFIG - Root Description URL:
+Mon Mar 23 09:37:29 2026 daemon.info tr069_upnp: UPNP CONFIG - LOG Level: 4 (Critical=0, Warning=1, Notice=2, Info=3, Debug=4)
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: /etc/rc.common: line 119: /sbin/ethernet_init: not found
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 daemon.notice miniupnpd[5213]: shutting down MiniUPnPd
+Mon Mar 23 09:37:29 2026 user.notice upnp daemon: external interface not found, not starting
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: ---- devname="radio0"
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:29 2026 daemon.warn miniupnpd[5935]: Cannot get IP address for ext interface . Network is down
+Mon Mar 23 09:37:29 2026 daemon.notice miniupnpd[5935]: HTTP listening on port 5000
+Mon Mar 23 09:37:29 2026 daemon.warn miniupnpd[5935]: no HTTP IPv6 address, disabling IPv6
+Mon Mar 23 09:37:29 2026 daemon.notice miniupnpd[5935]: Listening for NAT-PMP/PCP traffic on port 5351
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: ---- datpath="/etc/Wireless/RT2860AP/RT2860AP.dat"
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: API: parse_dat(radio0, /etc/Wireless/RT2860AP/RT2860AP.dat)
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: parse_uci(), wifi-device: radio0
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: parse_uci(), wifi-device: radio1
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: API: gen_dat(radio0, /etc/Wireless/RT2860AP/RT2860AP.dat)
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: ---- devname="radio1"
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: ---- datpath="/etc/Wireless/RT2860AP_AC/RT2860AP.dat"
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: API: parse_dat(radio1, /etc/Wireless/RT2860AP_AC/RT2860AP.dat)
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: parse_uci(), wifi-device: radio0
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: parse_uci(), wifi-device: radio1
+Mon Mar 23 09:37:29 2026 daemon.notice procd: /etc/rc.d/S91initconfig: API: gen_dat(radio1, /etc/Wireless/RT2860AP_AC/RT2860AP.dat)
+Mon Mar 23 09:37:29 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.notice procd: /etc/rc.d/S91initconfig: can't add ra0 to bridge br-lan: Invalid argument
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.notice procd: /etc/rc.d/S91initconfig: interface ra2 does not exist!
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.notice miniupnpd[5935]: shutting down MiniUPnPd
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 user.notice upnp daemon: external interface not found, not starting
+Mon Mar 23 09:37:30 2026 daemon.notice procd: /etc/rc.d/S91initconfig: interface rai0 does not exist!
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.warn miniupnpd[6311]: Cannot get IP address for ext interface . Network is down
+Mon Mar 23 09:37:30 2026 daemon.notice miniupnpd[6311]: HTTP listening on port 5000
+Mon Mar 23 09:37:30 2026 daemon.warn miniupnpd[6311]: no HTTP IPv6 address, disabling IPv6
+Mon Mar 23 09:37:30 2026 daemon.notice miniupnpd[6311]: Listening for NAT-PMP/PCP traffic on port 5351
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.notice procd: /etc/rc.d/S91initconfig: interface rai2 does not exist!
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.notice procd: /etc/rc.d/S91initconfig: interface rai7 does not exist!
+Mon Mar 23 09:37:30 2026 daemon.notice procd: /etc/rc.d/S91initconfig: create secure_upgrade device
+Mon Mar 23 09:37:30 2026 daemon.notice procd: /etc/rc.d/S91initconfig: mknod /dev/ipsec c 266 0
+Mon Mar 23 09:37:30 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:30 2026 daemon.notice procd: /etc/rc.d/S91initconfig: done
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Exec. Successful
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: mtd[readflash]:device=art tclen=924 tcoffset=139264
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Unlocking art ...
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Reading from art to /tmp/certificate1.pem ...
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: get_certificate=ok
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: mtd[readflash]:device=art tclen=302 tcoffset=147456
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Unlocking art ...
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Reading from art to /tmp/certificate2.pem ...
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: get_certificate=ok
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: mtd[readflash]:device=art tclen=1460 tcoffset=155648
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Unlocking art ...
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Reading from art to /tmp/certificate3.pem ...
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: get_certificate=ok
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: mtd[readflash]:device=art tclen=1704 tcoffset=163840
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Unlocking art ...
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Reading from art to /tmp/certificate4.pem ...
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: get_certificate=ok
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S91initconfig: Can't find /apps/ecdsa-mqtt.crt, result is false!!!
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 user.notice upnp daemon: external interface not found, not starting
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 user.err : skwifi ubus connected as 052111f7
+Mon Mar 23 09:37:31 2026 user.err : skwifi_ event ubus connected as 6f0bbc66
+Mon Mar 23 09:37:31 2026 user.err : nl80211: 'nl80211' generic netlink not found
+Mon Mar 23 09:37:31 2026 user.err : nl80211_socket_conf failed.
+Mon Mar 23 09:37:31 2026 user.err : skwifi init nl80211 failed!
+Mon Mar 23 09:37:31 2026 user.err : skwifi start.
+Mon Mar 23 09:37:31 2026 user.err : system do ifconfig ra0 up
+Mon Mar 23 09:37:31 2026 kern.warn kernel: [   50.722706] WiFi@C01L2,RTMP_COM_IoctlHandle() 1504: -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_INIT
+Mon Mar 23 09:37:31 2026 kern.warn kernel: [   50.731140] msta_ifname not found
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.734921] whnat_cap_support(): chip_id=7906 is in WHNAT support list
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.734926] wifi_slot_get(): get slot id=0
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.734930] whnat_entry_acquire(): PCIE SLOT:0, hook to WHNAT,entry id=0
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.735072] wed_init(0): irq=91,base_addr=0xe619d000
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.735834] wed_ring_init(): wed ring init result = 0
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.735931] whnat_dma_buf_alloc for glb_var_whnat_fbuf[0]
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.756704] create wed ok!!!
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.756751] wdma_init(): wdma(0) base addr=e62c1000
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.756769] wdma_init(): wdma(0) irq[0]=85
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.756777] wdma_init(): wdma(0) irq[1]=86
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.756785] wdma_init(): wdma(0) irq[2]=87
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.757194] wifi_chip_probe(): Chang CHIP IRQ: 83 to WHNAT IRQ: 91
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.757197] wifi_slot_get(): get slot id=0
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.757200] wifi_pcie_match wifi->wpdma_base: 200d7000
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.757203] whnat_hal_pcie_map(): pcie_base===1fa91000=====
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.757206] whnat_hal_pcie_map(): whnat->idx===0=====
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.757209] whnat_hal_pcie_map(): WED_PCIE_INT_CTRL value===1000=====
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.757212] whnat_hal_pcie_map(): WED_WPDMA_CFG_BASE value===200d7000=====
+Mon Mar 23 09:37:31 2026 kern.info kernel: [   50.757329] whnat_probe(): probe fail since whnat is full!
+Mon Mar 23 09:37:31 2026 kern.warn kernel: [   50.757343] whnat_dev0: probe of 1fa02000.wed2 failed with error -1
+Mon Mar 23 09:37:31 2026 kern.err kernel: [   50.771048] WiFi@C02L1,HwCtrlInit() 604: ser_init() return NDIS_STATUS_FAILURE
+Mon Mar 23 09:37:31 2026 kern.crit kernel: [   50.782499] WiFi@C00L0,multi_profile_merge_increase() 726: parm is SSID, no need trim space
+Mon Mar 23 09:37:31 2026 daemon.notice procd: /etc/rc.d/S96sky_telnet_for_factory: no start telnetd...
+Mon Mar 23 09:37:31 2026 kern.crit kernel: [   50.813905] WiFi@C00L0,multi_profile_merge_increase() 721: parm is WPAPSK, no need trim space
+Mon Mar 23 09:37:31 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:32 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:32 2026 user.info kernel: [   50.995264] sk_parsepkt: (sk_parsepkt/sk_parsepkt.c:sk_ubus_init:1094) sk ubus connected as b83fc0f3
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   50.995429] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS0 PhyMode=78
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.002099] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS1 PhyMode=78
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.008743] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS2 PhyMode=14
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.015376] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS3 PhyMode=78
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.022051] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS4 PhyMode=78
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.028717] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS5 PhyMode=78
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.035351] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS6 PhyMode=78
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.042008] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS7 PhyMode=78
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.048683] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS8 PhyMode=177
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.055401] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS9 PhyMode=177
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.062119] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS10 PhyMode=49
+Mon Mar 23 09:37:32 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.068833] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS11 PhyMode=177
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.075621] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS12 PhyMode=177
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.082427] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS13 PhyMode=177
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.089230] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS14 PhyMode=177
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.096034] WiFi@C12L1,RTMPWirelessModeCfg() 592: Init: BSS15 PhyMode=177
+Mon Mar 23 09:37:32 2026 kern.crit kernel: [   51.145905] WiFi@C12L0,RTMPSetProfileParameters() 8245: ACSCheckTime[0]=0 seconds
+Mon Mar 23 09:37:32 2026 kern.crit kernel: [   51.153406] WiFi@C12L0,RTMPSetProfileParameters() 8245: ACSCheckTime[1]=0 seconds
+Mon Mar 23 09:37:32 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.242158] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=0, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.249571] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=1, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.256990] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=2, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.264445] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=3, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.271852] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=4, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.279257] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=5, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.286668] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=6, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.294094] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=7, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.301502] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=8, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.308902] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=9, Desired MFPC=0
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.316298] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=10, Desired MFPC=0
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.323836] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=11, Desired MFPC=0
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.331363] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=12, Desired MFPC=0
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.338857] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=13, Desired MFPC=0
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.346334] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=14, Desired MFPC=0
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.353833] WiFi@C15L1,Set_PMFMFPC_Proc() 1729: [PMF] :: apidx=15, Desired MFPC=1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.363676] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra0) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.370832] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra1) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.378004] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra2) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.385154] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra3) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.392327] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra4) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.399482] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra5) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.406636] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra6) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.413824] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra7) ==> MAP_Ext=64
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.421022] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra8) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.428196] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra9) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.435349] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra10) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.442620] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra11) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.449897] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra12) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.457137] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra13) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.464412] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra14) ==> MAP_Ext=32
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.471697] WiFi@C12L1,ReadMapParameterFromFile() 605: IF(ra15) ==> MAP_Ext=64
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.491674] skapid: skapi ubus connected as 1f282369
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.496360] WiFi@C12L1,rtmp_read_ap_client_from_file() 1619: APCLI[0] ApCliMuMimoDlEnable = 0
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.496944] skapid: skapi event ubus connected as 312688c0
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.505186] WiFi@C12L1,rtmp_read_ap_client_from_file() 1619: APCLI[1] ApCliMuMimoDlEnable = 0
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.505476] WiFi@C12L1,rtmp_read_ap_client_from_file() 1638: APCLI[0] ApCliMuMimoUlEnable = 0
+Mon Mar 23 09:37:32 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.512026] skapid: skapi ubus connected as b1045334
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.519230] WiFi@C12L1,rtmp_read_ap_client_from_file() 1638: APCLI[1] ApCliMuMimoUlEnable = 0
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.548669] skapid: skapi uci config init.
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.553300] skapid: skapi feature init.
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.558881] skapid: Config uplink is ae_wan.
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.560578] WscKeyASCII=8
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.563180] skapid: Active uplink is ae_wan.
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.565765] WscKeyASCII=8
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.572660] WscKeyASCII=8
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.575278] WscKeyASCII=8
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.577913] WscKeyASCII=8
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.580530] WscKeyASCII=8
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.608899] skapid: working_mode_init:728, ret mode:0skapid: skapi_portinfo_init:720 start.
+Mon Mar 23 09:37:32 2026 daemon.err odhcpd[4590]: objname:[gwweb.portinfo] ubus_lookup_id failed
+Mon Mar 23 09:37:32 2026 daemon.err skapid: add fpt filter!
+Mon Mar 23 09:37:32 2026 user.crit kernel: [   51.622877] skapid: skapi_portinfo_init:726 end.
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.713277] DriverModel=2
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.717414] !!!! do phy and virtual address mapping
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.725110] dramBaEntry_pa=90a00000
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.731055] PciePortType=2
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.736167] after :phy_add= 20000000,ring_idx=2
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.751371] after :phy_add= 24000000,ring_idx=0
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.793768] AllocSize 6000 AllocVa e6566410,  .AllocPa 1e827410
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.827548] AllocSize 6000 AllocVa e6568410,  .AllocPa 1e82d410
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.835441] register rx data done task d9a74154
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.840074] register rx data done task d88e2154
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.844687] register rx data done task d88e2154
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.849308] =====>register 2G
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.852266] hostdapt_registe_wifitask 0
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.856093] register rx data done task d88e2154
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.860711] =====>register 5G
+Mon Mar 23 09:37:32 2026 kern.warn kernel: [   51.863672] hostdapt_registe_wifitask 1
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.868125] WiFi@C00L1,mtd_asic_init_txrx_ring() 1245: -->TX_RING_0[0xd8430]: Attr:0, Base=0x98988000, Cnt=2048!
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.878303] WiFi@C00L1,mtd_asic_init_txrx_ring() 1245: -->TX_RING_1[0xd7300]: Attr:0, Base=0x96580000, Cnt=4096!
+Mon Mar 23 09:37:32 2026 kern.err kernel: [   51.888490] WiFi@C00L1,mtd_asic_init_txrx_ring() 1245: -->TX_RING_2[0xd7310]: Attr:0, Base=0x965a0000, Cnt=4096!
+Mon Mar 23 09:37:33 2026 kern.err kernel: [   51.898681] WiFi@C00L1,mtd_asic_init_txrx_ring() 1245: -->TX_RING_3[0xd4400]: Attr:3, Base=0x971f7000, Cnt=128!
+Mon Mar 23 09:37:33 2026 kern.err kernel: [   51.908776] WiFi@C00L1,mtd_asic_init_txrx_ring() 1245: -->TX_RING_4[0xd4410]: Attr:2, Base=0x971f8000, Cnt=256!
+Mon Mar 23 09:37:33 2026 kern.err kernel: [   51.918877] WiFi@C00L1,mtd_asic_init_txrx_ring() 1245: -->TX_RING_5[0xd4440]: Attr:1, Base=0x971f9000, Cnt=256!
+Mon Mar 23 09:37:33 2026 kern.info kernel: [   51.928981] wdma_dma_ctrl(): WDMA_GLO_CFG=40000450
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.928984] =========whnat_hal_wdma_init :ECNT WED_WDMA_CFG_BASE = 1fa00000
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.936163] using E1 ROM patch
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.939219] using E1 RAM
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.941759] current sync CR = 0x1
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.966712] 	Built date: 20240806194728a
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.970721] 	Platform: ALPS
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.973515] 	HW/SW version: 0x8a108a10
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.977265] 	Patch version: 0xffffffff
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   51.987294] current sync CR = 0x1
+Mon Mar 23 09:37:33 2026 daemon.notice procd: /etc/rc.d/S98skapi: retry=19
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.201997] 	Chip ID: 0x13
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.204714] 	Eco version: 0x00
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.207818] 	Region number: 0x09
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.211040] 	Format version: 0x02
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.214348] 	Format flag: 0x01
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.217395] 	Ram version: ____000000
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.220998] 	Built date: 20240806194742
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.224844] 	Common crc: 0xe61c4778
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.228339] 	Release info: header tag = 0, total length = 80
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.234003] 	tag 1, padding length = 1, tag length = 75
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.239228] 	payload: t-neptune-main-2111-7916-imp-MT7916_E1_ASIC_ROM_RAM_REBB_IMP-20240806194655
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.348896] 	Chip ID: 0x00
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.351615] 	Eco version: 0x00
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.354669] 	Region number: 0x03
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.357928] 	Format version: 0x02
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.361240] 	Format flag: 0x01
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.364287] 	Ram version: DEV_000000
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.367889] 	Built date: 20231228174851
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.371728] 	Common crc: 0xa7a0dde0
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.375212] 	Release info: header tag = 0, total length = 0
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.482293] current sync CR = 0x7
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.485994] efuse_probe: efuse = 100002
+Mon Mar 23 09:37:33 2026 kern.warn kernel: [   52.489852] Use default BIN from:/etc/Wireless/RT2860AP_AC/RT30xxEEPROM.bin.
+Mon Mar 23 09:37:33 2026 kern.err kernel: [   52.515405] WiFi@C02L1,is_cal_free_ic() 748: [32m[a-die version:1][m
+Mon Mar 23 09:37:34 2026 daemon.notice procd: /etc/rc.d/S98skapi: retry=18
+Mon Mar 23 09:37:34 2026 authpriv.info ipsec_starter[7033]: Starting strongSwan 5.9.2 IPsec [starter]...
+Mon Mar 23 09:37:34 2026 authpriv.info ipsec_starter[7033]: charon is already running (/var/run/charon.pid exists) -- skipping daemon start
+Mon Mar 23 09:37:34 2026 authpriv.info ipsec_starter[7033]: no files found matching '/var/ipsec/ipsec.conf'
+Mon Mar 23 09:37:34 2026 authpriv.info ipsec_starter[7033]: starter is already running (/var/run/starter.charon.pid exists) -- no fork done
+Mon Mar 23 09:37:35 2026 daemon.notice procd: /etc/rc.d/S98skapi: retry=17
+Mon Mar 23 09:37:36 2026 daemon.notice procd: /etc/rc.d/S98skapi: retry=16
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.602295] WiFi@C17L1,RTMPReadTxPwrPerRate() 450: (450): Don't Support this now!
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.609845] WiFi@C01L1,AntCfgInit() 3108: Not support for HIF_MT yet!
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.641383] WiFi@C17L1,tx_pwr_comp_init() 641: NotSupportYet!
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.647212] WiFi@C12L1,SCS_init() 879: INIT SCSEnable [0]= 1
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.652910] WiFi@C12L1,SCS_init() 886: INIT SCSEnable [1]= 0
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.658748] WiFi@C03L1,MtCmdSetMacTxRx() 10275: (ret = 0)
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.664276] WiFi@C03L1,MtCmdSetMacTxRx() 10275: (ret = 0)
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.669975] WiFi@C14L1,IPMacTable_init() 348: IPMacTable already inited!
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.677963] WiFi@C03L1,MtCmdSetMacTxRx() 10275: (ret = 0)
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.683578] WiFi@C03L1,MtCmdSetMacTxRx() 10275: (ret = 0)
+Mon Mar 23 09:37:36 2026 kern.warn kernel: [   55.749168] WiFi@C00L2,red_tail_drop_init() 82: red_tail_drop_init: available token:7680, whnat_en:1
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.758362] WiFi@C00L1,MtCmdCr4RedSet() 916: MtCmdCr4RedSet: (ret = 0)
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.764904] WiFi@C00L1,SendRedCmd() 1051: SendRedCmd:(ret = 1)
+Mon Mar 23 09:37:36 2026 kern.warn kernel: [   55.770960] jiffies=ffffa098, POLLING_MODE_DETECT_INTV=300
+Mon Mar 23 09:37:36 2026 kern.warn kernel: [   55.776564]
+Mon Mar 23 09:37:36 2026 kern.warn kernel: [   55.776564] ==ecnt_wifi_rx_rps_hook===
+Mon Mar 23 09:37:36 2026 kern.warn kernel: [   55.781833] WiFi@C01L2,RTMP_COM_IoctlHandle() 1481:  -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_UP
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.790750] WiFi@C23L1,DfsBuildChannelList() 3445: [RDM]: wdev is not 5G.
+Mon Mar 23 09:37:36 2026 kern.warn kernel: [   55.797582] phy_freq_adjust : no prim_ch value for adjust!
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.803111] WiFi@C23L1,operate_loader_phy() 389: phy_freq_adjust failed!WiFi@C01L0,ap_inf_open() 7341: xflu:: AP inf up for ra_0(wdev_idx) ra_0(func_idx) OmacIdx=0
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.819346] WiFi@C23L1,HcGetBandByChannel() 1055: No hdev parking on channel:0, just return a default band_idx 0!
+Mon Mar 23 09:37:36 2026 kern.warn kernel: [   55.829696] WiFi@C02L2,AsicRadioOnOffCtrl() 2235: DbdcIdx=0 RadioOn
+Mon Mar 23 09:37:36 2026 kern.warn kernel: [   55.843256] WiFi@C00L2,ApAutoChannelAtBootUp() 339: ----------------->
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.850685] WiFi@C03L1,MtCmdSetMacTxRx() 10275: (ret = 0)
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.856279] WiFi@C03L1,MtCmdSetMacTxRx() 10275: (ret = 0)
+Mon Mar 23 09:37:36 2026 kern.err kernel: [   55.862519] WiFi@C08L1,UpdateBeaconHandler() 1883: wdev(0) bss not ready (state:0, caller:MTAPAutoSelectChannel+0x120/0x518 [mt7916_ap])!!
+Mon Mar 23 09:37:37 2026 daemon.notice procd: /etc/rc.d/S98skapi: retry=15
+Mon Mar 23 09:37:37 2026 daemon.err odhcpd[4590]: ubus_invoke gwweb.portinfo get failed! ret:[7]
+Mon Mar 23 09:37:38 2026 daemon.notice procd: /etc/rc.d/S98skapi: retry=14
+Mon Mar 23 09:37:39 2026 authpriv.info ipsec_starter[7433]: Starting strongSwan 5.9.2 IPsec [starter]...
+Mon Mar 23 09:37:39 2026 authpriv.info ipsec_starter[7433]: charon is already running (/var/run/charon.pid exists) -- skipping daemon start
+Mon Mar 23 09:37:39 2026 authpriv.info ipsec_starter[7433]: no files found matching '/var/ipsec/ipsec.conf'
+Mon Mar 23 09:37:39 2026 authpriv.info ipsec_starter[7433]: starter is already running (/var/run/starter.charon.pid exists) -- no fork done
+Mon Mar 23 09:37:39 2026 daemon.notice procd: /etc/rc.d/S98skapi: retry=13
+Mon Mar 23 09:37:39 2026 kern.err kernel: [   58.308694] WiFi@C08L1,UpdateBeaconHandler() 1883: wdev(0) bss not ready (state:0, caller:MTAPAutoSelectChannel+0x340/0x518 [mt7916_ap])!!
+Mon Mar 23 09:37:39 2026 kern.err kernel: [   58.352708] WiFi@C23L1,DfsBuildChannelList() 3445: [RDM]: wdev is not 5G.
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.360242] WiFi@C08L2,APStartUpForMbss() 986: ===>(caller:ap_inf_open+0x174/0x554 [mt7916_ap]), mbss_idx:0, CfgMode:0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.371936] WiFi@C08L2,ap_link_up() 7205: (caller:APStartUpForMbss+0x654/0x858 [mt7916_ap]), wdev(0)
+Mon Mar 23 09:37:39 2026 kern.crit kernel: [   58.381119] WiFi@C00L0,ap_link_up() 7210: set ftinfo, wdev idx = 0
+Mon Mar 23 09:37:39 2026 kern.err kernel: [   58.500429] WiFi@C00L1,TxCCKStreamCtrl() 20990: set wrong parameters
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.514569] PrintSrCmd:
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.514569] u1CmdSubId = 1, u1ArgNum = 0, u1DbdcIdx = 0, u1Status = 0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.514569] u1DropTaIdx = 0, u1StaIdx = 0, u4Value = 1
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.528600] PrintSrCmd:
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.528600] u1CmdSubId = 5, u1ArgNum = 0, u1DbdcIdx = 0, u1Status = 0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.528600] u1DropTaIdx = 0, u1StaIdx = 0, u4Value = 0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.542632] PrintSrCmd:
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.542632] u1CmdSubId = 3, u1ArgNum = 0, u1DbdcIdx = 0, u1Status = 0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.542632] u1DropTaIdx = 0, u1StaIdx = 0, u4Value = 1
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.556657] BcnCheck start after 4900 ms (ra0)
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.561136] PrintSrCmd:
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.561136] u1CmdSubId = 23, u1ArgNum = 0, u1DbdcIdx = 0, u1Status = 0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.561136] u1DropTaIdx = 0, u1StaIdx = 0, u4Value = 0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.575250] PrintSrCmd:
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.575250] u1CmdSubId = 31, u1ArgNum = 0, u1DbdcIdx = 0, u1Status = 0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.575250] u1DropTaIdx = 0, u1StaIdx = 0, u4Value = 0
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.589359] PrintSrCmd:
+Mon Mar 23 09:37:39 2026 kern.warn kernel: [   58.589359] u1CmdSubId = 33, u1ArgNum = 0, u1DbdcIdx = 0, u1Status = 0

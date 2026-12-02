@@ -1,0 +1,102 @@
+{
+  "view": "macfilter",
+  "htm": "/luci-static/resources/view/skgwfpt/macfilter.htm",
+  "js": "/luci-static/resources/view/skgwfpt/macfilter.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/parentalcontrol/macfilter",
+      "route": "security/parentalcontrol/macfilter",
+      "title": "MAC Filter",
+      "view": "macfilter",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "macfilter",
+        "apply": false
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 7,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "macf_switchType0",
+      "name": "mcfilterswitch"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "macf_switchType1",
+      "name": "mcfilterswitch"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "macf_policyType0",
+      "name": "mcfilterpolicy"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_MacfApply",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Macf_btnAdd",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Macf_remove",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "seletall",
+      "name": "seletall"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.schedule",
+      "method": "getSchedule",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.macfilter",
+      "method": "getMacFilter",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.macfilter",
+      "method": "setMacFilter",
+      "args_expr": "{\"enable\":enable,\"mode\":mode,\"action\":action,\"filtername\":filtername,\"mac\":mac,\"timestart\":timestart,\"timestop\":timestop,\"weekdays\":weekdays,\"extra\":schedule}"
+    },
+    {
+      "object": "rtweb.macfilter",
+      "method": "setMacFilter",
+      "args_expr": "{\"enable\":MacFilterEnable,\"mode\":MacFilterMode,\"action\":\"del\",\"filtername\":null,\"mac\":mac,\"timestart\":timestart,\"timestop\":timestop,\"weekdays\":weekdays}"
+    },
+    {
+      "object": "rtweb.macfilter",
+      "method": "setMacFilter",
+      "args_expr": "{\"action\":action,\"filtername\":filtername,\"actenable\":enable,\"mac\":mac}"
+    }
+  ],
+  "cgi_endpoints": []
+}

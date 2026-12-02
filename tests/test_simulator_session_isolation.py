@@ -15,7 +15,17 @@ if str(ROOT) not in sys.path:
 def load_server(relative_path: str, module_name: str):
     path = ROOT / relative_path
     original_argv = sys.argv[:]
+    parent_dir = str(path.parent)
+    added_parent = False
+    saved_modules = {
+        k: sys.modules.pop(k)
+        for k in ("config_store", "render", "uci_defaults", "session_store")
+        if k in sys.modules
+    }
     try:
+        if parent_dir not in sys.path:
+            sys.path.insert(0, parent_dir)
+            added_parent = True
         sys.argv = [str(path)]
         spec = importlib.util.spec_from_file_location(module_name, path)
         module = importlib.util.module_from_spec(spec)
@@ -23,6 +33,11 @@ def load_server(relative_path: str, module_name: str):
         return module
     finally:
         sys.argv = original_argv
+        if added_parent and parent_dir in sys.path:
+            sys.path.remove(parent_dir)
+        for k in ("config_store", "render", "uci_defaults", "session_store"):
+            sys.modules.pop(k, None)
+        sys.modules.update(saved_modules)
 
 
 def make_handler(module, headers):
@@ -144,6 +159,9 @@ class SimulatorSessionIsolationTests(unittest.TestCase):
         self.assertIn("const requiresVerifiedReset = normalizeDeviceId(currentDeviceId) === 'ax3000gz_v2'", self.portal_js)
         self.assertIn("if (requiresVerifiedReset && resetSucceeded !== true)", self.portal_js)
         self.assertIn("window._sessionRuleCacheScope", self.portal_js)
+        self.assertIn("renderLessonCard(lesson, device);", self.portal_js)
+        self.assertIn("const device = explicitDevice || DEVICES.find(d => d.id === currentDeviceId);", self.portal_js)
+        self.assertIn("if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;", self.portal_js)
 
     def test_select_device_and_lesson_scope_the_session_rule_cache(self):
         self.assertEqual(self.portal_js.count("resetDeviceSession(device.id);"), 2)
@@ -335,7 +353,6 @@ class SimulatorSessionIsolationTests(unittest.TestCase):
         self.assertIn("function releaseSimulatorIframeMemory(", self.portal_js)
         self.assertIn("_PREPATCHED_CACHE", self.axc_source)
         # 2. Loading Mask ("Currently in agent mode...") suppression
-        # Mat na duoc go ngay khi DOM doi (MutationObserver) + du phong dinh ky, thay cho 3 vong 250-300ms
         self.assertIn("new MutationObserver(lichQuet)", ftc_axc_js)
         self.assertIn("trietTieuLoadingTre();", ftc_axc_js)
         self.assertNotIn("setInterval(trietTieuLoadingTre", ftc_axc_js)
@@ -457,6 +474,143 @@ class SimulatorSessionIsolationTests(unittest.TestCase):
             hv2_srv._LAST_SEEN.pop(f"ktv_mob_hv2_{i}", None)
             vg_store.USER_CONFIGS.pop(f"ktv_mob_vg_{i}", None)
             vg_store._USER_LAST_SEEN.pop(f"ktv_mob_vg_{i}", None)
+
+    def test_ax3000s_ap_multi_ktv_isolation_and_reset(self):
+        import simulators.ax3000s_ap.src.config_store as ap_cs
+        import simulators.ax3000s_ap.src.server as ap_srv
+
+        ktv_a = "ktv_ax3000s_ap_A"
+        ktv_b = "ktv_ax3000s_ap_B"
+        try:
+            ap_cs.reset_user_store(ktv_a)
+            ap_cs.reset_user_store(ktv_b)
+
+            ap_cs.bind_user(ktv_a)
+            ap_cs.STORE.handle_ubus(
+                "rtweb.wifi",
+                "wlanBasicSet",
+                {"bss": [{"band": "2.4G", "index": 1, "ssid": "FPT_AP_KTV_A"}]},
+            )
+            ap_cs.STORE.handle_ubus("rtweb.lancfg", "setLanCfg", {"ipaddr": "192.168.50.1"})
+
+            ap_cs.bind_user(ktv_b)
+            ap_cs.STORE.handle_ubus(
+                "rtweb.wifi",
+                "wlanBasicSet",
+                {"bss": [{"band": "2.4G", "index": 1, "ssid": "FPT_AP_KTV_B"}]},
+            )
+            ap_cs.STORE.handle_ubus("rtweb.lancfg", "setLanCfg", {"ipaddr": "192.168.60.1"})
+
+            ap_cs.bind_user(ktv_a)
+            bss_a = ap_cs.STORE.handle_ubus("rtweb.wifi", "wlanBasicGet", {"band": "2.4G"})["result"][1]["bss"]
+            lan_a = ap_cs.STORE.handle_ubus("rtweb.lancfg", "getLanCfg", {})["result"][1]
+            self.assertEqual(bss_a[0]["ssid"], "FPT_AP_KTV_A")
+            self.assertEqual(lan_a["ipaddr"], "192.168.50.1")
+
+            ap_cs.bind_user(ktv_b)
+            bss_b = ap_cs.STORE.handle_ubus("rtweb.wifi", "wlanBasicGet", {"band": "2.4G"})["result"][1]["bss"]
+            lan_b = ap_cs.STORE.handle_ubus("rtweb.lancfg", "getLanCfg", {})["result"][1]
+            self.assertEqual(bss_b[0]["ssid"], "FPT_AP_KTV_B")
+            self.assertEqual(lan_b["ipaddr"], "192.168.60.1")
+
+            # Handler session scoping: resetting KTV-A must not wipe KTV-B
+            h_a = ap_srv.H.__new__(ap_srv.H)
+            h_a.headers = {"X-KTV-Session-ID": ktv_a}
+            h_a.path = "/api/reset"
+            self.assertEqual(h_a._client_key(), ktv_a)
+            sid_a, _ = h_a._get_or_create_session(ktv_a)
+
+            h_b = ap_srv.H.__new__(ap_srv.H)
+            h_b.headers = {"X-KTV-Session-ID": ktv_b}
+            h_b.path = "/cgi-bin/luci/"
+            sid_b, _ = h_b._get_or_create_session(ktv_b)
+
+            h_a._reset_client_session(ktv_a)
+            self.assertNotIn(sid_a, ap_srv.SESSIONS)
+            self.assertIn(sid_b, ap_srv.SESSIONS)
+
+            ap_cs.bind_user(ktv_a)
+            bss_a_after = ap_cs.STORE.handle_ubus("rtweb.wifi", "wlanBasicGet", {"band": "2.4G"})["result"][1]["bss"]
+            self.assertNotEqual(bss_a_after[0]["ssid"], "FPT_AP_KTV_A")
+
+            ap_cs.bind_user(ktv_b)
+            bss_b_after = ap_cs.STORE.handle_ubus("rtweb.wifi", "wlanBasicGet", {"band": "2.4G"})["result"][1]["bss"]
+            lan_b_after = ap_cs.STORE.handle_ubus("rtweb.lancfg", "getLanCfg", {})["result"][1]
+            self.assertEqual(bss_b_after[0]["ssid"], "FPT_AP_KTV_B")
+            self.assertEqual(lan_b_after["ipaddr"], "192.168.60.1")
+        finally:
+            ap_cs.reset_user_store(ktv_a)
+            ap_cs.reset_user_store(ktv_b)
+            with ap_srv.SESSION_LOCK:
+                for k in [sid for sid, sess in ap_srv.SESSIONS.items() if sess.get("client_key") in (ktv_a, ktv_b)]:
+                    ap_srv.SESSIONS.pop(k, None)
+
+    def test_session_caches_enforce_ttl_bounds_without_disk_bloat(self):
+        import inspect
+        import time as _time
+        _orig_argv = sys.argv[:]
+        try:
+            sys.argv = [sys.argv[0]]
+            import simulators.ont_be6500c.src.config_store as ont_cs
+            import simulators.sim_ONT_be6500c.src.config_store as sym_ont_cs
+            import simulators.ax3000gz_v2.src.config_store as gz2_cs
+            import simulators.sim_be12000.src.server as be12_srv
+            import simulators.mikrotik_hexs.src.mat_ma as mk_mat_ma
+            import simulators.mikrotik_hexs.src.server as mk_srv
+        finally:
+            sys.argv = _orig_argv
+
+        # 1. MikroTik long-poll & packet-wait bounds
+        sig = inspect.signature(mk_mat_ma.PhienMayChu.giai_goi)
+        self.assertEqual(sig.parameters["cho_toi_da"].default, 5)
+        self.assertIn("ph.lay_goi_day(10, so_hieu)", inspect.getsource(mk_srv.H.do_POST))
+        self.assertLessEqual(mk_srv._KHO_TTL_SECONDS, 3600)
+
+        # 2. sim_be12000 memory-only KTV session creates no user-*.json on disk
+        be12_handler = be12_srv.Handler.__new__(be12_srv.Handler)
+        be12_handler.headers = {"X-KTV-Session-ID": "ktv_mem_only_test"}
+        be12_handler.path = "/"
+        try:
+            sim = be12_handler._get_or_create_user_sim()
+            self.assertIsNone(sim["state_file"])
+            stale_file = os.path.join(be12_srv.THU_MUC, "state", "user-ktv_mem_only_test.json")
+            self.assertFalse(os.path.exists(stale_file))
+        finally:
+            with be12_srv._SIM_LOCK:
+                be12_srv._USER_SIMS.pop("ktv_mem_only_test", None)
+
+        # 3. TTL eviction removes expired keys without wiping active users across ONT_BE6500C / BE6500C / AX3000GZ_V2
+        now = _time.time()
+        with ont_cs._lock:
+            ont_cs._USER_CACHES["ktv_ttl_expired"] = {"dummy": 1}
+            ont_cs._USER_LAST_SEEN["ktv_ttl_expired"] = now - ont_cs._USER_TTL_SECONDS - 60
+            ont_cs.dat_nguoi_dung_hien_tai("ktv_ttl_active")
+            ont_cs._tai()
+            self.assertNotIn("ktv_ttl_expired", ont_cs._USER_CACHES)
+            self.assertIn("ktv_ttl_active", ont_cs._USER_CACHES)
+            ont_cs._USER_CACHES.pop("ktv_ttl_active", None)
+            ont_cs._USER_LAST_SEEN.pop("ktv_ttl_active", None)
+            ont_cs.dat_nguoi_dung_hien_tai(None)
+
+        with sym_ont_cs._lock:
+            sym_ont_cs._USER_CACHES["ktv_ttl_expired"] = {"dummy": 1}
+            sym_ont_cs._USER_LAST_SEEN["ktv_ttl_expired"] = now - sym_ont_cs._USER_TTL_SECONDS - 60
+            sym_ont_cs.dat_nguoi_dung_hien_tai("ktv_ttl_active")
+            sym_ont_cs._tai()
+            self.assertNotIn("ktv_ttl_expired", sym_ont_cs._USER_CACHES)
+            self.assertIn("ktv_ttl_active", sym_ont_cs._USER_CACHES)
+            sym_ont_cs._USER_CACHES.pop("ktv_ttl_active", None)
+            sym_ont_cs._USER_LAST_SEEN.pop("ktv_ttl_active", None)
+            sym_ont_cs.dat_nguoi_dung_hien_tai(None)
+
+        with gz2_cs._STORE_LOCK:
+            gz2_cs._USER_STORES["ktv_gz2_expired"] = gz2_cs.ConfigStore()
+            gz2_cs._USER_LAST_SEEN["ktv_gz2_expired"] = now - gz2_cs._USER_TTL_SECONDS - 60
+            gz2_cs.get_user_store("ktv_gz2_active")
+            self.assertNotIn("ktv_gz2_expired", gz2_cs._USER_STORES)
+            self.assertIn("ktv_gz2_active", gz2_cs._USER_STORES)
+            gz2_cs._USER_STORES.pop("ktv_gz2_active", None)
+            gz2_cs._USER_LAST_SEEN.pop("ktv_gz2_active", None)
 
 
 if __name__ == "__main__":

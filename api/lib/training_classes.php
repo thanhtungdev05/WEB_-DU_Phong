@@ -204,6 +204,13 @@ function training_class_materialize_imported_users(PDO $pdo, array $rows): array
         RETURNING user_id, employee_id, email, display_name, region_id
         SQL
     );
+    $backfillEmployeeId = $pdo->prepare(
+        "UPDATE users
+            SET employee_id = :employee_id,
+                updated_at = NOW()
+          WHERE user_id = CAST(:user_id AS uuid)
+            AND (employee_id IS NULL OR employee_id = '')"
+    );
     $users = [];
     foreach ($validated['members'] as $member) {
         if (($member['action'] ?? '') === 'create') {
@@ -226,6 +233,12 @@ function training_class_materialize_imported_users(PDO $pdo, array $rows): array
             $users[] = $created;
             continue;
         }
+        if (!empty($member['backfill_employee_id']) && !empty($member['user_id'])) {
+            $backfillEmployeeId->execute([
+                'employee_id' => $member['backfill_employee_id'],
+                'user_id' => $member['user_id'],
+            ]);
+        }
         $users[] = $member;
     }
     return $users;
@@ -238,16 +251,36 @@ function training_class_add_members(
     string $validFrom,
     string $source = 'manual'
 ): int {
+    $userIds = array_values(array_unique(array_filter(array_map(
+        static fn(array $user): string => trim((string)($user['user_id'] ?? '')),
+        $users
+    ), static fn(string $id): bool => $id !== '')));
+    if (!$userIds) {
+        return 0;
+    }
+
     $upsert = $pdo->prepare(
         <<<'SQL'
         INSERT INTO class_enrollments (
             class_id, user_id, source_class_code, status, valid_from, valid_to,
             is_mock, seed_batch, created_at, updated_at
         )
-        SELECT :class_id, :user_id, class_code, 'active', CAST(:valid_from AS date),
-               NULL, FALSE, :source, NOW(), NOW()
-          FROM training_classes
-         WHERE class_id = CAST(:class_id AS uuid)
+        SELECT training.class_id,
+               batch.user_id,
+               training.class_code,
+               'active',
+               CAST(:valid_from AS date),
+               NULL,
+               FALSE,
+               :source,
+               NOW(),
+               NOW()
+          FROM training_classes training
+          JOIN (
+              SELECT DISTINCT CAST(value AS uuid) AS user_id
+                FROM jsonb_array_elements_text(CAST(:user_ids AS jsonb)) AS item(value)
+          ) batch ON TRUE
+         WHERE training.class_id = CAST(:class_id AS uuid)
         ON CONFLICT (class_id, user_id, valid_from) DO UPDATE SET
             status = 'active',
             valid_to = NULL,
@@ -262,37 +295,49 @@ function training_class_add_members(
             assigned_at, due_at, status, region_id_snapshot, unit_id_snapshot, class_id_snapshot,
             assignment_source, is_inferred, created_at, updated_at
         )
-        SELECT enrollment.enrollment_id, class_assignment.class_lab_assignment_id,
-               class_assignment.curriculum_lab_id, class_assignment.assigned_at,
-                class_assignment.due_at, 'assigned', roster.region_id, roster.unit_id,
-                training.class_id, :source, FALSE, NOW(), NOW()
-           FROM class_lab_assignments class_assignment
-           JOIN training_classes training ON training.class_id = class_assignment.class_id
-           JOIN class_enrollments enrollment ON enrollment.enrollment_id = :enrollment_id
-           JOIN users roster ON roster.user_id = enrollment.user_id
+        SELECT enrollment.enrollment_id,
+               class_assignment.class_lab_assignment_id,
+               class_assignment.curriculum_lab_id,
+               class_assignment.assigned_at,
+               class_assignment.due_at, 'assigned', roster.region_id, roster.unit_id,
+               training.class_id,
+               :source,
+               FALSE,
+               NOW(),
+               NOW()
+          FROM class_lab_assignments class_assignment
+          JOIN training_classes training ON training.class_id = class_assignment.class_id
+          JOIN class_enrollments enrollment
+            ON enrollment.enrollment_id IN (
+                SELECT CAST(value AS bigint)
+                  FROM jsonb_array_elements_text(CAST(:enrollment_ids AS jsonb)) AS item(value)
+            )
+          JOIN users roster ON roster.user_id = enrollment.user_id
          WHERE class_assignment.class_id = CAST(:class_id AS uuid)
            AND class_assignment.status IN ('assigned', 'active')
         ON CONFLICT (enrollment_id, curriculum_lab_id) DO NOTHING
         SQL
     );
+
+    $assignmentSource = $source === 'import' ? 'import' : 'manual';
     $count = 0;
-    foreach ($users as $user) {
+    foreach (array_chunk($userIds, 250) as $chunk) {
         $upsert->execute([
             'class_id' => $classId,
-            'user_id' => $user['user_id'],
+            'user_ids' => json_encode($chunk, JSON_THROW_ON_ERROR),
             'valid_from' => $validFrom,
             'source' => $source,
         ]);
-        $enrollmentId = $upsert->fetchColumn();
-        if ($enrollmentId === false) {
+        $enrollmentIds = array_values(array_map('strval', $upsert->fetchAll(PDO::FETCH_COLUMN)));
+        if (count($enrollmentIds) < count($chunk)) {
             throw new RuntimeException('Unable to create class enrollment.');
         }
         $createAssignments->execute([
-            'enrollment_id' => $enrollmentId,
+            'enrollment_ids' => json_encode($enrollmentIds, JSON_THROW_ON_ERROR),
             'class_id' => $classId,
-            'source' => $source === 'import' ? 'import' : 'manual',
+            'source' => $assignmentSource,
         ]);
-        $count++;
+        $count += count($enrollmentIds);
     }
     return $count;
 }
@@ -772,21 +817,27 @@ function training_class_list(PDO $pdo): array
         SELECT training.class_id, training.class_code, training.class_name,
                training.start_date, training.status,
                training.region_name,
-               COUNT(DISTINCT enrollment.enrollment_id) FILTER (
-                   WHERE enrollment.status = 'active'
-               ) AS member_count,
-               COUNT(DISTINCT lab.device_id) FILTER (
-                   WHERE class_assignment.status IN ('assigned', 'active')
-               ) AS device_count,
+               COALESCE(member_counts.member_count, 0) AS member_count,
+               COALESCE(device_counts.device_count, 0) AS device_count,
                training.created_at, training.updated_at
           FROM training_classes training
-          LEFT JOIN class_enrollments enrollment ON enrollment.class_id = training.class_id
-          LEFT JOIN class_lab_assignments class_assignment ON class_assignment.class_id = training.class_id
-          LEFT JOIN curriculum_labs curriculum_lab
-            ON curriculum_lab.curriculum_lab_id = class_assignment.curriculum_lab_id
-          LEFT JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
+          LEFT JOIN (
+              SELECT class_id, COUNT(*) AS member_count
+                FROM class_enrollments
+               WHERE status = 'active'
+               GROUP BY class_id
+          ) member_counts ON member_counts.class_id = training.class_id
+          LEFT JOIN (
+              SELECT class_assignment.class_id,
+                     COUNT(DISTINCT lab.device_id) AS device_count
+                FROM class_lab_assignments class_assignment
+                JOIN curriculum_labs curriculum_lab
+                  ON curriculum_lab.curriculum_lab_id = class_assignment.curriculum_lab_id
+                JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
+               WHERE class_assignment.status IN ('assigned', 'active')
+               GROUP BY class_assignment.class_id
+          ) device_counts ON device_counts.class_id = training.class_id
          WHERE training.is_mock = FALSE
-         GROUP BY training.class_id
          ORDER BY training.start_date DESC, training.class_code DESC
         SQL
     )->fetchAll();
@@ -963,34 +1014,38 @@ function parse_training_class_xlsx(string $path): array
     $reader->setReadDataOnly(true);
     $workbook = $reader->load($path);
     $errors = [];
-    $sheetMap = [];
-    foreach ($workbook->getWorksheetIterator() as $sheet) {
-        $sheetMap[training_class_import_header($sheet->getTitle())] = $sheet;
-    }
-    foreach (['lop', 'thanhvien', 'thietbi'] as $requiredSheet) {
-        if (!isset($sheetMap[$requiredSheet])) {
-            $errors[] = ['sheet' => null, 'row' => null, 'message' => "Thiếu sheet bắt buộc: $requiredSheet."];
+    try {
+        $sheetMap = [];
+        foreach ($workbook->getWorksheetIterator() as $sheet) {
+            $sheetMap[training_class_import_header($sheet->getTitle())] = $sheet;
         }
+        foreach (['lop', 'thanhvien', 'thietbi'] as $requiredSheet) {
+            if (!isset($sheetMap[$requiredSheet])) {
+                $errors[] = ['sheet' => null, 'row' => null, 'message' => "Thiếu sheet bắt buộc: $requiredSheet."];
+            }
+        }
+        if ($errors) {
+            return ['classes' => [], 'members' => [], 'devices' => [], 'errors' => $errors];
+        }
+        $classes = training_class_sheet_rows($sheetMap['lop'], [
+            'class_code' => ['Mã lớp', 'MaLop'],
+            'class_name' => ['Tên lớp', 'TenLop'],
+            'valid_from' => ['Hiệu lực từ', 'HieuLucTu'],
+        ], $errors);
+        $members = training_class_sheet_rows($sheetMap['thanhvien'], [
+            'class_code' => ['Mã lớp', 'MaLop'],
+            'employee_id' => ['Mã NV', 'MaNV'],
+            'email' => ['Email', 'Mail'],
+            'display_name' => ['Tên KTV', 'TenKTV'],
+        ], $errors);
+        $devices = training_class_sheet_rows($sheetMap['thietbi'], [
+            'class_code' => ['Mã lớp', 'MaLop'],
+            'device_id' => ['Mã thiết bị', 'MaThietBi'],
+        ], $errors);
+        return compact('classes', 'members', 'devices', 'errors');
+    } finally {
+        $workbook->disconnectWorksheets();
     }
-    if ($errors) {
-        return ['classes' => [], 'members' => [], 'devices' => [], 'errors' => $errors];
-    }
-    $classes = training_class_sheet_rows($sheetMap['lop'], [
-        'class_code' => ['Mã lớp', 'MaLop'],
-        'class_name' => ['Tên lớp', 'TenLop'],
-        'valid_from' => ['Hiệu lực từ', 'HieuLucTu'],
-    ], $errors);
-    $members = training_class_sheet_rows($sheetMap['thanhvien'], [
-        'class_code' => ['Mã lớp', 'MaLop'],
-        'employee_id' => ['Mã NV', 'MaNV'],
-        'email' => ['Email', 'Mail'],
-        'display_name' => ['Tên KTV', 'TenKTV'],
-    ], $errors);
-    $devices = training_class_sheet_rows($sheetMap['thietbi'], [
-        'class_code' => ['Mã lớp', 'MaLop'],
-        'device_id' => ['Mã thiết bị', 'MaThietBi'],
-    ], $errors);
-    return compact('classes', 'members', 'devices', 'errors');
 }
 
 function parse_training_class_members_xlsx(string $path): array
@@ -1019,6 +1074,51 @@ function training_class_normalize_person_name(string $value): string
     return mb_strtolower(preg_replace('/\s+/u', ' ', trim($value)) ?? '', 'UTF-8');
 }
 
+function training_class_batch_lookup_users(PDO $pdo, array $employeeIds, array $emails): array
+{
+    $byEmp = [];
+    $byEmail = [];
+    $uniqueEmpIds = array_values(array_unique(array_filter($employeeIds, static fn(string $v): bool => $v !== '')));
+    $uniqueEmails = array_values(array_unique(array_filter($emails, static fn(string $v): bool => $v !== '')));
+    if (!$uniqueEmpIds && !$uniqueEmails) {
+        return ['by_employee_id' => $byEmp, 'by_email' => $byEmail];
+    }
+
+    $stmt = $pdo->prepare(
+        <<<'SQL'
+        SELECT user_id, employee_id, email, display_name, role, is_terminated, region_id
+          FROM users
+         WHERE employee_id IN (
+                   SELECT value FROM jsonb_array_elements_text(CAST(:employee_ids AS jsonb)) AS e(value)
+               )
+            OR LOWER(email) IN (
+                   SELECT value FROM jsonb_array_elements_text(CAST(:emails AS jsonb)) AS m(value)
+               )
+         ORDER BY user_id
+        SQL
+    );
+    $empChunks = $uniqueEmpIds ? array_chunk($uniqueEmpIds, 500) : [[]];
+    $emailChunks = $uniqueEmails ? array_chunk($uniqueEmails, 500) : [[]];
+    $batchCount = max(count($empChunks), count($emailChunks));
+    for ($i = 0; $i < $batchCount; $i++) {
+        $stmt->execute([
+            'employee_ids' => json_encode($empChunks[$i] ?? [], JSON_THROW_ON_ERROR),
+            'emails' => json_encode($emailChunks[$i] ?? [], JSON_THROW_ON_ERROR),
+        ]);
+        foreach ($stmt->fetchAll() as $row) {
+            $emp = trim((string)($row['employee_id'] ?? ''));
+            $mail = strtolower(trim((string)($row['email'] ?? '')));
+            if ($emp !== '') {
+                $byEmp[$emp] = $row;
+            }
+            if ($mail !== '') {
+                $byEmail[$mail] = $row;
+            }
+        }
+    }
+    return ['by_employee_id' => $byEmp, 'by_email' => $byEmail];
+}
+
 function validate_training_class_member_preview(PDO $pdo, array $parsed): array
 {
     $errors = $parsed['errors'] ?? [];
@@ -1026,12 +1126,21 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
     $members = [];
     $seenEmployeeIds = [];
     $seenEmails = [];
-    $lookup = $pdo->prepare(
-        "SELECT user_id, employee_id, email, display_name, role, is_terminated, region_id
-           FROM users
-          WHERE employee_id = :employee_id OR LOWER(email) = :email
-          ORDER BY user_id"
-    );
+
+    $empIdsToFetch = [];
+    $emailsToFetch = [];
+    foreach ($parsed['members'] ?? [] as $row) {
+        $emp = trim((string)($row['employee_id'] ?? ''));
+        $mail = strtolower(trim((string)($row['email'] ?? '')));
+        if ($emp !== '') {
+            $empIdsToFetch[] = $emp;
+        }
+        if ($mail !== '' && filter_var($mail, FILTER_VALIDATE_EMAIL)) {
+            $emailsToFetch[] = $mail;
+        }
+    }
+    $prefetched = training_class_batch_lookup_users($pdo, $empIdsToFetch, $emailsToFetch);
+
     foreach ($parsed['members'] ?? [] as $row) {
         $sheet = (string)($row['source_sheet'] ?? 'KTV');
         $rowNumber = (int)($row['source_row'] ?? 0);
@@ -1048,8 +1157,18 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
         }
         $seenEmployeeIds[$employeeId] = true;
         $seenEmails[$email] = true;
-        $lookup->execute(['employee_id'=>$employeeId, 'email'=>$email]);
-        $matches = $lookup->fetchAll();
+
+        $matchesById = [];
+        if (isset($prefetched['by_employee_id'][$employeeId])) {
+            $m = $prefetched['by_employee_id'][$employeeId];
+            $matchesById[(string)$m['user_id']] = $m;
+        }
+        if (isset($prefetched['by_email'][$email])) {
+            $m = $prefetched['by_email'][$email];
+            $matchesById[(string)$m['user_id']] = $m;
+        }
+        $matches = array_values($matchesById);
+
         if (count($matches) === 0) {
             $members[] = [
                 'source_row'=>$rowNumber,
@@ -1065,16 +1184,8 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
             continue;
         }
         if (count($matches) > 1) {
-            $userByEmp = null;
-            $userByEmail = null;
-            foreach ($matches as $m) {
-                if ((string)($m['employee_id'] ?? '') === $employeeId) {
-                    $userByEmp = $m;
-                }
-                if (strtolower((string)($m['email'] ?? '')) === $email) {
-                    $userByEmail = $m;
-                }
-            }
+            $userByEmp = $prefetched['by_employee_id'][$employeeId] ?? null;
+            $userByEmail = $prefetched['by_email'][$email] ?? null;
             $empOwner = $userByEmp ? (string)$userByEmp['email'] : 'người dùng khác';
             $mailEmpId = $userByEmail && !empty($userByEmail['employee_id']) ? (string)$userByEmail['employee_id'] : '(chưa có)';
             $errors[] = [
@@ -1103,19 +1214,11 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
             ];
             continue;
         }
+        $backfillEmployeeId = null;
         if ($matchedEmpId === '') {
-            $updateEmp = $pdo->prepare(
-                "UPDATE users
-                    SET employee_id = :employee_id,
-                        updated_at = NOW()
-                  WHERE user_id = CAST(:user_id AS uuid)
-                    AND (employee_id IS NULL OR employee_id = '')"
-            );
-            $updateEmp->execute([
-                'employee_id' => $employeeId,
-                'user_id' => $matched['user_id'],
-            ]);
-            $matched['employee_id'] = $employeeId;
+            // Defer persisting missing employee_id until actual class creation/update
+            // so preview endpoints remain strictly read-only.
+            $backfillEmployeeId = $employeeId;
             $matchedEmpId = $employeeId;
         }
         $isTerminated = in_array(strtolower(trim((string)($matched['is_terminated'] ?? ''))), ['1', 't', 'true', 'yes', 'on'], true);
@@ -1129,7 +1232,7 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
             $memberWarnings[] = $message;
             $warnings[] = ['sheet'=>$sheet, 'row'=>$rowNumber, 'message'=>$message];
         }
-        $members[] = [
+        $memberItem = [
             'source_row'=>$rowNumber,
             'user_id'=>(string)$matched['user_id'],
             'employee_id'=>$matchedEmpId,
@@ -1140,6 +1243,10 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
             'action'=>'existing',
             'warnings'=>$memberWarnings,
         ];
+        if ($backfillEmployeeId !== null) {
+            $memberItem['backfill_employee_id'] = $backfillEmployeeId;
+        }
+        $members[] = $memberItem;
     }
     return ['members'=>$members, 'errors'=>$errors, 'warnings'=>$warnings];
 }
@@ -1228,6 +1335,27 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
     $errors = $parsed['errors'] ?? [];
     $classes = [];
     $seen = [];
+
+    $classCodes = array_values(array_unique(array_filter(array_map(
+        static fn(array $row): string => strtoupper(trim((string)($row['class_code'] ?? ''))),
+        $parsed['classes'] ?? []
+    ), static fn(string $v): bool => $v !== '')));
+    $classesByCode = [];
+    if ($classCodes) {
+        $classLookup = $pdo->prepare(
+            'SELECT class_id, UPPER(class_code) AS class_code, curriculum_id
+               FROM training_classes
+              WHERE UPPER(class_code) IN (
+                  SELECT value FROM jsonb_array_elements_text(CAST(:codes AS jsonb)) AS c(value)
+              )'
+        );
+        $classLookup->execute(['codes' => json_encode($classCodes, JSON_THROW_ON_ERROR)]);
+        foreach ($classLookup->fetchAll() as $existingClass) {
+            $classesByCode[(string)$existingClass['class_code']] = $existingClass;
+        }
+    }
+
+    $defaultCurriculumId = null;
     foreach ($parsed['classes'] ?? [] as $row) {
         $code = strtoupper(trim((string)($row['class_code'] ?? '')));
         $name = trim((string)($row['class_name'] ?? ''));
@@ -1240,9 +1368,7 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>"Mã lớp $code bị lặp."];
             continue;
         }
-        $lookup = $pdo->prepare('SELECT class_id, curriculum_id FROM training_classes WHERE UPPER(class_code) = :class_code');
-        $lookup->execute(['class_code'=>$code]);
-        $existing = $lookup->fetch();
+        $existing = $classesByCode[$code] ?? null;
         if (!$existing) {
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>"Không tìm thấy lớp $code."];
             continue;
@@ -1250,12 +1376,35 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
         $seen[$code] = true;
         $curriculumId = (string)($existing['curriculum_id'] ?? '');
         if ($curriculumId === '') {
-            $curriculumId = training_class_default_curriculum_id($pdo);
+            $defaultCurriculumId ??= training_class_default_curriculum_id($pdo);
+            $curriculumId = $defaultCurriculumId;
         }
         $classes[$code] = ['class_id'=>(string)$existing['class_id'], 'curriculum_id'=>$curriculumId, 'class_code'=>$code, 'class_name'=>$name, 'valid_from'=>$from];
     }
+
+    $empIdsToFetch = [];
+    $emailsToFetch = [];
+    foreach ($parsed['members'] ?? [] as $row) {
+        $emp = trim((string)($row['employee_id'] ?? ''));
+        $mail = strtolower(trim((string)($row['email'] ?? '')));
+        if ($emp !== '') {
+            $empIdsToFetch[] = $emp;
+        }
+        if ($mail !== '' && filter_var($mail, FILTER_VALIDATE_EMAIL)) {
+            $emailsToFetch[] = $mail;
+        }
+    }
+    $prefetchedUsers = training_class_batch_lookup_users($pdo, $empIdsToFetch, $emailsToFetch);
+
     $members = [];
     $memberKeys = [];
+    $isActiveKtv = static function (?array $candidate): bool {
+        if (!$candidate) {
+            return false;
+        }
+        $isTerminated = in_array(strtolower(trim((string)($candidate['is_terminated'] ?? ''))), ['1', 't', 'true', 'yes', 'on'], true);
+        return strtoupper((string)($candidate['role'] ?? '')) === 'KTV' && !$isTerminated;
+    };
     foreach ($parsed['members'] ?? [] as $row) {
         $code = strtoupper(trim((string)($row['class_code'] ?? '')));
         $employeeId = trim((string)($row['employee_id'] ?? ''));
@@ -1265,25 +1414,17 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>'Mã lớp, mã NV hoặc email không hợp lệ.'];
             continue;
         }
-        $lookup = $pdo->prepare(
-            "SELECT user_id, employee_id, email, display_name, region_id
-               FROM users
-              WHERE (employee_id = :employee_id OR (LOWER(email) = :email AND (employee_id IS NULL OR employee_id = '')))
-                AND role = 'KTV'
-                AND is_terminated = FALSE
-              ORDER BY CASE WHEN employee_id = :employee_id THEN 0 ELSE 1 END
-              LIMIT 1"
-        );
-        $lookup->execute(['employee_id'=>$employeeId, 'email'=>$email]);
-        $user = $lookup->fetch();
+        $empCandidate = $prefetchedUsers['by_employee_id'][$employeeId] ?? null;
+        $mailCandidate = $prefetchedUsers['by_email'][$email] ?? null;
+        $user = null;
+        if ($isActiveKtv($empCandidate)) {
+            $user = $empCandidate;
+        } elseif ($isActiveKtv($mailCandidate) && trim((string)($mailCandidate['employee_id'] ?? '')) === '') {
+            $user = $mailCandidate;
+        }
         if (!$user) {
-            $checkEmp = $pdo->prepare("SELECT email FROM users WHERE employee_id = :employee_id LIMIT 1");
-            $checkEmp->execute(['employee_id' => $employeeId]);
-            $foundEmail = $checkEmp->fetchColumn();
-
-            $checkMail = $pdo->prepare("SELECT employee_id FROM users WHERE LOWER(email) = :email LIMIT 1");
-            $checkMail->execute(['email' => $email]);
-            $foundEmpId = $checkMail->fetchColumn();
+            $foundEmail = $empCandidate !== null ? (string)($empCandidate['email'] ?? '') : false;
+            $foundEmpId = $mailCandidate !== null ? (string)($mailCandidate['employee_id'] ?? '') : false;
 
             if ($foundEmail !== false && $foundEmpId !== false) {
                 $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>"Mã NV $employeeId (đang thuộc $foundEmail) và email $email đang thuộc về hai tài khoản khác nhau."];
@@ -1297,18 +1438,8 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
             continue;
         }
         if (empty($user['employee_id'])) {
-            $updateEmp = $pdo->prepare(
-                "UPDATE users
-                    SET employee_id = :employee_id,
-                        updated_at = NOW()
-                  WHERE user_id = CAST(:user_id AS uuid)
-                    AND (employee_id IS NULL OR employee_id = '')"
-            );
-            $updateEmp->execute([
-                'employee_id' => $employeeId,
-                'user_id' => $user['user_id'],
-            ]);
             $user['employee_id'] = $employeeId;
+            $user['backfill_employee_id'] = $employeeId;
         }
         $canonicalName = preg_replace('/\s+/u', ' ', mb_strtolower(trim((string)($user['display_name'] ?? '')), 'UTF-8'));
         $importedName = preg_replace('/\s+/u', ' ', mb_strtolower($displayName, 'UTF-8'));
@@ -1322,6 +1453,27 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
             $memberKeys[$key] = true;
         }
     }
+
+    $devicesById = [];
+    $deviceIds = array_values(array_unique(array_filter(array_map(
+        static fn(array $row): string => trim((string)($row['device_id'] ?? '')),
+        $parsed['devices'] ?? []
+    ), static fn(string $v): bool => $v !== '')));
+    if ($deviceIds) {
+        $deviceLookup = $pdo->prepare(
+            'SELECT device_id, device_name
+               FROM device_catalog
+              WHERE is_active = TRUE
+                AND device_id IN (
+                    SELECT value FROM jsonb_array_elements_text(CAST(:device_ids AS jsonb)) AS d(value)
+                )'
+        );
+        $deviceLookup->execute(['device_ids' => json_encode($deviceIds, JSON_THROW_ON_ERROR)]);
+        foreach ($deviceLookup->fetchAll() as $devRow) {
+            $devicesById[(string)$devRow['device_id']] = $devRow;
+        }
+    }
+
     $devices = [];
     $deviceKeys = [];
     foreach ($parsed['devices'] ?? [] as $row) {
@@ -1331,9 +1483,7 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>'Mã lớp hoặc mã thiết bị không hợp lệ.'];
             continue;
         }
-        $lookup = $pdo->prepare('SELECT device_id, device_name FROM device_catalog WHERE device_id = :device_id AND is_active = TRUE');
-        $lookup->execute(['device_id'=>$deviceId]);
-        $device = $lookup->fetch();
+        $device = $devicesById[$deviceId] ?? null;
         if (!$device) {
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>"Không tìm thấy thiết bị đang hoạt động $deviceId."];
             continue;
@@ -1344,11 +1494,13 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
             $deviceKeys[$key] = true;
         }
     }
+    $memberClassSet = array_fill_keys(array_column($members, 'class_code'), true);
+    $deviceClassSet = array_fill_keys(array_column($devices, 'class_code'), true);
     foreach (array_keys($classes) as $code) {
-        if (!array_filter($members, static fn(array $item): bool => $item['class_code'] === $code)) {
+        if (!isset($memberClassSet[$code])) {
             $errors[] = ['sheet'=>'ThanhVien', 'row'=>null, 'message'=>"Lớp $code không có thành viên hợp lệ."];
         }
-        if (!array_filter($devices, static fn(array $item): bool => $item['class_code'] === $code)) {
+        if (!isset($deviceClassSet[$code])) {
             $errors[] = ['sheet'=>'ThietBi', 'row'=>null, 'message'=>"Lớp $code không có thiết bị hợp lệ."];
         }
     }
@@ -1361,6 +1513,22 @@ function apply_training_class_import(PDO $pdo, array $validated, string $batchId
     $existing->execute(['batch_id'=>$batchId]);
     if ($row = $existing->fetch()) {
         return ['batch_id'=>$batchId, 'duplicate'=>true] + $row;
+    }
+    $backfillEmployeeId = $pdo->prepare(
+        "UPDATE users
+            SET employee_id = :employee_id,
+                updated_at = NOW()
+          WHERE user_id = CAST(:user_id AS uuid)
+            AND (employee_id IS NULL OR employee_id = '')"
+    );
+    foreach ($validated['members'] as $item) {
+        $user = $item['user'] ?? [];
+        if (!empty($user['backfill_employee_id']) && !empty($user['user_id'])) {
+            $backfillEmployeeId->execute([
+                'employee_id' => $user['backfill_employee_id'],
+                'user_id' => $user['user_id'],
+            ]);
+        }
     }
     $assignmentCount = 0;
     $update = $pdo->prepare("UPDATE training_classes SET class_name=:class_name, curriculum_id=COALESCE(curriculum_id, CAST(:curriculum_id AS uuid)), start_date=CAST(:valid_from AS date), status=:status, updated_at=NOW() WHERE class_id=CAST(:class_id AS uuid)");
@@ -1633,15 +1801,6 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
     $rawSessions = $sessionsQuery->fetchAll(PDO::FETCH_ASSOC);
 
     $sessions = [];
-    $totalDurationSec = 0;
-    $practiceCount = 0;
-    $guideCount = 0;
-    $gradedPracticeSessionsCount = 0;
-    $passedPracticeSessionsCount = 0;
-    $historicalPassedSessionsCount = 0;
-    $durationKnownPracticeSessionsCount = 0;
-    $trendDaysMap = [];
-
     foreach ($rawSessions as $sess) {
         $mode = (string)($sess['mode'] ?? 'Thực hành');
         $sessionType = (string)($sess['session_type'] ?? ($mode === 'Hướng dẫn' ? 'guide' : 'practice'));
@@ -1658,57 +1817,6 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
             && !$attemptSequenceComplete
             && str_starts_with((string)($sess['seed_batch'] ?? ''), 'firebase-v1-');
         $labId = (string)($sess['lab_id'] ?? '');
-
-        if (!$isPractice) {
-            $guideCount++;
-        } else {
-            $practiceCount++;
-            if ($isPassed !== null && $attemptSequenceComplete) {
-                $gradedPracticeSessionsCount++;
-                $totalDurationSec += $duration;
-                if ($duration > 0) {
-                    $durationKnownPracticeSessionsCount++;
-                }
-                if ($isPassed) {
-                    $passedPracticeSessionsCount++;
-                }
-            } elseif ($isHistoricalPass) {
-                $historicalPassedSessionsCount++;
-            }
-
-        }
-
-        $timestamp = $sess['finished_at'] ?? $sess['started_at'] ?? null;
-        if ($timestamp) {
-            $dateKey = substr((string)$timestamp, 0, 10);
-            if (!isset($trendDaysMap[$dateKey])) {
-                $trendDaysMap[$dateKey] = [
-                    'date' => $dateKey,
-                    'practice_count' => 0,
-                    'guide_count' => 0,
-                    'graded_count' => 0,
-                    'passed_count' => 0,
-                    'historical_pass_count' => 0,
-                    'duration_sec' => 0,
-                ];
-            }
-            if (!$isPractice) {
-                $trendDaysMap[$dateKey]['guide_count']++;
-            } else {
-                $trendDaysMap[$dateKey]['practice_count']++;
-                if ($isPassed !== null && $attemptSequenceComplete) {
-                    $trendDaysMap[$dateKey]['graded_count']++;
-                    if ($isPassed) {
-                        $trendDaysMap[$dateKey]['passed_count']++;
-                    }
-                } elseif ($isHistoricalPass) {
-                    $trendDaysMap[$dateKey]['historical_pass_count']++;
-                }
-                if ($attemptSequenceComplete) {
-                    $trendDaysMap[$dateKey]['duration_sec'] += $duration;
-                }
-            }
-        }
 
         $sessions[] = [
             'id' => (int)$sess['id'],
@@ -1730,30 +1838,13 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
         ];
     }
 
-    ksort($trendDaysMap);
-    $trendList = [];
-    foreach ($trendDaysMap as $d => $data) {
-        $dailyPassRate = $data['graded_count'] > 0
-            ? round(100 * $data['passed_count'] / $data['graded_count'], 1)
-            : null;
-        $trendList[] = [
-            'date' => $d,
-            'total_sessions' => $data['practice_count'] + $data['guide_count'],
-            'practice_count' => $data['practice_count'],
-            'guide_count' => $data['guide_count'],
-            'graded_count' => $data['graded_count'],
-            'passed_count' => $data['passed_count'],
-            'historical_pass_count' => $data['historical_pass_count'],
-            'pass_rate_percent' => $dailyPassRate,
-            'duration_sec' => $data['duration_sec'],
-        ];
-    }
-
-    // KPI and daily trend must cover the complete history even though the
-    // detailed session list is intentionally capped for payload safety.
-    $sessionStatsQuery = $pdo->prepare(
+    // Compute overall KPI totals and daily trend in one single timer_sessions scan
+    // using GROUPING SETS instead of scanning the full user history twice.
+    $sessionStatsAndTrendQuery = $pdo->prepare(
         <<<'SQL'
-        SELECT COUNT(*) AS total_sessions_count,
+        SELECT GROUPING(COALESCE(s.finished_at, s.started_at)::date) AS is_grand_total,
+               COALESCE(s.finished_at, s.started_at)::date AS activity_date,
+               COUNT(*) AS total_sessions_count,
                COUNT(*) FILTER (WHERE COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide') AS guide_count,
                COUNT(*) FILTER (WHERE NOT (COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide')) AS practice_count,
                COUNT(*) FILTER (
@@ -1810,93 +1901,32 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
                    AND s.seed_batch LIKE 'firebase-v1-%'
                )
            )
+         GROUP BY GROUPING SETS ((COALESCE(s.finished_at, s.started_at)::date), ())
+         ORDER BY is_grand_total DESC, activity_date ASC NULLS LAST
         SQL
     );
-    $sessionStatsQuery->execute([
+    $sessionStatsAndTrendQuery->execute([
         'user_id' => $userId,
         'email' => $user['email'] ?? '',
         'employee_id' => $user['employee_id'] ?? '',
     ]);
-    $allSessionStats = $sessionStatsQuery->fetch(PDO::FETCH_ASSOC) ?: [];
-    $practiceCount = (int)($allSessionStats['practice_count'] ?? 0);
-    $guideCount = (int)($allSessionStats['guide_count'] ?? 0);
-    $gradedPracticeSessionsCount = (int)($allSessionStats['graded_count'] ?? 0);
-    $passedPracticeSessionsCount = (int)($allSessionStats['passed_count'] ?? 0);
-    $historicalPassedSessionsCount = (int)($allSessionStats['historical_pass_count'] ?? 0);
-    $durationKnownPracticeSessionsCount = (int)($allSessionStats['duration_known_count'] ?? 0);
-    $totalDurationSec = (int)($allSessionStats['practice_duration_sec'] ?? 0);
-    $allSessionsCount = (int)($allSessionStats['total_sessions_count'] ?? 0);
 
-    $sessionTrendQuery = $pdo->prepare(
-        <<<'SQL'
-        SELECT COALESCE(s.finished_at, s.started_at)::date AS activity_date,
-               COUNT(*) FILTER (WHERE COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide') AS guide_count,
-               COUNT(*) FILTER (WHERE NOT (COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide')) AS practice_count,
-               COUNT(*) FILTER (
-                   WHERE NOT (COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide')
-                     AND s.is_passed IS NOT NULL
-                     AND s.attempt_sequence_complete IS TRUE
-               ) AS graded_count,
-               COUNT(*) FILTER (
-                   WHERE NOT (COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide')
-                     AND s.is_passed IS TRUE
-                     AND s.attempt_sequence_complete IS TRUE
-               ) AS passed_count,
-               COUNT(*) FILTER (
-                   WHERE NOT (COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide')
-                     AND NOT COALESCE(s.attempt_sequence_complete, FALSE)
-               ) AS legacy_incomplete_count,
-               COUNT(*) FILTER (
-                   WHERE NOT (COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide')
-                     AND s.is_passed IS TRUE
-                     AND s.attempt_sequence_complete IS FALSE
-                     AND s.seed_batch LIKE 'firebase-v1-%'
-               ) AS historical_pass_count,
-               COALESCE(SUM(COALESCE(s.duration_sec, 0)) FILTER (
-                   WHERE NOT (COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide') OR s.session_type = 'guide')
-                     AND s.is_passed IS NOT NULL
-                     AND s.attempt_sequence_complete IS TRUE
-               ), 0) AS duration_sec
-          FROM timer_sessions s
-          JOIN lab_catalog l ON l.lab_id = s.lab_id AND l.is_active = TRUE
-          JOIN device_catalog d ON d.device_id = l.device_id AND d.is_active = TRUE
-         WHERE (
-               s.user_id = CAST(:user_id AS uuid)
-            OR (NULLIF(:email, '') IS NOT NULL AND LOWER(s.email) = LOWER(:email))
-            OR (NULLIF(:employee_id, '') IS NOT NULL AND s.technician_id = :employee_id)
-         )
-           AND s.status IN ('completed', 'failed')
-           AND NOT COALESCE(s.is_mock, FALSE)
-           AND (
-               COALESCE(s.mode, 'Thực hành') IN ('Hướng dẫn', 'guide')
-               OR s.session_type = 'guide'
-               OR (
-                   s.is_passed IS NOT NULL
-                   AND s.attempt_sequence_complete IS TRUE
-               )
-               OR (
-                   s.is_passed IS TRUE
-                   AND s.attempt_sequence_complete IS FALSE
-                   AND s.seed_batch LIKE 'firebase-v1-%'
-               )
-           )
-           AND COALESCE(s.finished_at, s.started_at) IS NOT NULL
-         GROUP BY activity_date
-         ORDER BY activity_date
-        SQL
-    );
-    $sessionTrendQuery->execute([
-        'user_id' => $userId,
-        'email' => $user['email'] ?? '',
-        'employee_id' => $user['employee_id'] ?? '',
-    ]);
-    $trendList = array_map(static function (array $row): array {
+    $allSessionStats = [];
+    $trendList = [];
+    foreach ($sessionStatsAndTrendQuery->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        if ((int)($row['is_grand_total'] ?? 0) === 1) {
+            $allSessionStats = $row;
+            continue;
+        }
+        if (empty($row['activity_date'])) {
+            continue;
+        }
         $graded = (int)$row['graded_count'];
         $passed = (int)$row['passed_count'];
         $practice = (int)$row['practice_count'];
         $guide = (int)$row['guide_count'];
         $historical = (int)$row['historical_pass_count'];
-        return [
+        $trendList[] = [
             'date' => (string)$row['activity_date'],
             'total_sessions' => $practice + $guide,
             'practice_count' => $practice,
@@ -1905,9 +1935,18 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
             'passed_count' => $passed,
             'historical_pass_count' => $historical,
             'pass_rate_percent' => $graded > 0 ? round(100 * $passed / $graded, 1) : null,
-            'duration_sec' => (int)$row['duration_sec'],
+            'duration_sec' => (int)$row['practice_duration_sec'],
         ];
-    }, $sessionTrendQuery->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    $practiceCount = (int)($allSessionStats['practice_count'] ?? 0);
+    $guideCount = (int)($allSessionStats['guide_count'] ?? 0);
+    $gradedPracticeSessionsCount = (int)($allSessionStats['graded_count'] ?? 0);
+    $passedPracticeSessionsCount = (int)($allSessionStats['passed_count'] ?? 0);
+    $historicalPassedSessionsCount = (int)($allSessionStats['historical_pass_count'] ?? 0);
+    $durationKnownPracticeSessionsCount = (int)($allSessionStats['duration_known_count'] ?? 0);
+    $totalDurationSec = (int)($allSessionStats['practice_duration_sec'] ?? 0);
+    $allSessionsCount = (int)($allSessionStats['total_sessions_count'] ?? 0);
 
     $completionRate = $totalAssignedLabs > 0 ? round(($passedLabsCount / $totalAssignedLabs) * 100, 1) : null;
     $firstTryRate = $firstTryEligibleCount > 0 ? round(($firstTryPassCount / $firstTryEligibleCount) * 100, 1) : null;

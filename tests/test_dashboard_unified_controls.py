@@ -187,7 +187,7 @@ class DashboardUnifiedControlsContractTests(unittest.TestCase):
         self.assertIn("overviewViewMode: 'month'", self.javascript)
 
         # 5. Total database KTV denominator without login requirement
-        self.assertIn("!technician.isTerminated && (technician.email || technician.employeeId)", self.javascript)
+        self.assertIn("!technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId)", self.javascript)
 
         # 6. CSS styling for week view
         self.assertIn(".overview-view-switch", self.professional_css)
@@ -300,6 +300,29 @@ class DashboardUnifiedControlsContractTests(unittest.TestCase):
         self.assertIn(".overview-week-preset-option", self.css)
         self.assertIn(".overview-week-day.in-selected-week", self.css)
         self.assertIn(':root[data-theme="dark"] .overview-week-preset-option', self.professional_css)
+
+    def test_overview_supports_custom_day_range_filter(self):
+        for element_id in (
+            "overviewPeriodTabDay",
+            "overviewDayModePane",
+            "overviewDayPresets",
+            "overviewDayFrom",
+            "overviewDayTo",
+            "overviewDaySummary",
+            "overviewDayApply",
+            "overviewDayCancel",
+        ):
+            self.assertIn(f'id="{element_id}"', self.html)
+        self.assertIn('type="date" id="overviewDayFrom"', self.html)
+        self.assertIn('type="date" id="overviewDayTo"', self.html)
+        self.assertIn("const applySelectedDay", self.javascript)
+        self.assertIn("state.overviewPeriodMode = 'day'", self.javascript)
+        self.assertIn("const MAX_DAY_RANGE = 366", self.javascript)
+        self.assertIn("draftDayFrom > draftDayTo", self.javascript)
+        self.assertIn("draftDayTo > todayKeyNow()", self.javascript)
+        self.assertIn("periodMode !== 'day'", self.javascript)
+        self.assertIn(".overview-day-input", self.css)
+        self.assertIn(':root[data-theme="dark"] .overview-day-input', self.professional_css)
 
     def test_class_report_uses_compact_master_detail_overview(self):
         overview = self.html.index('id="classOverviewCard"')
@@ -590,6 +613,27 @@ class DashboardUnifiedControlsContractTests(unittest.TestCase):
         self.assertIn("`${passRate}%${cell.historicalPassCount", self.javascript)
         self.assertIn('#classMatrix .report-metric-cell > strong', self.professional_css)
         self.assertIn('#classMatrix .report-metric-cell > span', self.professional_css)
+
+    def test_overview_period_filters_link_all_charts_and_trends(self):
+        for element_id in (
+            "overviewSessionsDrilldownHint",
+            "overviewMonthlyHeading",
+            "regionUsageYearLabel",
+            "regionUsageNote",
+            "regionRaceNote",
+            "kpiLearnersCard",
+        ):
+            self.assertIn(f'id="{element_id}"', self.html)
+        self.assertIn("function getOverviewActiveMode()", self.javascript)
+        self.assertIn("function getOverviewActiveRange()", self.javascript)
+        self.assertIn("function getRegionUsageDaySeries(fromDateStr, toDateStr)", self.javascript)
+        self.assertIn("function getActiveOverviewRegionSeries()", self.javascript)
+        self.assertIn("state.overviewViewMode = 'day'", self.javascript)
+        self.assertIn("const isMonthActive = draftPeriodMode === 'month'", self.javascript)
+        self.assertIn("const isWeekActive = draftPeriodMode === 'week'", self.javascript)
+        self.assertIn("params.period_mode = activeMode", self.javascript)
+        self.assertIn("merged.daily_regions = incoming.daily_regions || []", self.javascript)
+        self.assertIn("#overview .region-usage-year-field.is-period-only", self.professional_css)
 
 
 if __name__ == "__main__":

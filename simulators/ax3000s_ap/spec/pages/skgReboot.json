@@ -1,0 +1,114 @@
+{
+  "view": "skgReboot",
+  "htm": "/luci-static/resources/view/skgwfpt/skgReboot.htm",
+  "js": "/luci-static/resources/view/skgwfpt/skgReboot.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/reboot",
+      "route": "system/reboot",
+      "title": "Reboot",
+      "view": "skgReboot",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "skgReboot"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 11,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "reboot_btn",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "scheRebootEnable",
+      "name": "scheRebootEnable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "scheRebootHour",
+      "name": "scheRebootHour"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "scheRebootMinutes",
+      "name": "scheRebootMinutes"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "rebootWeekMon",
+      "name": "rebootWeekMon"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "rebootWeekTue",
+      "name": "rebootWeekTue"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "rebootWeekWed",
+      "name": "rebootWeekWed"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "rebootWeekThur",
+      "name": "rebootWeekThur"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "rebootWeekFri",
+      "name": "rebootWeekFri"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "rebootWeekSat",
+      "name": "rebootWeekSat"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "rebootWeekSun",
+      "name": "rebootWeekSun"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.system",
+      "method": "get_schrestart",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.system",
+      "method": "set_reboot_type",
+      "args_expr": "data"
+    },
+    {
+      "object": "system",
+      "method": "reboot",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.system",
+      "method": "set_schrestart",
+      "args_expr": "data"
+    }
+  ],
+  "cgi_endpoints": []
+}

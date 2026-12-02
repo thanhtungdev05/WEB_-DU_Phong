@@ -340,9 +340,10 @@ $requiresSession = api_resource_requires_session($resource) || $resource === 'de
 
 if ($requiresSession) {
     try {
+        $isAuthSessionCheck = $resource === 'auth' && ($segments[1] ?? '') === 'session' && $method === 'GET';
         $readOnlySession = $method === 'GET'
             && !is_root_iam_callback($resource, $method)
-            && !in_array($resource, ['dev', 'iam', 'auth'], true);
+            && ($isAuthSessionCheck || !in_array($resource, ['dev', 'iam', 'auth'], true));
         initialize_session($root, $readOnlySession);
     } catch (Throwable $exception) {
         report_exception($exception, 'session-start');
@@ -359,6 +360,8 @@ function mock_bypass_user(): array
         'role_name' => 'Nhà phát triển',
         'is_admin' => true,
         'can_export_reports' => true,
+        'is_terminated' => false,
+        'is_access_blocked' => false,
         'display_name' => 'KTV DEV (Bypass Mode)',
         'iam_subject' => 'dev-bypass-admin',
         'last_login_at' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
@@ -409,7 +412,12 @@ function role_definition(mixed $role): array
 
 function user_role_definition(array $user): array
 {
-    if (array_key_exists('is_admin', $user) && array_key_exists('can_export_reports', $user)) {
+    if (
+        array_key_exists('is_admin', $user)
+        && array_key_exists('can_export_reports', $user)
+        && $user['is_admin'] !== null
+        && $user['can_export_reports'] !== null
+    ) {
         return [
             'role_code' => normalize_role_code($user['role'] ?? null) ?? 'KTV',
             'role_name' => (string)($user['role_name'] ?? ($user['role'] ?? 'KTV')),
@@ -431,6 +439,23 @@ function role_can_export_reports(array $user): bool
     return user_role_definition($user)['can_export_reports'];
 }
 
+function user_is_access_blocked(array $user): bool
+{
+    return database_boolean($user['is_access_blocked'] ?? false);
+}
+
+function user_has_active_admin_access(array $user): bool
+{
+    return role_is_admin($user)
+        && !database_boolean($user['is_terminated'] ?? false)
+        && !user_is_access_blocked($user);
+}
+
+function user_can_export_reports_access(array $user): bool
+{
+    return user_has_active_admin_access($user) && role_can_export_reports($user);
+}
+
 function is_dev_bypass_session(): bool
 {
     return dev_bypass_enabled() && (($_SESSION['iam_subject'] ?? null) === 'dev-bypass-admin');
@@ -444,6 +469,20 @@ function current_email(): ?string
 function current_user_id(): ?string
 {
     return $_SESSION['user_id'] ?? null;
+}
+
+function clear_session_identity(): void
+{
+    $reopened = false;
+    if (session_status() !== PHP_SESSION_ACTIVE && !headers_sent()) {
+        @session_start();
+        $reopened = session_status() === PHP_SESSION_ACTIVE;
+    }
+    unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
+    unset($GLOBALS['resolved_request_user']);
+    if ($reopened) {
+        session_write_close();
+    }
 }
 
 function require_user(): array
@@ -461,18 +500,25 @@ function require_user(): array
         fail(401, 'auth/unauthenticated', 'You must sign in first.');
     }
 
+    $cacheKey = (string)$userId . '|' . (string)$email;
+    $cached = $GLOBALS['resolved_request_user'] ?? null;
+    if (is_array($cached) && ($cached['key'] ?? null) === $cacheKey && is_array($cached['user'] ?? null)) {
+        return $cached['user'];
+    }
+
     $user = $userId ? find_user_by_id($userId, true) : find_user((string)$email, true);
     if (!$user) {
         if (dev_bypass_enabled()) {
             return mock_bypass_user();
         }
-        unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
+        clear_session_identity();
         fail(401, 'auth/unauthenticated', 'Session user no longer exists.');
     }
-    if (database_boolean($user['is_terminated'] ?? false)) {
-        unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
-        fail(403, 'auth/account-inactive', 'This employee account is no longer active.');
+    if (user_is_access_blocked($user)) {
+        clear_session_identity();
+        fail(403, 'auth/account-inactive', 'This account has been blocked from accessing the system.');
     }
+    $GLOBALS['resolved_request_user'] = ['key' => $cacheKey, 'user' => $user];
     return $user;
 }
 
@@ -483,7 +529,7 @@ function require_admin(): array
     }
 
     $user = require_user();
-    if (!role_is_admin($user)) {
+    if (!user_has_active_admin_access($user)) {
         if (dev_bypass_enabled()) {
             return mock_bypass_user();
         }
@@ -495,10 +541,10 @@ function require_admin(): array
 function require_report_export(?array $user = null): array
 {
     $user = $user ?? require_admin();
-    if (!role_is_admin($user)) {
+    if (!user_has_active_admin_access($user)) {
         fail(403, 'permission-denied', 'Admin permission is required.');
     }
-    if (!role_can_export_reports($user)) {
+    if (!user_can_export_reports_access($user)) {
         fail(403, 'report-export-forbidden', 'Only the DEV role can export reports.');
     }
     return $user;
@@ -537,21 +583,47 @@ function safe_datetime(?string $value): ?string
     }
 }
 
-const USER_COLUMNS = 'user_id, email, display_name, role, last_login_at, iam_profile,
+const USER_COLUMNS = 'user_id, email, display_name, role, last_login_at,
     employee_id, job_title, training_start_date, training_end_date, class_code,
-    is_terminated, termination_date, termination_reason, unit_id, unit_code, unit_name,
+    is_terminated, termination_date, termination_reason,
+    is_access_blocked, access_blocked_at, access_blocked_reason,
+    unit_id, unit_code, unit_name,
     region_code, dashboard_region, region_id, employee_source,
     employee_seed_batch, employee_synced_at, created_at, updated_at';
 const AUTH_USER_COLUMNS = 'user_id, email, display_name, role, last_login_at,
     employee_id, job_title, training_start_date, training_end_date, class_code,
-    is_terminated, termination_date, termination_reason, unit_id, unit_code, unit_name,
+    is_terminated, termination_date, termination_reason,
+    is_access_blocked, access_blocked_at, access_blocked_reason,
+    unit_id, unit_code, unit_name,
     region_code, dashboard_region, region_id, created_at, updated_at';
+const KTV_DIRECTORY_COLUMNS = 'user_id, email, display_name, role, last_login_at,
+    employee_id, job_title, training_start_date, training_end_date, class_code,
+    is_terminated, termination_date, termination_reason,
+    unit_id, unit_code, unit_name, region_id, region_code, region_name,
+    dashboard_region, dashboard_group, branch_name,
+    source_region_code, source_dashboard_region,
+    employee_source, employee_seed_batch, employee_synced_at,
+    created_at, updated_at, location_assigned';
 const LOGIN_LOG_COLUMNS = 'id, created_at, event_type, user_id, employee_id, display_name, email, role, iam_subject, ip_address, user_agent, session_id_hash';
+
+function prefixed_column_list(string $columns, string $alias): string
+{
+    $parts = array_filter(array_map('trim', explode(',', $columns)), static fn(string $c): bool => $c !== '');
+    return implode(', ', array_map(static fn(string $c): string => $alias . '.' . $c, $parts));
+}
+
+function user_select_with_role_sql(bool $authorizationOnly): string
+{
+    $columns = $authorizationOnly ? AUTH_USER_COLUMNS : USER_COLUMNS;
+    return 'SELECT ' . prefixed_column_list($columns, 'u')
+        . ', r.role_name, r.is_admin, r.can_export_reports, r.sort_order'
+        . ' FROM users u'
+        . " LEFT JOIN roles r ON r.role_code = CASE WHEN UPPER(BTRIM(u.role)) = 'USER' THEN 'KTV' ELSE UPPER(BTRIM(u.role)) END";
+}
 
 function find_user(string $email, bool $authorizationOnly = false): ?array
 {
-    $columns = $authorizationOnly ? AUTH_USER_COLUMNS : USER_COLUMNS;
-    $stmt = db()->prepare('SELECT ' . $columns . ' FROM users WHERE email = :email');
+    $stmt = db()->prepare(user_select_with_role_sql($authorizationOnly) . ' WHERE u.email = :email');
     $stmt->execute(['email' => normalize_email($email)]);
     $row = $stmt->fetch();
     return $row ?: null;
@@ -559,8 +631,7 @@ function find_user(string $email, bool $authorizationOnly = false): ?array
 
 function find_user_by_id(string $userId, bool $authorizationOnly = false): ?array
 {
-    $columns = $authorizationOnly ? AUTH_USER_COLUMNS : USER_COLUMNS;
-    $stmt = db()->prepare('SELECT ' . $columns . ' FROM users WHERE user_id = :user_id');
+    $stmt = db()->prepare(user_select_with_role_sql($authorizationOnly) . ' WHERE u.user_id = :user_id');
     $stmt->execute(['user_id' => $userId]);
     $row = $stmt->fetch();
     return $row ?: null;
@@ -568,7 +639,7 @@ function find_user_by_id(string $userId, bool $authorizationOnly = false): ?arra
 
 function find_user_by_employee_id(string $employeeId): ?array
 {
-    $stmt = db()->prepare('SELECT ' . USER_COLUMNS . ' FROM users WHERE employee_id = :employee_id');
+    $stmt = db()->prepare(user_select_with_role_sql(false) . ' WHERE u.employee_id = :employee_id');
     $stmt->execute(['employee_id' => trim($employeeId)]);
     $row = $stmt->fetch();
     return $row ?: null;
@@ -580,6 +651,12 @@ function user_response(?array $row): ?array
         return null;
     }
     $role = user_role_definition($row);
+    $isTerminated = database_boolean($row['is_terminated'] ?? false);
+    $isAccessBlocked = database_boolean($row['is_access_blocked'] ?? false);
+    $hasActiveAdmin = $role['is_admin'] && !$isTerminated && !$isAccessBlocked;
+    $hasActiveExport = $hasActiveAdmin && $role['can_export_reports'];
+    $accessBlockedAt = safe_datetime($row['access_blocked_at'] ?? null);
+    $accessBlockedReason = $row['access_blocked_reason'] ?? null;
     return [
         'id' => $row['user_id'],
         'userId' => $row['user_id'],
@@ -588,14 +665,14 @@ function user_response(?array $row): ?array
         'role' => $role['role_code'],
         'roleName' => $role['role_name'],
         'role_name' => $role['role_name'],
-        'isAdmin' => $role['is_admin'],
-        'is_admin' => $role['is_admin'],
-        'canExportReports' => $role['can_export_reports'],
-        'can_export_reports' => $role['can_export_reports'],
+        'isAdmin' => $hasActiveAdmin,
+        'is_admin' => $hasActiveAdmin,
+        'canExportReports' => $hasActiveExport,
+        'can_export_reports' => $hasActiveExport,
         'permissions' => [
-            'admin' => $role['is_admin'],
-            'exportReports' => $role['can_export_reports'],
-            'export_reports' => $role['can_export_reports'],
+            'admin' => $hasActiveAdmin,
+            'exportReports' => $hasActiveExport,
+            'export_reports' => $hasActiveExport,
         ],
         'displayName' => $row['display_name'] ?? null,
         'display_name' => $row['display_name'] ?? null,
@@ -613,12 +690,18 @@ function user_response(?array $row): ?array
         'class_name' => $row['class_name'] ?? null,
         'sourceClassCode' => $row['source_class_code'] ?? ($row['class_code'] ?? null),
         'source_class_code' => $row['source_class_code'] ?? ($row['class_code'] ?? null),
-        'isTerminated' => database_boolean($row['is_terminated'] ?? false),
-        'is_terminated' => database_boolean($row['is_terminated'] ?? false),
+        'isTerminated' => $isTerminated,
+        'is_terminated' => $isTerminated,
         'terminationDate' => $row['termination_date'] ?? null,
         'termination_date' => $row['termination_date'] ?? null,
         'terminationReason' => $row['termination_reason'] ?? null,
         'termination_reason' => $row['termination_reason'] ?? null,
+        'isAccessBlocked' => $isAccessBlocked,
+        'is_access_blocked' => $isAccessBlocked,
+        'accessBlockedAt' => $accessBlockedAt,
+        'access_blocked_at' => $accessBlockedAt,
+        'accessBlockedReason' => $accessBlockedReason,
+        'access_blocked_reason' => $accessBlockedReason,
         'unitCode' => $row['unit_code'] ?? null,
         'unit_code' => $row['unit_code'] ?? null,
         'unitName' => $row['unit_name'] ?? null,
@@ -722,7 +805,7 @@ function iam_identity(array $profile): array
         );
     } catch (InvalidArgumentException $exception) {
         report_exception($exception, 'iam-profile-validation');
-        fail(400, 'iam/invalid-profile', 'IAM profile is missing required identity claims.');
+        fail_or_redirect_iam_callback(400, 'iam/invalid-profile', 'IAM profile is missing required identity claims.');
     }
 }
 
@@ -730,7 +813,7 @@ function upsert_iam_user(array $profile): array
 {
     $identity = iam_identity($profile);
     if ($identity['employee_id'] !== null && strlen($identity['employee_id']) > 20) {
-        fail(400, 'iam/invalid-profile', 'IAM employee_id exceeds the supported length.');
+        fail_or_redirect_iam_callback(400, 'iam/invalid-profile', 'IAM employee_id exceeds the supported length.');
     }
 
     $emailUser = find_user($identity['email']);
@@ -738,7 +821,7 @@ function upsert_iam_user(array $profile): array
         ? find_user_by_employee_id($identity['employee_id'])
         : null;
     if ($emailUser && $employeeUser && $emailUser['user_id'] !== $employeeUser['user_id']) {
-        fail(409, 'iam/identity-conflict', 'IAM email and employee_id belong to different users.');
+        fail_or_redirect_iam_callback(409, 'iam/identity-conflict', 'IAM email and employee_id belong to different users.');
     }
     if (
         $emailUser
@@ -746,7 +829,7 @@ function upsert_iam_user(array $profile): array
         && !empty($emailUser['employee_id'])
         && $emailUser['employee_id'] !== $identity['employee_id']
     ) {
-        fail(409, 'iam/identity-conflict', 'IAM employee_id does not match the employee assigned to this email.');
+        fail_or_redirect_iam_callback(409, 'iam/identity-conflict', 'IAM employee_id does not match the employee assigned to this email.');
     }
     $existing = $emailUser ?: $employeeUser;
     $profileJson = json_encode($profile, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -800,7 +883,7 @@ function upsert_iam_user(array $profile): array
     ]);
     $newUser = $stmt->fetch();
     if (!$newUser) {
-        fail(500, 'iam/upsert-failed', 'Failed to create user from IAM profile.');
+        fail_or_redirect_iam_callback(500, 'iam/upsert-failed', 'Failed to create user from IAM profile.');
     }
     return $newUser;
 }
@@ -854,8 +937,8 @@ function find_active_session_user(): ?array
         report_exception($exception, 'iam-callback-session-check');
         return null;
     }
-    if (!$user || database_boolean($user['is_terminated'] ?? false)) {
-        unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
+    if (!$user || user_is_access_blocked($user)) {
+        clear_session_identity();
         return null;
     }
     return $user;
@@ -1011,8 +1094,8 @@ function handle_auth(array $segments, string $method): void
         } elseif (current_email()) {
             $user = find_user((string)current_email(), true);
         }
-        if ($user && database_boolean($user['is_terminated'] ?? false)) {
-            unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
+        if ($user && user_is_access_blocked($user)) {
+            clear_session_identity();
             $user = null;
         }
         if (!$user && dev_bypass_enabled()) {
@@ -1104,12 +1187,12 @@ function process_iam_callback(): void
         fail_or_redirect_iam_callback(401, 'iam/login-failed', 'Unable to complete IAM sign-in. Please start login again.');
     }
 
-    if (database_boolean($user['is_terminated'] ?? false)) {
+    if (user_is_access_blocked($user)) {
         unset($_SESSION['user_id'], $_SESSION['user_email'], $_SESSION['iam_subject']);
         if (is_browser_navigation_request()) {
             redirect_to(iam_login_page_url('auth/account-inactive'));
         }
-        fail(403, 'auth/account-inactive', 'This employee account is no longer active.');
+        fail(403, 'auth/account-inactive', 'This account has been blocked from accessing the system.');
     }
 
     session_regenerate_id(true);
@@ -1275,7 +1358,7 @@ function handle_users(array $segments, string $method): void
     }
 
     if ($email && $method === 'GET') {
-        if (!role_is_admin($current) && $current['email'] !== $email) {
+        if (!user_has_active_admin_access($current) && $current['email'] !== $email) {
             fail(403, 'permission-denied', 'You can only read your own user profile.');
         }
         $user = find_user($email);
@@ -1303,6 +1386,8 @@ function handle_users(array $segments, string $method): void
                        FROM users u
                        JOIN roles r ON r.role_code = u.role
                       WHERE r.is_admin = TRUE
+                        AND u.is_terminated = FALSE
+                        AND u.is_access_blocked = FALSE
                       ORDER BY u.user_id
                       FOR UPDATE OF u'
                 )
@@ -1323,7 +1408,7 @@ function handle_users(array $segments, string $method): void
                 $pdo->commit();
                 respond(['item' => user_response($target)]);
             }
-            if (role_is_admin($target) && !$newRoleDefinition['is_admin'] && count($adminIds) <= 1) {
+            if (user_has_active_admin_access($target) && !$newRoleDefinition['is_admin'] && count($adminIds) <= 1) {
                 $pdo->rollBack();
                 fail(409, 'last-admin', 'The last administrator cannot be demoted.');
             }
@@ -1442,6 +1527,32 @@ function handle_health(string $method): void
         fail(405, 'method-not-allowed', 'Health endpoint only supports GET.');
     }
 
+    $migrationFiles = glob(__DIR__ . '/migrations/*.sql') ?: [];
+    sort($migrationFiles, SORT_STRING);
+    $expectedMigration = $migrationFiles
+        ? basename($migrationFiles[array_key_last($migrationFiles)], '.sql')
+        : null;
+
+    $cacheTtl = env_int('HEALTH_CHECK_CACHE_SECONDS', 15, 0, 120);
+    $bypassCache = isset($_GET['fresh']) && $_GET['fresh'] !== '' && $_GET['fresh'] !== '0';
+    $cacheFile = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
+        . DIRECTORY_SEPARATOR
+        . 'ftc-health-cache-' . configured_active_database_tier() . '.json';
+    if ($cacheTtl > 0 && !$bypassCache && is_file($cacheFile)) {
+        $raw = @file_get_contents($cacheFile);
+        if (is_string($raw) && $raw !== '') {
+            $cached = json_decode($raw, true);
+            if (
+                is_array($cached)
+                && ($cached['expires'] ?? 0) > time()
+                && ($cached['expectedMigration'] ?? null) === $expectedMigration
+                && !empty($cached['payload']['schemaReady'])
+            ) {
+                respond($cached['payload'], 200);
+            }
+        }
+    }
+
     $pdo = db();
     $pdo->query('SELECT 1');
     $migrationTable = $pdo->query("SELECT to_regclass('public.schema_migrations')")->fetchColumn();
@@ -1450,22 +1561,32 @@ function handle_health(string $method): void
         $latestMigration = $pdo->query('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1')->fetchColumn() ?: null;
     }
 
-    $migrationFiles = glob(__DIR__ . '/migrations/*.sql') ?: [];
-    sort($migrationFiles, SORT_STRING);
-    $expectedMigration = $migrationFiles
-        ? basename($migrationFiles[array_key_last($migrationFiles)], '.sql')
-        : null;
     $schemaReady = $expectedMigration !== null && $latestMigration === $expectedMigration;
 
     $version = env_value('RENDER_GIT_COMMIT', env_value('APP_VERSION', 'development'));
-    respond([
+    $payload = [
         'ok' => $schemaReady,
         'service' => 'postgres-api',
         'version' => $version ? substr($version, 0, 12) : 'development',
         'latestMigration' => $latestMigration,
         'expectedMigration' => $expectedMigration,
         'schemaReady' => $schemaReady,
-    ], $schemaReady ? 200 : 503);
+    ];
+    if ($schemaReady && $cacheTtl > 0) {
+        $tmpFile = $cacheFile . '.tmp.' . getmypid();
+        $cacheRecord = json_encode([
+            'expires' => time() + $cacheTtl,
+            'expectedMigration' => $expectedMigration,
+            'payload' => $payload,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($cacheRecord !== false && @file_put_contents($tmpFile, $cacheRecord) !== false) {
+            @chmod($tmpFile, 0600);
+            @rename($tmpFile, $cacheFile);
+        } else {
+            @unlink($tmpFile);
+        }
+    }
+    respond($payload, $schemaReady ? 200 : 503);
 }
 
 function handle_dev(array $segments, string $method): void
@@ -1561,6 +1682,31 @@ function roster_uploaded_file(): array
     $path = (string)($file['tmp_name'] ?? '');
     if ($path === '' || !is_uploaded_file($path)) {
         throw new RosterUploadException(400, 'upload-error', 'Uploaded roster file is not available.');
+    }
+    if (class_exists(ZipArchive::class)) {
+        $zip = new ZipArchive();
+        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
+            throw new RosterUploadException(400, 'bad-workbook', 'Roster import file is not a valid .xlsx archive.');
+        }
+        try {
+            $maxEntries = env_int('ROSTER_IMPORT_MAX_ZIP_ENTRIES', 200, 10, 1000);
+            $maxUncompressedBytes = env_int('ROSTER_IMPORT_MAX_UNCOMPRESSED_BYTES', 50 * 1024 * 1024, 1024 * 1024, 200 * 1024 * 1024);
+            if ($zip->numFiles > $maxEntries) {
+                throw new RosterUploadException(413, 'payload-too-large', 'Roster workbook archive contains too many entries.');
+            }
+            $totalUncompressed = 0;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $stat = $zip->statIndex($i);
+                if (is_array($stat)) {
+                    $totalUncompressed += max(0, (int)($stat['size'] ?? 0));
+                    if ($totalUncompressed > $maxUncompressedBytes) {
+                        throw new RosterUploadException(413, 'payload-too-large', 'Roster workbook uncompressed content exceeds the allowed size.');
+                    }
+                }
+            }
+        } finally {
+            $zip->close();
+        }
     }
     return [
         'path' => $path,
@@ -2045,50 +2191,15 @@ function handle_roster_import(array $actor): void
         fail(400, 'empty-roster', 'Roster workbook does not contain any valid employee rows.');
     }
 
-    $preflight = sync_ktv_roster(
-        $pdo,
-        $parsedRows,
-        $batch,
-        true
-    );
-    if (($preflight['error_count'] ?? 0) > 0) {
-        roster_log_failed_import(
-            $pdo,
-            $actor,
-            $batch,
-            $file['name'],
-            $validRowCount,
-            'preflight',
-            $preflight['errors'] ?? []
-        );
-        respond([
-            'error' => [
-                'code' => 'roster-conflict',
-                'message' => 'Roster import has conflicts. Please review preview errors before importing.',
-                'requestId' => $GLOBALS['request_id'] ?? null,
-                'details' => $preflight['errors'],
-            ],
-        ], 409);
-    }
-    if (($preflight['terminated'] ?? 0) > 0 && !roster_parse_bool_query('confirm_termination')) {
-        $message = 'This import will mark KTVs missing from the roster as terminated. Preview and explicitly confirm this change.';
-        respond([
-            'error' => [
-                'code' => 'termination-confirmation-required',
-                'message' => $message,
-                'requestId' => $GLOBALS['request_id'] ?? null,
-                'details' => $preflight['changes']['terminated'] ?? [],
-            ],
-        ], 409);
-    }
-
+    $confirmTermination = roster_parse_bool_query('confirm_termination');
     $pdo->beginTransaction();
     try {
         $result = sync_ktv_roster(
             $pdo,
             $parsedRows,
             $batch,
-            false
+            false,
+            $confirmTermination
         );
         if (($result['error_count'] ?? 0) > 0) {
             $pdo->rollBack();
@@ -2098,15 +2209,27 @@ function handle_roster_import(array $actor): void
                 $batch,
                 $file['name'],
                 $validRowCount,
-                'write',
+                'preflight',
                 $result['errors'] ?? []
             );
             respond([
                 'error' => [
                     'code' => 'roster-conflict',
-                    'message' => 'Roster import encountered conflicts and was rolled back.',
+                    'message' => 'Roster import has conflicts. Please review preview errors before importing.',
                     'requestId' => $GLOBALS['request_id'] ?? null,
                     'details' => $result['errors'],
+                ],
+            ], 409);
+        }
+        if (($result['terminated'] ?? 0) > 0 && !$confirmTermination) {
+            $pdo->rollBack();
+            $message = 'This import will mark KTVs missing from the roster as terminated. Preview and explicitly confirm this change.';
+            respond([
+                'error' => [
+                    'code' => 'termination-confirmation-required',
+                    'message' => $message,
+                    'requestId' => $GLOBALS['request_id'] ?? null,
+                    'details' => $result['changes']['terminated'] ?? [],
                 ],
             ], 409);
         }
@@ -2185,9 +2308,10 @@ function handle_roster_list(): void
         ? $sortColumns[$sortKey] . ' ' . strtoupper($sortDirection) . ' NULLS LAST, ktv.display_name NULLS LAST, ktv.email, ktv.user_id'
         : 'ktv.is_terminated ASC, ktv.region_name NULLS LAST, ktv.branch_name NULLS LAST, ktv.display_name NULLS LAST, ktv.email, ktv.user_id';
 
+    $ktvColumns = prefixed_column_list(KTV_DIRECTORY_COLUMNS, 'ktv');
     $dataNeedsClassBeforeLimit = $countNeedsClassJoin || $sortKey === 'className';
     if ($dataNeedsClassBeforeLimit) {
-        $sql = "SELECT ktv.*, assigned_class.assigned_class_code, assigned_class.assigned_class_name
+        $sql = "SELECT $ktvColumns, assigned_class.assigned_class_code, assigned_class.assigned_class_name
                   FROM v_ktv_directory ktv
                   $classJoinSql
                  $whereSql
@@ -2196,13 +2320,13 @@ function handle_roster_list(): void
     } else {
         $pageClassJoinSql = roster_assigned_class_lateral_join_sql();
         $sql = "WITH roster_page AS (
-                    SELECT ktv.*
+                    SELECT $ktvColumns
                       FROM v_ktv_directory ktv
                      $whereSql
                      ORDER BY $sortSql
                      LIMIT :limit OFFSET :offset
                 )
-                SELECT ktv.*, assigned_class.assigned_class_code, assigned_class.assigned_class_name
+                SELECT $ktvColumns, assigned_class.assigned_class_code, assigned_class.assigned_class_name
                   FROM roster_page ktv
                   $pageClassJoinSql
                  ORDER BY $sortSql";
@@ -2241,6 +2365,27 @@ function handle_roster_meta(): void
 
 function handle_roster_regions(): void
 {
+    $summaryOnly = isset($_GET['summary']) && in_array(strtolower(trim((string)$_GET['summary'])), ['1', 'true', 'yes'], true);
+    if ($summaryOnly) {
+        $stmt = db()->query(
+            'SELECT DISTINCT region.region_code, region.region_name, region.dashboard_group
+               FROM regions region
+               JOIN org_units unit ON unit.region_id = region.region_id
+              WHERE unit.is_active = TRUE
+                AND region.is_active = TRUE
+              ORDER BY region.region_name, region.region_code'
+        );
+        $items = array_map(static fn(array $row): array => [
+            'region_code' => $row['region_code'],
+            'region_name' => $row['region_name'],
+            'dashboard_group' => $row['dashboard_group'] ?? null,
+        ], $stmt->fetchAll());
+        respond_private_cache(
+            ['data' => ['items' => $items, 'summary' => true]],
+            env_int('ROSTER_REGION_CACHE_SECONDS', 3600, 300, 86400)
+        );
+    }
+
     $stmt = db()->query(
         'SELECT region.region_id, region.region_code, region.region_name,
                 region.dashboard_group,
@@ -2501,7 +2646,7 @@ function handle_roster_update(string $employeeId): void
             'class_code' => optional_text($input, 'classCode', 50)
                 ?? optional_text($input, 'class_code', 50)
                 ?? ($existing['class_code'] ?? null),
-            'is_terminated' => $isTerminated,
+            'is_terminated' => $isTerminated ? 'true' : 'false',
             'termination_date' => $terminationDate,
             'termination_reason' => $terminationReason,
             'unit_id' => $unitId,
@@ -2955,8 +3100,7 @@ function handle_dashboard(array $segments, string $method): void
             $reportStartedAt = microtime(true);
             $pdo = db();
             $statementTimeoutMs = env_int('DASHBOARD_REPORT_STATEMENT_TIMEOUT_MS', 20000, 1000, 120000);
-            $pdo->exec('SET statement_timeout = ' . $statementTimeoutMs);
-            $report = dashboard_report_cached_payload($pdo, $_GET);
+            $report = dashboard_report_cached_payload($pdo, $_GET, $statementTimeoutMs);
             $reportDurationMs = (int)round((microtime(true) - $reportStartedAt) * 1000);
             header('X-Dashboard-Cache: ' . ($GLOBALS['dashboard_report_cache_status'] ?? 'unknown'));
             header('Server-Timing: dashboard;dur=' . $reportDurationMs);
@@ -3206,8 +3350,8 @@ function handle_dashboard(array $segments, string $method): void
               WHERE EXISTS (
                     SELECT 1
                       FROM timer_sessions timer
-                     WHERE COALESCE(timer.started_at, timer.finished_at) >= :lookup_from
-                       AND COALESCE(timer.started_at, timer.finished_at) < (:lookup_to::date + INTERVAL \'1 day\')
+                     WHERE COALESCE(timer.started_at, timer.finished_at, timer.created_at) >= :lookup_from
+                       AND COALESCE(timer.started_at, timer.finished_at, timer.created_at) < (:lookup_to::date + INTERVAL \'1 day\')
                        AND (
                            timer.user_id = directory.user_id
                            OR (NULLIF(timer.email, \'\') IS NOT NULL AND LOWER(timer.email) = LOWER(directory.email))
@@ -3242,7 +3386,7 @@ function handle_dashboard(array $segments, string $method): void
                     timer.technician_id,
                     timer.name,
                     timer.email,
-                    COALESCE(timer.started_at, timer.finished_at) AS started_at,
+                    COALESCE(timer.started_at, timer.finished_at, timer.created_at) AS started_at,
                     timer.duration_sec,
                     timer.mode,
                     active_device.device_id,
@@ -3311,16 +3455,16 @@ function handle_dashboard(array $segments, string $method): void
             'bypass_email_dev'   => 'dev-bypass@ftc.local',
         ];
 
-        $timerSql .= ' AND COALESCE(timer.started_at, timer.finished_at) >= :date_from';
-        $timerSql .= ' AND COALESCE(timer.started_at, timer.finished_at) < (:date_to::date + INTERVAL \'1 day\')';
+        $timerSql .= ' AND COALESCE(timer.started_at, timer.finished_at, timer.created_at) >= :date_from';
+        $timerSql .= ' AND COALESCE(timer.started_at, timer.finished_at, timer.created_at) < (:date_to::date + INTERVAL \'1 day\')';
         $timerParams['date_from'] = $dateFrom . 'T00:00:00+07:00';
         $timerParams['date_to'] = $dateTo;
         if (isset($sessionCursor['started_at'], $sessionCursor['session_id'])) {
-            $timerSql .= ' AND (COALESCE(timer.started_at, timer.finished_at), timer.id) < (:cursor_started_at, CAST(:cursor_session_id AS BIGINT))';
+            $timerSql .= ' AND (COALESCE(timer.started_at, timer.finished_at, timer.created_at), timer.id) < (:cursor_started_at, CAST(:cursor_session_id AS BIGINT))';
             $timerParams['cursor_started_at'] = (string)$sessionCursor['started_at'];
             $timerParams['cursor_session_id'] = (string)$sessionCursor['session_id'];
         }
-        $timerSql .= ' ORDER BY COALESCE(timer.started_at, timer.finished_at) DESC, timer.id DESC LIMIT ' . ($sessionLimit + 1);
+        $timerSql .= ' ORDER BY COALESCE(timer.started_at, timer.finished_at, timer.created_at) DESC, timer.id DESC LIMIT ' . ($sessionLimit + 1);
 
         $timerStmt = $pdo->prepare($timerSql);
         foreach ($timerParams as $k => $v) {
@@ -3353,10 +3497,11 @@ function handle_dashboard(array $segments, string $method): void
 
         $includeCatalog = array_key_exists('include_catalog', $_GET)
             && filter_var($_GET['include_catalog'], FILTER_VALIDATE_BOOLEAN);
+        $directoryColumns = prefixed_column_list(KTV_DIRECTORY_COLUMNS, 'directory');
         $technicianRows = $includeCatalog ? $pdo
             ->query(
-                <<<'SQL'
-                SELECT directory.*,
+                <<<SQL
+                SELECT $directoryColumns,
                         assigned_class.class_code AS active_class_code,
                         assigned_class.class_name AS active_class_name
                    FROM v_ktv_directory directory
@@ -3543,6 +3688,165 @@ function handle_dashboard(array $segments, string $method): void
             }
             $assignmentStatement = $pdo->prepare(
                 <<<'SQL'
+                WITH progress AS (
+                    SELECT assignment.assignment_id,
+                           roster.user_id,
+                           roster.employee_id AS employee_code,
+                           COALESCE(roster.email, '') AS email,
+                           training.class_code,
+                           training.class_name,
+                           device.device_name,
+                           lab.lab_id,
+                           lab.lab_name,
+                           assignment.assigned_at,
+                           assignment.status AS assignment_status,
+                           assignment.completed_at
+                      FROM lab_assignments assignment
+                      JOIN class_enrollments enrollment ON enrollment.enrollment_id = assignment.enrollment_id
+                      JOIN users roster ON roster.user_id = enrollment.user_id
+                      JOIN training_classes training ON training.class_id = assignment.class_id_snapshot
+                      JOIN curriculum_labs curriculum_lab ON curriculum_lab.curriculum_lab_id = assignment.curriculum_lab_id
+                      JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
+                      JOIN device_catalog device ON device.device_id = lab.device_id
+                      LEFT JOIN class_lab_assignments class_assignment
+                        ON class_assignment.class_lab_assignment_id = assignment.class_lab_assignment_id
+                     WHERE roster.is_terminated = FALSE
+                       AND enrollment.status = 'active'
+                       AND training.is_mock = FALSE
+                       AND assignment.status <> 'waived'
+                       AND (
+                           class_assignment.class_lab_assignment_id IS NULL
+                           OR class_assignment.status IN ('assigned', 'active')
+                       )
+                ),
+                progress_users AS (
+                    SELECT DISTINCT user_id, LOWER(email) AS email_lower, employee_code
+                      FROM progress
+                ),
+                matched_sessions AS (
+                    SELECT u.user_id,
+                           s.id,
+                           s.lab_id,
+                           s.is_passed,
+                           s.practice_attempt_no,
+                           s.attempt_sequence_complete,
+                           s.seed_batch,
+                           COALESCE(s.started_at, s.finished_at, s.created_at) AS occurred_at,
+                           COALESCE(s.finished_at, s.started_at, s.created_at) AS completed_ts
+                      FROM progress_users u
+                      JOIN timer_sessions s
+                        ON s.user_id = u.user_id
+                     WHERE s.mode IN ('Thực hành', 'practice')
+                       AND s.status IN ('completed', 'failed')
+                       AND NOT COALESCE(s.is_mock, FALSE)
+                    UNION ALL
+                    SELECT u.user_id,
+                           s.id,
+                           s.lab_id,
+                           s.is_passed,
+                           s.practice_attempt_no,
+                           s.attempt_sequence_complete,
+                           s.seed_batch,
+                           COALESCE(s.started_at, s.finished_at, s.created_at) AS occurred_at,
+                           COALESCE(s.finished_at, s.started_at, s.created_at) AS completed_ts
+                      FROM progress_users u
+                      JOIN timer_sessions s
+                        ON s.user_id IS NULL
+                       AND NULLIF(s.email, '') IS NOT NULL
+                       AND LOWER(s.email) = u.email_lower
+                     WHERE NULLIF(u.email_lower, '') IS NOT NULL
+                       AND s.mode IN ('Thực hành', 'practice')
+                       AND s.status IN ('completed', 'failed')
+                       AND NOT COALESCE(s.is_mock, FALSE)
+                    UNION ALL
+                    SELECT u.user_id,
+                           s.id,
+                           s.lab_id,
+                           s.is_passed,
+                           s.practice_attempt_no,
+                           s.attempt_sequence_complete,
+                           s.seed_batch,
+                           COALESCE(s.started_at, s.finished_at, s.created_at) AS occurred_at,
+                           COALESCE(s.finished_at, s.started_at, s.created_at) AS completed_ts
+                      FROM progress_users u
+                      JOIN timer_sessions s
+                        ON s.user_id IS NULL
+                       AND NULLIF(s.email, '') IS NULL
+                       AND NULLIF(s.technician_id, '') IS NOT NULL
+                       AND s.technician_id = u.employee_code
+                     WHERE NULLIF(u.employee_code, '') IS NOT NULL
+                       AND s.mode IN ('Thực hành', 'practice')
+                       AND s.status IN ('completed', 'failed')
+                       AND NOT COALESCE(s.is_mock, FALSE)
+                ),
+                evidence AS (
+                    SELECT progress.assignment_id,
+                           BOOL_OR(
+                               session.is_passed IS TRUE
+                               AND (
+                                   session.attempt_sequence_complete IS TRUE
+                                   OR (
+                                       session.attempt_sequence_complete IS FALSE
+                                       AND session.seed_batch LIKE 'firebase-v1-%'
+                                   )
+                               )
+                           ) AS has_completion_pass,
+                           MIN(session.practice_attempt_no) FILTER (
+                               WHERE session.is_passed IS TRUE
+                                 AND session.attempt_sequence_complete IS TRUE
+                           ) AS first_pass_attempt_no,
+                           MIN(session.completed_ts) FILTER (
+                               WHERE session.is_passed IS TRUE
+                                 AND (
+                                     session.attempt_sequence_complete IS TRUE
+                                     OR (
+                                         session.attempt_sequence_complete IS FALSE
+                                         AND session.seed_batch LIKE 'firebase-v1-%'
+                                     )
+                                 )
+                           ) AS passed_at,
+                           COUNT(*) FILTER (
+                               WHERE session.is_passed IS TRUE
+                                 AND session.attempt_sequence_complete IS FALSE
+                                 AND session.seed_batch LIKE 'firebase-v1-%'
+                           ) AS historical_pass_count,
+                           COUNT(*) FILTER (
+                               WHERE (
+                                   session.is_passed IS NOT NULL
+                                   AND session.attempt_sequence_complete IS TRUE
+                               )
+                               OR (
+                                   session.is_passed IS TRUE
+                                   AND session.attempt_sequence_complete IS FALSE
+                                   AND session.seed_batch LIKE 'firebase-v1-%'
+                               )
+                           ) AS recorded_practice_count,
+                           COUNT(*) FILTER (
+                               WHERE session.is_passed IS TRUE
+                                 AND session.attempt_sequence_complete IS TRUE
+                                 AND assignment_link.timer_session_id IS NOT NULL
+                           ) AS lifetime_pass_count,
+                           COUNT(*) FILTER (
+                               WHERE session.is_passed IS NOT NULL
+                                 AND session.attempt_sequence_complete IS TRUE
+                                 AND assignment_link.timer_session_id IS NOT NULL
+                           ) AS lifetime_attempt_count,
+                           COUNT(*) FILTER (
+                               WHERE session.is_passed IS TRUE
+                                 AND session.attempt_sequence_complete IS FALSE
+                                 AND session.seed_batch LIKE 'firebase-v1-%'
+                                 AND assignment_link.timer_session_id IS NOT NULL
+                           ) AS lifetime_historical_pass_count
+                      FROM progress
+                      JOIN matched_sessions session
+                        ON session.user_id = progress.user_id
+                       AND session.lab_id = progress.lab_id
+                       AND session.occurred_at >= progress.assigned_at
+                      LEFT JOIN timer_session_assignment_links assignment_link
+                        ON assignment_link.timer_session_id = session.id
+                       AND assignment_link.assignment_id = progress.assignment_id
+                     GROUP BY progress.assignment_id
+                )
                 SELECT progress.email,
                        progress.class_code,
                        progress.class_name,
@@ -3557,93 +3861,8 @@ function handle_dashboard(array $segments, string $method): void
                        COALESCE(evidence.lifetime_pass_count, 0) AS lifetime_pass_count,
                        COALESCE(evidence.lifetime_attempt_count, 0) AS lifetime_attempt_count,
                        COALESCE(evidence.lifetime_historical_pass_count, 0) AS lifetime_historical_pass_count
-                  FROM v_lab_assignment_progress progress
-                  JOIN users roster ON roster.user_id = progress.user_id
-                   JOIN training_classes training ON training.class_id = progress.class_id
-                   JOIN lab_assignments assignment ON assignment.assignment_id = progress.assignment_id
-                   JOIN class_enrollments enrollment ON enrollment.enrollment_id = assignment.enrollment_id
-                  LEFT JOIN class_lab_assignments class_assignment
-                    ON class_assignment.class_lab_assignment_id = assignment.class_lab_assignment_id
-                  LEFT JOIN LATERAL (
-                      SELECT BOOL_OR(
-                                 session.is_passed IS TRUE
-                                 AND (
-                                     session.attempt_sequence_complete IS TRUE
-                                     OR (
-                                         session.attempt_sequence_complete IS FALSE
-                                         AND session.seed_batch LIKE 'firebase-v1-%'
-                                     )
-                                 )
-                             ) AS has_completion_pass,
-                             MIN(session.practice_attempt_no) FILTER (
-                                 WHERE session.is_passed IS TRUE
-                                   AND session.attempt_sequence_complete IS TRUE
-                             ) AS first_pass_attempt_no,
-                             MIN(COALESCE(session.finished_at, session.started_at, session.created_at)) FILTER (
-                                 WHERE session.is_passed IS TRUE
-                                   AND (
-                                       session.attempt_sequence_complete IS TRUE
-                                       OR (
-                                           session.attempt_sequence_complete IS FALSE
-                                           AND session.seed_batch LIKE 'firebase-v1-%'
-                                       )
-                                   )
-                             ) AS passed_at,
-                             COUNT(*) FILTER (
-                                 WHERE session.is_passed IS TRUE
-                                   AND session.attempt_sequence_complete IS FALSE
-                                   AND session.seed_batch LIKE 'firebase-v1-%'
-                             ) AS historical_pass_count,
-                             COUNT(*) FILTER (
-                                 WHERE (
-                                     session.is_passed IS NOT NULL
-                                     AND session.attempt_sequence_complete IS TRUE
-                                 )
-                                 OR (
-                                     session.is_passed IS TRUE
-                                     AND session.attempt_sequence_complete IS FALSE
-                                     AND session.seed_batch LIKE 'firebase-v1-%'
-                                 )
-                             ) AS recorded_practice_count,
-                             COUNT(*) FILTER (
-                                 WHERE session.is_passed IS TRUE
-                                   AND session.attempt_sequence_complete IS TRUE
-                                   AND assignment_link.timer_session_id IS NOT NULL
-                             ) AS lifetime_pass_count,
-                             COUNT(*) FILTER (
-                                 WHERE session.is_passed IS NOT NULL
-                                   AND session.attempt_sequence_complete IS TRUE
-                                   AND assignment_link.timer_session_id IS NOT NULL
-                             ) AS lifetime_attempt_count,
-                             COUNT(*) FILTER (
-                                 WHERE session.is_passed IS TRUE
-                                   AND session.attempt_sequence_complete IS FALSE
-                                   AND session.seed_batch LIKE 'firebase-v1-%'
-                                   AND assignment_link.timer_session_id IS NOT NULL
-                             ) AS lifetime_historical_pass_count
-                        FROM timer_sessions session
-                        LEFT JOIN timer_session_assignment_links assignment_link
-                          ON assignment_link.timer_session_id = session.id
-                         AND assignment_link.assignment_id = progress.assignment_id
-                       WHERE session.lab_id = progress.lab_id
-                         AND (
-                             session.user_id = progress.user_id
-                             OR (session.user_id IS NULL AND NULLIF(progress.email, '') IS NOT NULL AND LOWER(session.email) = LOWER(progress.email))
-                             OR (session.user_id IS NULL AND NULLIF(session.email, '') IS NULL AND NULLIF(progress.employee_code, '') IS NOT NULL AND session.technician_id = progress.employee_code)
-                         )
-                         AND session.mode IN ('Thực hành', 'practice')
-                         AND session.status IN ('completed', 'failed')
-                         AND NOT COALESCE(session.is_mock, FALSE)
-                         AND COALESCE(session.started_at, session.finished_at, session.created_at) >= progress.assigned_at
-                  ) evidence ON TRUE
-                  WHERE roster.is_terminated = FALSE
-                    AND enrollment.status = 'active'
-                   AND training.is_mock = FALSE
-                   AND progress.assignment_status <> 'waived'
-                   AND (
-                       class_assignment.class_lab_assignment_id IS NULL
-                       OR class_assignment.status IN ('assigned', 'active')
-                   )
+                  FROM progress
+                  LEFT JOIN evidence ON evidence.assignment_id = progress.assignment_id
                  ORDER BY progress.class_code, progress.email,
                           progress.device_name, progress.lab_name
                 SQL
