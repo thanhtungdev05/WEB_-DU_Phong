@@ -1,6 +1,6 @@
 /**
  * devices/ax3000hv2/data.js — Cấu hình chung cho AX3000H v2
- * Các bài học chi tiết được quản lý độc lập trong thư mục devices/ax3000hv2/lessons/ (bai1.js .. bai6.js)
+ * Các bài học chi tiết được quản lý độc lập trong thư mục devices/ax3000hv2/lessons/ (bai1.js .. bai7.js)
  */
 
 window.DEVICE_AX3000HV2 = {

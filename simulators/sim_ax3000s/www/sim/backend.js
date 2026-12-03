@@ -103,6 +103,111 @@
       lan: { ".type": "interface", proto: "static", ipaddr: LAN.ipaddr, netmask: LAN.netmask }
     }
   };
+  var MESH = { enable: 1, role: "controller", nodes: [] };
+
+  (function _hydrateFromPy() {
+    var init = global.__AX3000S_INIT_STATE;
+    if (!init || typeof init !== "object") return;
+    if (init.lan && typeof init.lan === "object") {
+      Object.keys(init.lan).forEach(function (k) { LAN[k] = init.lan[k]; });
+      UCI.network.lan.ipaddr = LAN.ipaddr;
+      UCI.network.lan.netmask = LAN.netmask;
+    }
+    if (Array.isArray(init.radios)) {
+      init.radios.forEach(function (r, idx) {
+        if (r && RADIOS[idx]) {
+          Object.keys(r).forEach(function (k) { RADIOS[idx][k] = r[k]; });
+        }
+      });
+    }
+    if (init.wan && typeof init.wan === "object" && WAN[0]) {
+      Object.keys(init.wan).forEach(function (k) { WAN[0][k] = init.wan[k]; });
+    }
+    if (init.mesh && typeof init.mesh === "object") {
+      Object.keys(init.mesh).forEach(function (k) { MESH[k] = init.mesh[k]; });
+    }
+    if (Array.isArray(init.clients)) {
+      CLIENTS.length = 0;
+      init.clients.forEach(function (c) { CLIENTS.push(c); });
+    }
+  })();
+
+  function _decryptAesField(val) {
+    if (!val || typeof val !== "string" || typeof CryptoJS === "undefined") return val;
+    try {
+      var key = CryptoJS.enc.Utf8.parse(DEV.key || "1234567890abcdef");
+      var iv = CryptoJS.enc.Utf8.parse("0000000000000000");
+      var decrypted = CryptoJS.AES.decrypt(val, key, {
+        iv: iv,
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7
+      });
+      var decryptedText = decrypted.toString(CryptoJS.enc.Utf8);
+      if (decryptedText) return decryptedText;
+    } catch (e) {}
+    return val;
+  }
+
+  function _apiPrefix() {
+    var m = (location.pathname || "").match(/^(\/mesh-node\/[A-Za-z0-9_-]+)?(\/sim_ax3000s)?/);
+    return (m && m[0]) ? m[0] : "";
+  }
+  function _persistPyState(savedPage) {
+    try {
+      var payload = {
+        _webgui_touched: true,
+        lan: LAN,
+        radios: RADIOS,
+        wan: WAN[0] || {},
+        mesh: MESH,
+        clients: CLIENTS
+      };
+      if (typeof fetch === "function") {
+        fetch(_apiPrefix() + "/api/sim-state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }).catch(function () {});
+      }
+      var msg = {
+        type: "fpt_mesh_fw_saved",
+        nodeId: global.__FPT_MESH_NODE_ID || undefined,
+        simId: global.__FPT_SIM_ID || "sim_ax3000s",
+        source: "ax3000s",
+        savedPage: savedPage || "",
+        payload: payload
+      };
+      if (global.parent && global.parent !== global && global.parent.postMessage) {
+        global.parent.postMessage(msg, "*");
+      }
+      if (global.top && global.top !== global && global.top !== global.parent && global.top.postMessage) {
+        global.top.postMessage(msg, "*");
+      }
+    } catch (e) {}
+  }
+
+  var _pullInFlight = false;
+  function _syncMeshNodesFromPy() {
+    if (_pullInFlight || typeof fetch !== "function") return;
+    _pullInFlight = true;
+    fetch(_apiPrefix() + "/api/sim-state", { method: "GET", cache: "no-store" })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (st) {
+        _pullInFlight = false;
+        if (!st || !st.mesh || !Array.isArray(st.mesh.nodes)) return;
+        var prevJson = JSON.stringify(MESH.nodes || []);
+        var nextJson = JSON.stringify(st.mesh.nodes);
+        if (prevJson !== nextJson) {
+          MESH.nodes = st.mesh.nodes;
+          if (global.oldpath === "wlanMesh" && typeof global.meshTopo_show === "function") {
+            try {
+              global.meshTopo_show({ result: [0, meshTopology()] });
+            } catch (_) {}
+          }
+        }
+      })
+      .catch(function () { _pullInFlight = false; });
+  }
 
   /* ----- HAM TIEN ICH ----- */
   function uptimeSec() { return Math.floor((Date.now() - BOOT_TIME) / 1000); }
@@ -129,26 +234,103 @@
     return CLIENTS.filter(function (c) { return c.online; }).length;
   }
 
-  // Cay topology mesh (chi co controller)
+  // Cay topology mesh
   function meshTopology() {
     var clientsArr = CLIENTS.map(function (c) {
       return { mac: c.mac, ipv4: c.ipv4, hostname: c.hostname, ifname: c.ifname, medium: c.medium };
     });
-    var topo = {
-      "topology information": [
-        {
-          role: 1, mac: DEV.mac, ipv4: LAN.ipaddr, medium: "ethernet",
-          ETH_CLIENT: clientsArr.filter(function (c) { return c.medium === "ethernet"; }),
-          RADIO: RADIOS.map(function (r) {
-            return {
-              ifname: r.ifname,
-              VAP: [{ RADIO_CLIENT: clientsArr.filter(function (c) { return c.ifname === r.ifname; }) }]
-            };
-          })
+    var topoList = [
+      {
+        role: String(MESH.role || "").toLowerCase() === "agent" ? 2 : 1, mac: DEV.mac, ipv4: LAN.ipaddr, medium: "ethernet",
+        child_devices: Array.isArray(MESH.nodes) ? MESH.nodes : [],
+        ETH_CLIENT: clientsArr.filter(function (c) { return c.medium === "ethernet"; }),
+        RADIO: RADIOS.map(function (r) {
+          return {
+            ifname: r.ifname,
+            VAP: [{ RADIO_CLIENT: clientsArr.filter(function (c) { return c.ifname === r.ifname; }) }]
+          };
+        })
+      }
+    ];
+    if (Array.isArray(MESH.nodes)) {
+      MESH.nodes.forEach(function (node) {
+        if (node && (String(node.role || "").toLowerCase() === "agent" || node.role == 2)) {
+          var isWifi = (node.backhaul || "").toLowerCase().indexOf("wi-fi") !== -1 || (node.backhaul || "").toLowerCase().indexOf("wifi") !== -1;
+          topoList.push({
+            role: 2,
+            mac: (node.mac || "5C:1A:6F:C3:A2:61").toUpperCase(),
+            ipv4: node.ip || node.lanIp || "192.168.1.200",
+            uplinkmac: DEV.mac,
+            medium: isWifi ? "wifi" : "ethernet",
+            model: node.model || "AP-AX3000CV2",
+            hostname: node.name || "AP-AX3000CV2",
+            ETH_CLIENT: [],
+            RADIO: []
+          });
         }
-      ]
+      });
+    }
+    var topo = {
+      "topology information": topoList
     };
     return { TopologyInfo: JSON.stringify(topo) };
+  }
+
+  function _applyWanSave(a, isAdd) {
+    if (!a || typeof a !== "object") return { result: "ok", status: 0, code: 0 };
+    var netType = String(a.networktype || a.proto || "pppoe").toLowerCase();
+    var rawPwd = (a.pppoepwd !== undefined) ? a.pppoepwd : a.uPsd;
+    var clearPwd = (rawPwd !== undefined) ? _decryptAesField(String(rawPwd)) : undefined;
+    var target = WAN[0];
+    if (!target) {
+      target = { index: 1 };
+      WAN.unshift(target);
+    } else if (!isAdd && a.index !== undefined) {
+      var matched = WAN.filter(function (w) { return w.index == a.index; })[0];
+      if (matched) target = matched;
+    }
+    target.enable = (typeof a.enable !== "undefined") ? a.enable : 1;
+    target.proto = netType;
+    target.networktype = netType;
+    target.connType = netType;
+    target.v4_type = netType;
+    target.v4_status = "up";
+    target.connected = true;
+    if (typeof a.servicelist !== "undefined") target.servicelist = a.servicelist;
+    if (typeof a.vlanmode !== "undefined") target.vlanmode = a.vlanmode;
+    if (typeof a.vlanid !== "undefined") {
+      target.vlanid = a.vlanid;
+      target.vlan = a.vlanid;
+    }
+    if (typeof a.mtu !== "undefined") target.mtu = a.mtu;
+    if (typeof a.natenable !== "undefined") {
+      target.natenable = a.natenable;
+      target.nat = a.natenable;
+    }
+    if (a.pppoename !== undefined) {
+      target.pppoename = String(a.pppoename);
+      target.userName = String(a.pppoename);
+      target.username = String(a.pppoename);
+    }
+    if (clearPwd !== undefined) {
+      target.pppoepwd = String(clearPwd);
+      target.uPsd = String(clearPwd);
+      target.password = String(clearPwd);
+    }
+    if (netType === "pppoe") {
+      target.GUIname = "INTERNET_R_VID" + (target.vlanid || 0);
+    }
+    if (target !== WAN[0] && WAN[0] && netType === "pppoe") {
+      WAN[0].proto = "pppoe";
+      WAN[0].networktype = "pppoe";
+      WAN[0].connType = "pppoe";
+      WAN[0].pppoename = target.pppoename;
+      WAN[0].pppoepwd = target.pppoepwd;
+      WAN[0].userName = target.userName;
+      WAN[0].uPsd = target.uPsd;
+    }
+    _persistPyState("wancfg");
+    return { result: "ok", status: 0, code: 0 };
   }
 
   /* ----- BO DINH TUYEN UBUS: khoa = "doi_tuong.method" ----- */
@@ -183,6 +365,17 @@
     "gwweb.netstatus.getNetStatus": function () { return { status: WAN[0].connected ? 1 : 0 }; },
     "gwweb.wancfg.status": function () { return { wan: WAN }; },
     "gwweb.wancfg.getWanCfg": function () { return { wan: WAN }; },
+    "gwweb.wancfg.add_WanConnection_encrypt": function (a) { return _applyWanSave(a, true); },
+    "gwweb.wancfg.add_WanConnection": function (a) { return _applyWanSave(a, true); },
+    "gwweb.wancfg.setWanCfg_encrypt": function (a) { return _applyWanSave(a, false); },
+    "gwweb.wancfg.setWanCfg": function (a) { return _applyWanSave(a, false); },
+    "gwweb.wancfg.del_WanConnection": function (a) {
+      if (a && a.index !== undefined && WAN.length > 1) {
+        WAN = WAN.filter(function (w) { return w.index != a.index; });
+      }
+      _persistPyState("wancfg");
+      return { result: "ok", status: 0, code: 0 };
+    },
     "gwweb.wancfg.internet_status": function () {
       var st = WAN[0].connected ? "up" : "down";
       return { status: st, v4status: st, v6status: st, ipaddr: WAN[0].ipaddr, index: WAN[0].index };
@@ -239,8 +432,11 @@
         if (a.netmask) LAN.netmask = a.netmask;
         if (a.dhcp_start) LAN.dhcp_start = a.dhcp_start;
         if (a.dhcp_end) LAN.dhcp_end = a.dhcp_end;
+        if (a.pridns || a.dns1) LAN.dns1 = a.pridns || a.dns1;
+        if (a.secdns || a.dns2) LAN.dns2 = a.secdns || a.dns2;
         if (typeof a.dhcp_enable !== "undefined") LAN.dhcp_enable = a.dhcp_enable;
       }
+      _persistPyState();
       return { result: "ok" };
     },
 
@@ -283,7 +479,10 @@
         if (a.startip) LAN.dhcp_start = a.startip;
         if (a.endip) LAN.dhcp_end = a.endip;
         if (a.leasetime) LAN.dhcp_lease = a.leasetime;
+        if (a.pridns) LAN.dns1 = a.pridns;
+        if (a.secdns) LAN.dns2 = a.secdns;
       }
+      _persistPyState();
       return { result: "ok" };
     },
 
@@ -317,7 +516,7 @@
             enable: i === 0 ? 1 : 0,
             ssid: i === 0 ? r.ssid : "",
             password: i === 0 ? r.password : "",
-            securityMode: i === 0 ? "WPA2-PSK/WPA3-SAE" : "Open System",
+            securityMode: i === 0 ? (r.security || "WPA2-PSK/WPA3-SAE") : "Open System",
             encrypt: "AESEncryption", hide: r.hidden, acCtrlEN: 0, maxClient: 32, wmm: 1
           };
         })
@@ -359,27 +558,28 @@
         if (r.bandwidth) RADIOS[idx].bandwidth = r.bandwidth;
         if (typeof r.channel !== "undefined") RADIOS[idx].channel = r.channel;
       }
+      _persistPyState();
       return { result: "ok" };
     },
     "rtweb.wifi.wlanBasicSet": function (a) {
-      if (a && a.bss && a.bss[0]) {
-        var b = a.bss[0];
-        var is5G = (b.index === 15);
+      var bssList = (a && Array.isArray(a.bss)) ? a.bss : (a && a.bss ? [a.bss] : []);
+      bssList.forEach(function (b) {
+        if (!b) return;
+        var is5G = (b.band === "5G" || b.index === 15);
         var idx = is5G ? 1 : 0;
         if (b.ssid !== undefined) {
           RADIOS[idx].ssid = b.ssid;
-          if (idx === 0) {
-            RADIOS[1].ssid = b.ssid; // mirror to 5G
-          }
         }
         if (b.hide !== undefined) RADIOS[idx].hidden = b.hide;
-      }
+      });
+      _persistPyState();
       return { result: "ok" };
     },
     "rtweb.wifi.wlanBasicSet_encrypt": function (a) {
-      if (a && a.bss && a.bss[0]) {
-        var b = a.bss[0];
-        var is5G = (b.index === 15);
+      var bssList = (a && Array.isArray(a.bss)) ? a.bss : (a && a.bss ? [a.bss] : []);
+      bssList.forEach(function (b) {
+        if (!b) return;
+        var is5G = (b.band === "5G" || b.index === 15);
         var idx = is5G ? 1 : 0;
         
         var clearPassword = b.password;
@@ -403,23 +603,15 @@
 
         if (b.ssid !== undefined) {
           RADIOS[idx].ssid = b.ssid;
-          if (idx === 0) {
-            RADIOS[1].ssid = b.ssid; // mirror to 5G
-          }
         }
         if (clearPassword !== undefined) {
           RADIOS[idx].password = clearPassword;
-          if (idx === 0) {
-            RADIOS[1].password = clearPassword; // mirror to 5G
-          }
         }
         if (b.securityMode !== undefined) {
           RADIOS[idx].security = b.securityMode;
-          if (idx === 0) {
-            RADIOS[1].security = b.securityMode; // mirror to 5G
-          }
         }
-      }
+      });
+      _persistPyState();
       return { result: "ok" };
     },
     "rtweb.wifi.reload": function () { return { result: "ok" }; },
@@ -437,10 +629,45 @@
       return { eventlog: { action_reboot: "Power on", last_reboot: "Power on" } };
     },
 
-    "rtweb.mesh.MeshTopyGet": function () { return meshTopology(); },
-    "rtweb.mesh.getMeshCfg": function () { return { enable: 1, role: "controller" }; },
-    // Trang WLAN Mesh + get_wlan_info doc: enable, role (so), meshroleexchange
-    "rtweb.mesh.wlanMeshGet": function () { return { enable: 1, role: 1, meshroleexchange: 0, staDevices: [] }; },
+    "rtweb.mesh.MeshTopyGet": function () {
+      _syncMeshNodesFromPy();
+      return meshTopology();
+    },
+    "rtweb.mesh.getMeshCfg": function () { return { enable: MESH.enable, role: MESH.role || "controller" }; },
+    "rtweb.mesh.wlanMeshGet": function () {
+      _syncMeshNodesFromPy();
+      var roleLower = String(MESH.role || "").toLowerCase();
+      var isAuto = (MESH.meshroleexchange === 0 || roleLower === "auto") && !MESH.saved;
+      var roleNum = roleLower === "agent" ? 2 : 1;
+      return {
+        enable: MESH.enable ? 1 : 0,
+        role: roleNum,
+        meshroleexchange: isAuto ? 0 : 1,
+        rssi: MESH.rssi || -70,
+        staDevices: Array.isArray(MESH.nodes) ? MESH.nodes : []
+      };
+    },
+    "rtweb.mesh.wlanMeshSet": function (a) {
+      if (a && typeof a === "object") {
+        if (typeof a.enable !== "undefined") MESH.enable = a.enable ? 1 : 0;
+        if (a.meshroleexchange === 0) {
+          MESH.role = "Auto";
+          MESH.meshroleexchange = 0;
+        } else if (a.role == 2) {
+          MESH.role = "Agent";
+          MESH.meshroleexchange = 1;
+        } else if (a.role == 1) {
+          MESH.role = "Controller";
+          MESH.meshroleexchange = 1;
+        }
+        if (typeof a.rssi_threshhold !== "undefined" && !isNaN(a.rssi_threshhold)) {
+          MESH.rssi = a.rssi_threshhold;
+        }
+        MESH.saved = true;
+      }
+      _persistPyState("wlanMesh");
+      return { result: "ok", status: 0, code: 0 };
+    },
 
     // --- WAN Info: VPN + thong tin PON (che do Router: PON rong) ---
     "gwweb.vpn.info": function () { return { vpninfo: [] }; },

@@ -75,14 +75,14 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'return u;}}'
         f'function notifySave(url){{'
         f'try{{var msg={{type:"fpt_mesh_fw_saved",nodeId:N,simId:S,url:String(url||""),ts:Date.now()}};'
-        f'if(window.top&&window.top!==window)window.top.postMessage(msg,window.location.origin);'
-        f'else if(window.parent&&window.parent!==window)window.parent.postMessage(msg,window.location.origin);'
-        f'}}catch(_e){{}}}}'
+        f'var w=window,d=0;while(w&&w.parent&&w.parent!==w&&d<8){{w=w.parent;d++;try{{w.postMessage(msg,window.location.origin);}}catch(_p){{}}}}}}catch(_e){{}}}}'
+
+
         f'function isCfgWrite(method,url,bodyStr){{'
         f'var m=String(method||"GET").toUpperCase(),u=String(url||""),b=String(bodyStr||"");'
         f'if(m!=="POST"&&m!=="PUT"&&m!=="PATCH")return false;'
         f'if(/login|logout|session_status/i.test(u))return false;'
-        f'if(/\\/ubus/i.test(u)){{if(!b)return false;return /(?:lan_set|wifi_set|wifiadv_set|wan_set|\\.set"|commit|apply|save)/i.test(b);}}'
+        f'if(/\\/ubus/i.test(u)){{if(!b)return false;return /(?:lan_set|wifi_set|wifiadv_set|wan_set|portfwd_set|dmz_set|upnpd_set|firewall_set|dhcp_reservation_set|parentctrl_set|websitefilter_set|\\.set"|"network\\.wireless\\.easymesh"\\s*,\\s*"set"|"data_repo\\.cigext"\\s*,\\s*"set"|commit|apply|save)/i.test(b);}}'
         f'return /_type=menuData|_type=hiddenData|\\/cgi-bin\\/|\\/api\\/|GponForm|\\.cgi|sim-state|live-sync/i.test(u);}}'
         f'if(window.fetch){{var _of=window.fetch;window.fetch=function(input,init){{'
         f'var u=(typeof input==="string")?input:(input&&input.url)||"";var ru=rw(u);'
@@ -115,6 +115,8 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'var m=(f.getAttribute("method")||"GET").toUpperCase();'
         f'if(m==="POST"&&!/login|wlogin/i.test(act||location.pathname))setTimeout(function(){{notifySave(act||location.pathname);}},350);'
         f'}},true);'
+        f'if(window.HTMLFormElement&&HTMLFormElement.prototype&&!HTMLFormElement.prototype.__fptSubHook){{var _ofs=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.__fptSubHook=1;HTMLFormElement.prototype.submit=function(){{try{{var a=this.getAttribute("action");if(a&&a[0]==="/")this.setAttribute("action",rw(a));}}catch(_s){{}}return _ofs.apply(this,arguments);}};}}'
+        f'if(location.search&&location.search.indexOf("save_success=1")!==-1){{notifySave(location.pathname+location.search);if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){{notifySave(location.pathname+location.search);}});}}'
         f'}})();</script>'
     )
     return script.encode('utf-8')
@@ -123,6 +125,15 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
 def _inject_mesh_node_shim(html_bytes: bytes, node_id: str, sim_id: str) -> bytes:
     if not html_bytes or b'data-fpt-mesh-node="1"' in html_bytes:
         return html_bytes
+    sim_b = sim_id.encode('ascii')
+    nid_b = node_id.encode('ascii')
+    prefix_b = b'/mesh-node/' + nid_b + b'/' + sim_b + b'/'
+    # Keep all HTML frame/link/form/JS references under /mesh-node/<node_id>/<sim_id>/
+    html_bytes = re.sub(
+        rb'(?<!/mesh-node/' + re.escape(nid_b) + rb')/' + re.escape(sim_b) + rb'/',
+        prefix_b,
+        html_bytes,
+    )
     shim = _build_mesh_node_shim(node_id, sim_id)
     lower = html_bytes.lower()
     m_head = re.search(br'<head(?:\s[^>]*)?>', lower)
@@ -1012,6 +1023,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 # Ho tro khi referer chua ten simulator trong query hoac duong dan long nhau
                 if ('/' + sim_id + '/') in referer or ('/' + sim_id + '?') in referer or referer.endswith('/' + sim_id):
                     return sim_id
+            if ref_path == '/webfig' or ref_path.startswith('/webfig/'):
+                return 'sim_mikrotik_hexs'
 
         # 2b. Ưu tiên AP AX3000S khi cookie/Referer đang trỏ tới sim_ax3000s_ap
         # trước các fallback cứng của sim_ax3000c (/ubus) và sim_ax3000s (/luci-static/*)
@@ -1077,6 +1090,16 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             or path in ('/sim/backend-ext.js', '/sim/net-mock.js')
         ):
             return 'sim_ax3000s'
+
+        # Fallback an toan cho tai nguyen doc nhat cua MikroTik hEX S (/webfig, /jsproxy, logo/winbox assets)
+        if (
+            path == '/webfig'
+            or path.startswith('/webfig/')
+            or path == '/jsproxy'
+            or path.startswith('/jsproxy/')
+            or path in ('/winbox.png', '/license.png', '/mikrotik_logo.png', '/progress.gif')
+        ):
+            return 'sim_mikrotik_hexs'
 
         # 3. Kiểm tra Cookie (Fallback an toàn nhất)
         cookie = self.headers.get('Cookie', '')
@@ -1349,6 +1372,12 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         cookie = self.headers.get('Cookie', '')
         client_ip = self._trusted_client_ip()
         is_local = client_ip in ('127.0.0.1', '::1', 'localhost', '')
+        referer = self.headers.get('Referer', '')
+        is_portal_lesson = bool(
+            (self.headers.get('X-Mesh-Portal-Lab') or '').strip()
+            or ('embed=1' in referer)
+            or ('embed=1' in self.path)
+        )
 
         # If a session cookie is present, check with PHP session endpoint
         if cookie:
@@ -1371,12 +1400,14 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     user = data.get('user')
                     if user:
                         role = str(user.get('role') or '').upper()
-                        return role == 'DEV'
+                        return True if is_portal_lesson else (role == 'DEV')
             except Exception:
                 pass
             finally:
                 if conn is not None:
                     conn.close()
+            if is_portal_lesson and is_local and not is_prod:
+                return True
             return False
 
         # If no cookie provided, allow local developer / automated test runners when not in production
@@ -1433,12 +1464,26 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 from urllib.parse import parse_qs
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 scenario = (q.get('scenario', [''])[0] or '').strip()
-                st = mesh_zte_engine.evaluate_grading(scenario_key=scenario, session_id=base_ktv_id)
+                lab_id = (q.get('lab_id', [''])[0] or q.get('lab', [''])[0] or '').strip()
+                g_mode = (q.get('grading_mode', [''])[0] or '').strip()
+                st = mesh_zte_engine.evaluate_grading(
+                    scenario_key=scenario,
+                    session_id=base_ktv_id,
+                    lab_id=lab_id or None,
+                    grading_mode=g_mode or None,
+                )
             elif action == 'missions':
                 from urllib.parse import parse_qs
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 scenario = (q.get('scenario', [''])[0] or '').strip()
-                st = mesh_zte_engine.get_missions(scenario_key=scenario, session_id=base_ktv_id)
+                lab_id = (q.get('lab_id', [''])[0] or q.get('lab', [''])[0] or '').strip()
+                g_mode = (q.get('grading_mode', [''])[0] or '').strip()
+                st = mesh_zte_engine.get_missions(
+                    scenario_key=scenario,
+                    session_id=base_ktv_id,
+                    lab_id=lab_id or None,
+                    grading_mode=g_mode or None,
+                )
             elif action == 'ports':
                 st = {"ont_ports": mesh_zte_engine.ONT_PORTS, "ap_ports": mesh_zte_engine.AP_PORTS}
             else:
@@ -1517,6 +1562,15 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 if adapter_sync is not None and isinstance(st, dict):
                     st = dict(st)
                     st['adapter_sync'] = adapter_sync
+                    try:
+                        st['grading_4step'] = mesh_zte_engine.evaluate_mesh_4step_grading(
+                            scenario_key=(data.get('scenario') or '').strip() or None,
+                            session_id=base_ktv_id,
+                            workspace={'nodes': data.get('nodes') or [], 'links': data.get('links') or []},
+                            lab_id=(data.get('lab_id') or '').strip() or None,
+                        )
+                    except Exception:
+                        pass
             elif action == 'reset':
                 ws_reset = mesh_sync_adapter.reset_workspace(base_ktv_id, extra_nodes=data.get('nodes') if isinstance(data, dict) else None)
                 st = mesh_zte_engine.reset_lab()
@@ -1525,12 +1579,28 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     st['workspace_reset'] = ws_reset
             elif action == 'grade':
                 scenario = (data.get('scenario') or '').strip()
+                lab_id = (data.get('lab_id') or data.get('lab') or '').strip()
+                g_mode = (data.get('grading_mode') or '').strip()
                 ws_data = data.get('workspace')
-                st = mesh_zte_engine.evaluate_grading(scenario_key=scenario, session_id=base_ktv_id, workspace=ws_data)
+                st = mesh_zte_engine.evaluate_grading(
+                    scenario_key=scenario,
+                    session_id=base_ktv_id,
+                    workspace=ws_data,
+                    lab_id=lab_id or None,
+                    grading_mode=g_mode or None,
+                )
             elif action == 'missions':
                 scenario = (data.get('scenario') or '').strip()
+                lab_id = (data.get('lab_id') or data.get('lab') or '').strip()
+                g_mode = (data.get('grading_mode') or '').strip()
                 ws_data = data.get('workspace')
-                st = mesh_zte_engine.get_missions(scenario_key=scenario, session_id=base_ktv_id, workspace=ws_data)
+                st = mesh_zte_engine.get_missions(
+                    scenario_key=scenario,
+                    session_id=base_ktv_id,
+                    workspace=ws_data,
+                    lab_id=lab_id or None,
+                    grading_mode=g_mode or None,
+                )
             elif action == 'ping':
                 target = data.get('target', '192.168.1.1')
                 st = mesh_zte_engine.run_ping(target)
@@ -1860,6 +1930,15 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     self.send_error(501, 'Unsupported method')
                     return
                 res = handler_method()
+                if active_node_id and method == 'POST' and sim_id == 'sim_ax3000hv2' and 'reset' not in self.path.lower():
+                    try:
+                        _hv2_st = mod.get_client_state(self._ktv_id)
+                        if isinstance(_hv2_st, dict):
+                            _hv2_st['_webgui_touched'] = True
+                            if 'mesh_basic_setting' in self.path.lower() or 'mesh_basic_setting' in (self.headers.get('Referer') or '').lower():
+                                _hv2_st['_mesh_setting_saved'] = True
+                    except Exception:
+                        pass
                 if capturing_html and capture_buf is not None:
                     self.wfile = real_wfile
                     raw_html = capture_buf.getvalue()
