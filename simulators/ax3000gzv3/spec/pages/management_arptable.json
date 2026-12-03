@@ -1,0 +1,12 @@
+{
+  "route": "admin/management/diag/arpTable",
+  "title": "Management > Diagnostics > ARP Table",
+  "views": ["management/arpTable"],
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "network.interface", "method": "dump"},
+    {"object": "file", "method": "exec", "command": "/sbin/ip", "params": ["-4", "neigh", "show"]}
+  ],
+  "sync_from": ["admin/localnetwork/lan/dhcpv4_status (lan subnet matching br-lan)"]
+}

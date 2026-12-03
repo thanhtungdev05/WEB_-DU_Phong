@@ -1,0 +1,13 @@
+{
+  "route": "admin/internet/poninformation/pon_sn",
+  "title": "Internet > PON Information > SN",
+  "views": ["internet/pon_sn"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_pon_get_sn_web"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_pon_get_pwd_web"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_pon_set_pwd_web", "payload": {"data": [{"asciiSn": "str", "asciiPwd": "str"}]}}
+  ],
+  "sync_notes": "Keeps asciiSn readonly and updates asciiPwd in webagent_pon_get_pwd_web inside config.json; HAR verified ret_code=0."
+}

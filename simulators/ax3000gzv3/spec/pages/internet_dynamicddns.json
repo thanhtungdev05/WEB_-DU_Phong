@@ -1,0 +1,11 @@
+{
+  "route": "admin/internet/ddns/dynamicDDNS",
+  "title": "Internet > DDNS > dynamic DDNS report",
+  "views": ["internet/dynamicDDNS"],
+  "mode": "read_synced",
+  "level": 4,
+  "requests": [
+    {"object": "luci.ddns", "method": "get_services_status"}
+  ],
+  "sync_notes": "Reflects live uci.ddns.myddns_ipv4 enabled state in get_services_status (Stopped when disabled, Verify/Disconnected in offline simulator when enabled)."
+}

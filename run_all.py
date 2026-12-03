@@ -13,6 +13,7 @@ import posixpath
 import re
 import signal
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -210,6 +211,7 @@ _SIM_SPECS = {
     'sim_ac1000z': ('ac1000z', 'simulators.ac1000z.src.server', 'RouterHandler'),
     'sim_ax1800gz': ('ax1800gz', 'simulators.ax1800gz.src.server', 'ZteF6600Handler'),
     'sim_ax3000s_ap': ('ax3000s_ap', 'simulators.ax3000s_ap.src.server', 'AX3000SHandler'),
+    'sim_ax3000gzv3': ('ax3000gzv3', 'simulators.ax3000gzv3.src.server', 'F6201BHandler'),
 }
 _SIM_ALIAS_TO_ID = {spec[0]: sim_id for sim_id, spec in _SIM_SPECS.items()}
 _SIM_IMPORT_LOCK = threading.RLock()
@@ -1013,8 +1015,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 if ('/' + sim_id + '/') in referer or ('/' + sim_id + '?') in referer or referer.endswith('/' + sim_id):
                     return sim_id
 
-        # 2b. Ưu tiên AP AX3000S khi cookie/Referer đang trỏ tới sim_ax3000s_ap
-        # trước các fallback cứng của sim_ax3000c (/ubus) và sim_ax3000s (/luci-static/*)
+        # 2b. Ưu tiên các simulator LuCI + /ubus dùng chung prefix path (AP AX3000S, ONT AX3000GZV3)
+        # khi cookie/Referer đang trỏ tới chúng, trước các fallback cứng của sim_ax3000c (/ubus) và sim_ax3000s (/luci-static/*)
         _cookie_hdr = self.headers.get('Cookie', '')
         _cookie_sim = None
         if _cookie_hdr:
@@ -1022,19 +1024,18 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             if _cm:
                 _cookie_sim = _cm.group(1)
         _referer_hdr = self.headers.get('Referer', '')
-        if (
-            _cookie_sim == 'sim_ax3000s_ap'
-            or '/sim_ax3000s_ap/' in _referer_hdr
-            or _referer_hdr.rstrip('/').endswith('/sim_ax3000s_ap')
-        ) and not is_portal_path(path):
-            if (
-                path == '/ubus'
-                or path.startswith('/luci-static/')
-                or path.startswith('/cgi-bin/luci')
-                or path.startswith('/cgi-bin/cgi-')
-                or path.startswith('/__sim/')
-            ):
-                return 'sim_ax3000s_ap'
+        if not is_portal_path(path) and (
+            path in ('/ubus', '/ubus/')
+            or path.startswith(('/ubus/', '/luci-static/', '/cgi-bin/luci', '/cgi-bin/cgi-', '/__sim/'))
+        ):
+            for _luci_ubus_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3'):
+                if (
+                    f'/{_luci_ubus_sim}/' in _referer_hdr
+                    or _referer_hdr.rstrip('/').endswith(f'/{_luci_ubus_sim}')
+                ):
+                    return _luci_ubus_sim
+            if _cookie_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3'):
+                return _cookie_sim
 
         # 3. Ngoại lệ cho AX3000CV2 (fw 0.5.3) khi không có Referer hoặc Referer trỏ tới sim_ax3000c:
         # 1. Các asset tĩnh Vue Webpack (/js/, /css/, /fonts/, /img/, /views/, /icons/, /i18n/, /logo-fpt.ico)
@@ -2147,6 +2148,16 @@ def start_php_api():
 
     # Tu dong dong PHP mo coi cua lan chay truoc (neu co)
     kill_orphan_php()
+
+    # Xoa file cache catalog tam (TTL 6h) de dong bo ngay khi khoi dong lai
+    catalog_cache_dir = os.path.join(tempfile.gettempdir(), 'ftc-catalog-cache')
+    for cache_name in ('learning_catalog.json', 'active_labs.json'):
+        cache_path = os.path.join(catalog_cache_dir, cache_name)
+        if os.path.isfile(cache_path):
+            try:
+                os.remove(cache_path)
+            except OSError:
+                pass
 
     # Doi cho cong that su gia phong sau taskkill (bat dong bo)
     if not wait_port_free(API_PORT):

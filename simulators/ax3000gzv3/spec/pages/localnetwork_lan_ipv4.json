@@ -1,0 +1,29 @@
+{
+  "route": "admin/localnetwork/lan/dhcpv4_status",
+  "title": "Local Network > LAN > IPv4",
+  "views": [
+    "localnetwork/dhcpv4_status",
+    "localnetwork/dhcp",
+    "localnetwork/dhcpbinding"
+  ],
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "luci-rpc", "method": "getDHCPLeases", "family": 4},
+    {"object": "luci-rpc", "method": "getHostHints"},
+    {"object": "uci", "method": "get", "config": "dhcp"},
+    {"object": "uci", "method": "get", "config": "network"},
+    {"object": "uci", "method": "set", "config": "dhcp"},
+    {"object": "uci", "method": "set", "config": "network"},
+    {"object": "uci", "method": "add", "config": "dhcp", "type": "host"},
+    {"object": "uci", "method": "delete", "config": "dhcp"},
+    {"object": "uci", "method": "apply"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_br_dhcp_enable_set", "note": "Secondary call without reject:true after uci.save()"}
+  ],
+  "sync_to": [
+    "network.interface.dump (lan ipv4-address)",
+    "exec_ip4_route (br-lan subnet)",
+    "admin/localnetwork/Routing/routingStatus",
+    "admin/localnetwork/lan/dhcpv6_status (shared dhcp.host)"
+  ]
+}

@@ -1,0 +1,295 @@
+{
+  "values": {
+    "FwDefaults": {
+      ".anonymous": false,
+      ".type": "defaults",
+      ".name": "FwDefaults",
+      ".index": 0,
+      "syn_flood": "1",
+      "input": "REJECT",
+      "output": "ACCEPT",
+      "forward": "REJECT",
+      "drop_invalid": "1"
+    },
+    "cfg02dc81": {
+      ".anonymous": true,
+      ".type": "zone",
+      ".name": "cfg02dc81",
+      ".index": 1,
+      "name": "lan",
+      "network": [
+        "lan"
+      ],
+      "input": "ACCEPT",
+      "output": "ACCEPT",
+      "forward": "ACCEPT"
+    },
+    "wanzone": {
+      ".anonymous": false,
+      ".type": "zone",
+      ".name": "wanzone",
+      ".index": 2,
+      "name": "wan",
+      "network": [
+        "wan",
+        "wan6"
+      ],
+      "input": "REJECT",
+      "output": "ACCEPT",
+      "forward": "REJECT",
+      "masq": "1",
+      "mtu_fix": "1"
+    },
+    "cfg04ad58": {
+      ".anonymous": true,
+      ".type": "forwarding",
+      ".name": "cfg04ad58",
+      ".index": 3,
+      "src": "lan",
+      "dest": "wan"
+    },
+    "cfg0592bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0592bd",
+      ".index": 4,
+      "name": "Block-ICMP-Timestamp",
+      "custom_chain": "fwinput",
+      "proto": "icmp",
+      "icmp_type": "timestamp-request",
+      "target": "DROP"
+    },
+    "cfg0692bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0692bd",
+      ".index": 5,
+      "name": "Block-Link-Local-Forward",
+      "src": "lan",
+      "dest": "wan",
+      "dest_ip": "169.254.0.0/16",
+      "target": "DROP",
+      "family": "ipv4",
+      "proto": "all"
+    },
+    "cfg0792bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0792bd",
+      ".index": 6,
+      "name": "Allow-DHCP-Renew",
+      "src": "wan",
+      "proto": "udp",
+      "dest_port": "68",
+      "target": "ACCEPT",
+      "family": "ipv4"
+    },
+    "WanPing": {
+      ".anonymous": false,
+      ".type": "rule",
+      ".name": "WanPing",
+      ".index": 7,
+      "name": "fwlevel_Middle",
+      "src": "wan",
+      "proto": "icmp",
+      "icmp_type": "echo-request",
+      "family": "ipv4",
+      "target": "ACCEPT",
+      "enabled": "1"
+    },
+    "cfg0992bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0992bd",
+      ".index": 8,
+      "name": "Allow-IGMP",
+      "src": "wan",
+      "custom_chain": "input",
+      "proto": "igmp",
+      "family": "ipv4",
+      "target": "ACCEPT"
+    },
+    "cfg0a92bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0a92bd",
+      ".index": 9,
+      "name": "Allow-DHCPv6",
+      "src": "wan",
+      "proto": "udp",
+      "dest_port": "546",
+      "family": "ipv6",
+      "target": "ACCEPT"
+    },
+    "cfg0b92bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0b92bd",
+      ".index": 10,
+      "name": "Allow-MLD",
+      "src": "wan",
+      "proto": "icmp",
+      "src_ip": "fe80::/10",
+      "icmp_type": [
+        "130/0",
+        "131/0",
+        "132/0",
+        "143/0"
+      ],
+      "family": "ipv6",
+      "target": "ACCEPT"
+    },
+    "cfg0c92bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0c92bd",
+      ".index": 11,
+      "name": "Allow-ICMPv6-Input",
+      "src": "wan",
+      "proto": "icmp",
+      "icmp_type": [
+        "echo-request",
+        "echo-reply",
+        "destination-unreachable",
+        "packet-too-big",
+        "time-exceeded",
+        "bad-header",
+        "unknown-header-type",
+        "router-solicitation",
+        "neighbour-solicitation",
+        "router-advertisement",
+        "neighbour-advertisement"
+      ],
+      "limit": "1000/sec",
+      "family": "ipv6",
+      "target": "ACCEPT"
+    },
+    "cfg0d92bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0d92bd",
+      ".index": 12,
+      "name": "Allow-ICMPv6-Forward",
+      "src": "wan",
+      "dest": "*",
+      "proto": "icmp",
+      "icmp_type": [
+        "echo-request",
+        "echo-reply",
+        "destination-unreachable",
+        "packet-too-big",
+        "time-exceeded",
+        "bad-header",
+        "unknown-header-type"
+      ],
+      "limit": "1000/sec",
+      "family": "ipv6",
+      "target": "ACCEPT"
+    },
+    "cfg0e92bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0e92bd",
+      ".index": 13,
+      "name": "Allow-IPSec-ESP",
+      "src": "wan",
+      "dest": "lan",
+      "proto": "esp",
+      "target": "ACCEPT"
+    },
+    "cfg0f92bd": {
+      ".anonymous": true,
+      ".type": "rule",
+      ".name": "cfg0f92bd",
+      ".index": 14,
+      "name": "Allow-ISAKMP",
+      "src": "wan",
+      "dest": "lan",
+      "dest_port": "500",
+      "proto": "udp",
+      "target": "ACCEPT"
+    },
+    "dmzwan": {
+      ".anonymous": false,
+      ".type": "redirect",
+      ".name": "dmzwan",
+      ".index": 15,
+      "name": "DMZ-Redirect",
+      "src": "wan",
+      "dest": "lan",
+      "target": "ACCEPT",
+      "enabled": "0"
+    },
+    "HTTP": {
+      ".anonymous": false,
+      ".type": "redirect",
+      ".name": "HTTP",
+      ".index": 16,
+      "name": "HTTP",
+      "src": "wan",
+      "src_dport": "80",
+      "dest_port": "80",
+      "proto": "tcp"
+    },
+    "HTTPS": {
+      ".anonymous": false,
+      ".type": "redirect",
+      ".name": "HTTPS",
+      ".index": 17,
+      "name": "HTTPS",
+      "src": "wan",
+      "src_dport": "443",
+      "dest_port": "443",
+      "proto": "tcp"
+    },
+    "TELNET": {
+      ".anonymous": false,
+      ".type": "redirect",
+      ".name": "TELNET",
+      ".index": 18,
+      "name": "TELNET",
+      "src": "wan",
+      "src_dport": "23",
+      "dest_port": "23",
+      "proto": "tcp"
+    },
+    "FTP": {
+      ".anonymous": false,
+      ".type": "redirect",
+      ".name": "FTP",
+      ".index": 19,
+      "name": "FTP",
+      "src": "wan",
+      "src_dport": "21",
+      "dest_port": "21",
+      "proto": "tcp"
+    },
+    "uhttp_remote": {
+      ".anonymous": false,
+      ".type": "rule",
+      ".name": "uhttp_remote",
+      ".index": 20,
+      "proto": "tcp",
+      "custom_chain": "fwports",
+      "target": "ACCEPT",
+      "enabled": "0",
+      "dest_port": "58455"
+    },
+    "WLAN2": {
+      ".anonymous": false,
+      ".type": "rule",
+      ".name": "WLAN2",
+      ".index": 21,
+      "enable": "1",
+      "wlanx": "wlan2"
+    },
+    "WLAN7": {
+      ".anonymous": false,
+      ".type": "rule",
+      ".name": "WLAN7",
+      ".index": 22,
+      "enable": "1",
+      "wlanx": "wlan7"
+    }
+  }
+}

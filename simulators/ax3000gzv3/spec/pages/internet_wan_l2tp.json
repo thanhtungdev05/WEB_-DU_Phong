@@ -1,0 +1,25 @@
+{
+  "route": "admin/internet/wan/l2tp",
+  "title": "Internet > WAN > L2TP",
+  "view": "internet/l2tp",
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "network"},
+    {"object": "uci", "method": "add", "config": "network", "type": "interface", "name": "vpn_l2tp"},
+    {"object": "uci", "method": "set", "config": "network", "section": "vpn_l2tp"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "fields": [
+    {"option": "_name", "label": "Connection Name", "uci": "network.vpn_l2tp._name", "type": "Value", "datatype": "maxlength(21)"},
+    {"option": "disabled", "label": "L2TP Connection", "uci": "network.vpn_l2tp.disabled", "type": "radio", "values": {"0": "On", "1": "Off"}, "default": "0"},
+    {"option": "defaultroute", "label": "WAN Connection", "uci": "network.vpn_l2tp.defaultroute", "type": "ListValue", "values": {"wan": "WAN"}},
+    {"option": "server", "label": "L2TP Server", "uci": "network.vpn_l2tp.server", "type": "Value", "datatype": "or(ip4addr, ip6addr)"},
+    {"option": "username", "label": "Username", "uci": "network.vpn_l2tp.username", "type": "Value", "datatype": "maxlength(64)"},
+    {"option": "password", "label": "Password", "uci": "network.vpn_l2tp.password", "type": "Value(password)", "datatype": "maxlength(64)", "validate": "ASCII only"},
+    {"option": "pppd_options", "label": "Authentication Type", "uci": "network.vpn_l2tp.pppd_options", "type": "ListValue", "values": {"auto": "Auto (-> 'require-pap require-chap')", "require-pap": "PAP", "require-chap": "CHAP"}},
+    {"option": "proto", "uci": "network.vpn_l2tp.proto", "written_on_save": "l2tp"}
+  ],
+  "sync_to": ["admin/internet/status/l2tpstatus"],
+  "sync_notes": "Saving creates/updates network.vpn_l2tp in UCI and syncs 'vpn_l2tp' interface entry into network.interface.dump."
+}

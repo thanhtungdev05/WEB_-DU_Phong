@@ -1,0 +1,16 @@
+{
+  "route": "admin/internet/status/NAT",
+  "title": "Internet > Status > NAT entries/conntracks",
+  "view": "internet/natEntries",
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "file", "method": "read", "path": "/proc/sys/net/netfilter/nf_conntrack_max"},
+    {"object": "file", "method": "read", "path": "/proc/sys/net/netfilter/nf_conntrack_count"}
+  ],
+  "fields": [
+    {"label": "max_number", "source": "file.read('/proc/sys/net/netfilter/nf_conntrack_max') -> 16384"},
+    {"label": "used_number", "source": "file.read('/proc/sys/net/netfilter/nf_conntrack_count') -> 41"}
+  ],
+  "sync_notes": "Read-only netfilter conntrack counters backed by captured reference/api/file_nf_conntrack_*.json in KHO."
+}

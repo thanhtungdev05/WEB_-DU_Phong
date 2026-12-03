@@ -1,0 +1,3 @@
+{
+  "data": "{\"data\":[{\"InstID\":\"DEV.LOOP.ETH1\",\"PortName\":\"DEV.ETH.IF1\",\"PortLoopbackEnable\":0,\"PortAlarmEnable\":1,\"PortDisLoopedEnable\":1},{\"InstID\":\"DEV.LOOP.ETH2\",\"PortName\":\"DEV.ETH.IF2\",\"PortLoopbackEnable\":0,\"PortAlarmEnable\":1,\"PortDisLoopedEnable\":1},{\"InstID\":\"DEV.LOOP.ETH3\",\"PortName\":\"DEV.ETH.IF3\",\"PortLoopbackEnable\":0,\"PortAlarmEnable\":1,\"PortDisLoopedEnable\":1},{\"InstID\":\"DEV.LOOP.ETH4\",\"PortName\":\"DEV.ETH.IF4\",\"PortLoopbackEnable\":0,\"PortAlarmEnable\":1,\"PortDisLoopedEnable\":1}]}"
+}

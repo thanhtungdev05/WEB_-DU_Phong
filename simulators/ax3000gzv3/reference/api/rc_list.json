@@ -1,0 +1,175 @@
+{
+  "syslog-ng": {
+    "start": 12,
+    "enabled": true,
+    "running": true
+  },
+  "wpad": {
+    "start": 19,
+    "stop": 21,
+    "enabled": true,
+    "running": true
+  },
+  "sysntpd": {
+    "start": 98,
+    "enabled": true,
+    "running": true
+  },
+  "uhttpd": {
+    "start": 50,
+    "enabled": true,
+    "running": true
+  },
+  "done": {
+    "start": 95,
+    "enabled": true
+  },
+  "urandom_seed": {
+    "start": 99,
+    "enabled": true,
+    "running": false
+  },
+  "dropbear": {
+    "enabled": false
+  },
+  "umount": {
+    "stop": 90,
+    "enabled": false
+  },
+  "miniupnpd": {
+    "start": 94,
+    "stop": 15,
+    "enabled": true,
+    "running": true
+  },
+  "ezmesh": {
+    "enabled": false
+  },
+  "vsftpd": {
+    "enabled": false,
+    "running": false
+  },
+  "dnsmasq": {
+    "start": 19,
+    "enabled": true,
+    "running": true
+  },
+  "openssl": {
+    "start": 13,
+    "enabled": true
+  },
+  "network": {
+    "start": 20,
+    "stop": 90,
+    "enabled": true,
+    "running": true
+  },
+  "firewall": {
+    "start": 19,
+    "enabled": true,
+    "running": false
+  },
+  "packet_steering": {
+    "start": 25,
+    "enabled": true,
+    "running": false
+  },
+  "gpio_switch": {
+    "start": 94,
+    "stop": 10,
+    "enabled": true,
+    "running": false
+  },
+  "cron": {
+    "start": 50,
+    "enabled": true,
+    "running": true
+  },
+  "rpcd": {
+    "start": 12,
+    "enabled": true,
+    "running": true
+  },
+  "xl2tpd": {
+    "start": 60,
+    "enabled": true,
+    "running": true
+  },
+  "led": {
+    "start": 96,
+    "enabled": true
+  },
+  "fpt_agent": {
+    "start": 99,
+    "stop": 15,
+    "enabled": true,
+    "running": true
+  },
+  "regioncode": {
+    "enabled": false
+  },
+  "lxc-auto": {
+    "start": 99,
+    "stop": 0,
+    "enabled": true
+  },
+  "sysfixtime": {
+    "start": 0,
+    "stop": 90,
+    "enabled": true
+  },
+  "avahi-daemon": {
+    "start": 61,
+    "enabled": true,
+    "running": false
+  },
+  "easycwmpd": {
+    "enabled": false
+  },
+  "dbus": {
+    "start": 60,
+    "enabled": true,
+    "running": true
+  },
+  "odhcpd": {
+    "start": 35,
+    "stop": 85,
+    "enabled": true,
+    "running": true
+  },
+  "reboot_timer": {
+    "enabled": false
+  },
+  "system": {
+    "start": 10,
+    "enabled": true,
+    "running": false
+  },
+  "ddns": {
+    "start": 95,
+    "stop": 10,
+    "enabled": true
+  },
+  "wsdd2": {
+    "start": 99,
+    "enabled": true,
+    "running": false
+  },
+  "ucitrack": {
+    "start": 80,
+    "enabled": true,
+    "running": false
+  },
+  "boot": {
+    "start": 10,
+    "stop": 90,
+    "enabled": true
+  },
+  "sysctl": {
+    "start": 11,
+    "enabled": true
+  },
+  "wifictl": {
+    "enabled": false
+  }
+}

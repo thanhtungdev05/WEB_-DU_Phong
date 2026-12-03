@@ -1,0 +1,15 @@
+{
+  "route": "admin/management/diag/lookbackdetec",
+  "title": "Management > Diagnostics > Loopback Detection",
+  "views": ["management/loopbasiconf", "management/switchcontrol"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_loopback_get_global_conf"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_loopback_set_global_conf", "payload": {"DMac": "str", "Ethertype": "int", "Sendinterval": "int", "RenewTime": "int", "CheckInterval": "int"}},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_switch_get_lan_port_conf"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_loopback_get_port_conf"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_loopback_set_port_conf", "payload": [{"InstID": "DEV.LOOP.ETH1..4", "PortName": "DEV.ETH.IF1..4", "PortLoopbackEnable": "0|1", "PortAlarmEnable": "0|1", "PortDisLoopedEnable": "0|1"}]}
+  ],
+  "sync_notes": "Global settings save ints and DMac; per-port switchcontrol accepts JSON array of string flags ('0'/'1') and stores integer 0/1 flags for strict '=== 1' UI comparison; HAR verified ret_code=0."
+}

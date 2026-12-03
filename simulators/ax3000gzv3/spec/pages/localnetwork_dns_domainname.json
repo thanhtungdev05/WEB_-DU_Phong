@@ -1,0 +1,15 @@
+{
+  "route": "admin/localnetwork/dns/domainame",
+  "title": "Local Network > DNS > Domain Name",
+  "views": ["localnetwork/dns_domainname"],
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "dhcp"},
+    {"object": "uci", "method": "set", "config": "dhcp"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "fields": [
+    {"option": "domain", "label": "Domain Name", "uci": "dhcp.@dnsmasq[0].domain", "default": "lan"}
+  ]
+}

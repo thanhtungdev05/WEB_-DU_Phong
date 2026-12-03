@@ -1,0 +1,24 @@
+{
+  "route": "admin/internet/wan/dslite",
+  "title": "Internet > WAN > DSLite",
+  "view": "internet/dslite",
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "network"},
+    {"object": "uci", "method": "add", "config": "network", "type": "interface", "name": "dslite"},
+    {"object": "uci", "method": "set", "config": "network", "section": "dslite"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "fields": [
+    {"option": "defaultroute", "label": "Enable", "uci": "network.dslite.defaultroute", "type": "radio", "values": {"1": "On", "0": "Off"}, "default": "1"},
+    {"option": "_name", "label": "Connection Name", "uci": "network.dslite._name", "type": "Value", "datatype": "maxlength(10)"},
+    {"option": "tunlink", "label": "WAN Connection", "uci": "network.dslite.tunlink", "type": "ListValue", "values": {"wan6": "WAN"}},
+    {"option": "ipaddress", "label": "Interface IPV4 Address", "type": "Value(readonly)", "default": "192.0.0.2"},
+    {"option": "peeraddr", "label": "AFTR", "uci": "network.dslite.peeraddr", "type": "Value", "datatype": "maxlength(256)", "validate": "ASCII only"},
+    {"option": "proto", "uci": "network.dslite.proto", "written_on_save": "dslite"},
+    {"option": "depends", "uci": "network.dslite.depends", "written_on_save": "wan6"}
+  ],
+  "sync_to": ["admin/internet/status/dslitestatus"],
+  "sync_notes": "Saving creates/updates network.dslite in UCI and syncs 'dslite' interface entry into network.interface.dump."
+}

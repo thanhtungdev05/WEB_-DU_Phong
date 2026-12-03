@@ -24,6 +24,7 @@
     window.DEVICE_ONT_BE6500C,
     window.DEVICE_MIKROTIK_HEXS,
     window.DEVICE_AX3000S_AP,
+    window.DEVICE_AX3000GZV3,
   ].filter(Boolean);
 
   // Mapping thiết bị chạy cùng cổng (cần server riêng)

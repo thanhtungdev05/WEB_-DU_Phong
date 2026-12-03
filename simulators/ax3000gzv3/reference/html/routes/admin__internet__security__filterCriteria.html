@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" >
+	<head>
+		<meta charset="utf-8">
+		<title>F6201B</title>
+			<script>
+				var mediaQuery = window.matchMedia('(prefers-color-scheme: dark)'),
+				    rootElement = document.querySelector(':root'),
+				    setDarkMode = function(match) { rootElement.setAttribute('data-darkmode', match.matches) };
+
+				mediaQuery.addEventListener('change', setDarkMode);
+				setDarkMode(mediaQuery);
+			</script>
+		<meta name="viewport" content="initial-scale=1.0">
+		<link rel="stylesheet" href="/luci-static/bootstrap/cascade.css?v=25.254.11810~37b771f">
+		<link rel="stylesheet" media="only screen and (max-device-width: 854px)" href="/luci-static/bootstrap/mobile.css?v=25.254.11810~37b771f" />
+		<link rel="icon" href="/luci-static/bootstrap/favicon.ico" sizes="48x48">
+		
+		<script src="/cgi-bin/luci/admin/translations/en"></script>
+		<script src="/luci-static/resources/cbi.js?v=25.254.11810~37b771f"></script>
+	</head>
+
+	<body class="lang_en " data-page="admin-internet-security-filterCriteria">
+		<header>
+			<div id="banner">
+				<div id="logo_fpt" class="logo_fpt clickable"></div>
+
+			</div>
+			<div id="mainNavigator">
+				<div id="mn_first"></div>
+				<div id="mn_li">
+					<ul class="nav" id="topmenu" style="display:none"></ul>
+					<div id="indicators" class="pull-right"></div>
+				</div>
+				<div id="mn_last"></div>
+			</div>
+		</header>
+
+		<div id="maincontent" class="container">
+
+
+			<noscript>
+				<div class="alert-message warning">
+					<h4>JavaScript required!</h4>
+					<p>You must enable JavaScript in your browser or LuCI will not work properly.</p>
+				</div>
+			</noscript>
+
+			<div id="tabmenu" style="display:none"></div>
+<script src="/luci-static/resources/luci.js?v=25.364.40505~f2cf351"></script>
+<script src="/luci-static/resources/jsencrypt.min.js?v=25.364.40505~f2cf351"></script>
+<script src="/luci-static/resources/crypto-js.min.js?v=25.364.40505~f2cf351"></script>
+<script>
+	L = new LuCI({ "media": "\/luci-static\/bootstrap", "resource": "\/luci-static\/resources", "scriptname": "\/cgi-bin\/luci", "pathinfo": "\/admin\/internet\/security\/filterCriteria", "documentroot": "\/www", "requestpath": [ "admin", "internet", "security", "filterCriteria" ], "dispatchpath": [ "admin", "internet", "security", "filterCriteria" ], "pollinterval": 5, "ubuspath": "\/ubus\/", "sessionid": "452e9e1480aeb99f834e118c7375b3ec", "token": "fda98aa22b1cf77c373dca0b07d5625d", "nodespec": { "satisfied": true, "action": { "type": "view", "path": [ "internet\/ipfilter", "internet\/macfilter", "internet\/urlfilter" ] }, "order": 2, "title": "Filter Criteria" }, "apply_rollback": 90, "apply_holdoff": 4, "apply_timeout": 5, "apply_display": 1.5, "rollback_token": null });
+</script>
+
+<div id="view">
+    <script>
+        const str = '[ "internet/ipfilter", "internet/macfilter", "internet/urlfilter" ]';
+        const matches = str.match(/"([^"]+)"/g); 
+        var values = [];
+        if (matches) {
+            values = matches.map(match => match.slice(1, -1)); 
+        }
+
+        L.require('ui').then(async function(ui) {
+            // 顺序加载视图
+            if(values.length > 0){
+                for (const viewId of values) {
+                    await ui.instantiateView(viewId); // 关键：等待每个视图完成加载
+                }
+            } else {
+                await ui.instantiateView('[ "internet/ipfilter", "internet/macfilter", "internet/urlfilter" ]');
+            }
+        });
+    </script>
+</div>
+
+
+
+		</div>
+		<footer>
+			
+			<ul class="breadcrumb pull-right" id="modemenu" style="display:none"></ul>
+		</footer>
+		<script>L.require('menu-bootstrap')</script>
+	</body>
+</html>
+
+<!-- Lua compatibility mode active: no -->

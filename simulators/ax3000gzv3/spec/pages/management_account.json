@@ -1,0 +1,16 @@
+{
+  "route": "admin/management/account",
+  "title": "Management > Account Management",
+  "views": ["management/password", "management/idletimeout"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "setPassword", "params": ["username", "password"], "response": {"result": true}},
+    {"object": "uci", "method": "get", "config": "luci"},
+    {"object": "uci", "method": "get", "config": "uhttpd"},
+    {"object": "uci", "method": "set", "config": "luci", "section": "sauth", "option": "sessiontime"},
+    {"object": "uci", "method": "set", "config": "uhttpd", "section": "remote", "option": "timeout"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "sync_notes": "luci.setPassword updates KHO auth.admin and persists to config.json; luci.sauth.sessiontime controls session idle timeout."
+}

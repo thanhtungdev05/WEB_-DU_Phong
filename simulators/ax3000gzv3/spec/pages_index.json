@@ -1,0 +1,420 @@
+[
+  {
+    "route": "admin/home",
+    "title": "Home",
+    "views": [
+      "home/home"
+    ]
+  },
+  {
+    "route": "admin/topology",
+    "title": "Topology",
+    "views": [
+      "topology/topo_v2"
+    ]
+  },
+  {
+    "route": "admin/internet/status/poninform",
+    "title": "Internet > Status > PON Inform",
+    "views": [
+      "internet/poninform"
+    ]
+  },
+  {
+    "route": "admin/internet/status/internetstatus",
+    "title": "Internet > Status > WAN",
+    "views": [
+      "internet/internetstatus"
+    ]
+  },
+  {
+    "route": "admin/internet/status/dslitestatus",
+    "title": "Internet > Status > DSLite",
+    "views": [
+      "internet/dsliteStatus"
+    ]
+  },
+  {
+    "route": "admin/internet/status/l2tpstatus",
+    "title": "Internet > Status > L2TP",
+    "views": [
+      "internet/l2tpstatus"
+    ]
+  },
+  {
+    "route": "admin/internet/status/NAT",
+    "title": "Internet > Status > NAT entries/conntracks",
+    "views": [
+      "internet/natEntries"
+    ]
+  },
+  {
+    "route": "admin/internet/wan/interface",
+    "title": "Internet > WAN > WAN",
+    "views": [
+      "internet/interface"
+    ]
+  },
+  {
+    "route": "admin/internet/wan/dslite",
+    "title": "Internet > WAN > DSLite",
+    "views": [
+      "internet/dslite"
+    ]
+  },
+  {
+    "route": "admin/internet/wan/l2tp",
+    "title": "Internet > WAN > L2TP",
+    "views": [
+      "internet/l2tp"
+    ]
+  },
+  {
+    "route": "admin/internet/security/firewall",
+    "title": "Internet > Security > Firewall",
+    "views": [
+      "internet/firewall",
+      "internet/antidos"
+    ]
+  },
+  {
+    "route": "admin/internet/security/filterCriteria",
+    "title": "Internet > Security > Filter Criteria",
+    "views": [
+      "internet/ipfilter",
+      "internet/macfilter",
+      "internet/urlfilter"
+    ]
+  },
+  {
+    "route": "admin/internet/security/ALG",
+    "title": "Internet > Security > ALG",
+    "views": [
+      "internet/alg"
+    ]
+  },
+  {
+    "route": "admin/internet/security/DMZ",
+    "title": "Internet > Security > DMZ",
+    "views": [
+      "internet/dmz"
+    ]
+  },
+  {
+    "route": "admin/internet/security/forwards",
+    "title": "Internet > Security > Port Forwards",
+    "views": [
+      "internet/forwards"
+    ]
+  },
+  {
+    "route": "admin/internet/security/service",
+    "title": "Internet > Security > Local Service Control",
+    "views": [
+      "internet/servicecontrol"
+    ]
+  },
+  {
+    "route": "admin/internet/security/remoteservice",
+    "title": "Internet > Security > Remote Service Port Control - IPv4",
+    "views": [
+      "internet/remoteservice"
+    ]
+  },
+  {
+    "route": "admin/internet/rateLimit/limit",
+    "title": "Internet > IP Rate Limit > Rate Limit",
+    "views": [
+      "internet/ratelimit"
+    ]
+  },
+  {
+    "route": "admin/internet/rateLimit/ipLimit",
+    "title": "Internet > IP Rate Limit > IP Rate Limit",
+    "views": [
+      "internet/ipratelimit"
+    ]
+  },
+  {
+    "route": "admin/internet/parentCtrl",
+    "title": "Internet > Parental Controls",
+    "views": [
+      "internet/parentctrl"
+    ]
+  },
+  {
+    "route": "admin/internet/ddns/ddns",
+    "title": "Internet > DDNS > DDNS",
+    "views": [
+      "internet/ddns"
+    ]
+  },
+  {
+    "route": "admin/internet/ddns/dynamicDDNS",
+    "title": "Internet > DDNS > dynamic DDNS report",
+    "views": [
+      "internet/dynamicDDNS"
+    ]
+  },
+  {
+    "route": "admin/internet/sntp",
+    "title": "Internet > SNTP",
+    "views": [
+      "internet/sntp"
+    ]
+  },
+  {
+    "route": "admin/internet/poninformation/pon_loid",
+    "title": "Internet > PON Information > LOID",
+    "views": [
+      "internet/pon_loid"
+    ]
+  },
+  {
+    "route": "admin/internet/poninformation/pon_sn",
+    "title": "Internet > PON Information > SN",
+    "views": [
+      "internet/pon_sn"
+    ]
+  },
+  {
+    "route": "admin/internet/multicast/multicastwifi",
+    "title": "Internet > Multicast > Multicast On Wi-Fi",
+    "views": [
+      "internet/multicast_wifi"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/status",
+    "title": "Local Network > Status",
+    "views": [
+      "localnetwork/lanInfo",
+      "localnetwork/lanClient",
+      "localnetwork/wlanstatus",
+      "localnetwork/wlanclientstatus"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/lan/dhcpv4_status",
+    "title": "Local Network > LAN > IPv4",
+    "views": [
+      "localnetwork/dhcpv4_status",
+      "localnetwork/dhcp",
+      "localnetwork/dhcpbinding"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/lan/dhcpv6_status",
+    "title": "Local Network > LAN > IPv6",
+    "views": [
+      "localnetwork/dhcpv6_status",
+      "localnetwork/lanv6addr",
+      "localnetwork/raservice",
+      "localnetwork/dhcpV6"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/Routing/routingStatus",
+    "title": "Local Network > Routing > Routing",
+    "views": [
+      "localnetwork/routeStatus"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/Routing/routingRule",
+    "title": "Local Network > Routing > Routing Rule",
+    "views": [
+      "localnetwork/routes"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/WLAN/WLANbasic",
+    "title": "Local Network > WLAN > WLAN Basic",
+    "views": [
+      "localnetwork/basiceEnable",
+      "localnetwork/wlanbasicadconf",
+      "localnetwork/wlanssid"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/WLAN/WLANAdvanced",
+    "title": "Local Network > WLAN > WLAN Advanced",
+    "views": [
+      "localnetwork/accessControlMode",
+      "localnetwork/accessControlCfg"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/WLAN/wps",
+    "title": "Local Network > WLAN > WPS",
+    "views": [
+      "localnetwork/wps"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/WLAN/StaWiFi",
+    "title": "Local Network > WLAN > Surrouding WiFi",
+    "views": [
+      "localnetwork/scanWiFi24g",
+      "localnetwork/scanWiFi5g"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/WLAN/mesh",
+    "title": "Local Network > WLAN > Mesh Wi-Fi",
+    "views": [
+      "localnetwork/mesh"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/WLAN/BandSteering",
+    "title": "Local Network > WLAN > BandSteering",
+    "views": [
+      "localnetwork/bandSteering"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/upnp/upnpcpp",
+    "title": "Local Network > UPnP > UPnP",
+    "views": [
+      "localnetwork/upnpCPP"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/upnp/upnpportmap",
+    "title": "Local Network > UPnP > UPnP Port Mapping",
+    "views": [
+      "localnetwork/upnpportmap"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/dns/domainame",
+    "title": "Local Network > DNS > Domain Name",
+    "views": [
+      "localnetwork/dns_domainname"
+    ]
+  },
+  {
+    "route": "admin/localnetwork/dns/hostname",
+    "title": "Local Network > DNS > Host Name",
+    "views": [
+      "localnetwork/dns_hostname"
+    ]
+  },
+  {
+    "route": "admin/management/deviceinfo",
+    "title": "Management > Status",
+    "views": [
+      "management/deviceinfo"
+    ]
+  },
+  {
+    "route": "admin/management/system/flash",
+    "title": "Management > System Management > Software Upgrade",
+    "views": [
+      "management/flash"
+    ]
+  },
+  {
+    "route": "admin/management/system/reboot",
+    "title": "Management > System Management > Reboot",
+    "views": [
+      "management/reboot"
+    ]
+  },
+  {
+    "route": "admin/management/system/schedulereboot",
+    "title": "Management > System Management > Schedule Reboot",
+    "views": [
+      "management/schedulereboot"
+    ]
+  },
+  {
+    "route": "admin/management/system/reset",
+    "title": "Management > System Management > Factory Reset",
+    "views": [
+      "management/reset"
+    ]
+  },
+  {
+    "route": "admin/management/system/backuprestore",
+    "title": "Management > System Management > User Configuration",
+    "views": [
+      "management/backup_restore"
+    ]
+  },
+  {
+    "route": "admin/management/account",
+    "title": "Management > Account Management",
+    "views": [
+      "management/password",
+      "management/idletimeout"
+    ]
+  },
+  {
+    "route": "admin/management/log",
+    "title": "Management > Log Management",
+    "views": [
+      "management/syslog",
+      "management/securitylog",
+      "management/fptlog"
+    ]
+  },
+  {
+    "route": "admin/management/diag/diagnostics",
+    "title": "Management > Diagnostics > Diagnostics",
+    "views": [
+      "management/diagnostics"
+    ]
+  },
+  {
+    "route": "admin/management/diag/mirror",
+    "title": "Management > Diagnostics > Mirror Configuration",
+    "views": [
+      "management/mirrorconf"
+    ]
+  },
+  {
+    "route": "admin/management/diag/lookbackdetec",
+    "title": "Management > Diagnostics > Loopback Detection",
+    "views": [
+      "management/loopbasiconf",
+      "management/switchcontrol"
+    ]
+  },
+  {
+    "route": "admin/management/diag/arpTable",
+    "title": "Management > Diagnostics > ARP Table",
+    "views": [
+      "management/arpTable"
+    ]
+  },
+  {
+    "route": "admin/management/diag/macTable",
+    "title": "Management > Diagnostics > MAC Table",
+    "views": [
+      "management/macTable"
+    ]
+  },
+  {
+    "route": "admin/management/diag/hardwarediag",
+    "title": "Management > Diagnostics > Hardware Diagnosis",
+    "views": [
+      "management/hardwarediag"
+    ]
+  },
+  {
+    "route": "admin/management/diag/OneKeyCollect",
+    "title": "Management > Diagnostics > OneKeyCollect Diagnosis",
+    "views": [
+      "management/OneKeyCollect"
+    ]
+  },
+  {
+    "route": "admin/management/downloadpdf",
+    "title": "Management > Download User Guide",
+    "views": [
+      "management/downloadpdf"
+    ]
+  }
+]
