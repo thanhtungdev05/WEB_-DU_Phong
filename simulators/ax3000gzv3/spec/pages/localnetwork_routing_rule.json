@@ -1,0 +1,23 @@
+{
+  "route": "admin/localnetwork/Routing/routingRule",
+  "title": "Local Network > Routing > Routing Rule",
+  "views": ["localnetwork/routes"],
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "luci-rpc", "method": "getNetworkDevices"},
+    {"object": "file", "method": "read", "path": "/etc/iproute2/rt_tables"},
+    {"object": "uci", "method": "get", "config": "network"},
+    {"object": "uci", "method": "add", "config": "network", "type": "route|route6"},
+    {"object": "uci", "method": "set", "config": "network"},
+    {"object": "uci", "method": "delete", "config": "network"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "fields": [
+    {"section_type": "route|route6", "option": "interface", "values": ["lan", "wan"]},
+    {"section_type": "route|route6", "option": "target", "datatype": "ip4addr|ip6addr"},
+    {"section_type": "route|route6", "option": "gateway", "datatype": "ip4addr('nomask')|ip6addr('nomask')"},
+    {"section_type": "route|route6", "option": "netmask", "datatype": "ipmask4|ipmask6"}
+  ],
+  "sync_to": ["admin/localnetwork/Routing/routingStatus"]
+}

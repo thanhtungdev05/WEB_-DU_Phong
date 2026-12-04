@@ -1,0 +1,12 @@
+{
+  "route": "admin/localnetwork/WLAN/wps",
+  "title": "Local Network > WLAN > WPS",
+  "views": ["localnetwork/wps"],
+  "mode": "read_write_usecmapi",
+  "level": 4,
+  "har_verified": true,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_wps"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_wps"}
+  ]
+}

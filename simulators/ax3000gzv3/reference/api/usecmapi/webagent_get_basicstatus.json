@@ -1,0 +1,3 @@
+{
+  "data": "{\n\t\"data\":\t[{\n\t\t\t\"Channel\":\t8,\n\t\t\t\"RadioEnabled\":\ttrue,\n\t\t\t\"X_ZTE-COM_OperatingFrequencyBand\":\t\"2.4GHz\"\n\t\t}, {\n\t\t\t\"Channel\":\t112,\n\t\t\t\"RadioEnabled\":\ttrue,\n\t\t\t\"X_ZTE-COM_OperatingFrequencyBand\":\t\"5GHz\"\n\t\t}]\n}"
+}

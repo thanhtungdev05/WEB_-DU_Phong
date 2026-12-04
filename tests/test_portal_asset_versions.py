@@ -70,6 +70,19 @@ class PortalAssetVersionTests(unittest.TestCase):
         self.assertLess(first_lesson, last_lesson)
         self.assertLess(last_lesson, data)
 
+    def test_ax3000gzv3_dependency_order_is_stable(self):
+        common = self.portal.index("devices/ax3000gzv3/tooltips/common_login.js")
+        last_tooltip = self.portal.index("devices/ax3000gzv3/tooltips/bai6.js")
+        utils = self.portal.index("devices/ax3000gzv3/utils.js")
+        first_lesson = self.portal.index("devices/ax3000gzv3/lessons/bai1.js")
+        last_lesson = self.portal.index("devices/ax3000gzv3/lessons/bai6.js")
+        data = self.portal.index("devices/ax3000gzv3/data.js")
+        self.assertLess(common, last_tooltip)
+        self.assertLess(last_tooltip, utils)
+        self.assertLess(utils, first_lesson)
+        self.assertLess(first_lesson, last_lesson)
+        self.assertLess(last_lesson, data)
+
 
 class CatalogFingerprintTests(unittest.TestCase):
     """Catalog lấy từ PostgreSQL qua api/migrations/*.sql.

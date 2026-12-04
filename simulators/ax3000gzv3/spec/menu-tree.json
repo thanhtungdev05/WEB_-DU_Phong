@@ -1,0 +1,915 @@
+{
+  "route": "admin",
+  "title": "Administration",
+  "order": 10,
+  "satisfied": true,
+  "action": {
+    "type": "firstchild",
+    "recurse": true
+  },
+  "children": [
+    {
+      "route": "admin/home",
+      "title": "Home",
+      "order": 10,
+      "satisfied": true,
+      "action": {
+        "type": "view",
+        "path": "home/home",
+        "singleLevelMenu": "1"
+      },
+      "children": []
+    },
+    {
+      "route": "admin/topology",
+      "title": "Topology",
+      "order": 20,
+      "satisfied": true,
+      "action": {
+        "type": "view",
+        "path": "topology/topo_v2",
+        "singleLevelMenu": "1"
+      },
+      "children": []
+    },
+    {
+      "route": "admin/internet",
+      "title": "Internet",
+      "order": 60,
+      "satisfied": true,
+      "action": {
+        "type": "firstchild"
+      },
+      "children": [
+        {
+          "route": "admin/internet/status",
+          "title": "Status",
+          "order": 1,
+          "satisfied": true,
+          "action": {
+            "type": "alias",
+            "path": "admin/internet/status/poninform"
+          },
+          "children": [
+            {
+              "route": "admin/internet/status/poninform",
+              "title": "PON Inform",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/poninform"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/status/internetstatus",
+              "title": "WAN",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/internetstatus"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/status/dslitestatus",
+              "title": "DSLite",
+              "order": 3,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/dsliteStatus"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/status/l2tpstatus",
+              "title": "L2TP",
+              "order": 4,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/l2tpstatus"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/status/NAT",
+              "title": "NAT entries/conntracks",
+              "order": 20,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/natEntries"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/internet/wan",
+          "title": "WAN",
+          "order": 2,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "internet/interface"
+          },
+          "children": [
+            {
+              "route": "admin/internet/wan/interface",
+              "title": "WAN",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/interface"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/wan/dslite",
+              "title": "DSLite",
+              "order": 3,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/dslite"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/wan/l2tp",
+              "title": "L2TP",
+              "order": 4,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/l2tp"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/internet/security",
+          "title": "Security",
+          "order": 3,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": [
+              "internet/firewall",
+              "internet/antidos"
+            ]
+          },
+          "children": [
+            {
+              "route": "admin/internet/security/firewall",
+              "title": "Firewall",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "internet/firewall",
+                  "internet/antidos"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/security/filterCriteria",
+              "title": "Filter Criteria",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "internet/ipfilter",
+                  "internet/macfilter",
+                  "internet/urlfilter"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/security/ALG",
+              "title": "ALG",
+              "order": 5,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "internet/alg"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/security/DMZ",
+              "title": "DMZ",
+              "order": 6,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "internet/dmz"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/security/forwards",
+              "title": "Port Forwards",
+              "order": 7,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/forwards"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/security/service",
+              "title": "Local Service Control",
+              "order": 10,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/servicecontrol"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/security/remoteservice",
+              "title": "Remote Service Port Control - IPv4",
+              "order": 11,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/remoteservice"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/internet/rateLimit",
+          "title": "IP Rate Limit",
+          "order": 4,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "internet/ratelimit"
+          },
+          "children": [
+            {
+              "route": "admin/internet/rateLimit/limit",
+              "title": "Rate Limit",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/ratelimit"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/rateLimit/ipLimit",
+              "title": "IP Rate Limit",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/ipratelimit"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/internet/parentCtrl",
+          "title": "Parental Controls",
+          "order": 5,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "internet/parentctrl"
+          },
+          "children": []
+        },
+        {
+          "route": "admin/internet/ddns",
+          "title": "DDNS",
+          "order": 6,
+          "satisfied": true,
+          "action": {
+            "type": "alias",
+            "path": "admin/internet/ddns/ddns"
+          },
+          "children": [
+            {
+              "route": "admin/internet/ddns/ddns",
+              "title": "DDNS",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/ddns"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/ddns/dynamicDDNS",
+              "title": "dynamic DDNS report",
+              "order": 5,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/dynamicDDNS"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/internet/sntp",
+          "title": "SNTP",
+          "order": 7,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "internet/sntp"
+          },
+          "children": []
+        },
+        {
+          "route": "admin/internet/poninformation",
+          "title": "PON Information",
+          "order": 8,
+          "satisfied": true,
+          "action": {
+            "type": "alias",
+            "path": "admin/internet/poninformation/pon_loid"
+          },
+          "children": [
+            {
+              "route": "admin/internet/poninformation/pon_loid",
+              "title": "LOID",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/pon_loid"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/internet/poninformation/pon_sn",
+              "title": "SN",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/pon_sn"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/internet/multicast",
+          "title": "Multicast",
+          "order": 9,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "internet/multicast_wifi"
+          },
+          "children": [
+            {
+              "route": "admin/internet/multicast/multicastwifi",
+              "title": "Multicast On Wi-Fi",
+              "order": 10,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "internet/multicast_wifi"
+              },
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "admin/localnetwork",
+      "title": "Local Network",
+      "order": 70,
+      "satisfied": true,
+      "action": {
+        "type": "firstchild"
+      },
+      "children": [
+        {
+          "route": "admin/localnetwork/status",
+          "title": "Status",
+          "order": 1,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": [
+              "localnetwork/lanInfo",
+              "localnetwork/lanClient",
+              "localnetwork/wlanstatus",
+              "localnetwork/wlanclientstatus"
+            ]
+          },
+          "children": []
+        },
+        {
+          "route": "admin/localnetwork/lan",
+          "title": "LAN",
+          "order": 2,
+          "satisfied": true,
+          "action": {
+            "type": "alias",
+            "path": "admin/localnetwork/lan/dhcpv4_status"
+          },
+          "children": [
+            {
+              "route": "admin/localnetwork/lan/dhcpv4_status",
+              "title": "IPv4",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "localnetwork/dhcpv4_status",
+                  "localnetwork/dhcp",
+                  "localnetwork/dhcpbinding"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/lan/dhcpv6_status",
+              "title": "IPv6",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "localnetwork/dhcpv6_status",
+                  "localnetwork/lanv6addr",
+                  "localnetwork/raservice",
+                  "localnetwork/dhcpV6"
+                ]
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/localnetwork/Routing",
+          "title": "Routing",
+          "order": 3,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "localnetwork/routeStatus"
+          },
+          "children": [
+            {
+              "route": "admin/localnetwork/Routing/routingStatus",
+              "title": "Routing",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/routeStatus"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/Routing/routingRule",
+              "title": "Routing Rule",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/routes"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/localnetwork/WLAN",
+          "title": "WLAN",
+          "order": 4,
+          "satisfied": true,
+          "action": {
+            "type": "alias",
+            "path": "admin/localnetwork/WLAN/WLANbasic"
+          },
+          "children": [
+            {
+              "route": "admin/localnetwork/WLAN/WLANbasic",
+              "title": "WLAN Basic",
+              "order": 10,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "localnetwork/basiceEnable",
+                  "localnetwork/wlanbasicadconf",
+                  "localnetwork/wlanssid"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/WLAN/WLANAdvanced",
+              "title": "WLAN Advanced",
+              "order": 20,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "localnetwork/accessControlMode",
+                  "localnetwork/accessControlCfg"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/WLAN/wps",
+              "title": "WPS",
+              "order": 30,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/wps"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/WLAN/StaWiFi",
+              "title": "Surrouding WiFi",
+              "order": 35,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "localnetwork/scanWiFi24g",
+                  "localnetwork/scanWiFi5g"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/WLAN/mesh",
+              "title": "Mesh Wi-Fi",
+              "order": 40,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/mesh"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/WLAN/BandSteering",
+              "title": "BandSteering",
+              "order": 50,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/bandSteering"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/localnetwork/upnp",
+          "title": "UPnP",
+          "order": 6,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "localnetwork/upnpCPP"
+          },
+          "children": [
+            {
+              "route": "admin/localnetwork/upnp/upnpcpp",
+              "title": "UPnP",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/upnpCPP"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/upnp/upnpportmap",
+              "title": "UPnP Port Mapping",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/upnpportmap"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/localnetwork/dns",
+          "title": "DNS",
+          "order": 8,
+          "satisfied": true,
+          "action": {
+            "type": "alias",
+            "path": "admin/localnetwork/dns/domainame"
+          },
+          "children": [
+            {
+              "route": "admin/localnetwork/dns/domainame",
+              "title": "Domain Name",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/dns_domainname"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/localnetwork/dns/hostname",
+              "title": "Host Name",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "localnetwork/dns_hostname"
+              },
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "admin/vpn",
+      "title": "VPN",
+      "order": 70,
+      "satisfied": true,
+      "action": {
+        "type": "firstchild",
+        "recurse": true
+      },
+      "children": []
+    },
+    {
+      "route": "admin/management",
+      "title": "Management",
+      "order": 90,
+      "satisfied": true,
+      "action": {
+        "type": "firstchild"
+      },
+      "children": [
+        {
+          "route": "admin/management/deviceinfo",
+          "title": "Status",
+          "order": 1,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "management/deviceinfo"
+          },
+          "children": []
+        },
+        {
+          "route": "admin/management/system",
+          "title": "System Management",
+          "order": 2,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "management/flash"
+          },
+          "children": [
+            {
+              "route": "admin/management/system/flash",
+              "title": "Software Upgrade",
+              "order": 10,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/flash"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/system/reboot",
+              "title": "Reboot",
+              "order": 20,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/reboot"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/system/schedulereboot",
+              "title": "Schedule Reboot",
+              "order": 21,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/schedulereboot"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/system/reset",
+              "title": "Factory Reset",
+              "order": 30,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/reset"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/system/backuprestore",
+              "title": "User Configuration",
+              "order": 40,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/backup_restore"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/management/account",
+          "title": "Account Management",
+          "order": 3,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": [
+              "management/password",
+              "management/idletimeout"
+            ]
+          },
+          "children": []
+        },
+        {
+          "route": "admin/management/log",
+          "title": "Log Management",
+          "order": 4,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": [
+              "management/syslog",
+              "management/securitylog",
+              "management/fptlog"
+            ]
+          },
+          "children": []
+        },
+        {
+          "route": "admin/management/diag",
+          "title": "Diagnostics",
+          "order": 5,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": "management/diagnostics"
+          },
+          "children": [
+            {
+              "route": "admin/management/diag/diagnostics",
+              "title": "Diagnostics",
+              "order": 1,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/diagnostics"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/diag/mirror",
+              "title": "Mirror Configuration",
+              "order": 2,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/mirrorconf"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/diag/lookbackdetec",
+              "title": "Loopback Detection",
+              "order": 3,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": [
+                  "management/loopbasiconf",
+                  "management/switchcontrol"
+                ]
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/diag/arpTable",
+              "title": "ARP Table",
+              "order": 4,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/arpTable"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/diag/macTable",
+              "title": "MAC Table",
+              "order": 5,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/macTable"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/diag/hardwarediag",
+              "title": "Hardware Diagnosis",
+              "order": 6,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/hardwarediag"
+              },
+              "children": []
+            },
+            {
+              "route": "admin/management/diag/OneKeyCollect",
+              "title": "OneKeyCollect Diagnosis",
+              "order": 7,
+              "satisfied": true,
+              "action": {
+                "type": "view",
+                "path": "management/OneKeyCollect"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "route": "admin/management/downloadpdf",
+          "title": "Download User Guide",
+          "order": 10,
+          "satisfied": true,
+          "action": {
+            "type": "view",
+            "path": [
+              "management/downloadpdf"
+            ]
+          },
+          "children": []
+        }
+      ]
+    },
+    {
+      "route": "admin/logout",
+      "title": "Log out",
+      "order": 999,
+      "satisfied": true,
+      "action": {
+        "type": "function",
+        "module": "luci.controller.admin.index",
+        "function": "action_logout"
+      },
+      "children": []
+    }
+  ]
+}

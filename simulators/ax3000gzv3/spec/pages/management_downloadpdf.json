@@ -1,0 +1,10 @@
+{
+  "route": "admin/management/downloadpdf",
+  "title": "Management > Download User Guide",
+  "views": ["management/downloadpdf"],
+  "mode": "read_download",
+  "level": 4,
+  "requests": [
+    {"method": "POST", "path": "/cgi-bin/cgi-download", "params": {"path": "/var/AX3000GZV2_User_Manual.pdf", "filename": "AX3000GZV2-User-Manual.pdf"}}
+  ]
+}

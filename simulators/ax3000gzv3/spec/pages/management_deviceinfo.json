@@ -1,0 +1,12 @@
+{
+  "route": "admin/management/deviceinfo",
+  "title": "Management > Status",
+  "views": ["management/deviceinfo"],
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_devinfo"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_usage"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_uptime"}
+  ]
+}

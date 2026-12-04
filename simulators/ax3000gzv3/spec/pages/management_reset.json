@@ -1,0 +1,12 @@
+{
+  "route": "admin/management/system/reset",
+  "title": "Management > System Management > Factory Reset",
+  "views": ["management/reset"],
+  "mode": "read_safe_refusal",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "changes"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_factoryreset", "params": {}, "status": 8, "note": "Safe refusal in offline simulator"}
+  ],
+  "sync_notes": "Checks UCI changes and safely refuses webagent_set_factoryreset with ubus [8] without erasing config.json."
+}

@@ -1,0 +1,4 @@
+{
+  "code": 0,
+  "stdout": "0:\tfrom all lookup local \n32766:\tfrom all lookup main \n32767:\tfrom all lookup default \n"
+}

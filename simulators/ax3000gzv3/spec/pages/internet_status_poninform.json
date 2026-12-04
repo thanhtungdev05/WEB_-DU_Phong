@@ -1,0 +1,64 @@
+{
+  "route": "admin/internet/status/poninform",
+  "title": "Internet > Status > PON Inform",
+  "view": "internet/poninform",
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {
+      "object": "luci",
+      "method": "usecmapi",
+      "usecmapi_method": "webagent_optical_get_param",
+      "data": "{}"
+    },
+    {
+      "object": "luci",
+      "method": "usecmapi",
+      "usecmapi_method": "webagent_pon_get_operation_state",
+      "data": "{}"
+    },
+    {
+      "object": "luci",
+      "method": "usecmapi",
+      "usecmapi_method": "webagent_pon_get_los_info",
+      "data": "{}"
+    }
+  ],
+  "fields": [
+    {
+      "label": "ONU state",
+      "source": "webagent_pon_get_operation_state.operationState",
+      "mapping": {
+        "0": "Unknown State",
+        "1": "Initial State(o1)",
+        "2": "Standby State(o2)",
+        "3": "Serial Number State(o3)",
+        "4": "Ranging State(o4)",
+        "5": "Operation State(o5)",
+        "6": "POPUP State(o6)",
+        "7": "Emergency Stop State(o7)"
+      }
+    },
+    {
+      "label": "Optical Module Input Power(dBm)",
+      "source": "webagent_optical_get_param.rxPower / 10000.0 (if ponLosInfo === 0 else '--')"
+    },
+    {
+      "label": "Optical Module Output Power(dBm)",
+      "source": "webagent_optical_get_param.txPower / 10000.0 (if ponLosInfo === 0 else '--')"
+    },
+    {
+      "label": "Optical Module Supply Voltage(mV)",
+      "source": "webagent_optical_get_param.volt"
+    },
+    {
+      "label": "Optical Transmitter Bias Current(mA)",
+      "source": "webagent_optical_get_param.current / 1000.0"
+    },
+    {
+      "label": "Operating Temperature of the Optical Module(°C)",
+      "source": "webagent_optical_get_param.temp / 1000.0"
+    }
+  ],
+  "sync_notes": "Read-only optical transceiver telemetry backed by KHO usecmapi store."
+}

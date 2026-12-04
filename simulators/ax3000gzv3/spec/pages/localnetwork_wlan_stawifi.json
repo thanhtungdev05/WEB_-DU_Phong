@@ -1,0 +1,15 @@
+{
+  "route": "admin/localnetwork/WLAN/StaWiFi",
+  "title": "Local Network > WLAN > Surrouding WiFi",
+  "views": [
+    "localnetwork/scanWiFi24g",
+    "localnetwork/scanWiFi5g"
+  ],
+  "mode": "read_write_usecmapi",
+  "level": 4,
+  "har_verified": true,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_surroundingwifi"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_surroundingwifi"}
+  ]
+}

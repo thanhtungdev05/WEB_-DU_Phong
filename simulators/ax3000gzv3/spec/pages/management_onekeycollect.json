@@ -1,0 +1,15 @@
+{
+  "route": "admin/management/diag/OneKeyCollect",
+  "title": "Management > Diagnostics > OneKeyCollect Diagnosis",
+  "views": ["management/OneKeyCollect"],
+  "mode": "read_safe_refusal",
+  "level": 4,
+  "requests": [
+    {"object": "file", "method": "read", "path": "/var/run/capture.pid", "status": 4},
+    {"object": "file", "method": "stat", "path": "/var/OneKeyColectInfo.tar.gz", "status": 4},
+    {"object": "file", "method": "stat", "path": "/var/download/capture.tar.gz", "status": 4},
+    {"object": "file", "method": "exec", "command": "/etc/OneKeyCollectInfo.sh", "status": 8, "note": "Safe refusal in offline simulator"},
+    {"object": "file", "method": "exec", "command": "/usr/sbin/tcpdump_capture.sh", "status": 8, "note": "Safe refusal in offline simulator"}
+  ],
+  "sync_notes": "UI renders idle capture/collection state accurately from [4] probes; executing collection/tcpdump scripts safely returns ubus [8] Permission denied in offline simulator."
+}

@@ -666,6 +666,7 @@
     if (!deviceId) return false;
     const id = String(deviceId).trim().toLowerCase();
     return id === 'ax3000c' || id === 'ax3000hv2' || id === 'ax3000s' || id === 'ax3000s_ap' ||
+           id === 'ax3000gzv3' ||
            id === 'ont_be6500c' || id === 'be6500c' || id === 'be12000' || id === 'ax1800gz' ||
            id === 'vigor2927' || id === 'mikrotik_hexs' || id === 'ac1000cv2';
   }
@@ -1169,14 +1170,19 @@
                 }
               }
 
-              // AX3000GZ V2 / AC1000Z / AX3000S tải nhiều panel bằng AJAX. Đồng bộ dày ngay sau click để
-              // tooltip của bước kế tiếp xuất hiện trước khi KTV có thể thao tác tiếp.
+              // AX3000GZ V2 / AC1000Z / AX3000S / AX3000GZV3 tải panel/modal động sau khi trang load.
+              // Đồng bộ dày ngay sau click để xóa field trong modal và cập nhật tooltip kịp thời.
               const isAx3000gzV2 = currentDeviceId === 'ONT_ax3000gz_v2' || currentDeviceId === 'ax3000gz_v2' ||
                 currentDeviceId === 'ac1000z' || currentDeviceId === 'ONT_ac1000z' ||
                 currentDeviceId === 'ax3000s' || currentDeviceId === 'ONT_ax3000s';
-              if (isAx3000gzV2 && !doc._ftcGuideBurstSyncBound) {
+              const isAx3000gzV3 = currentDeviceId === 'ax3000gzv3';
+              if ((isAx3000gzV2 || isAx3000gzV3) && !doc._ftcGuideBurstSyncBound) {
                 doc._ftcGuideBurstSyncBound = true;
                 doc.addEventListener('click', function () {
+                  if (isAx3000gzV3) {
+                    setTimeout(clearLessonFields, 20);
+                    setTimeout(clearLessonFields, 150);
+                  }
                   if (currentMode !== 'guide') return;
                   if (doc._ftcGuideBurstSyncTimer) {
                     clearInterval(doc._ftcGuideBurstSyncTimer);
@@ -1184,6 +1190,7 @@
                   let refreshCount = 0;
                   setTimeout(applyGuidePopups, 0);
                   doc._ftcGuideBurstSyncTimer = setInterval(function () {
+                    if (isAx3000gzV3) clearLessonFields();
                     applyGuidePopups();
                     refreshCount += 1;
                     if (refreshCount >= 25) {
@@ -1552,6 +1559,19 @@
                           if (isAx3000sFamily) {
                             doc._ftcSaveRejected = false;
                             doc._ftcLastValidationError = '';
+                          } else if (isAx3000gzV3) {
+                            const modalScope = (el.closest && el.closest('.cbi-modal')) || doc.querySelector('#view') || doc;
+                            const invalidEl = modalScope && modalScope.querySelector ? modalScope.querySelector('input.cbi-input-invalid, select.cbi-input-invalid') : null;
+                            if (invalidEl) {
+                              doc._ftcSaveRejected = true;
+                              doc._ftcLastValidationError = 'Thông số nhập không hợp lệ theo kiểm tra của thiết bị.';
+                              doc._ftcIsSaved = false;
+                            } else {
+                              doc._ftcSaveRejected = false;
+                              doc._ftcLastValidationError = '';
+                              doc._ftcIsSaved = true;
+                              window._hasClickedSaveInGuide = true;
+                            }
                           } else if (isMkApplyOnly) {
                             window._ftcMkApplyOnly = true;
                             doc._ftcIsSaved = false;
@@ -1568,12 +1588,12 @@
                             _trackingSession.savedAttemptId = _trackingSession.attemptId;
                             doc._ftcSavedAttemptId = _trackingSession.attemptId;
                           }
-                          if (isAx3000gzV2) {
+                          if (isAx3000gzV2 || isAx3000gzV3) {
                             try {
                               if (typeof window.onSimulatorSave === 'function') {
                                 window.onSimulatorSave(doc.defaultView || doc.parentWindow);
                               }
-                            } catch (ex) { console.warn('[FTC] ax3000gz_v2 onSimulatorSave sync error:', ex); }
+                            } catch (ex) { console.warn('[FTC] onSimulatorSave sync error:', ex); }
                           }
                           if (currentDeviceId === 'mikrotik_hexs') {
                             window._ftcMkChanTooltip = true;
@@ -7317,6 +7337,9 @@
           if (!m) return false;
           if (m.classList.contains('MuiDialog-root') || m.classList.contains('MuiModal-root')) {
             return m.style.display !== 'none' && (m.offsetWidth > 0 || m.offsetHeight > 0 || (m.getClientRects && m.getClientRects().length > 0));
+          }
+          if (m.id === 'modal_overlay' && doc.body && doc.body.classList.contains('modal-overlay-active')) {
+            return true;
           }
           return m.classList.contains('active') || m.classList.contains('show') || m.style.display === 'flex' || m.style.display === 'block';
         });

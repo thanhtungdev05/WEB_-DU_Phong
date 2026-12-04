@@ -70,6 +70,7 @@ class DispatcherSecurityTests(unittest.TestCase):
             '/dashboard-authen/js/system_monitor.js',
             '/devices/ax3000s/data.js',
             '/devices/ax3000s_ap/data.js',
+            '/devices/ax3000gzv3/data.js',
             '/sim_be6500c/login.html',
             '/sim_ONT_be6500c/login.html',
             '/sim_ONT_be6500c/wifi__general.html',
@@ -431,6 +432,130 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertEqual(st_get_after, 200)
         self.assertNotEqual(json.loads(body_get_after.decode('utf-8'))['result'][1]['bss'][0]['ssid'], 'FPT_AP_DISP_TEST')
 
+    def test_ax3000gzv3_dispatcher_routing_login_ubus_reset_and_isolation(self):
+        import base64
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+        def login_via_dispatcher(ktv_id):
+            base_cookie = f'ktv_client_id={ktv_id}; current_sim=sim_ax3000gzv3'
+            st_unauth, _, body_unauth = self.request(
+                '/sim_ax3000gzv3/cgi-bin/luci/',
+                headers={'Cookie': base_cookie},
+            )
+            self.assertEqual(st_unauth, 403)
+            self.assertIn(b'Welcome to F6201B. Please login.', body_unauth)
+
+            st_pk, _, body_pk = self.request(
+                '/sim_ax3000gzv3/cgi-bin/luci/get_pubkey',
+                headers={'Cookie': base_cookie},
+            )
+            self.assertEqual(st_pk, 200)
+            pubkey_pem = json.loads(body_pk.decode('utf-8'))['pubkey']
+            pub_obj = serialization.load_pem_public_key(pubkey_pem.encode('ascii'))
+            pwd_cipher = base64.b64encode(
+                pub_obj.encrypt(b'admin', asym_padding.PKCS1v15())
+            ).decode('ascii')
+
+            form = urlencode({'luci_username': 'admin', 'luci_password': pwd_cipher})
+            conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+            try:
+                conn.request(
+                    'POST',
+                    '/sim_ax3000gzv3/cgi-bin/luci/',
+                    body=form,
+                    headers={
+                        'Cookie': base_cookie,
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                )
+                resp_post = conn.getresponse()
+                resp_post.read()
+                st_post = resp_post.status
+                loc = resp_post.getheader('Location', '')
+                set_cookies = resp_post.headers.get_all('Set-Cookie', [])
+            finally:
+                conn.close()
+            self.assertEqual(st_post, 302)
+            self.assertIn('/sim_ax3000gzv3/cgi-bin/luci/', loc)
+            m_sid = re.search(r'sysauth_http=([a-fA-F0-9]{32})', '; '.join(set_cookies))
+            self.assertIsNotNone(m_sid, f'Expected sysauth_http cookie, got {set_cookies!r}')
+            sid = m_sid.group(1)
+            auth_cookie = f'{base_cookie}; sysauth_http={sid}'
+            st_home, _, body_home = self.request(
+                '/sim_ax3000gzv3/cgi-bin/luci/',
+                headers={'Cookie': auth_cookie},
+            )
+            self.assertEqual(st_home, 200)
+            self.assertIn(sid.encode('ascii'), body_home)
+            return base_cookie, auth_cookie, sid
+
+        def aes_dec(b64_str, key_str, iv_str):
+            b_key = hashlib.sha256(key_str.encode('utf-8')).digest()
+            b_iv = hashlib.sha256(iv_str.encode('utf-8')).digest()[:16]
+            dec = Cipher(algorithms.AES(b_key), modes.CBC(b_iv)).decryptor()
+            pt = dec.update(base64.b64decode(b64_str)) + dec.finalize()
+            return pt.rstrip(b'\x00').decode('utf-8')
+
+        base_a, auth_a, sid_a = login_via_dispatcher('disp-ax3000gzv3-a')
+        base_b, auth_b, sid_b = login_via_dispatcher('disp-ax3000gzv3-b')
+
+        # Unprefixed /ubus/ with current_sim=sim_ax3000gzv3 routes to sim_ax3000gzv3
+        rpc_set = json.dumps([{
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'call',
+            'params': [sid_a, 'uci', 'set', {'config': 'network', 'section': 'wan', 'values': {'username': 'ktv-a-pppoe'}}],
+        }])
+        st_set, _, _ = self.request(
+            '/ubus/',
+            method='POST',
+            headers={'Cookie': auth_a, 'Content-Type': 'application/json'},
+            body=rpc_set,
+        )
+        self.assertEqual(st_set, 200)
+        st_cfm, _, _ = self.request(
+            f'/cgi-bin/luci/admin/uci/confirm?sid={sid_a}',
+            method='POST',
+            headers={'Cookie': auth_a},
+            body=b'',
+        )
+        self.assertEqual(st_cfm, 200)
+
+        def get_wan_user(cookie_hdr, sid):
+            rpc_get = json.dumps([{
+                'jsonrpc': '2.0',
+                'id': 2,
+                'method': 'call',
+                'params': [sid, 'uci', 'get', {'config': 'network', 'section': 'wan', 'option': 'username'}],
+            }])
+            st_g, _, body_g = self.request(
+                '/ubus/',
+                method='POST',
+                headers={'Cookie': cookie_hdr, 'Content-Type': 'application/json'},
+                body=rpc_get,
+            )
+            self.assertEqual(st_g, 200)
+            res = json.loads(body_g.decode('utf-8'))[0]['result']
+            return json.loads(aes_dec(res[1], sid[:8], sid[-8:]))['value']
+
+        self.assertEqual(get_wan_user(auth_a, sid_a), 'ktv-a-pppoe')
+        self.assertNotEqual(get_wan_user(auth_b, sid_b), 'ktv-a-pppoe')
+
+        # Resetting ktv-b must not affect ktv-a
+        st_rst_b, _, _ = self.request('/sim_ax3000gzv3/sim-reset-session', method='POST', headers={'Cookie': base_b})
+        self.assertEqual(st_rst_b, 200)
+        self.assertEqual(get_wan_user(auth_a, sid_a), 'ktv-a-pppoe')
+
+        # Resetting ktv-a invalidates old session and restores default state for ktv-a
+        st_rst_a, _, _ = self.request('/sim_ax3000gzv3/sim-reset-session', method='POST', headers={'Cookie': base_a})
+        self.assertEqual(st_rst_a, 200)
+        st_after, _, _ = self.request('/sim_ax3000gzv3/cgi-bin/luci/', headers={'Cookie': auth_a})
+        self.assertEqual(st_after, 403)
+        _, auth_a2, sid_a2 = login_via_dispatcher('disp-ax3000gzv3-a')
+        self.assertNotEqual(get_wan_user(auth_a2, sid_a2), 'ktv-a-pppoe')
+
     def test_mikrotik_webfig_and_jsproxy_routing(self):
         """WebFig, jsproxy, and MikroTik assets must route to sim_mikrotik_hexs without hijacking."""
         # 1. /webfig/ routes to MikroTik even with another device cookie
@@ -517,6 +642,7 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertNotIn('set-cookie', b_norm)
         bundle_js = gzip.decompress(b_body).decode('utf-8')
         self.assertIn('DEVICE_MIKROTIK_HEXS', bundle_js)
+        self.assertIn('DEVICE_AX3000GZV3', bundle_js)
         self.assertIn('window.DEVICES', bundle_js)
 
         miss_status, _, _ = self.request('/assets/portal-devices-bundle.0000000000000000.js')

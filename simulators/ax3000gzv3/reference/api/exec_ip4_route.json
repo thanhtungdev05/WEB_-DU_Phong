@@ -1,0 +1,4 @@
+{
+  "code": 0,
+  "stdout": "192.168.1.0/24 dev br-lan scope link  src 192.168.1.1 \nlocal 127.0.0.0/8 dev lo table local scope host  src 127.0.0.1 \nlocal 127.0.0.1 dev lo table local scope host  src 127.0.0.1 \nbroadcast 127.255.255.255 dev lo table local scope link  src 127.0.0.1 \nlocal 192.168.1.1 dev br-lan table local scope host  src 192.168.1.1 \nbroadcast 192.168.1.255 dev br-lan table local scope link  src 192.168.1.1 \n"
+}

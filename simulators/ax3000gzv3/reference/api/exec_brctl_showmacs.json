@@ -1,0 +1,4 @@
+{
+  "code": 0,
+  "stdout": "port no\tmac addr\t\tis local?\tageing timer\n  1\t00:d0:d0:81:82:83\tyes\t\t   0.00\n  1\tbc:ec:a0:05:5f:8d\tno\t\t   0.02\n 10\td4:61:95:a4:b3:20\tyes\t\t   0.00\n  6\td6:61:95:14:b3:1f\tyes\t\t   0.00\n 11\td6:61:95:14:b3:20\tyes\t\t   0.00\n  7\td6:61:95:24:b3:1f\tyes\t\t   0.00\n 12\td6:61:95:24:b3:20\tyes\t\t   0.00\n  8\td6:61:95:34:b3:1f\tyes\t\t   0.00\n 13\td6:61:95:34:b3:20\tyes\t\t   0.00\n  9\td6:61:95:44:b3:1f\tyes\t\t   0.00\n 14\td6:61:95:44:b3:20\tyes\t\t   0.00\n"
+}
