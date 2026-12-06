@@ -25,6 +25,7 @@ TRANG THAI HIEN TAI: phat lai khung tra loi THAT da thu tu thiet bi
 (dung hop dong giao tiep). Muc 4 (kho cau hinh) se noi o GD4.
 """
 import gzip
+import json
 import os
 import struct
 import sys
@@ -178,6 +179,47 @@ _COMPRESSIBLE_MIMES = {
 }
 _WWW_CACHE_LOCK = threading.Lock()
 _WWW_STATIC_CACHE = {}  # p -> (raw_bytes, gzip_bytes_or_none, kieu)
+
+# Chan dieu huong ra lien ket ngoai (mikrotik.com, mt.lv, help.mikrotik.com) ben trong iframe
+# gia lap (dac biet khi KTV cham nham logo tren man hinh dien thoai/Zalo). Khong dung file
+# reference/root/index.html hay src/www/* de giu nguyen SHA256 goc.
+_FTC_MK_EXTERNAL_LINK_GUARD_JS = (
+    b'<script>(function(){try{'
+    b'if(window._ftcMkExternalGuard)return;window._ftcMkExternalGuard=true;'
+    b'var isExt=function(href){'
+    b'if(!href)return false;var s=String(href).trim();'
+    b'if(!s||s.charAt(0)==="#"||/^(?:javascript|mailto|tel|sms):/i.test(s))return false;'
+    b'try{var u=new URL(s,window.location.href);'
+    b'return u.origin!==window.location.origin||/(?:^|\\.)(?:mikrotik\\.com|mt\\.lv)$/i.test(u.hostname);'
+    b'}catch(_eu){return /^https?:/i.test(s);}};'
+    b'var neutralize=function(root){try{'
+    b'var list=(root||document).querySelectorAll("a[href],area[href]");'
+    b'for(var i=0;i<list.length;i++){var a=list[i],h=a.getAttribute("href");'
+    b'if(isExt(h)){a.setAttribute("data-ftc-blocked-href",h);a.setAttribute("href","javascript:void(0)");a.removeAttribute("target");a.style.cursor="default";}'
+    b'}}catch(_en){}};'
+    b'var stopExt=function(ev){try{'
+    b'var a=ev&&ev.target&&ev.target.closest?ev.target.closest("a[href],area[href]"):null;'
+    b'if(!a)return;var h=a.getAttribute("href");'
+    b'if(isExt(h)||a.hasAttribute("data-ftc-blocked-href")){'
+    b'ev.preventDefault();ev.stopPropagation();if(typeof ev.stopImmediatePropagation==="function")ev.stopImmediatePropagation();return false;'
+    b'}}catch(_es){}};'
+    b'document.addEventListener("click",stopExt,true);'
+    b'document.addEventListener("auxclick",stopExt,true);'
+    b'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){neutralize(document);});}else{neutralize(document);}'
+    b'if(typeof window.open==="function"&&!window._ftcMkOrigOpen){'
+    b'window._ftcMkOrigOpen=window.open;'
+    b'window.open=function(u){try{if(u&&isExt(u))return null;}catch(_eo){}return window._ftcMkOrigOpen.apply(window,arguments);};}'
+    b'}catch(_eg){}})();</script>\n'
+)
+
+
+def _inject_external_link_guard(raw_html):
+    """Chen guard chan click/redirect ra domain ngoai vao moi tai lieu HTML phuc vu tu WWW."""
+    if b'</body>' in raw_html:
+        return raw_html.replace(b'</body>', _FTC_MK_EXTERNAL_LINK_GUARD_JS + b'</body>', 1)
+    if b'<script' in raw_html:
+        return raw_html.replace(b'<script', _FTC_MK_EXTERNAL_LINK_GUARD_JS + b'<script', 1)
+    return raw_html + _FTC_MK_EXTERNAL_LINK_GUARD_JS
 
 NHAT_KY = os.path.join(_HERE, "nhat_ky.log")
 _khoa_ky = threading.Lock()
@@ -934,6 +976,271 @@ def _ids_goc(duong_dan):
     return ids
 
 
+def _b_str(val):
+    if isinstance(val, (bytes, bytearray)):
+        return bytes(val).decode("utf-8", "replace")
+    return "" if val is None else str(val)
+
+
+def _u32_sang_ip(num):
+    if not isinstance(num, int):
+        return ""
+    n = num & 0xFFFFFFFF
+    return f"{n & 0xFF}.{(n >> 8) & 0xFF}.{(n >> 16) & 0xFF}.{(n >> 24) & 0xFF}"
+
+
+def _u32_mask_sang_cidr(mask_u32):
+    if not isinstance(mask_u32, int):
+        return None
+    return bin(mask_u32 & 0xFFFFFFFF).count("1")
+
+
+def _dinh_dang_mang(ip_u32, mask_u32):
+    ip = _u32_sang_ip(ip_u32)
+    if not ip:
+        return ""
+    cidr = _u32_mask_sang_cidr(mask_u32)
+    return f"{ip}/{cidr}" if cidr is not None else ip
+
+
+def _giai_ma_nrl_m2(arr):
+    if not isinstance(arr, (list, tuple)) or not arr:
+        return ""
+    parts = []
+    for i in range(0, len(arr) - 1, 2):
+        lo, hi = int(arr[i]), int(arr[i + 1])
+        parts.append(str(lo) if lo == hi else f"{lo}-{hi}")
+    if len(arr) % 2 == 1:
+        parts.append(str(int(arr[-1])))
+    return ",".join(parts)
+
+
+def _lay_cac_dong_da_ap(duong_dan):
+    """Tra ve danh sach dict {tag_id: value} cua bang `duong_dan` trong KHO hien tai."""
+    dd = tuple(duong_dan)
+    goc = KHO_TRA_LOI.get(dd)
+    the_goc = []
+    if goc is not None:
+        try:
+            the_goc = m2.giai_ma(goc)["the"]
+        except Exception:
+            the_goc = []
+    the_kq = _ap_kho(dd, the_goc)
+    ds = []
+    for ten, _kieu, gt in the_kq:
+        if ten == T_DU_LIEU and isinstance(gt, list):
+            for dong in gt:
+                row_map = {}
+                for t, _tk, tv in dong.get("the", []):
+                    row_map[t] = tv
+                ds.append(row_map)
+    return ds
+
+
+def _ten_interface_map():
+    iface_map = {
+        16777216: "all ethernet",
+        16777217: "all wireless",
+        16777218: "all vlan",
+        16777219: "all ppp",
+    }
+    for row in _lay_cac_dong_da_ap((20, 0)):
+        ma = row.get(T_ID)
+        ten = _b_str(row.get(0x10006) or row.get(0xFE0010) or row.get(0x10031)).strip()
+        if ma is not None and ten:
+            iface_map[ma] = ten
+    return iface_map
+
+
+def _ten_bang_dinh_tuyen_map():
+    rt_map = {}
+    for row in _lay_cac_dong_da_ap(DD_BANG_DT):
+        ma = row.get(T_ID)
+        ten = _b_str(row.get(0xFE0010)).strip()
+        if ma is not None and ten:
+            rt_map[ma] = ten
+    return rt_map
+
+
+def _giai_ma_addr_m2(val, iface_map=None, mac_dinh=""):
+    if val is None:
+        return mac_dinh
+    if isinstance(val, dict) and "the" in val:
+        sub = {t: tv for t, _tk, tv in val.get("the", [])}
+    elif isinstance(val, dict):
+        sub = val
+    else:
+        return _b_str(val) or mac_dinh
+
+    if not sub:
+        return mac_dinh
+
+    ip_u32 = sub.get(0xFEFF20)
+    if ip_u32 is None:
+        ip_u32 = sub.get(0xFF0020)
+    prefix = sub.get(0xFEFF25)
+    if prefix is None:
+        prefix = sub.get(0xFF0025)
+    iface_id = sub.get(0xFEFF22)
+    if iface_id is None:
+        iface_id = sub.get(0xFF0022)
+
+    ip_str = _u32_sang_ip(ip_u32) if ip_u32 is not None else ""
+    out = ip_str
+    if prefix is not None and ip_str:
+        out = f"{ip_str}/{int(prefix)}"
+    if iface_id is not None:
+        iface_name = (iface_map or {}).get(iface_id, str(iface_id))
+        out = f"{out}%{iface_name}" if out and out != "0.0.0.0" else f"%{iface_name}"
+    return out or mac_dinh
+
+
+_MANGLE_ACTION_MAP = {
+    0: "accept", 1: "jump", 2: "return", 3: "log", 4: "passthrough",
+    30: "mark-packet", 31: "mark-connection", 36: "mark-routing",
+    40: "fasttrack-connection", 41: "route",
+}
+_NAT_ACTION_MAP = {
+    0: "accept", 20: "src-nat", 21: "masquerade", 22: "dst-nat",
+    23: "redirect", 24: "same", 25: "netmap",
+}
+_PROTO_MAP = {1: "icmp", 6: "tcp", 17: "udp"}
+
+
+def _trang_thai_kho_bai(bai=""):
+    """Doc trang thai NVRAM that trong KHO (da ap lop phu KTV) cho cac bai nhieu trang."""
+    iface_map = _ten_interface_map()
+    rt_map = _ten_bang_dinh_tuyen_map()
+    want = str(bai or "").strip()
+    out = {"ok": True}
+
+    if want in ("", "all", "4"):
+        addrs = []
+        for r in _lay_cac_dong_da_ap((20, 1)):
+            addrs.append({
+                "id": r.get(T_ID),
+                "address": _dinh_dang_mang(r.get(0x01), r.get(0x03)),
+                "network": _u32_sang_ip(r.get(0x02)),
+                "interface": iface_map.get(r.get(0x0A), ""),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        pools = []
+        for r in _lay_cac_dong_da_ap((84, 2)):
+            ub = r.get(0x0B) or []
+            ranges = []
+            for i in range(0, len(ub) - 1, 2):
+                s_ip, e_ip = _u32_sang_ip(ub[i]), _u32_sang_ip(ub[i + 1])
+                if s_ip and e_ip:
+                    ranges.append(f"{s_ip}-{e_ip}")
+            pools.append({
+                "id": r.get(T_ID),
+                "name": _b_str(r.get(0x0A)),
+                "addresses": ",".join(ranges),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        nets = []
+        for r in _lay_cac_dong_da_ap((23, 2)):
+            gws = [_u32_sang_ip(x) for x in (r.get(0x03) or []) if _u32_sang_ip(x)]
+            dns = [_u32_sang_ip(x) for x in (r.get(0x04) or []) if _u32_sang_ip(x)]
+            nets.append({
+                "id": r.get(T_ID),
+                "address": _dinh_dang_mang(r.get(0x01), r.get(0x02)),
+                "gateway": ",".join(gws),
+                "dns_servers": ",".join(dns),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        out["bai4"] = {"addresses": addrs, "pools": pools, "dhcp_networks": nets}
+
+    if want in ("", "all", "5", "7"):
+        tables = []
+        for r in _lay_cac_dong_da_ap(DD_BANG_DT):
+            tables.append({
+                "id": r.get(T_ID),
+                "name": _b_str(r.get(0xFE0010)),
+                "fib": bool(r.get(0x02, False)),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        mangles = []
+        for r in _lay_cac_dong_da_ap((20, 7)):
+            act_code = r.get(0x28)
+            src_addr = ""
+            if r.get(0x1A2, True) is not False and r.get(0x32) is not None:
+                src_addr = _dinh_dang_mang(r.get(0x32), r.get(0x33))
+            mark_id = r.get(0x3F0)
+            mangles.append({
+                "id": r.get(T_ID),
+                "chain": _b_str(r.get(0x27)),
+                "src_address": src_addr,
+                "action": _MANGLE_ACTION_MAP.get(act_code, str(act_code) if act_code is not None else ""),
+                "new_routing_mark": rt_map.get(mark_id, _b_str(mark_id)),
+                "passthrough": bool(r.get(0x3F1, True)),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        routes = []
+        for r in _lay_cac_dong_da_ap((44, 21)):
+            rt_id = r.get(0x4F)
+            routes.append({
+                "id": r.get(T_ID),
+                "dst_address": _giai_ma_addr_m2(r.get(0x105), iface_map, mac_dinh="0.0.0.0/0"),
+                "gateway": _giai_ma_addr_m2(r.get(0x10D), iface_map, mac_dinh=""),
+                "routing_table": rt_map.get(rt_id, _b_str(rt_id)),
+                "distance": r.get(0x107),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        out["bai5"] = {"routing_tables": tables, "mangle_rules": mangles, "routes": routes}
+
+    if want in ("", "all", "6"):
+        nats = []
+        for r in _lay_cac_dong_da_ap((20, 5)):
+            act_code = r.get(0x28)
+            proto_code = r.get(0x0B)
+            proto = ""
+            if r.get(0x194, True) is not False and proto_code is not None:
+                proto = _PROTO_MAP.get(proto_code, str(proto_code))
+            src_addr = _dinh_dang_mang(r.get(0x32), r.get(0x33)) if (r.get(0x1A2, True) is not False and r.get(0x32) is not None) else ""
+            dst_addr = _dinh_dang_mang(r.get(0x34), r.get(0x35)) if (r.get(0x1A3, True) is not False and r.get(0x34) is not None) else ""
+            dst_port = _giai_ma_nrl_m2(r.get(0x63)) if r.get(0x1B8, True) is not False else ""
+            in_iface = iface_map.get(r.get(0x01), "") if (r.get(0x190, True) is not False and r.get(0x01) is not None) else ""
+            to_addr = ""
+            if r.get(0x3EE, True) is not False and r.get(0x3E8) is not None:
+                to_addr = _u32_sang_ip(r.get(0x3E8))
+            to_ports = ""
+            if r.get(0x3EF, True) is not False and r.get(0x3EA) is not None:
+                p_lo = int(r.get(0x3EA))
+                p_hi = int(r.get(0x3EB)) if r.get(0x3EB) is not None else p_lo
+                to_ports = str(p_lo) if p_lo == p_hi else f"{p_lo}-{p_hi}"
+            nats.append({
+                "id": r.get(T_ID),
+                "chain": _b_str(r.get(0x27)),
+                "src_address": src_addr,
+                "dst_address": dst_addr,
+                "protocol": proto,
+                "dst_port": dst_port,
+                "in_interface": in_iface,
+                "action": _NAT_ACTION_MAP.get(act_code, str(act_code) if act_code is not None else ""),
+                "to_addresses": to_addr,
+                "to_ports": to_ports,
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        out["bai6"] = {"nat_rules": nats}
+
+    return out
+
+
 def _id_lon_nhat_goc(duong_dan):
     """id lon nhat dang co trong khung THAT — de cap id moi khong dung."""
     goc = KHO_TRA_LOI.get(tuple(duong_dan))
@@ -1570,6 +1877,12 @@ class H(BaseHTTPRequestHandler):
                 return self._tra(200, b'{"ok":true,"bai":6}', "application/json")
             return self._tra(400, b'{"ok":false}', "application/json")
 
+        elif p == "/ftc_trang_thai":
+            from urllib.parse import urlparse, parse_qs
+            bai = (parse_qs(urlparse(self.path).query).get("bai") or [""])[0]
+            payload = json.dumps(_trang_thai_kho_bai(bai), ensure_ascii=False).encode("utf-8")
+            return self._tra(200, payload, "application/json")
+
         # GET /jsproxy/?<uri da ma hoa> = ham fetchFile() trong master-min.js,
         # dung de tai tep phu (vd skins/default.json).
         # Ma goc: if(status==200) cb(text) else cb(null) — nen tra 404 la SPA
@@ -1749,6 +2062,8 @@ class H(BaseHTTPRequestHandler):
                 b'<script src="master-min-99e951c770b2.js"></script>' + webfig_guard,
                 1,
             )
+        if kieu == "text/html":
+            raw = _inject_external_link_guard(raw)
         raw_gz = None
         if kieu in _COMPRESSIBLE_MIMES and len(raw) >= 512:
             raw_gz = gzip.compress(raw, compresslevel=6)

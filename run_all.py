@@ -1871,7 +1871,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     }
                     is_static = method in ('GET', 'HEAD') and extension in static_extensions
                     is_background_reset = (
-                        response_path in ('/api/reset', '/ftc_dat_lai', '/ftc-dat-bai', '/sim-reset-session')
+                        response_path in ('/api/reset', '/ftc_dat_lai', '/ftc-dat-bai', '/sim-reset-session', '/ftc_trang_thai')
                         or (self.headers.get('X-FTC-Simulator-Reset') or '').strip().lower() == 'current-session'
                     )
                     if not is_static:
@@ -1887,7 +1887,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                                 cache_value = 'public, max-age=31536000, immutable'
                             else:
                                 cache_value = 'public, max-age=86400, stale-while-revalidate=86400'
-                        elif response_path in ('/ubus', '/sim-reset-session', '/api/reset', '/ftc-dat-bai') \
+                        elif response_path in ('/ubus', '/sim-reset-session', '/api/reset', '/ftc-dat-bai', '/ftc_trang_thai') \
                                 or response_path.startswith('/api/'):
                             cache_value = 'no-store'
                         else:

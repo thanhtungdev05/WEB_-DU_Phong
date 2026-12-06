@@ -539,6 +539,23 @@ assert.equal(step17Inp.condition(mockDocPart2New), false, 'Bước 17 (Nhập) c
 
 console.log('✔ Bước 17 mở khóa Src. Address hiển thị ngay khi mở form Phần 2, giải phóng hoàn toàn tình trạng kẹt Chain!');
 
+// TEST 11: Chế độ Thực hành Bài 6 chấm theo KHO thật (làm Hairpin trước NAT Port + đang mở dialog)
+sandbox.window.ftcLayCheDo = () => 'practice';
+sandbox.window.mkBai6Reset();
+sandbox.window._ftcMkKhoState = {
+  bai6: {
+    nat_rules: [
+      { id: 1, comment: 'ftel: masquerade', chain: 'srcnat', action: 'masquerade', disabled: false, dynamic: false },
+      { id: 2, chain: 'srcnat', src_address: '192.168.1.0/24', dst_address: '192.168.1.10/32', protocol: 'tcp', dst_port: '8080', action: 'masquerade', disabled: false, dynamic: false },
+      { id: 3, comment: 'Camera', chain: 'dstnat', protocol: 'tcp', dst_port: '8080', in_interface: 'pppoe-out1', action: 'dst-nat', to_addresses: '192.168.1.10', to_ports: '8080', disabled: false, dynamic: false }
+    ]
+  }
+};
+let resBai6Kho = customGrading([{ location: { hash: '#IP:Firewall.NAT.new' }, querySelectorAll: () => [] }]);
+assert.equal(resBai6Kho.passed, true, 'Thực hành Bài 6 chấm KHO phải PASS bất kể thứ tự và đang mở dialog');
+assert.equal(resBai6Kho.score, 100);
+console.log('✔ Chế độ Thực hành Bài 6 chấm KHO chuẩn (chấp nhận Hairpin trước Port Forwarding và không phụ thuộc Apply/OK).');
+
 console.log('\n================================================================');
 console.log('TẤT CẢ CÁC BÀI KIỂM THỬ BÀI 6 NAT PORT (25 BƯỚC) ĐỀU ĐẠT 100%!');
 console.log('================================================================');

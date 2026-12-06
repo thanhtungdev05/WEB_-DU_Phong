@@ -199,6 +199,11 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
   ],
   practiceUrl: '/sim_mikrotik_hexs/index.html',
 
+  syncStateForGrading: function (device, lesson, mode) {
+    if (mode !== 'practice' || typeof window.mkDongBoTrangThaiKho !== 'function') return null;
+    return window.mkDongBoTrangThaiKho(5);
+  },
+
   grading: {
     description: 'Kiểm tra Policy Routing 2-PC / 2-WAN (Routing Tables + Firewall Mangle + IP Routes) trên MikroTik hEX S',
     rules: [
@@ -208,6 +213,105 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
     ],
 
     customGrading: function (allDocs) {
+      const laThucHanh = (typeof window.ftcLayCheDo === 'function') && window.ftcLayCheDo() === 'practice';
+      const khoState = laThucHanh && window._ftcMkKhoState ? window._ftcMkKhoState.bai5 : null;
+
+      if (laThucHanh && khoState) {
+        const khopIp = function (val, ip) {
+          const s = String(val || '').trim();
+          return s === ip || s === (ip + '/32');
+        };
+        const khopBang1 = function (ten) { return ten === 'ra-wan1' || ten === 'ISP1'; };
+        const khopBang2 = function (ten) { return ten === 'ra-wan2'; };
+        const laDefaultDst = function (dst) {
+          const d = String(dst || '').trim();
+          return d === '' || d === '0.0.0.0/0';
+        };
+
+        const tables = (khoState.routing_tables || []).filter(function (t) { return !t.disabled; });
+        const b1CoTen = tables.some(function (t) { return khopBang1(t.name); });
+        const b2CoTen = tables.some(function (t) { return khopBang2(t.name); });
+        const b1Ok = tables.some(function (t) { return khopBang1(t.name) && t.fib === true; });
+        const b2Ok = tables.some(function (t) { return khopBang2(t.name) && t.fib === true; });
+        const bangDat = b1Ok && b2Ok;
+
+        const mangles = (khoState.mangle_rules || []).filter(function (m) { return !m.disabled && !m.dynamic; });
+        const laPreMark = function (m) {
+          const ch = String(m.chain || '').trim().toLowerCase();
+          const ac = String(m.action || '').trim().toLowerCase();
+          return ch === 'prerouting' && ac.indexOf('mark') !== -1 && ac.indexOf('routing') !== -1;
+        };
+        const m1Ok = mangles.some(function (m) {
+          return laPreMark(m) && khopIp(m.src_address, '192.168.1.100') && khopBang1(m.new_routing_mark);
+        });
+        const m2Ok = mangles.some(function (m) {
+          return laPreMark(m) && khopIp(m.src_address, '192.168.1.101') && khopBang2(m.new_routing_mark);
+        });
+        const mangleDat = m1Ok && m2Ok;
+
+        const routes = (khoState.routes || []).filter(function (r) { return !r.disabled && !r.dynamic; });
+        const r1Ok = routes.some(function (r) {
+          const gw = String(r.gateway || '').toLowerCase();
+          return laDefaultDst(r.dst_address) &&
+            (gw.indexOf('pppoe-out1') !== -1 || gw.indexOf('1.1.1.1') !== -1 || gw.indexOf('ether1') !== -1) &&
+            khopBang1(r.routing_table);
+        });
+        const r2Ok = routes.some(function (r) {
+          const gw = String(r.gateway || '').toLowerCase();
+          return laDefaultDst(r.dst_address) &&
+            (gw.indexOf('pppoe-out2') !== -1 || gw.indexOf('2.2.2.2') !== -1 || gw.indexOf('ether2') !== -1) &&
+            khopBang2(r.routing_table);
+        });
+        const routeDat = r1Ok && r2Ok;
+
+        const thieuFib = (b1CoTen && !b1Ok) || (b2CoTen && !b2Ok);
+        const details = [
+          {
+            id: 'mk5_rule_bang',
+            name: 'Phần 1: Bảng định tuyến ra-wan1 và ra-wan2 (FIB đã bật)',
+            expected: 'Tạo đủ 2 bảng: ra-wan1 và ra-wan2 (tích chọn FIB)',
+            actual: bangDat ? 'Đã tạo đủ 2 bảng ra-wan1 và ra-wan2 (có FIB)'
+              : (thieuFib ? 'Đã tạo tên bảng nhưng chưa tích chọn ô FIB'
+                : (b1Ok ? 'Mới đủ bảng ra-wan1, còn thiếu ra-wan2'
+                  : (b2Ok ? 'Mới đủ bảng ra-wan2, còn thiếu ra-wan1' : 'Chưa tạo đủ 2 bảng định tuyến'))),
+            passed: bangDat,
+            message: bangDat ? 'Chính xác' : 'Cần vào Routing > Tables tạo đủ 2 bảng ra-wan1 và ra-wan2, tích chọn ô FIB'
+          },
+          {
+            id: 'mk5_rule_mangle',
+            name: 'Phần 2: Mangle Rule đánh dấu luồng cho PC1 (100) và PC2 (101)',
+            expected: 'PC1 192.168.1.100 -> ra-wan1 | PC2 192.168.1.101 -> ra-wan2 (prerouting, mark-routing)',
+            actual: mangleDat ? 'Đã tạo đủ 2 luật Mangle cho PC1 và PC2'
+              : (m1Ok ? 'Mới đúng luật cho PC1 (192.168.1.100), còn thiếu/sai PC2'
+                : (m2Ok ? 'Mới đúng luật cho PC2 (192.168.1.101), còn thiếu/sai PC1' : 'Chưa tạo đủ 2 luật Mangle đúng thông số')),
+            passed: mangleDat,
+            message: mangleDat ? 'Chính xác' : 'Cần vào IP > Firewall > Mangle tạo 2 luật Chain=prerouting, Action=mark routing cho 192.168.1.100 (ra-wan1) và 192.168.1.101 (ra-wan2)'
+          },
+          {
+            id: 'mk5_rule_route',
+            name: 'Phần 3: Default Route 0.0.0.0/0 trỏ 2 bảng ra-wan1 và ra-wan2',
+            expected: 'Gateway %pppoe-out1 trỏ ra-wan1 | Gateway %pppoe-out2 trỏ ra-wan2',
+            actual: routeDat ? 'Đã tạo đủ 2 tuyến Default Route ra 2 WAN'
+              : (r1Ok ? 'Mới đúng tuyến cho ra-wan1, còn thiếu/sai tuyến ra-wan2'
+                : (r2Ok ? 'Mới đúng tuyến cho ra-wan2, còn thiếu/sai tuyến ra-wan1' : 'Chưa tạo đủ 2 tuyến Route ra 2 WAN')),
+            passed: routeDat,
+            message: routeDat ? 'Chính xác' : 'Cần vào IP > Routes tạo 2 tuyến 0.0.0.0/0: %pppoe-out1 vào ra-wan1 và %pppoe-out2 vào ra-wan2'
+          }
+        ];
+
+        const soDung = details.filter(function (d) { return d.passed; }).length;
+        const datCaBai = soDung === details.length;
+        return {
+          passed: datCaBai,
+          score: datCaBai ? 100 : Math.round((soDung / details.length) * 100),
+          passedCount: soDung,
+          totalRules: details.length,
+          details: details,
+          trangHienTaiDat: true,
+          daVaoTrangCuoi: datCaBai
+        };
+      }
+
       let doc = null;
       for (const d of allDocs) {
         try {
@@ -304,9 +408,21 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
     try {
       const doc = simWin.document;
       const laTrangLogin = doc && doc.querySelector('input#name') && doc.querySelector('input#password');
-      const chuaKhoiTao = !window._FTC_MK5_BANG1_SAVED && !window._FTC_MK5_ROUTE1_SAVED && !window._FTC_MK5_MANGLE1_SAVED;
+      const attemptId = (typeof window !== 'undefined' && window._ftcCurrentAttemptId) || '';
+      const daKhoiTaoPhien = Boolean(attemptId && window._FTC_MK5_ATTEMPT_ID === attemptId);
+      const coDuLieu = Boolean(
+        window._FTC_MK5_BANG1_SAVED || window._FTC_MK5_BANG2_SAVED ||
+        window._FTC_MK5_ROUTE1_SAVED || window._FTC_MK5_ROUTE2_SAVED ||
+        window._FTC_MK5_MANGLE1_SAVED || window._FTC_MK5_MANGLE2_SAVED ||
+        window._FTC_MK5_BANG1_APPLIED || window._FTC_MK5_BANG2_APPLIED ||
+        window._FTC_MK5_ROUTE1_APPLIED || window._FTC_MK5_ROUTE2_APPLIED ||
+        window._FTC_MK5_MANGLE1_APPLIED || window._FTC_MK5_MANGLE2_APPLIED
+      );
+      const chuaKhoiTao = attemptId ? !daKhoiTaoPhien : !coDuLieu;
 
-      if (laTrangLogin || chuaKhoiTao) {
+      if ((laTrangLogin && !daKhoiTaoPhien) || chuaKhoiTao) {
+        if (attemptId) window._FTC_MK5_ATTEMPT_ID = attemptId;
+        if (window._ftcMkKhoState) delete window._ftcMkKhoState.bai5;
         window._FTC_MK5_BANG_SAVED = false;
         window._FTC_MK5_ROUTE_SAVED = false;
         window._FTC_MK5_MANGLE_SAVED = false;
@@ -350,15 +466,22 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
 
             const d = simWin.document;
             const h = mkBai5DocHash(d);
+            const laThucHanhLuu = (typeof window.ftcLayCheDo === 'function') && window.ftcLayCheDo() === 'practice';
             if (h.indexOf('#Routing:Tables') === 0) {
               const nameField = mkBai5DocTruongForm(d, 'Name');
               if (nameField) {
                 if (nameField.gt === 'ra-wan1' || nameField.gt === 'ISP1') {
-                  if (txt === 'apply') window._FTC_MK5_BANG1_APPLIED = true;
+                  if (txt === 'apply') {
+                    window._FTC_MK5_BANG1_APPLIED = true;
+                    if (laThucHanhLuu) window._FTC_MK5_BANG1_SAVED = true;
+                  }
                   if (txt === 'ok') { window._FTC_MK5_BANG1_APPLIED = true; window._FTC_MK5_BANG1_SAVED = true; }
                 }
                 if (nameField.gt === 'ra-wan2') {
-                  if (txt === 'apply') window._FTC_MK5_BANG2_APPLIED = true;
+                  if (txt === 'apply') {
+                    window._FTC_MK5_BANG2_APPLIED = true;
+                    if (laThucHanhLuu) window._FTC_MK5_BANG2_SAVED = true;
+                  }
                   if (txt === 'ok') { window._FTC_MK5_BANG2_APPLIED = true; window._FTC_MK5_BANG2_SAVED = true; }
                 }
               }
@@ -377,11 +500,17 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
               const rtField = mkBai5DocTruongForm(d, 'Routing Table');
               if (rtField) {
                 if (rtField.gt === 'ra-wan1' || rtField.gt === 'ISP1') {
-                  if (txt === 'apply') window._FTC_MK5_ROUTE1_APPLIED = true;
+                  if (txt === 'apply') {
+                    window._FTC_MK5_ROUTE1_APPLIED = true;
+                    if (laThucHanhLuu) window._FTC_MK5_ROUTE1_SAVED = true;
+                  }
                   if (txt === 'ok') { window._FTC_MK5_ROUTE1_APPLIED = true; window._FTC_MK5_ROUTE1_SAVED = true; }
                 }
                 if (rtField.gt === 'ra-wan2') {
-                  if (txt === 'apply') window._FTC_MK5_ROUTE2_APPLIED = true;
+                  if (txt === 'apply') {
+                    window._FTC_MK5_ROUTE2_APPLIED = true;
+                    if (laThucHanhLuu) window._FTC_MK5_ROUTE2_SAVED = true;
+                  }
                   if (txt === 'ok') { window._FTC_MK5_ROUTE2_APPLIED = true; window._FTC_MK5_ROUTE2_SAVED = true; }
                 }
               }
@@ -402,11 +531,17 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
               const s = srcField ? srcField.gt : '';
               const m = markField ? markField.gt : '';
               if (s === '192.168.1.100' || m === 'ra-wan1' || m === 'ISP1') {
-                if (txt === 'apply') window._FTC_MK5_MANGLE1_APPLIED = true;
+                if (txt === 'apply') {
+                  window._FTC_MK5_MANGLE1_APPLIED = true;
+                  if (laThucHanhLuu) window._FTC_MK5_MANGLE1_SAVED = true;
+                }
                 if (txt === 'ok') { window._FTC_MK5_MANGLE1_APPLIED = true; window._FTC_MK5_MANGLE1_SAVED = true; }
               }
               if (s === '192.168.1.101' || m === 'ra-wan2') {
-                if (txt === 'apply') window._FTC_MK5_MANGLE2_APPLIED = true;
+                if (txt === 'apply') {
+                  window._FTC_MK5_MANGLE2_APPLIED = true;
+                  if (laThucHanhLuu) window._FTC_MK5_MANGLE2_SAVED = true;
+                }
                 if (txt === 'ok') { window._FTC_MK5_MANGLE2_APPLIED = true; window._FTC_MK5_MANGLE2_SAVED = true; }
               }
               if (txt === 'ok') {
@@ -455,4 +590,6 @@ window.mkBai5Reset = function () {
   window._FTC_MK5_DS_BANG = null;
   window._FTC_MK5_DS_TUYEN = null;
   window._FTC_MK5_DS_MANGLE = null;
+  window._FTC_MK5_ATTEMPT_ID = null;
+  if (window._ftcMkKhoState) delete window._ftcMkKhoState.bai5;
 };

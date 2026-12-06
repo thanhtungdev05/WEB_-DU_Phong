@@ -285,6 +285,21 @@ class Handler(BaseHTTPRequestHandler):
         self._send(body, "application/json; charset=utf-8", clear_sid=True)
 
     def _send(self, data: bytes, ctype: str, status=200, sid=None, clear_sid=False):
+        if "text/html" in ctype and b"_ftcGzV2NavGuard" not in data:
+            guard = (
+                b'<script>'
+                b'(function(){try{'
+                b'if(window._ftcGzV2NavGuard)return;window._ftcGzV2NavGuard=true;'
+                b'if(typeof window.open==="function"&&!window._ftcGzV2OrigOpen){'
+                b'window._ftcGzV2OrigOpen=window.open;'
+                b'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcGzV2OrigOpen.apply(window,arguments);};}'
+                b'}catch(_err){}})();'
+                b'</script>'
+            )
+            if b"</head>" in data:
+                data = data.replace(b"</head>", guard + b"</head>", 1)
+            elif b"</body>" in data:
+                data = data.replace(b"</body>", guard + b"</body>", 1)
         self.send_response(status)
         self.send_header("Connection", "close")
         self.send_header("Cache-Control", "no-cache,no-store")

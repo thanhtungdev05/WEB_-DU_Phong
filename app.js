@@ -1573,8 +1573,9 @@
                               window._hasClickedSaveInGuide = true;
                             }
                           } else if (isMkApplyOnly) {
-                            window._ftcMkApplyOnly = true;
-                            doc._ftcIsSaved = false;
+                            const isGuideApplyOnly = (currentMode === 'guide');
+                            window._ftcMkApplyOnly = isGuideApplyOnly;
+                            doc._ftcIsSaved = !isGuideApplyOnly;
                           } else {
                             if (currentDeviceId === 'mikrotik_hexs') {
                               window._ftcMkApplyOnly = false;
@@ -3718,6 +3719,8 @@
     window._sessionRuleCache = {};
     window._sessionRuleCacheScope = `${targetDevId}:${targetLabId}`;
     const attemptId = crypto.randomUUID ? crypto.randomUUID() : ('attempt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
+    window._ftcCurrentAttemptId = attemptId;
+    window._ftcMkKhoState = null;
     _trackingSession = {
       device: device,
       lesson: lesson,
@@ -4580,6 +4583,37 @@
 
   // ── Grading & Evaluation Engine ──────────────────────────────────
   window.ftcLayCheDo = function () { return currentMode; };
+  window.mkDongBoTrangThaiKho = function (baiNum) {
+    const baiKey = 'bai' + String(baiNum || '').trim();
+    const ktvId = (typeof getKtvClientId === 'function' ? getKtvClientId() : '') || 'ktv_default';
+    const url = '/sim_mikrotik_hexs/ftc_trang_thai?bai=' + encodeURIComponent(String(baiNum || '')) +
+      '&_ktv=' + encodeURIComponent(ktvId) + '&_t=' + Date.now();
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timerId = controller ? setTimeout(function () {
+      try { controller.abort(); } catch (e) { }
+    }, 1500) : null;
+    return fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller ? controller.signal : undefined
+    }).then(function (res) {
+      if (!res || !res.ok) return null;
+      return res.json();
+    }).then(function (data) {
+      if (data && data.ok && data[baiKey]) {
+        if (!window._ftcMkKhoState || typeof window._ftcMkKhoState !== 'object') {
+          window._ftcMkKhoState = {};
+        }
+        window._ftcMkKhoState[baiKey] = data[baiKey];
+        return data[baiKey];
+      }
+      return null;
+    }).catch(function () {
+      return null;
+    }).finally(function () {
+      if (timerId) clearTimeout(timerId);
+    });
+  };
 
   function evaluateLesson(device, lesson) {
     if (!lesson) return null;
@@ -5502,7 +5536,10 @@
     };
   }
 
+  let _submitInFlight = false;
+
   function submitLab() {
+    if (_submitInFlight) return;
     const device = DEVICES.find(d => d.id === currentDeviceId);
     const lesson = getCurrentLesson();
     if (!device || !lesson) return;
@@ -5510,48 +5547,71 @@
     // Dừng đồng hồ và lấy thời gian chính xác
     const durationSec = stopPracticeTimer();
 
-    // Chấm điểm (Luôn buộc chấm tươi 100% từ Backend đối với bài học Mesh khi bấm Nộp bài)
-    window._forceFreshMeshGrade = true;
-    let evalResult = null;
-    try {
-      evalResult = evaluateLesson(device, lesson);
-    } finally {
-      window._forceFreshMeshGrade = false;
-    }
+    const finalizeSubmission = function () {
+      _submitInFlight = false;
+      if (btnSubmitLab && currentMode === 'practice') {
+        btnSubmitLab.disabled = false;
+      }
 
-    // Lưu kết quả tạm để nút modal dùng khi cần thiết
-    _lastEvalResult = evalResult;
-    _lastSubmitDurationSec = durationSec;
+      // Chấm điểm (Luôn buộc chấm tươi 100% từ Backend đối với bài học Mesh khi bấm Nộp bài)
+      window._forceFreshMeshGrade = true;
+      let evalResult = null;
+      try {
+        evalResult = evaluateLesson(device, lesson);
+      } finally {
+        window._forceFreshMeshGrade = false;
+      }
 
-    if (!evalResult || evalResult.gradable === false) {
-      setTrackingSaveStatus('warning', 'Bài thực hành chưa có đủ tiêu chí chấm nên kết quả không được ghi nhận.');
-      showGradingModal(evalResult, device, lesson, currentMode, durationSec);
-      return;
-    }
+      // Lưu kết quả tạm để nút modal dùng khi cần thiết
+      _lastEvalResult = evalResult;
+      _lastSubmitDurationSec = durationSec;
 
-    // =========================================================================
-    // [GỬI TEAM DATA] LƯU Ý VỀ LUỒNG TRACKING API 
-    // - Vị trí: Tracking được gọi ngay khi KTV ấn nút "Nộp Bài" (submitLab).
-    // - Phân luồng: 
-    //   + Chế độ Hướng dẫn (guide): CHỈ gửi log khi ĐẠT 100% (passed = true). 
-    //     Các lần KTV nộp thử bị Rớt (FAIL) sẽ bị bỏ qua để tránh rác DB.
-    //   + Chế độ Thực hành (practice): LUÔN gửi log (Cả PASS và FAIL) ngay lúc bấm.
-    // =========================================================================
-    setTrackingSaveStatus('', '');
-    if (_guestGuideMode) {
-      setTrackingSaveStatus('warning', 'Chế độ khách chỉ chấm tại trình duyệt; kết quả và tiến độ không được lưu.');
-      showGradingModal(evalResult, device, lesson, currentMode, durationSec);
-      return;
-    }
-    if (currentMode === 'practice' || (currentMode === 'guide' && evalResult.passed)) {
-      const savePromise = sendTrackingTimer(evalResult, durationSec);
-      Promise.resolve(savePromise).finally(function () {
+      if (!evalResult || evalResult.gradable === false) {
+        setTrackingSaveStatus('warning', 'Bài thực hành chưa có đủ tiêu chí chấm nên kết quả không được ghi nhận.');
         showGradingModal(evalResult, device, lesson, currentMode, durationSec);
-      });
-    } else {
-      setTrackingSaveStatus('warning', 'Lần thử ở chế độ Hướng dẫn chưa đạt nên không được ghi vào tiến độ.');
-      showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+        return;
+      }
+
+      // =========================================================================
+      // [GỬI TEAM DATA] LƯU Ý VỀ LUỒNG TRACKING API 
+      // - Vị trí: Tracking được gọi ngay khi KTV ấn nút "Nộp Bài" (submitLab).
+      // - Phân luồng: 
+      //   + Chế độ Hướng dẫn (guide): CHỈ gửi log khi ĐẠT 100% (passed = true). 
+      //     Các lần KTV nộp thử bị Rớt (FAIL) sẽ bị bỏ qua để tránh rác DB.
+      //   + Chế độ Thực hành (practice): LUÔN gửi log (Cả PASS và FAIL) ngay lúc bấm.
+      // =========================================================================
+      setTrackingSaveStatus('', '');
+      if (_guestGuideMode) {
+        setTrackingSaveStatus('warning', 'Chế độ khách chỉ chấm tại trình duyệt; kết quả và tiến độ không được lưu.');
+        showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+        return;
+      }
+      if (currentMode === 'practice' || (currentMode === 'guide' && evalResult.passed)) {
+        const savePromise = sendTrackingTimer(evalResult, durationSec);
+        Promise.resolve(savePromise).finally(function () {
+          showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+        });
+      } else {
+        setTrackingSaveStatus('warning', 'Lần thử ở chế độ Hướng dẫn chưa đạt nên không được ghi vào tiến độ.');
+        showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+      }
+    };
+
+    if (typeof lesson.syncStateForGrading === 'function') {
+      _submitInFlight = true;
+      if (btnSubmitLab) btnSubmitLab.disabled = true;
+      Promise.resolve()
+        .then(function () {
+          return lesson.syncStateForGrading(device, lesson, currentMode);
+        })
+        .catch(function (err) {
+          console.warn('[Grading] syncStateForGrading fallback:', err);
+        })
+        .finally(finalizeSubmission);
+      return;
     }
+
+    finalizeSubmission();
   }
 
   function showGradingModal(res, device, lesson, mode, durationSec) {

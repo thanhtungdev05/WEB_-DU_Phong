@@ -567,6 +567,13 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertIn(b'_ftcMkInitSessionPatched', body_webfig)
         self.assertIn(b'_ftcMkStaticCache', body_webfig)
         self.assertIn(b'/sim_mikrotik_hexs/index.html', body_webfig)
+        self.assertIn(b'_ftcMkExternalGuard', body_webfig)
+
+        # 1a-ext. MikroTik login and license HTML must also include external navigation guard
+        for mk_path in ('/sim_mikrotik_hexs/index.html', '/sim_mikrotik_hexs/help/license.html'):
+            st_mk_html, _, body_mk_html = self.request(mk_path)
+            self.assertEqual(st_mk_html, 200)
+            self.assertIn(b'_ftcMkExternalGuard', body_mk_html)
 
         # 1a. Heavy WebFig schema (.jg ~795 KB raw) is gzipped in RAM and marked immutable
         st_jg, hdrs_jg, body_jg = self.request(
