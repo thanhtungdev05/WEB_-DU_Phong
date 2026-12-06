@@ -207,6 +207,10 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
     '- Range ip khả dụng từ: <span class="val">192.168.10.10 - 192.168.10.254</span>'
   ],
   practiceUrl: '/sim_mikrotik_hexs/index.html',
+  syncStateForGrading: function (device, lesson, mode) {
+    if (mode !== 'practice' || typeof window.mkDongBoTrangThaiKho !== 'function') return null;
+    return window.mkDongBoTrangThaiKho(4);
+  },
   grading: {
     description: 'Kiểm tra cấu hình DHCP/LAN trên MikroTik hEX S',
     rules: [
@@ -217,6 +221,67 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
       { id: 'net_gateway', name: '[Networks] Gateway: 192.168.10.1', selector: '#ftc-mk4-net-gateway', expected: '192.168.10.1', type: 'text_exact', required: true }
     ],
     customGrading: function (allDocs) {
+      const laThucHanh = (typeof window.ftcLayCheDo === 'function') && window.ftcLayCheDo() === 'practice';
+      const khoState = laThucHanh && window._ftcMkKhoState ? window._ftcMkKhoState.bai4 : null;
+
+      if (laThucHanh && khoState) {
+        const addrs = (khoState.addresses || []).filter(function (a) { return !a.disabled; });
+        const pools = (khoState.pools || []).filter(function (p) { return !p.disabled; });
+        const nets = (khoState.dhcp_networks || []).filter(function (n) { return !n.disabled; });
+
+        const addrLan = addrs.find(function (a) { return a.interface === 'bridge-LAN' && a.address === '192.168.10.1/24' && a.network === '192.168.10.0'; })
+          || addrs.find(function (a) { return a.interface === 'bridge-LAN'; })
+          || addrs[0];
+        const poolLan = pools.find(function (p) { return p.name === 'dhcp-pool-lan' && p.addresses === '192.168.10.10-192.168.10.254'; })
+          || pools.find(function (p) { return p.name === 'dhcp-pool-lan'; })
+          || pools[0];
+        const netLan = nets.find(function (n) { return n.address === '192.168.10.0/24' && n.gateway === '192.168.10.1'; })
+          || nets[0];
+
+        const addrOk = Boolean(addrLan && addrLan.interface === 'bridge-LAN' && addrLan.address === '192.168.10.1/24' && addrLan.network === '192.168.10.0');
+        const poolOk = Boolean(poolLan && poolLan.name === 'dhcp-pool-lan' && poolLan.addresses === '192.168.10.10-192.168.10.254');
+        const netOk = Boolean(netLan && netLan.address === '192.168.10.0/24' && netLan.gateway === '192.168.10.1');
+
+        const details = [
+          {
+            id: 'mk4_addr_address',
+            name: '[Addresses] Address: 192.168.10.1/24 & Network: 192.168.10.0 (bridge-LAN)',
+            expected: '192.168.10.1/24 | Network 192.168.10.0 | bridge-LAN',
+            actual: addrLan ? `${addrLan.address || '(trống)'} | Network ${addrLan.network || '(trống)'} | ${addrLan.interface || ''}` : '(chưa có cấu hình)',
+            passed: addrOk,
+            message: addrOk ? 'Chính xác' : 'Cần cấu hình Address 192.168.10.1/24 và Network 192.168.10.0 cho bridge-LAN'
+          },
+          {
+            id: 'mk4_pool_addresses',
+            name: '[Pool] dhcp-pool-lan: 192.168.10.10-192.168.10.254',
+            expected: '192.168.10.10-192.168.10.254',
+            actual: poolLan ? (poolLan.addresses || '(trống)') : '(chưa có cấu hình)',
+            passed: poolOk,
+            message: poolOk ? 'Chính xác' : 'Cần cấu hình IP Pool dhcp-pool-lan: 192.168.10.10-192.168.10.254'
+          },
+          {
+            id: 'mk4_net_dhcp',
+            name: '[Networks] Address: 192.168.10.0/24 & Gateway: 192.168.10.1',
+            expected: 'Address 192.168.10.0/24 | Gateway 192.168.10.1',
+            actual: netLan ? `${netLan.address || '(trống)'} | Gateway ${netLan.gateway || '(trống)'}` : '(chưa có cấu hình)',
+            passed: netOk,
+            message: netOk ? 'Chính xác' : 'Cần cấu hình DHCP Networks: Address 192.168.10.0/24 và Gateway 192.168.10.1'
+          }
+        ];
+
+        const soDung = details.filter(function (d) { return d.passed; }).length;
+        const datCaBai = soDung === details.length;
+        return {
+          passed: datCaBai,
+          score: Math.round((soDung / details.length) * 100),
+          passedCount: soDung,
+          totalRules: details.length,
+          details: details,
+          trangHienTaiDat: true,
+          daVaoTrangCuoi: datCaBai
+        };
+      }
+
       let docAddr = null, docPool = null, docNet = null;
       for (const d of allDocs) {
         try {
@@ -312,8 +377,16 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
     try {
       const doc = simWin.document;
       const laTrangLogin = doc && doc.querySelector('input#name') && doc.querySelector('input#password');
-      const chuaKhoiTao = !window._FTC_MK_BAI4 || (!window._FTC_MK_BAI4_ADDRESSES_SAVED && !window._FTC_MK_BAI4_POOL_SAVED && !window._FTC_MK_BAI4_NETWORKS_SAVED);
-      if (laTrangLogin || chuaKhoiTao) {
+      const attemptId = (typeof window !== 'undefined' && window._ftcCurrentAttemptId) || '';
+      const daKhoiTaoPhien = Boolean(attemptId && window._FTC_MK4_ATTEMPT_ID === attemptId);
+      const coDuLieu = Boolean(
+        window._FTC_MK_BAI4_ADDRESSES_SAVED || window._FTC_MK_BAI4_POOL_SAVED || window._FTC_MK_BAI4_NETWORKS_SAVED ||
+        window._FTC_MK4_ADDR_APPLIED || window._FTC_MK4_POOL_APPLIED || window._FTC_MK4_NET_APPLIED
+      );
+      const chuaKhoiTao = !window._FTC_MK_BAI4 || (attemptId ? !daKhoiTaoPhien : !coDuLieu);
+      if ((laTrangLogin && !daKhoiTaoPhien) || chuaKhoiTao) {
+        if (attemptId) window._FTC_MK4_ATTEMPT_ID = attemptId;
+        if (window._ftcMkKhoState) delete window._ftcMkKhoState.bai4;
         window._FTC_MK_BAI4 = { addresses: null, pool: null, networks: null };
         window._FTC_MK_BAI4_ADDRESSES_SAVED = false;
         window._FTC_MK_BAI4_ADDRESSES_OK = false;
@@ -362,6 +435,7 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
             if (!/^(ok|apply)$/.test(txt)) return;
 
             const d = simWin.document;
+            const laThucHanhLuu = (typeof window.ftcLayCheDo === 'function') && window.ftcLayCheDo() === 'practice';
             if (d) {
               if (!window._FTC_MK_BAI4) {
                 window._FTC_MK_BAI4 = { addresses: null, pool: null, networks: null };
@@ -371,10 +445,10 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
                 if (ban) { window._FTC_MK_BAI4.addresses = ban; }
                 if (txt === 'apply') {
                   window._FTC_MK4_ADDR_APPLIED = true;
-                  window._FTC_MK_BAI4_ADDRESSES_OK = false;
-                  window._FTC_MK_BAI4_ADDRESSES_SAVED = false;
-                  window._ftcMkApplyOnly = true;
-                  d._ftcIsSaved = false;
+                  window._FTC_MK_BAI4_ADDRESSES_OK = laThucHanhLuu;
+                  window._FTC_MK_BAI4_ADDRESSES_SAVED = laThucHanhLuu;
+                  window._ftcMkApplyOnly = !laThucHanhLuu;
+                  d._ftcIsSaved = laThucHanhLuu;
                 }
                 if (txt === 'ok') {
                   window._FTC_MK4_ADDR_APPLIED = true;
@@ -387,10 +461,10 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
                 if (ban) { window._FTC_MK_BAI4.pool = ban; }
                 if (txt === 'apply') {
                   window._FTC_MK4_POOL_APPLIED = true;
-                  window._FTC_MK_BAI4_POOL_OK = false;
-                  window._FTC_MK_BAI4_POOL_SAVED = false;
-                  window._ftcMkApplyOnly = true;
-                  d._ftcIsSaved = false;
+                  window._FTC_MK_BAI4_POOL_OK = laThucHanhLuu;
+                  window._FTC_MK_BAI4_POOL_SAVED = laThucHanhLuu;
+                  window._ftcMkApplyOnly = !laThucHanhLuu;
+                  d._ftcIsSaved = laThucHanhLuu;
                 }
                 if (txt === 'ok') {
                   window._FTC_MK4_POOL_APPLIED = true;
@@ -403,10 +477,10 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
                 if (ban) { window._FTC_MK_BAI4.networks = ban; }
                 if (txt === 'apply') {
                   window._FTC_MK4_NET_APPLIED = true;
-                  window._FTC_MK_BAI4_NETWORKS_OK = false;
-                  window._FTC_MK_BAI4_NETWORKS_SAVED = false;
-                  window._ftcMkApplyOnly = true;
-                  d._ftcIsSaved = false;
+                  window._FTC_MK_BAI4_NETWORKS_OK = laThucHanhLuu;
+                  window._FTC_MK_BAI4_NETWORKS_SAVED = laThucHanhLuu;
+                  window._ftcMkApplyOnly = !laThucHanhLuu;
+                  d._ftcIsSaved = laThucHanhLuu;
                 }
                 if (txt === 'ok') {
                   window._FTC_MK4_NET_APPLIED = true;
@@ -479,4 +553,6 @@ window.mkBai4Reset = function () {
   window._FTC_MK4_POOL_APPLIED = false;
   window._FTC_MK4_NET_APPLIED = false;
   window._ftcMkApplyOnly = false;
+  window._FTC_MK4_ATTEMPT_ID = null;
+  if (window._ftcMkKhoState) delete window._ftcMkKhoState.bai4;
 };

@@ -32,9 +32,64 @@ CT = {
     ".eot": "application/vnd.ms-fontobject",
 }
 
+_FTC_AX3000S_NAV_GUARD_JS = (
+    b'<script>'
+    b'(function(){try{'
+    b'if(window._ftcAx3000sNavGuard)return;window._ftcAx3000sNavGuard=true;'
+    b'function isExt(u){try{'
+    b'if(!u)return false;'
+    b'var s=String(u).trim();'
+    b'if(!s||s.charAt(0)==="#"||/^javascript:/i.test(s)||/^mailto:/i.test(s)||/^tel:/i.test(s)||/^data:/i.test(s)||/^blob:/i.test(s))return false;'
+    b'var p=new URL(s,window.location.href);'
+    b'return p.origin!==window.location.origin;'
+    b'}catch(_e){return /^(?:https?:)?\\/\\//i.test(String(u||""));}}'
+    b'function onClick(ev){try{'
+    b'var a=ev.target&&ev.target.closest?ev.target.closest("a[href]"):null;'
+    b'if(!a)return;'
+    b'var h=a.getAttribute("href");'
+    b'if(isExt(h)){'
+    b'a.setAttribute("data-ftc-blocked-href",h);a.setAttribute("href","javascript:void(0)");a.removeAttribute("target");'
+    b'ev.preventDefault();ev.stopPropagation();'
+    b'if(typeof ev.stopImmediatePropagation==="function")ev.stopImmediatePropagation();'
+    b'return false;'
+    b'}}catch(_e){}}'
+    b'if(typeof document!=="undefined"&&document.addEventListener){'
+    b'document.addEventListener("click",onClick,true);'
+    b'document.addEventListener("auxclick",onClick,true);'
+    b'}'
+    b'if(typeof window.open==="function"&&!window._ftcAx3000sOrigOpen){'
+    b'window._ftcAx3000sOrigOpen=window.open;'
+    b'window.open=function(u){try{if(u&&isExt(u))return null;}catch(_eo){}return window._ftcAx3000sOrigOpen.apply(window,arguments);};}'
+    b'}catch(_err){}})();'
+    b'</script>'
+)
+
+
+def _sanitize_ax3000s_payload(data, ctype):
+    if "javascript" in ctype or "text/html" in ctype:
+        data = data.replace(
+            b'top.location.href="http://"+host+"/cgi-bin/luci/admin/logout"',
+            b'window.location.href="login.html"',
+        )
+        data = data.replace(
+            b'top.location.href="http://"+br0IPaddr+"/cgi-bin/luci/admin/logout"',
+            b'window.location.href="login.html"',
+        )
+        data = data.replace(
+            b'top.location.href="http://"+br0IPaddr',
+            b'window.location.href="app.html"',
+        )
+    if "text/html" in ctype and b"_ftcAx3000sNavGuard" not in data:
+        if b"</head>" in data:
+            data = data.replace(b"</head>", _FTC_AX3000S_NAV_GUARD_JS + b"</head>", 1)
+        elif b"</body>" in data:
+            data = data.replace(b"</body>", _FTC_AX3000S_NAV_GUARD_JS + b"</body>", 1)
+    return data
+
 
 class H(BaseHTTPRequestHandler):
     def _gui(self, data, ctype, code=200):
+        data = _sanitize_ax3000s_payload(data, ctype)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))

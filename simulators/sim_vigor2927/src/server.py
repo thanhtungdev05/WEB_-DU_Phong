@@ -33,6 +33,69 @@ SPEC = os.path.normpath(os.path.join(BASE, "..", "spec"))
 DA_DUNG_FILE = os.path.join(BASE, "da_dung.json")
 
 _cache = {"loaded_map": False, "url2goc": [], "loaded_dung": False, "da_dung": set()}
+
+_FTC_VG_EXTERNAL_LINK_GUARD_JS = (
+    b'<script>'
+    b'(function(){try{'
+    b'if(window._ftcVgExternalGuard)return;window._ftcVgExternalGuard=true;'
+    b'function isExt(u){try{'
+    b'if(!u)return false;'
+    b'var s=String(u).trim();'
+    b'if(!s||s.charAt(0)==="#"||/^javascript:/i.test(s)||/^mailto:/i.test(s)||/^tel:/i.test(s)||/^data:/i.test(s)||/^blob:/i.test(s))return false;'
+    b'if(/(?:^|\\/\\/|\\.)draytek\\.(?:com|co\\.uk|com\\.vn)/i.test(s))return true;'
+    b'var parsed=new URL(s,window.location.href);'
+    b'return parsed.origin!==window.location.origin;'
+    b'}catch(_e){return /(?:draytek\\.(?:com|co\\.uk|com\\.vn)|^https?:\\/\\/|^\\/\\/)/i.test(String(u||""));}}'
+    b'function neutralizeAll(){try{'
+    b'if(!document||!document.querySelectorAll)return;'
+    b'var ls=document.querySelectorAll("a[href]");'
+    b'for(var i=0;i<ls.length;i++){'
+    b'var a=ls[i],h=a.getAttribute("href");'
+    b'if(isExt(h)){'
+    b'a.setAttribute("data-ftc-blocked-href",h);'
+    b'a.setAttribute("href","javascript:void(0)");'
+    b'a.removeAttribute("target");'
+    b'}}'
+    b'}catch(_e){}}'
+    b'function onClickCapture(ev){try{'
+    b'var t=ev.target&&ev.target.closest?ev.target.closest("a[href]"):null;'
+    b'if(!t)return;'
+    b'var h=t.getAttribute("href");'
+    b'if(isExt(h)||t.hasAttribute("data-ftc-blocked-href")){'
+    b'ev.preventDefault();ev.stopPropagation();'
+    b'if(typeof ev.stopImmediatePropagation==="function")ev.stopImmediatePropagation();'
+    b'return false;'
+    b'}}catch(_e){}}'
+    b'if(typeof document!=="undefined"&&document.addEventListener){'
+    b'document.addEventListener("click",onClickCapture,true);'
+    b'document.addEventListener("auxclick",onClickCapture,true);'
+    b'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",neutralizeAll);}'
+    b'else{neutralizeAll();}'
+    b'}'
+    b'if(typeof window.open==="function"&&!window._ftcVgOrigOpen){'
+    b'window._ftcVgOrigOpen=window.open;'
+    b'window.open=function(u){try{if(u&&isExt(u))return null;}catch(_eo){}return window._ftcVgOrigOpen.apply(window,arguments);};}'
+    b'}catch(_err){}})();'
+    b'</script>'
+)
+
+
+def _inject_navigation_guard(raw_html):
+    if b"Ipv6EnableFresh" in raw_html and b"bg.location='/'" in raw_html:
+        raw_html = raw_html.replace(b"bg.location='/'", b"bg.location='index.htm'")
+    if b"ftcVgExternalGuard" in raw_html:
+        return raw_html
+    if b"</head>" in raw_html:
+        return raw_html.replace(b"</head>", _FTC_VG_EXTERNAL_LINK_GUARD_JS + b"</head>", 1)
+    if b"</HEAD>" in raw_html:
+        return raw_html.replace(b"</HEAD>", _FTC_VG_EXTERNAL_LINK_GUARD_JS + b"</HEAD>", 1)
+    if b"</body>" in raw_html:
+        return raw_html.replace(b"</body>", _FTC_VG_EXTERNAL_LINK_GUARD_JS + b"</body>", 1)
+    if b"</BODY>" in raw_html:
+        return raw_html.replace(b"</BODY>", _FTC_VG_EXTERNAL_LINK_GUARD_JS + b"</BODY>", 1)
+    if b"<script" in raw_html:
+        return raw_html.replace(b"<script", _FTC_VG_EXTERNAL_LINK_GUARD_JS + b"<script", 1)
+    return raw_html + _FTC_VG_EXTERNAL_LINK_GUARD_JS
 _STATIC_FILE_CACHE = {}
 _DYNAMIC_RAW_CACHE = {}
 _FILE_EXISTS_CACHE = {}
@@ -162,9 +225,11 @@ class H(BaseHTTPRequestHandler):
     def _send(self, data, ctype, code=200):
         if isinstance(data, str):
             data = data.encode("utf-8")
-        if "text/html" in ctype and (b"translate" in data or b"{{" in data):
-            data = re.sub(rb'\{\{\s*[\x27\x22]([^\x27\x22]+)[\x27\x22]\s*\|\s*translate\s*\}\}', rb'\1', data)
-            data = re.sub(rb'option\s*\{\{num\}\}', rb'option', data)
+        if "text/html" in ctype:
+            if b"translate" in data or b"{{" in data:
+                data = re.sub(rb'\{\{\s*[\x27\x22]([^\x27\x22]+)[\x27\x22]\s*\|\s*translate\s*\}\}', rb'\1', data)
+                data = re.sub(rb'option\s*\{\{num\}\}', rb'option', data)
+            data = _inject_navigation_guard(data)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -266,6 +331,8 @@ class H(BaseHTTPRequestHandler):
             else:
                 with open(f, "rb") as fh:
                     data = fh.read()
+                if ext in (".htm", ".html"):
+                    data = _inject_navigation_guard(data)
                 if ext in _STATIC_CACHE_EXTS or ext in (".htm", ".html"):
                     _STATIC_FILE_CACHE[f] = data
 

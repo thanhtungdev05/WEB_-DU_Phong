@@ -245,6 +245,8 @@ window.mkBai6Reset = function () {
   window._FTC_MK6_DS_NAT = null;
   window._FTC_MK6_PORT_APPLIED = false;
   window._FTC_MK6_HAIRPIN_APPLIED = false;
+  window._FTC_MK6_ATTEMPT_ID = null;
+  if (window._ftcMkKhoState) delete window._ftcMkKhoState.bai6;
 };
 
 /* ───────────────────────── Đăng ký bài học ───────────────────────── */
@@ -262,6 +264,11 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
   ],
   practiceUrl: '/sim_mikrotik_hexs/index.html',
 
+  syncStateForGrading: function (device, lesson, mode) {
+    if (mode !== 'practice' || typeof window.mkDongBoTrangThaiKho !== 'function') return null;
+    return window.mkDongBoTrangThaiKho(6);
+  },
+
   grading: {
     description: 'Kiểm tra cấu hình NAT Port và Hairpin NAT trên MikroTik hEX S',
     rules: [
@@ -270,6 +277,81 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
     ],
 
     customGrading: function (allDocs) {
+      const laThucHanh = (typeof window.ftcLayCheDo === 'function') && window.ftcLayCheDo() === 'practice';
+      const khoState = laThucHanh && window._ftcMkKhoState ? window._ftcMkKhoState.bai6 : null;
+
+      if (laThucHanh && khoState) {
+        const khopIp = function (val, ip) {
+          const s = String(val || '').trim();
+          return s === ip || s === (ip + '/32');
+        };
+        const natRules = (khoState.nat_rules || []).filter(function (r) {
+          const cmt = String(r.comment || '').toLowerCase();
+          return !r.disabled && !r.dynamic && !cmt.includes('ftel:') && !cmt.includes('default configuration') && !cmt.includes('defconf');
+        });
+
+        const portRule = natRules.find(function (r) {
+          const cmt = String(r.comment || '').trim().toLowerCase();
+          const ch = String(r.chain || '').trim().toLowerCase();
+          const pr = String(r.protocol || '').trim().toLowerCase();
+          const inIf = String(r.in_interface || '').trim().toLowerCase();
+          const ac = String(r.action || '').trim().toLowerCase();
+          return cmt === 'camera' &&
+            ch === 'dstnat' &&
+            (pr === 'tcp' || pr === '6') &&
+            String(r.dst_port || '').trim() === '8080' &&
+            (inIf === 'pppoe-out1' || inIf === 'ether1' || inIf.indexOf('pppoe') !== -1) &&
+            ac === 'dst-nat' &&
+            khopIp(r.to_addresses, '192.168.1.10') &&
+            String(r.to_ports || '').trim() === '8080';
+        });
+
+        const hairpinRule = natRules.find(function (r) {
+          const ch = String(r.chain || '').trim().toLowerCase();
+          const pr = String(r.protocol || '').trim().toLowerCase();
+          const ac = String(r.action || '').trim().toLowerCase();
+          return ch === 'srcnat' &&
+            String(r.src_address || '').trim() === '192.168.1.0/24' &&
+            khopIp(r.dst_address, '192.168.1.10') &&
+            (pr === 'tcp' || pr === '6') &&
+            String(r.dst_port || '').trim() === '8080' &&
+            ac.indexOf('masquera') !== -1;
+        });
+
+        const portDat = Boolean(portRule);
+        const hairpinDat = Boolean(hairpinRule);
+        const details = [
+          {
+            id: 'mk6_rule_port',
+            name: 'Phần 1: NAT Port Camera (dst-nat 8080 -> 192.168.1.10:8080)',
+            expected: 'Comment Camera, Chain dstnat, Protocol 6 (tcp), Dst. Port 8080, In. Interface pppoe-out1, Action dst-nat, To Addresses 192.168.1.10, To Ports 8080',
+            actual: portDat ? 'Đã tạo rule NAT Port Camera đúng thông số' : 'Chưa có rule NAT Port Camera đúng đủ thông số',
+            passed: portDat,
+            message: portDat ? 'Chính xác' : 'Cần vào IP > Firewall > NAT tạo đúng rule dstnat (Comment Camera, TCP 8080, In. Interface pppoe-out1, Action dst-nat -> 192.168.1.10:8080)'
+          },
+          {
+            id: 'mk6_rule_hairpin',
+            name: 'Phần 2: Hairpin NAT (srcnat 192.168.1.0/24 -> 192.168.1.10:8080 Action masquerade)',
+            expected: 'Chain srcnat, Src. Address 192.168.1.0/24, Dst. Address 192.168.1.10, Protocol 6 (tcp), Dst. Port 8080, Action masquerade',
+            actual: hairpinDat ? 'Đã tạo rule Hairpin NAT đúng thông số' : 'Chưa có rule Hairpin NAT đúng đủ thông số',
+            passed: hairpinDat,
+            message: hairpinDat ? 'Chính xác' : 'Cần tạo đúng rule srcnat (Src 192.168.1.0/24, Dst 192.168.1.10, TCP 8080, Action masquerade)'
+          }
+        ];
+
+        const soDung = details.filter(function (d) { return d.passed; }).length;
+        const datCaBai = soDung === details.length;
+        return {
+          passed: datCaBai,
+          score: datCaBai ? 100 : Math.round((soDung / details.length) * 100),
+          passedCount: soDung,
+          totalRules: details.length,
+          details: details,
+          trangHienTaiDat: true,
+          daVaoTrangCuoi: datCaBai
+        };
+      }
+
       let doc = null;
       for (const d of allDocs) {
         try {
@@ -337,12 +419,16 @@ window.DEVICE_MIKROTIK_HEXS_LESSONS.push({
   onSimLoad: function (simWin) {
     try {
       const doc = simWin.document;
-      if (doc && doc.querySelector('input#name') && doc.querySelector('input#password')) {
+      const laTrangLogin = doc && doc.querySelector('input#name') && doc.querySelector('input#password');
+      const attemptId = (typeof window !== 'undefined' && window._ftcCurrentAttemptId) || '';
+      const daKhoiTaoPhien = Boolean(attemptId && window._FTC_MK6_ATTEMPT_ID === attemptId);
+      if (laTrangLogin && !daKhoiTaoPhien) {
         if (typeof window.mkBai6Reset === 'function') window.mkBai6Reset();
+        if (attemptId) window._FTC_MK6_ATTEMPT_ID = attemptId;
         window._FTC_MK6_PORT_APPLIED = false;
         window._FTC_MK6_HAIRPIN_APPLIED = false;
         try {
-          const ktvId = (window.currentUser && window.currentUser.username) || 'ktv_fpt';
+          const ktvId = (typeof window.getKtvClientId === 'function' ? window.getKtvClientId() : '') || 'ktv_default';
           simWin.fetch('/sim_mikrotik_hexs/ftc_dat_lai?bai=6&_ktv=' + encodeURIComponent(ktvId) + '&_t=' + Date.now());
         } catch (e) {}
       }
@@ -494,4 +580,6 @@ window.mkBai6Reset = function () {
   window._FTC_MK6_DS_NAT = null;
   window._FTC_MK6_PORT_APPLIED = false;
   window._FTC_MK6_HAIRPIN_APPLIED = false;
+  window._FTC_MK6_ATTEMPT_ID = null;
+  if (window._ftcMkKhoState) delete window._ftcMkKhoState.bai6;
 };

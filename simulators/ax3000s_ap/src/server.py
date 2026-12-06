@@ -152,6 +152,37 @@ _PORTAL_SHIM_HTML = """<style id="ftc-ax3000s-ap-css">
       return _origPushState.call(this, data, title, nextUrl);
     };
   }
+  window._ftcAx3000sApPrefix = simPrefix || '/sim_ax3000s_ap';
+  function isExtNav(u) {
+    try {
+      if (!u) return false;
+      var s = String(u).trim();
+      if (!s || s.charAt(0) === '#' || /^javascript:/i.test(s) || /^mailto:/i.test(s) || /^tel:/i.test(s) || /^data:/i.test(s) || /^blob:/i.test(s)) return false;
+      return (new URL(s, window.location.href)).origin !== window.location.origin;
+    } catch (_e) { return /^(?:https?:)?\\/\\//i.test(String(u || '')); }
+  }
+  document.addEventListener('click', function (ev) {
+    try {
+      var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+      if (!a) return;
+      var h = a.getAttribute('href');
+      if (isExtNav(h)) {
+        a.setAttribute('data-ftc-blocked-href', h);
+        a.setAttribute('href', 'javascript:void(0)');
+        a.removeAttribute('target');
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      }
+    } catch (_e) {}
+  }, true);
+  if (typeof window.open === 'function' && !window._ftcAx3000sApOrigOpen) {
+    window._ftcAx3000sApOrigOpen = window.open;
+    window.open = function (u) {
+      try { if (u && isExtNav(u)) return null; } catch (_eo) {}
+      return window._ftcAx3000sApOrigOpen.apply(window, arguments);
+    };
+  }
 
   window.jumpTonew = function () {};
   var _origSetTimeout = window.setTimeout;
@@ -694,7 +725,7 @@ class AX3000SHandler(BaseHTTPRequestHandler):
         )
         if view_name:
             html = html.replace('loadView("devinfo");', f'loadView("{view_name}");')
-        if template_name == "main.html":
+        if template_name in ("main.html", "wizard.html"):
             if "</body>" in html:
                 html = html.replace("</body>", _PORTAL_SHIM_HTML + "\n</body>", 1)
             else:
@@ -716,6 +747,19 @@ class AX3000SHandler(BaseHTTPRequestHandler):
         if not ctype:
             ctype = "application/octet-stream"
         data = full.read_bytes()
+        if "javascript" in ctype or "text/html" in ctype:
+            data = data.replace(
+                b'top.location.href="http://"+host+"/cgi-bin/luci/admin/logout"',
+                b'window.location.href=(window._ftcAx3000sApPrefix||"/sim_ax3000s_ap")+"/cgi-bin/luci/admin/logout"',
+            )
+            data = data.replace(
+                b'top.location.href="http://"+br0IPaddr+"/cgi-bin/luci/admin/logout"',
+                b'window.location.href=(window._ftcAx3000sApPrefix||"/sim_ax3000s_ap")+"/cgi-bin/luci/admin/logout"',
+            )
+            data = data.replace(
+                b'top.location.href="http://"+br0IPaddr',
+                b'window.location.href=(window._ftcAx3000sApPrefix||"/sim_ax3000s_ap")+"/cgi-bin/luci/"',
+            )
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))

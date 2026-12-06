@@ -181,6 +181,21 @@ class RouterHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def send_html(self, html_text: str, sid: str):
+        if "_ftcAc1000zNavGuard" not in html_text:
+            guard = (
+                '<script>'
+                '(function(){try{'
+                'if(window._ftcAc1000zNavGuard)return;window._ftcAc1000zNavGuard=true;'
+                'if(typeof window.open==="function"&&!window._ftcAc1000zOrigOpen){'
+                'window._ftcAc1000zOrigOpen=window.open;'
+                'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcAc1000zOrigOpen.apply(window,arguments);};}'
+                '}catch(_err){}})();'
+                '</script>'
+            )
+            if "</head>" in html_text:
+                html_text = html_text.replace("</head>", guard + "</head>", 1)
+            elif "</body>" in html_text:
+                html_text = html_text.replace("</body>", guard + "</body>", 1)
         payload = html_text.encode("utf-8")
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/html; charset=utf-8")

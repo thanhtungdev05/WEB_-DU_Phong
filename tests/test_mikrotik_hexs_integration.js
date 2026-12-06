@@ -151,6 +151,163 @@ const gitignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8');
 assert.match(gitignore, /simulators\/mikrotik_hexs\/src\/cau_hinh\.json/, '.gitignore phải chứa file cau_hinh.json');
 console.log('✔ Test 5: .gitignore đã chặn file lưu trạng thái cau_hinh.json.');
 
-console.log('================================================================');
-console.log('TẤT CẢ CÁC BÀI KIỂM THỬ TÍCH HỢP MIKROTIK HEX S ĐỀU ĐẠT 100%!');
-console.log('================================================================');
+// 6. Kiểm tra guard chặn link ngoài (mikrotik.com / mt.lv / help.mikrotik.com) trong server.py
+const mkServerPy = fs.readFileSync(path.join(root, 'simulators/mikrotik_hexs/src/server.py'), 'utf8');
+const guardMatch = mkServerPy.match(/_FTC_MK_EXTERNAL_LINK_GUARD_JS = \(([\s\S]*?)\n\)/);
+assert.ok(guardMatch, 'server.py phải định nghĩa _FTC_MK_EXTERNAL_LINK_GUARD_JS');
+const guardChunks = [...guardMatch[1].matchAll(/b'((?:\\.|[^'\\])*)'/g)].map((m) =>
+  m[1].replace(/\\\\/g, '\\').replace(/\\n/g, '\n')
+);
+const guardHtml = guardChunks.join('');
+const scriptInner = guardHtml.replace(/^<script>/, '').replace(/<\/script>\s*$/, '');
+
+function makeAnchor(href) {
+  const attrs = { href };
+  return {
+    style: {},
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    removeAttribute(k) { delete attrs[k]; },
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k); },
+    closest() { return this; }
+  };
+}
+const extAnchors = [
+  makeAnchor('https://mikrotik.com'),
+  makeAnchor('https://mt.lv/winbox64'),
+  makeAnchor('https://help.mikrotik.com/docs/')
+];
+const safeAnchors = [
+  makeAnchor('#Routing:Tables'),
+  makeAnchor('/sim_mikrotik_hexs/graphs'),
+  makeAnchor('/sim_mikrotik_hexs/help/license.html')
+];
+const listeners = {};
+let openedUrls = [];
+const guardCtx = {
+  URL,
+  console,
+  location: { href: 'https://ftc-gialapthietbi.onrender.com/sim_mikrotik_hexs/index.html', origin: 'https://ftc-gialapthietbi.onrender.com' },
+  open(url) { openedUrls.push(url); return { closed: false }; },
+  document: {
+    readyState: 'complete',
+    querySelectorAll() { return extAnchors.concat(safeAnchors); },
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); }
+  }
+};
+guardCtx.window = guardCtx;
+vm.createContext(guardCtx);
+vm.runInContext(scriptInner, guardCtx);
+
+for (const a of extAnchors) {
+  assert.equal(a.getAttribute('href'), 'javascript:void(0)', 'Link ngoài phải bị vô hiệu hóa href');
+  assert.ok(a.hasAttribute('data-ftc-blocked-href'), 'Phải giữ URL gốc ở data-ftc-blocked-href');
+}
+assert.equal(safeAnchors[0].getAttribute('href'), '#Routing:Tables', 'Hash WebFig phải giữ nguyên');
+assert.equal(safeAnchors[1].getAttribute('href'), '/sim_mikrotik_hexs/graphs', 'Link nội bộ /graphs phải giữ nguyên');
+assert.equal(safeAnchors[2].getAttribute('href'), '/sim_mikrotik_hexs/help/license.html', 'Link nội bộ /help/license.html phải giữ nguyên');
+
+// Giả lập click vào link động (chưa qua neutralize) trỏ tới mikrotik.com vs link #IP:Routes
+const dynamicExt = makeAnchor('https://mikrotik.com');
+let defaultPrevented = false;
+let stopped = false;
+listeners.click[0]({
+  target: dynamicExt,
+  preventDefault() { defaultPrevented = true; },
+  stopPropagation() { stopped = true; },
+  stopImmediatePropagation() {}
+});
+assert.equal(defaultPrevented, true, 'Click vào link ngoài động phải bị preventDefault');
+assert.equal(stopped, true, 'Click vào link ngoài động phải bị stopPropagation');
+
+const dynamicHash = makeAnchor('#IP:Routes');
+let hashPrevented = false;
+listeners.click[0]({
+  target: dynamicHash,
+  preventDefault() { hashPrevented = true; },
+  stopPropagation() {},
+  stopImmediatePropagation() {}
+});
+assert.equal(hashPrevented, false, 'Click vào hash WebFig không được bị chặn');
+
+assert.equal(guardCtx.window.open('https://mikrotik.com', '_blank'), null, 'window.open ra mikrotik.com phải bị chặn');
+assert.notEqual(guardCtx.window.open('/sim_mikrotik_hexs/graphs', '_blank'), null, 'window.open nội bộ phải hoạt động bình thường');
+console.log('✔ Test 6: Guard chặn link ngoài trong server.py hoạt động đúng cho cả tĩnh, động và window.open.');
+
+// 7. Kiểm tra submitLab() hook syncStateForGrading + khóa _submitInFlight + fallback khi Promise reject
+const submitStart = portalApp.indexOf('  let _submitInFlight = false;');
+const submitEnd = portalApp.indexOf('  function showGradingModal(', submitStart);
+assert.ok(submitStart !== -1 && submitEnd > submitStart, 'app.js phải có _submitInFlight và submitLab()');
+const submitCode = portalApp.slice(submitStart, submitEnd);
+
+(async () => {
+  let evalCalls = 0;
+  let modalCalls = 0;
+  let syncCalls = 0;
+  let currentLessonObj = { id: 'sync_lesson', title: 'Bai 1', syncStateForGrading: null };
+  let resolveSync;
+  const btnSubmitLab = { disabled: false };
+
+  const submitCtx = vm.createContext({
+    console: { warn: () => {}, log: () => {}, error: () => {} },
+    DEVICES: [{ id: 'mikrotik_hexs', name: 'Router MikroTik' }],
+    currentDeviceId: 'mikrotik_hexs',
+    currentMode: 'practice',
+    btnSubmitLab,
+    _lastEvalResult: null,
+    _lastSubmitDurationSec: 0,
+    _guestGuideMode: false,
+    getCurrentLesson: () => currentLessonObj,
+    stopPracticeTimer: () => 42,
+    evaluateLesson: () => { evalCalls += 1; return { passed: true, gradable: true }; },
+    setTrackingSaveStatus: () => {},
+    sendTrackingTimer: () => Promise.resolve(),
+    showGradingModal: () => { modalCalls += 1; },
+    Promise
+  });
+  vm.runInContext(submitCode, submitCtx);
+
+  // 7a. Bài học không có syncStateForGrading -> chấm đồng bộ ngay lập tức
+  submitCtx.submitLab();
+  assert.equal(evalCalls, 1, 'Bài không có syncStateForGrading phải chấm đồng bộ ngay');
+
+  // 7b. Bài học có syncStateForGrading -> chờ Promise, khóa double-click trong lúc pending
+  currentLessonObj = {
+    id: 'bai5',
+    title: 'Bai 5',
+    syncStateForGrading: () => {
+      syncCalls += 1;
+      return new Promise((r) => { resolveSync = r; });
+    }
+  };
+  submitCtx.submitLab();
+  submitCtx.submitLab(); // double-click khi đang in-flight phải bị bỏ qua
+  assert.equal(btnSubmitLab.disabled, true, 'Nút nộp bài phải bị khóa ngay khi đang đồng bộ');
+  await Promise.resolve();
+  assert.equal(syncCalls, 1, 'Double-click submitLab trong lúc đang đồng bộ không được gọi lặp');
+  assert.equal(evalCalls, 1, 'Chưa được gọi evaluateLesson khi syncStateForGrading chưa xong');
+  resolveSync();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(evalCalls, 2, 'Sau khi syncStateForGrading xong phải gọi evaluateLesson');
+  assert.equal(btnSubmitLab.disabled, false, 'Sau khi hoàn tất phải mở khóa nút nộp bài');
+  assert.equal(modalCalls, 2, 'Sau khi hoàn tất phải mở modal kết quả');
+
+  // 7c. syncStateForGrading reject -> vẫn mở khóa và chấm fallback không treo nút
+  currentLessonObj = {
+    id: 'bai5',
+    title: 'Bai 5',
+    syncStateForGrading: () => Promise.reject(new Error('network down'))
+  };
+  submitCtx.submitLab();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(evalCalls, 3, 'Nếu syncStateForGrading lỗi vẫn phải fallback gọi evaluateLesson');
+  assert.equal(btnSubmitLab.disabled, false, 'Nếu syncStateForGrading lỗi vẫn phải mở khóa nút nộp bài');
+  console.log('✔ Test 7: submitLab() chạy đồng bộ bình thường cho bài cũ, chờ syncStateForGrading, chống double-click và fallback an toàn.');
+
+  console.log('================================================================');
+  console.log('TẤT CẢ CÁC BÀI KIỂM THỬ TÍCH HỢP MIKROTIK HEX S ĐỀU ĐẠT 100%!');
+  console.log('================================================================');
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

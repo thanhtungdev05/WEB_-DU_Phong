@@ -177,6 +177,58 @@ assert.ok(portalCode.includes('devices/mikrotik_hexs/tooltips/bai5.js'), 'portal
 assert.ok(portalCode.includes('devices/mikrotik_hexs/lessons/bai5.js'), 'portal.html phải nhúng lessons/bai5.js');
 console.log('✔ app.js và portal.html đã tích hợp đầy đủ.');
 
+console.log('\n--- TEST 6: CHẾ ĐỘ THỰC HÀNH CHẤM THEO KHO THẬT (MỌI THỨ TỰ, APPLY/OK, KHÔNG MẤT DỮ LIỆU) ---');
+sandbox.window.ftcLayCheDo = () => 'practice';
+sandbox.window.mkBai5Reset();
+sandbox.window._ftcCurrentAttemptId = 'attempt-pbr-001';
+
+// 6a. Giả lập làm phần 2 (ra-wan2) trước rồi reload iframe trong cùng phiên -> KHÔNG được gọi ftc_dat_lai
+let resetCalls = 0;
+sandbox.window._FTC_MK5_ATTEMPT_ID = 'attempt-pbr-001';
+sandbox.window._FTC_MK5_BANG2_SAVED = true;
+const mockSimWin = {
+  location: { hash: '#Routing:Tables' },
+  document: {
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {}
+  },
+  setInterval: () => 1,
+  fetch: () => { resetCalls += 1; return Promise.resolve({ ok: true }); }
+};
+lesson.onSimLoad(mockSimWin);
+assert.equal(resetCalls, 0, 'Làm ra-wan2 trước trong cùng phiên không được reset dữ liệu');
+assert.equal(sandbox.window._FTC_MK5_BANG2_SAVED, true, 'Cờ _FTC_MK5_BANG2_SAVED phải được giữ nguyên');
+
+// 6b. KHO thiếu FIB trên ra-wan1 dù đủ Routes + Mangle vẫn phải FAIL
+sandbox.window._ftcMkKhoState = {
+  bai5: {
+    routing_tables: [
+      { id: 1001, name: 'ra-wan2', fib: true, disabled: false },
+      { id: 1002, name: 'ra-wan1', fib: false, disabled: false }
+    ],
+    routes: [
+      { id: 2001, dst_address: '0.0.0.0/0', gateway: '%pppoe-out2', routing_table: 'ra-wan2', disabled: false, dynamic: false },
+      { id: 2002, dst_address: '0.0.0.0/0', gateway: '%pppoe-out1', routing_table: 'ra-wan1', disabled: false, dynamic: false }
+    ],
+    mangle_rules: [
+      { id: 3001, chain: 'prerouting', src_address: '192.168.1.101/32', action: 'mark-routing', new_routing_mark: 'ra-wan2', disabled: false, dynamic: false },
+      { id: 3002, chain: 'prerouting', src_address: '192.168.1.100/32', action: 'mark-routing', new_routing_mark: 'ra-wan1', disabled: false, dynamic: false }
+    ]
+  }
+};
+let resNoFib = customGrading([{ location: { hash: '#IP:Routes.new' }, querySelectorAll: () => [] }]);
+assert.equal(resNoFib.passed, false, 'Thiếu tích FIB trên ra-wan1 phải chấm FAIL');
+assert.ok(resNoFib.details[0].actual.includes('FIB'), 'Thông báo lỗi phải chỉ rõ thiếu FIB');
+
+// 6c. KHO đủ hết (dù làm ngược Routes trước Mangle, WAN2 trước WAN1, và đang mở dialog) -> PHẢI PASS 100%
+sandbox.window._ftcMkKhoState.bai5.routing_tables[1].fib = true;
+let resKhoPass = customGrading([{ location: { hash: '#IP:Firewall.Mangle.new' }, querySelectorAll: () => [] }]);
+assert.equal(resKhoPass.passed, true, 'Thực hành chấm theo KHO phải PASS bất kể thứ tự bước hay đang mở dialog');
+assert.equal(resKhoPass.score, 100);
+assert.equal(resKhoPass.passedCount, 3);
+console.log('✔ Chế độ Thực hành Bài 5 chấm KHO chuẩn: kiểm tra đủ FIB/prerouting/mark-routing/gateway và chấp nhận mọi thứ tự.');
+
 console.log('\n================================================================');
 console.log('TẤT CẢ CÁC BÀI KIỂM THỬ BÀI 5 POLICY ROUTING ĐỀU ĐẠT 100%!');
 console.log('================================================================');

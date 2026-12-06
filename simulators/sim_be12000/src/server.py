@@ -72,6 +72,24 @@ def cap_nhat_topology_mesh(slave_list=None, client_list=None):
                 _cap_nhat_store_topo(s["store"], slave_list, client_list)
 
 
+_FTC_ZTE_NAV_GUARD_JS = (
+    b'<script>'
+    b'(function(){try{'
+    b'if(window._ftcZteNavGuard)return;window._ftcZteNavGuard=true;'
+    b'function isExt(u){try{'
+    b'if(!u)return false;'
+    b'var s=String(u).trim();'
+    b'if(!s||s.charAt(0)==="#"||/^javascript:/i.test(s)||/^data:/i.test(s)||/^blob:/i.test(s))return false;'
+    b'return (new URL(s,window.location.href)).origin!==window.location.origin;'
+    b'}catch(_e){return /^(?:https?:)?\\/\\//i.test(String(u||""));}}'
+    b'if(typeof window.open==="function"&&!window._ftcZteOrigOpen){'
+    b'window._ftcZteOrigOpen=window.open;'
+    b'window.open=function(u){try{if(u&&isExt(u))return null;}catch(_eo){}return window._ftcZteOrigOpen.apply(window,arguments);};}'
+    b'}catch(_err){}})();'
+    b'</script>'
+)
+
+
 class Handler(BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"
@@ -82,6 +100,13 @@ class Handler(BaseHTTPRequestHandler):
     def _gui(self, du_lieu, kieu, ma=200):
         if isinstance(du_lieu, str):
             du_lieu = du_lieu.encode("utf-8")
+        if "text/html" in kieu:
+            du_lieu = du_lieu.replace(b"top.location.href = top.location.href;", b"window.location.reload();")
+            if b"_ftcZteNavGuard" not in du_lieu and (b"</head>" in du_lieu or b"</body>" in du_lieu):
+                if b"</head>" in du_lieu:
+                    du_lieu = du_lieu.replace(b"</head>", _FTC_ZTE_NAV_GUARD_JS + b"</head>", 1)
+                else:
+                    du_lieu = du_lieu.replace(b"</body>", _FTC_ZTE_NAV_GUARD_JS + b"</body>", 1)
         self.send_response(ma)
         self.send_header("Content-Type", kieu)
         self.send_header("Content-Length", str(len(du_lieu)))

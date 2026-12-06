@@ -258,9 +258,26 @@ try {
     return html_str
 
 
+_FTC_AX3000HV2_OPEN_GUARD = (
+    b'<script>'
+    b'(function(){try{'
+    b'if(window._ftcHv2NavGuard)return;window._ftcHv2NavGuard=true;'
+    b'if(typeof window.open==="function"&&!window._ftcHv2OrigOpen){'
+    b'window._ftcHv2OrigOpen=window.open;'
+    b'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcHv2OrigOpen.apply(window,arguments);};}'
+    b'}catch(_err){}})();'
+    b'</script>'
+)
+
+
 class H(BaseHTTPRequestHandler):
     def _send(self, data, ctype, code=200, cache_control="no-store"):
         try:
+            if "text/html" in ctype and isinstance(data, (bytes, bytearray)) and b"_ftcHv2NavGuard" not in data:
+                if b"</head>" in data:
+                    data = data.replace(b"</head>", _FTC_AX3000HV2_OPEN_GUARD + b"</head>", 1)
+                elif b"</body>" in data:
+                    data = data.replace(b"</body>", _FTC_AX3000HV2_OPEN_GUARD + b"</body>", 1)
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
