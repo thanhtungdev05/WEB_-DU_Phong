@@ -32,6 +32,7 @@
       text: 'Bước 4: Bấm Add để thêm Port Forwarding',
       position: 'top',
       page: 'forwards',
+      hideWhenSaved: true,
       condition: function (doc) {
         return !(doc.body && doc.body.classList.contains('modal-overlay-active'));
       }

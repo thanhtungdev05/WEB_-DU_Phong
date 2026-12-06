@@ -21,20 +21,42 @@
       hideOnPage: 'lan'
     },
     {
+      selector: '.tabs a[href*="dhcpv4"]',
+      text: 'Chọn tab IPv4',
+      position: 'bottom',
+      page: 'lan',
+      condition: function (doc) {
+        var tab = doc.querySelector('.tabs li.tabmenu-item-dhcpv4_status');
+        return Boolean(tab && !tab.classList.contains('active'));
+      }
+    },
+    {
+      selector: 'h3[name="content"]:contains("DHCP Server")',
+      text: 'Bước 3: Chọn DHCP Server',
+      position: 'right',
+      page: 'lan',
+      condition: function (doc) {
+        var tab = doc.querySelector('.tabs li.tabmenu-item-dhcpv4_status');
+        if (tab && !tab.classList.contains('active')) return false;
+        var sec = doc.querySelector('#cbi-network .cbi-section');
+        return Boolean(sec && doc.defaultView && doc.defaultView.getComputedStyle(sec).display === 'none');
+      }
+    },
+    {
       selector: '[id="widget.cbid.network.lan.Primary_DNS"]',
-      text: 'Bước 3: Nhập Primary DNS: 8.8.8.8',
+      text: 'Bước 4: Nhập Primary DNS: 8.8.8.8',
       position: 'right',
       page: 'lan'
     },
     {
       selector: '[id="widget.cbid.network.lan.Secondary_DNS"]',
-      text: 'Bước 4: Nhập Secondary DNS: 8.8.4.4',
+      text: 'Bước 5: Nhập Secondary DNS: 8.8.4.4',
       position: 'right',
       page: 'lan'
     },
     {
       selector: '.cbi-page-actions .cbi-button-save',
-      text: 'Bước 5: Chọn Apply để lưu cấu hình',
+      text: 'Bước 6: Chọn Apply để lưu cấu hình',
       position: 'top',
       page: 'lan'
     }

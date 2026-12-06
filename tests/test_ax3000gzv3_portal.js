@@ -384,4 +384,74 @@ function createEvalContext(lessonIdx) {
   assert.equal(evalCtx.evaluateLesson(dev, boundLesson).passed, true, 'Bài 6 must pass after saving enabled=On and closing modal');
 }
 
+// Collapsed accordion steps & page scoping for Bài 2, 3, 4, 5 + wlanssid.js payload cloning
+for (const lid of ['LAB_AX3000GZV3_02', 'LAB_AX3000GZV3_03']) {
+  const tips = ctx.TOOLTIPS_AX3000GZV3[lid];
+  assert.ok(tips.some((t) => String(t.selector).includes('WLAN SSID Configuration')), `${lid} must guide expanding WLAN SSID Configuration`);
+  const wlanSteps = tips.filter((t) => t.page === 'wlan|wlanbasic');
+  assert.ok(wlanSteps.length >= 5, `${lid} WLAN steps must work under both /WLAN and /WLAN/WLANbasic`);
+}
+for (const lid of ['LAB_AX3000GZV3_04', 'LAB_AX3000GZV3_05']) {
+  const tips = ctx.TOOLTIPS_AX3000GZV3[lid];
+  assert.ok(tips.some((t) => String(t.selector).includes('DHCP Server')), `${lid} must guide expanding DHCP Server`);
+}
+{
+  const wlanssidJs = fs.readFileSync(path.join(root, 'simulators/ax3000gzv3/reference/luci-static/resources/view/localnetwork/wlanssid.js'), 'utf8');
+  assert.match(wlanssidJs, /activeMap\.save\(null,\s*true\)\.then\(/, 'wlanssid.js must wait for activeMap.save before building API payload');
+  assert.match(wlanssidJs, /const\s+payload\s*=\s*Object\.assign\(\{\}/, 'wlanssid.js must clone activeMap section data instead of mutating Enable in place');
+}
+
+// Bài 6 post-close duplicate onSimSave guard: same save stamp after modal closes must NOT rejectSave
+{
+  const { evalCtx, boundLesson } = createEvalContext(5);
+  let modalOpen = true;
+  const rOn = { checked: true, value: '1', type: 'radio', name: 'enabled', tagName: 'INPUT' };
+  const nameIn = { value: 'FPT Telecom', type: 'text', tagName: 'INPUT' };
+  const protoSel = { value: 'tcp', type: 'select-one', tagName: 'SELECT' };
+  const srcIpIn = { value: '0.0.0.0/0', type: 'text', tagName: 'INPUT' };
+  const destIpIn = { value: '192.168.1.254', type: 'text', tagName: 'INPUT' };
+  const srcDportIn = { value: '8080', type: 'text', tagName: 'INPUT' };
+  const destPortIn = { value: '8080', type: 'text', tagName: 'INPUT' };
+  const modal = {
+    querySelector: (sel) => {
+      if (sel.includes('cbi-input-invalid')) return null;
+      if (sel.includes('[data-name="name"]')) return nameIn;
+      if (sel.includes('[data-name="dest_ip"]')) return destIpIn;
+      if (sel.includes('[data-name="src_dport"]')) return srcDportIn;
+      if (sel.includes('[data-name="dest_port"]')) return destPortIn;
+      return null;
+    },
+    querySelectorAll: (sel) => (sel === 'input[type="radio"]' ? [rOn] : [])
+  };
+  const doc = {
+    _ftcIsSaved: true,
+    _ftcSaveRejected: false,
+    _ftcLastSaveInteraction: 123456,
+    location: { href: '/sim_ax3000gzv3/cgi-bin/luci/admin/internet/security/forwards', search: '', hash: '' },
+    querySelector: (sel) => {
+      if (!modalOpen && sel.includes('body.modal-overlay-active')) return null;
+      if (sel === 'body.modal-overlay-active .cbi-modal') return modal;
+      if (sel.includes('[data-name="enabled"]')) return rOn;
+      if (sel.includes('[data-name="name"]')) return nameIn;
+      if (sel.includes('[data-name="proto"]')) return protoSel;
+      if (sel.includes('[data-name="src_ip"]')) return srcIpIn;
+      if (sel.includes('[data-name="dest_ip"]')) return destIpIn;
+      if (sel.includes('[data-name="src_dport"]')) return srcDportIn;
+      if (sel.includes('[data-name="dest_port"]')) return destPortIn;
+      return null;
+    },
+    querySelectorAll: () => [],
+    getElementById: () => null
+  };
+  evalCtx._hasClickedSaveInGuide = true;
+  boundLesson.onSimSave({ document: doc });
+  modalOpen = false;
+  boundLesson.onSimSave({ document: doc });
+  assert.equal(doc._ftcSaveRejected, false, 'Post-close duplicate callback must not reject a saved Bài 6 modal');
+  assert.equal(doc._ftcIsSaved, true);
+  assert.equal(evalCtx._hasClickedSaveInGuide, true);
+  evalCtx.getAllAccessibleDocuments = () => [doc];
+  assert.equal(evalCtx.evaluateLesson(dev, boundLesson).passed, true);
+}
+
 console.log('test_ax3000gzv3_portal passed!');

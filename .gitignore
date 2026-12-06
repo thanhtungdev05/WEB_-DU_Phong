@@ -86,6 +86,8 @@ Desktop.ini
 **/tools_kiem_thu.py
 **/Chay-server.bat
 **/tools/
+!**/luci-static/resources/tools/
+!**/luci-static/resources/tools/*
 
 # ── Internal Dev Notes & Guides ───────────────────────────────
 **/HUONG-DAN*.md

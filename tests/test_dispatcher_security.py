@@ -543,6 +543,24 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertEqual(get_wan_user(auth_a, sid_a), 'ktv-a-pppoe')
         self.assertNotEqual(get_wan_user(auth_b, sid_b), 'ktv-a-pppoe')
 
+        # Prefix-preserving HTML, stale sysauth_http fallback, and LuCI tools/protocol modules
+        st_wan, _, body_wan = self.request(
+            '/sim_ax3000gzv3/cgi-bin/luci/admin/internet/wan',
+            headers={'Cookie': f'sysauth_http=stale0000000000000000000000000000; {auth_a}'},
+        )
+        self.assertEqual(st_wan, 200)
+        self.assertIn(rb'\/sim_ax3000gzv3\/cgi-bin\/luci', body_wan)
+        self.assertIn(rb'\/sim_ax3000gzv3\/ubus\/', body_wan)
+        for mod_path in (
+            '/sim_ax3000gzv3/luci-static/resources/tools/widgets.js',
+            '/sim_ax3000gzv3/luci-static/resources/tools/network.js',
+            '/sim_ax3000gzv3/luci-static/resources/tools/firewall.js',
+            '/sim_ax3000gzv3/luci-static/resources/tools/prng.js',
+            '/sim_ax3000gzv3/luci-static/resources/protocol/wireguard.js',
+        ):
+            st_mod, _, _ = self.request(mod_path)
+            self.assertEqual(st_mod, 200, f'Expected {mod_path} to return 200')
+
         # Resetting ktv-b must not affect ktv-a
         st_rst_b, _, _ = self.request('/sim_ax3000gzv3/sim-reset-session', method='POST', headers={'Cookie': base_b})
         self.assertEqual(st_rst_b, 200)

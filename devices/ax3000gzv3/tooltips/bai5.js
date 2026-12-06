@@ -21,6 +21,28 @@
       hideOnPage: 'lan'
     },
     {
+      selector: '.tabs a[href*="dhcpv4"]',
+      text: 'Chọn tab IPv4',
+      position: 'bottom',
+      page: 'lan',
+      condition: function (doc) {
+        var tab = doc.querySelector('.tabs li.tabmenu-item-dhcpv4_status');
+        return Boolean(tab && !tab.classList.contains('active'));
+      }
+    },
+    {
+      selector: 'h3[name="content"]:contains("DHCP Server")',
+      text: 'Bước 3: Chọn DHCP Server',
+      position: 'right',
+      page: 'lan',
+      condition: function (doc) {
+        var tab = doc.querySelector('.tabs li.tabmenu-item-dhcpv4_status');
+        if (tab && !tab.classList.contains('active')) return false;
+        var sec = doc.querySelector('#cbi-network .cbi-section');
+        return Boolean(sec && doc.defaultView && doc.defaultView.getComputedStyle(sec).display === 'none');
+      }
+    },
+    {
       selector: '[id="cbid.network.lan.ignore"] .cbi-radio:first-child',
       text: 'Đảm bảo DHCP Enable đang chọn On',
       position: 'right',
@@ -32,37 +54,37 @@
     },
     {
       selector: '[id="widget.cbid.network.lan.ipaddr"]',
-      text: 'Bước 3: Nhập LAN IP Address: 192.168.10.1',
+      text: 'Bước 4: Nhập LAN IP Address: 192.168.10.1',
       position: 'right',
       page: 'lan'
     },
     {
       selector: '[id="widget.cbid.network.lan.netmask"]',
-      text: 'Bước 4: Nhập Subnet Mask: 255.255.255.0',
+      text: 'Bước 5: Nhập Subnet Mask: 255.255.255.0',
       position: 'right',
       page: 'lan'
     },
     {
       selector: '[id="widget.cbid.network.lan.start"]',
-      text: 'Bước 5: Nhập DHCP Start IP Address: 192.168.10.2',
+      text: 'Bước 6: Nhập DHCP Start IP Address: 192.168.10.2',
       position: 'right',
       page: 'lan'
     },
     {
       selector: '[id="widget.cbid.network.lan.end"]',
-      text: 'Bước 6: Nhập DHCP End IP Address: 192.168.10.254',
+      text: 'Bước 7: Nhập DHCP End IP Address: 192.168.10.254',
       position: 'right',
       page: 'lan'
     },
     {
       selector: '[id="widget.cbid.network.lan.leasetime"]',
-      text: 'Bước 7: Nhập Custom Lease Time: 43200',
+      text: 'Bước 8: Nhập Custom Lease Time: 43200',
       position: 'right',
       page: 'lan'
     },
     {
       selector: '.cbi-page-actions .cbi-button-save',
-      text: 'Bước 8: Chọn Apply để lưu cấu hình',
+      text: 'Bước 9: Chọn Apply để lưu cấu hình',
       position: 'top',
       page: 'lan'
     }

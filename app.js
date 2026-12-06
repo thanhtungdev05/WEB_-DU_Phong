@@ -1932,6 +1932,8 @@
                               }
                               try { if (typeof window.onSimulatorSave === 'function') window.onSimulatorSave(doc.defaultView || doc.parentWindow); } catch(ex) { console.warn('[FTC] onSimulatorSave error:', ex); }
                             }, 50);
+                          } else if (isAx3000gzV3) {
+                            // Đã gọi window.onSimulatorSave đồng bộ tại thời điểm click (trước khi modal LuCI tự đóng).
                           } else {
                             window._hasClickedSaveInGuide = true;
                             setTimeout(function () {
