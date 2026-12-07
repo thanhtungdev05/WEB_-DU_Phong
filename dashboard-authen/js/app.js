@@ -4585,65 +4585,71 @@ async function fetchDashboardVersion() {
     return String(payload.data?.data_version || '');
 }
 
-async function fetchDashboardCatalog({ includeTechnicians = false, versionHint = lastDashboardVersion } = {}) {
-    const cacheKey = includeTechnicians
-        ? 'ftc-dashboard-catalog-full-v2'
-        : 'ftc-dashboard-catalog-core-v2';
-    const maxAgeMs = 6 * 60 * 60 * 1000;
+function readVersionedLocalCache(cacheKey, cacheVersion, maxAgeMs = 6 * 60 * 60 * 1000, validator = Boolean) {
+    if (!cacheVersion) return null;
     try {
         const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        const versionMatches = !versionHint || cached?.version === versionHint;
-        if (cached?.savedAt && versionMatches && Date.now() - cached.savedAt < maxAgeMs && cached.data) return cached.data;
-    } catch (_error) {
-        // HTTP caching remains available when localStorage is disabled.
-    }
-    const query = new URLSearchParams({ include_technicians: includeTechnicians ? '1' : '0' });
-    if (versionHint) query.set('v', versionHint);
-    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/catalog?${query}`, { cache: 'force-cache' }, 25_000);
-    if (!response.ok) throw new Error(`API danh mục dashboard trả về HTTP ${response.status}`);
-    const data = (await response.json()).data || {};
-    try {
-        localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), version: versionHint, data }));
-    } catch (_error) {
-        // Catalog loading must not fail because browser storage is unavailable.
-    }
-    return data;
-}
-
-async function fetchDashboardTechnicianFilterCatalog() {
-    const cacheKey = 'ftc-dashboard-technician-filter-catalog-v1';
-    const maxAgeMs = 6 * 60 * 60 * 1000;
-    try {
-        const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        const versionMatches = !lastDashboardVersion || cached?.version === lastDashboardVersion;
         if (cached?.savedAt
-            && versionMatches
+            && cached?.version === cacheVersion
             && Date.now() - cached.savedAt < maxAgeMs
-            && Array.isArray(cached.data)) {
+            && validator(cached.data)) {
             return cached.data;
         }
     } catch (_error) {
         // HTTP caching remains available when localStorage is disabled.
     }
-    const versionQuery = lastDashboardVersion
-        ? `?v=${encodeURIComponent(lastDashboardVersion)}`
+    return null;
+}
+
+function writeVersionedLocalCache(cacheKey, cacheVersion, data) {
+    if (!cacheVersion) return;
+    try {
+        localStorage.setItem(cacheKey, JSON.stringify({
+            savedAt: Date.now(),
+            version: cacheVersion,
+            data
+        }));
+    } catch (_error) {
+        // Catalog loading must not fail because browser storage is unavailable.
+    }
+}
+
+async function fetchDashboardCatalog({ includeTechnicians = false, versionHint = lastDashboardVersion } = {}) {
+    const cacheKey = includeTechnicians
+        ? 'ftc-dashboard-catalog-full-v2'
+        : 'ftc-dashboard-catalog-core-v2';
+    const cacheVersion = String(versionHint || '').trim();
+    const cachedData = readVersionedLocalCache(cacheKey, cacheVersion);
+    if (cachedData) return cachedData;
+    const query = new URLSearchParams({ include_technicians: includeTechnicians ? '1' : '0' });
+    if (cacheVersion) query.set('v', cacheVersion);
+    const response = await fetchWithTimeout(
+        `${API_BASE_URL}/dashboard/catalog?${query}`,
+        { cache: cacheVersion ? 'force-cache' : 'no-store' },
+        25_000
+    );
+    if (!response.ok) throw new Error(`API danh mục dashboard trả về HTTP ${response.status}`);
+    const data = (await response.json()).data || {};
+    writeVersionedLocalCache(cacheKey, cacheVersion, data);
+    return data;
+}
+
+async function fetchDashboardTechnicianFilterCatalog(versionHint = lastDashboardVersion) {
+    const cacheKey = 'ftc-dashboard-technician-filter-catalog-v1';
+    const cacheVersion = String(versionHint || '').trim();
+    const cachedItems = readVersionedLocalCache(cacheKey, cacheVersion, 6 * 60 * 60 * 1000, Array.isArray);
+    if (cachedItems) return cachedItems;
+    const versionQuery = cacheVersion
+        ? `?v=${encodeURIComponent(cacheVersion)}`
         : '';
     const response = await fetchWithTimeout(
         `${API_BASE_URL}/dashboard/technician-filter-options${versionQuery}`,
-        { cache: 'force-cache' },
+        { cache: cacheVersion ? 'force-cache' : 'no-store' },
         25_000
     );
     if (!response.ok) throw new Error(`API danh mục lọc KTV trả về HTTP ${response.status}`);
     const data = (await response.json()).data?.items || [];
-    try {
-        localStorage.setItem(cacheKey, JSON.stringify({
-            savedAt: Date.now(),
-            version: lastDashboardVersion,
-            data
-        }));
-    } catch (_error) {
-        // Filter loading must not fail because browser storage is unavailable.
-    }
+    writeVersionedLocalCache(cacheKey, cacheVersion, data);
     return data;
 }
 

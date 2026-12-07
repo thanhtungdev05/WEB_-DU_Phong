@@ -632,6 +632,64 @@ async function runTests() {
     assert.equal(editBtn.textContent, 'Sửa', 'Edit button label must restore after loading');
   }
 
+  // 14. fetchDashboardCatalog and fetchDashboardTechnicianFilterCatalog never reuse stale cache when versionHint is empty
+  {
+    const requests = [];
+    let serverDevices = [{ device_id: 'DEV_AX3000GZV3', device_name: 'ONT AX3000GZV3' }];
+    let serverTechnicians = [{ email: 'ktv1@fpt.com', display_name: 'KTV 1' }];
+    const { sandbox } = bootDashboardSandbox({
+      fetchImpl: async (url, opts) => {
+        const str = String(url);
+        requests.push({ url: str, cache: opts?.cache });
+        if (str.includes('/dashboard/technician-filter-options')) {
+          return makeJsonResponse({ data: { items: serverTechnicians } });
+        }
+        return makeJsonResponse({ data: { devices: serverDevices, labs: [], technicians: [], technicians_included: false } });
+      }
+    });
+
+    sandbox.localStorage.setItem('ftc-dashboard-catalog-core-v2', JSON.stringify({
+      savedAt: Date.now(),
+      version: '41',
+      data: { devices: [{ device_id: 'DEV_OLD', device_name: 'Old Device' }], labs: [] }
+    }));
+    sandbox.localStorage.setItem('ftc-dashboard-technician-filter-catalog-v1', JSON.stringify({
+      savedAt: Date.now(),
+      version: '41',
+      data: [{ email: 'old@fpt.com', display_name: 'Old KTV' }]
+    }));
+
+    const freshCatalog = await sandbox.fetchDashboardCatalog({ includeTechnicians: false, versionHint: '' });
+    const freshFilter = await sandbox.fetchDashboardTechnicianFilterCatalog('');
+    assert.equal(freshCatalog.devices[0].device_id, 'DEV_AX3000GZV3');
+    assert.equal(freshFilter[0].email, 'ktv1@fpt.com');
+    assert.equal(requests[0].cache, 'no-store');
+    assert.equal(requests[1].cache, 'no-store');
+    assert.equal(requests[0].url.includes('v='), false);
+    assert.equal(requests[1].url.includes('v='), false);
+
+    const v42Catalog = await sandbox.fetchDashboardCatalog({ includeTechnicians: false, versionHint: '42' });
+    const v42Filter = await sandbox.fetchDashboardTechnicianFilterCatalog('42');
+    assert.equal(v42Catalog.devices[0].device_id, 'DEV_AX3000GZV3');
+    assert.equal(v42Filter[0].email, 'ktv1@fpt.com');
+    assert.equal(requests.length, 4);
+    assert.equal(requests[2].cache, 'force-cache');
+    assert.match(requests[2].url, /[?&]v=42/);
+    assert.match(requests[3].url, /[?&]v=42/);
+
+    await sandbox.fetchDashboardCatalog({ includeTechnicians: false, versionHint: '42' });
+    await sandbox.fetchDashboardTechnicianFilterCatalog('42');
+    assert.equal(requests.length, 4);
+
+    serverDevices = [{ device_id: 'DEV_NEW', device_name: 'New Device' }];
+    serverTechnicians = [{ email: 'ktv2@fpt.com', display_name: 'KTV 2' }];
+    const v43Catalog = await sandbox.fetchDashboardCatalog({ includeTechnicians: false, versionHint: '43' });
+    const v43Filter = await sandbox.fetchDashboardTechnicianFilterCatalog('43');
+    assert.equal(requests.length, 6);
+    assert.equal(v43Catalog.devices[0].device_id, 'DEV_NEW');
+    assert.equal(v43Filter[0].email, 'ktv2@fpt.com');
+  }
+
   console.log('Dashboard loading resilience JS tests passed.');
 }
 
