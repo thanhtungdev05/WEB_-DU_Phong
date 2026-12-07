@@ -726,6 +726,8 @@ class AX3000SHandler(BaseHTTPRequestHandler):
         if view_name:
             html = html.replace('loadView("devinfo");', f'loadView("{view_name}");')
         if template_name in ("main.html", "wizard.html"):
+            if template_name == "main.html":
+                html = html.replace("sk_gateway.js?v=ncgnJcv1lU", "sk_gateway.js?v=14f1f06bbebae7ca")
             if "</body>" in html:
                 html = html.replace("</body>", _PORTAL_SHIM_HTML + "\n</body>", 1)
             else:

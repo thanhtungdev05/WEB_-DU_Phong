@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -473,6 +474,71 @@ class TestMeshAx3000SAx3000Cv2(unittest.TestCase):
         self.assertTrue(g2["passed"], f"Expected full 4-step pass, got: {g2}")
         self.assertEqual(g2["status_label"], "ĐẠT")
         self.assertEqual(g2["passed_rules"], 4)
+
+    def test_8_ax3000s_html_rehydration_and_cachebust_contract(self):
+        """Reopening AX3000S iframe injects persisted Mesh/WAN/Wi-Fi state right before cache-busted backend.js, and wiring syncs Agent nodes."""
+        st_html0, _, raw_html0 = self._req("GET", "/mesh-node/node-1/sim_ax3000s/app.html")
+        self.assertEqual(st_html0, 200)
+        html0 = raw_html0.decode("utf-8")
+        self.assertRegex(
+            html0,
+            r'(?s)<script data-ax3000s-py="1">window\.__AX3000S_INIT_STATE=.*?<script src="sim/backend\.js\?v=[0-9a-f]{16}">',
+            msg="app.html must inject __AX3000S_INIT_STATE immediately before cache-busted sim/backend.js",
+        )
+
+        # Save Mesh Controller + WAN PPPoE + Wi-Fi on AX3000S
+        st_post, _, _ = self._req(
+            "POST",
+            "/mesh-node/node-1/sim_ax3000s/api/sim-state",
+            body={
+                "_webgui_touched": True,
+                "mesh": {"enable": 1, "role": "Controller", "meshroleexchange": 1, "saved": True},
+                "wan": {"proto": "pppoe", "networktype": "pppoe", "pppoename": "sgfdl-123456-789", "pppoepwd": "d123456"},
+                "radios": [
+                    {"band": "2.4G", "ssid": "FPT Telecom", "password": "fpt12345", "enable": 1},
+                    {"band": "5G", "ssid": "FPT Telecom", "password": "fpt12345", "enable": 1},
+                ],
+            },
+        )
+        self.assertEqual(st_post, 200)
+
+        # Plug LAN1 -> LAN1 cable between AX3000S and AX3000CV2 and sync topology
+        ont = self._make_ont_node("node-1")
+        ap = self._make_ap_node("node-2")
+        link = {
+            "id": "link_lan1_lan1",
+            "srcId": "node-1",
+            "srcPort": "LAN1_1GE",
+            "tgtId": "node-2",
+            "tgtPort": "LAN1_1GE",
+            "cableType": "ETH_CAT6A",
+            "speedMbps": 1000,
+        }
+        st_sync, _, _ = self._req(
+            "POST",
+            "/api/mesh-lab/sync-topology",
+            body={
+                "nodes": [ont, ap],
+                "links": [link],
+                "source_node_id": "node-1",
+                "prefer_backend_source": True,
+                "action": "sync",
+            },
+        )
+        self.assertEqual(st_sync, 200)
+
+        # Reopen AX3000S app.html and confirm __AX3000S_INIT_STATE carries saved Mesh/WAN + synced Agent node
+        st_html1, _, raw_html1 = self._req("GET", "/mesh-node/node-1/sim_ax3000s/app.html")
+        self.assertEqual(st_html1, 200)
+        html1 = raw_html1.decode("utf-8")
+        m = re.search(r"window\.__AX3000S_INIT_STATE=(\{.*?\});</script>", html1)
+        self.assertIsNotNone(m, "Injected __AX3000S_INIT_STATE JSON missing after reopening app.html")
+        init_state = json.loads(m.group(1))
+        self.assertEqual(init_state["mesh"].get("enable"), 1)
+        self.assertEqual(init_state["mesh"].get("role"), "Controller")
+        self.assertEqual(init_state["wan"].get("pppoename"), "sgfdl-123456-789")
+        self.assertEqual(len(init_state["mesh"].get("nodes", [])), 1)
+        self.assertEqual(init_state["mesh"]["nodes"][0].get("ip"), "192.168.1.200")
 
 
 if __name__ == "__main__":

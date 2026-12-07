@@ -1,18 +1,18 @@
 
-$(document).ready(function(){if(typeof window.navTo==='function')return;$(".nav-layer1 a,.layer2-menu a").on('click',function(e){e.preventDefault();sk_redirect($(this).attr('href'));});$("#language").change(function(){change_lang($(this).val());});History.Adapter.bind(window,'statechange',function(){var State=History.getState();show_lev1TreeMenu(State.data);show_lev23TreeMenu(State.data);loadView(State.data.path);});});const activeRequests=[];function sk_redirect(id)
-{if(id&&id.indexOf('/wizard')!==-1){if(typeof loadView==='function'){loadView('quickset');}return false;}if(id&&id.indexOf('/logout')!==-1){window.location.href='login.html';return false;}if(typeof window.navTo==='function'){window.navTo(id);return false;}var data={};var webtittle;var idarray=id.split("/");data.lev1tree=idarray[4];if(idarray.length>5)
+$(document).ready(function(){if(typeof window.navTo==='function')return;$(".nav-layer1 a,.layer2-menu a").on('click',function(e){e.preventDefault();sk_redirect($(this).attr('href'));});$("#language").change(function(){change_lang($(this).val());});History.Adapter.bind(window,'statechange',function(){var State=History.getState();show_lev1TreeMenu(State.data);show_lev23TreeMenu(State.data);loadView(State.data.path);});});function _skSplitAdmin(u){var p=String(u||'');try{p=new URL(p,window.location.origin).pathname;}catch(e){}var m='/cgi-bin/luci/admin',i=p.indexOf(m);if(i>0)p=p.slice(i);return p.split('/');}const activeRequests=[];function sk_redirect(id)
+{if(id&&id.indexOf('/wizard')!==-1){if(typeof loadView==='function'){loadView('quickset');}return false;}if(id&&id.indexOf('/logout')!==-1){window.location.href='login.html';return false;}if(typeof window.navTo==='function'){window.navTo(id);return false;}var data={};var webtittle;var idarray=_skSplitAdmin(id);data.lev1tree=idarray[4];if(idarray.length>5)
 data.lev2tree=idarray[5];if(idarray.length>6)
 data.lev3tree=idarray[6];if(idarray.length==5)
 {if(treemenu[idarray[4]].action.type!="skview")
 {data.lev2tree=$("#layer2-ul-"+data.lev1tree).children().first().attr("id").split("-")[2];id+="/"+data.lev2tree;if(treemenu[idarray[4]].children[data.lev2tree].action.type=="skview")
 {webtittle=treemenu[idarray[4]].children[data.lev2tree].title;data.path=treemenu[idarray[4]].children[data.lev2tree].action.path;}
 else
-{id=$("#layer2-ul-"+data.lev1tree).children().first().find(".layer3-menu").find("a").eq(0).attr("href");idarray=id.split("/");data.lev3tree=idarray[6];webtittle=treemenu[idarray[4]].children[idarray[5]].children[idarray[6]].title;data.path=treemenu[idarray[4]].children[idarray[5]].children[idarray[6]].action.path;}}
+{id=$("#layer2-ul-"+data.lev1tree).children().first().find(".layer3-menu").find("a").eq(0).attr("href");idarray=_skSplitAdmin(id);data.lev3tree=idarray[6];webtittle=treemenu[idarray[4]].children[idarray[5]].children[idarray[6]].title;data.path=treemenu[idarray[4]].children[idarray[5]].children[idarray[6]].action.path;}}
 else
 {webtittle=treemenu[idarray[4]].title;data.path=treemenu[idarray[4]].action.path;}}
 else if(idarray.length==6)
 {if(treemenu[idarray[4]].children[idarray[5]].action.type!="skview")
-{id=$("#layer2-leaf-"+data.lev2tree).find(".layer3-menu").find("a").eq(0).attr("href");idarray=id.split("/");data.lev3tree=idarray[6];webtittle=treemenu[idarray[4]].children[idarray[5]].children[idarray[6]].title;data.path=treemenu[idarray[4]].children[idarray[5]].children[idarray[6]].action.path;}
+{id=$("#layer2-leaf-"+data.lev2tree).find(".layer3-menu").find("a").eq(0).attr("href");idarray=_skSplitAdmin(id);data.lev3tree=idarray[6];webtittle=treemenu[idarray[4]].children[idarray[5]].children[idarray[6]].title;data.path=treemenu[idarray[4]].children[idarray[5]].children[idarray[6]].action.path;}
 else
 {webtittle=treemenu[idarray[4]].children[idarray[5]].title;data.path=treemenu[idarray[4]].children[idarray[5]].action.path;}}
 else
@@ -21,7 +21,7 @@ data.url=id;if(window.location.pathname===id)
 {loadView(data.path);}
 History.pushState(data,webtittle,id);}
 function show_lev1TreeMenu(treeData)
-{$(".nav-layer1>a").each(function(i,item){var id=$(item).attr("href");var idarray=id.split("/");if(treeData.lev1tree==idarray[4])
+{$(".nav-layer1>a").each(function(i,item){var id=$(item).attr("href");var idarray=_skSplitAdmin(id);if(treeData.lev1tree==idarray[4])
 {if(!$(item).find("li").hasClass("selected"))
 $(item).find("li").addClass("selected");}
 else

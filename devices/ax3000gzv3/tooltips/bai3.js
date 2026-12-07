@@ -22,25 +22,43 @@
     },
     {
       selector: '.tabs a[href*="WLANbasic"]',
-      text: 'Bước 3: Chọn tab WLAN Basic',
+      text: 'Chọn tab WLAN Basic',
       position: 'bottom',
-      page: 'wlan',
-      hideOnPage: 'wlanbasic'
+      page: 'wlan|wlanbasic',
+      condition: function (doc) {
+        var tab = doc.querySelector('.tabs li.tabmenu-item-WLANbasic');
+        return Boolean(tab && !tab.classList.contains('active'));
+      }
+    },
+    {
+      selector: 'h3[name="content"]:contains("WLAN SSID Configuration")',
+      text: 'Bước 3: Chọn WLAN SSID Configuration',
+      position: 'right',
+      page: 'wlan|wlanbasic',
+      condition: function (doc) {
+        if (doc.body && doc.body.classList.contains('modal-overlay-active')) return false;
+        var tab = doc.querySelector('.tabs li.tabmenu-item-WLANbasic');
+        if (tab && !tab.classList.contains('active')) return false;
+        var sec = doc.querySelector('#cbi-json-WLANSSID');
+        return Boolean(sec && doc.defaultView && doc.defaultView.getComputedStyle(sec).display === 'none');
+      }
     },
     {
       selector: '#cbi-json-WLANSSID3 .cbi-button-edit',
       text: 'Bước 4: Chọn Edit ở dòng SSID4(2.4G)',
       position: 'left',
-      page: 'wlanbasic',
+      page: 'wlan|wlanbasic',
       condition: function (doc) {
-        return !(doc.body && doc.body.classList.contains('modal-overlay-active'));
+        if (doc.body && doc.body.classList.contains('modal-overlay-active')) return false;
+        var sec = doc.querySelector('#cbi-json-WLANSSID');
+        return Boolean(sec && doc.defaultView && doc.defaultView.getComputedStyle(sec).display !== 'none');
       }
     },
     {
       selector: 'body.modal-overlay-active .cbi-modal [data-name="Enable"] input[type="checkbox"][data-widget-id="widget.cbid.json.WLANSSID3.Enable"]',
       text: 'Đảm bảo SSID Enable đang bật',
       position: 'right',
-      page: 'wlanbasic',
+      page: 'wlan|wlanbasic',
       condition: function (doc) {
         var cb = doc.querySelector('body.modal-overlay-active .cbi-modal [data-name="Enable"] input[type="checkbox"][data-widget-id="widget.cbid.json.WLANSSID3.Enable"]');
         return Boolean(cb && !cb.checked);
@@ -50,19 +68,19 @@
       selector: 'body.modal-overlay-active .cbi-modal [id="widget.cbid.json.WLANSSID3.SSID"]',
       text: 'Bước 5: Nhập SSID Name: FPT IoT',
       position: 'right',
-      page: 'wlanbasic'
+      page: 'wlan|wlanbasic'
     },
     {
       selector: 'body.modal-overlay-active .cbi-modal [id="widget.cbid.json.WLANSSID3.KeyPassphrase"]',
       text: 'Bước 6: Nhập WPA Passphrase: fptiot123',
       position: 'right',
-      page: 'wlanbasic'
+      page: 'wlan|wlanbasic'
     },
     {
       selector: 'body.modal-overlay-active .cbi-modal .button-row .cbi-button-positive',
       text: 'Bước 7: Chọn Apply để lưu cấu hình',
       position: 'top',
-      page: 'wlanbasic'
+      page: 'wlan|wlanbasic'
     }
   ];
 })();

@@ -139,9 +139,9 @@ def _inject_py_state(raw_bytes, st):
     txt = raw_bytes.decode("utf-8", errors="replace")
     payload = json.dumps(st, ensure_ascii=False).replace("</", "<\\/")
     script = f'<script data-ax3000s-py="1">window.__AX3000S_INIT_STATE={payload};</script>'
-    marker = '<script src="sim/backend.js">'
-    if marker in txt:
-        txt = txt.replace(marker, script + "\n  " + marker, 1)
+    backend_tag_re = re.compile(r'(<script\s+src=["\']sim/backend\.js(?:\?[^"\']*)?["\']\s*>)')
+    if backend_tag_re.search(txt):
+        txt = backend_tag_re.sub(script + "\n  \\1", txt, count=1)
     elif "</head>" in txt.lower():
         txt = re.sub(r"</head>", script + "</head>", txt, count=1, flags=re.IGNORECASE)
     else:

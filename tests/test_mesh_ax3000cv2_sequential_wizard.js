@@ -298,4 +298,103 @@ assert(appCode.replace(/\r\n/g, '\n').includes("const liveStep = window.TOOLTIPS
 assert(appCode.includes('_ftcWifiStep2Saved'), 'app.js must use dedicated _ftcWifiStep2Saved flag so saving WAN does not skip Wi-Fi steps');
 assert(appCode.includes('target.scrollIntoView'), 'app.js must auto-scroll offscreen targets into view on step transition');
 
+// 11. Verify all 3 Mesh labs still show the "Double-click mở lại ... kiểm tra Topology" step after LAN1-LAN1 wiring even when g4Canvas.passed is already true
+{
+  const vm = require('vm');
+  const startIdx = appCode.indexOf('function getMeshTopologyGuidePopupsForDoc(');
+  const endIdx = appCode.indexOf('function getLessonPopupsForDoc(', startIdx);
+  assert(startIdx !== -1 && endIdx !== -1, 'Must locate getMeshTopologyGuidePopupsForDoc in app.js');
+  const fnSrc = appCode.slice(startIdx, endIdx);
+
+  function testDoubleClickAfterWiring(lessonObj, expectedCanvasText, expectedSubmitText) {
+    let hasPortalBtn = true;
+    const mockWin = {
+      _ftcTopoChecked: false,
+      TOOLTIPS_AX3000C: {},
+      TOOLTIPS_AX3000HV2: {},
+      TOOLTIPS_AX3000S: {}
+    };
+    const mockDoc = {
+      getElementById: id => (id === 'btn-submit-lab' && hasPortalBtn ? {} : null)
+    };
+    const ctx = {
+      window: mockWin,
+      document: mockDoc,
+      isSimulatorLoginDocument: () => false
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fnSrc, ctx);
+
+    const canvasWin = {
+      _ftcTopoChecked: false,
+      studioState: {
+        nodes: [
+          { id: 'node-1', catalogKey: lessonObj.meshRequiredDevices[0], category: 'gateway' },
+          { id: 'node-2', catalogKey: lessonObj.meshRequiredDevices[1], category: 'ap' }
+        ],
+        links: [
+          { srcId: 'node-1', tgtId: 'node-2', srcPort: 'LAN1_1GE', tgtPort: 'LAN1_1GE' }
+        ]
+      },
+      __lastGrading4Step: {
+        passed: true,
+        primary_mesh_saved: true,
+        rules: [
+          { id: 'step1_mesh_mode', passed: true },
+          { id: 'step3_wiring', passed: true }
+        ],
+        details: [
+          { id: 'step2_pppoe_user', passed: true },
+          { id: 'step2_pppoe_pass', passed: true },
+          { id: 'step2_wifi_ssid', passed: true },
+          { id: 'step2_wifi_pass', passed: true }
+        ]
+      }
+    };
+    const canvasDoc = {
+      defaultView: canvasWin,
+      documentElement: { clientWidth: 1280 },
+      getElementById: id => (id === 'net-canvas' ? {} : null),
+      querySelectorAll: () => []
+    };
+
+    // Immediately after LAN1-LAN1 cable is plugged (g4.passed is true, _ftcTopoChecked is still false)
+    const stepsBeforeCheck = ctx.getMeshTopologyGuidePopupsForDoc(lessonObj.deviceId, lessonObj, canvasDoc);
+    assert.strictEqual(stepsBeforeCheck.length, 1, `${lessonObj.id} must show 1 double-click step after wiring`);
+    assert.strictEqual(stepsBeforeCheck[0].text, expectedCanvasText, `${lessonObj.id} returned wrong post-wiring step`);
+
+    // After KTV opens controller and views Mesh Topology (_ftcTopoChecked becomes true)
+    mockWin._ftcTopoChecked = true;
+    canvasWin._ftcTopoChecked = true;
+    const portalDoc = { getElementById: id => (id === 'btn-submit-lab' ? {} : null) };
+    const portalSubmitSteps = ctx.getMeshTopologyGuidePopupsForDoc(lessonObj.deviceId, lessonObj, portalDoc);
+    assert.strictEqual(portalSubmitSteps.length, 1);
+    assert(portalSubmitSteps[0].text.includes(expectedSubmitText), `${lessonObj.id} Portal submit step mismatch`);
+    const embeddedCanvasAfterCheck = ctx.getMeshTopologyGuidePopupsForDoc(lessonObj.deviceId, lessonObj, canvasDoc);
+    assert.strictEqual(embeddedCanvasAfterCheck.length, 0, `${lessonObj.id} embedded canvas must avoid duplicate submit tooltip`);
+
+    // Standalone mesh-lab.html (no #btn-submit-lab) still shows grade tooltip
+    hasPortalBtn = false;
+    const standaloneAfterCheck = ctx.getMeshTopologyGuidePopupsForDoc(lessonObj.deviceId, lessonObj, canvasDoc);
+    assert.strictEqual(standaloneAfterCheck.length, 1);
+    assert(standaloneAfterCheck[0].text.includes(expectedSubmitText), `${lessonObj.id} standalone grade step mismatch`);
+  }
+
+  testDoubleClickAfterWiring(
+    { id: 'LAB_AX3000CV2_07', deviceId: 'ax3000c', meshRequiredDevices: ['ax3000c', 'ax3000c'] },
+    'Bước 22: Double-click hoặc bấm ⚙️ Mở kiểm tra Topology',
+    'Bước 24'
+  );
+  testDoubleClickAfterWiring(
+    { id: 'LAB_AX3000HV2_07', deviceId: 'ax3000hv2', meshRequiredDevices: ['ax3000hv2', 'ax3000c'] },
+    'Bước 22: Double-click mở lại ONT AX3000HV2 kiểm tra Topology',
+    'Bước 24'
+  );
+  testDoubleClickAfterWiring(
+    { id: 'LAB_AX3000S_07', deviceId: 'ax3000s', meshRequiredDevices: ['ax3000s', 'ax3000c'] },
+    'Bước 26: Double-click mở lại ONT AX3000S kiểm tra Topology',
+    'Bước 28'
+  );
+}
+
 console.log('✅ ALL SEQUENTIAL WIZARD TESTS (WITH CONNECTION TYPE & PASSPHRASE FIXES) PASSED SUCCESSFULLY!');

@@ -47,13 +47,13 @@ var lessonObj = {
   meshPracticeUrl: '/mesh-lab.html?embed=1&lab=LAB_AX3000S_07&device=ax3000s&scenario=p3_mesh_ax3000s',
   instructions: [
     '<div class="ftc-mesh-diagram-wrap" style="text-align:center;margin:2px 0 6px;">' +
-    '<img src="assets/mesh_ax3000s_cv2_diagram.jpg?v=1" ' +
+    '<img src="assets/mesh_ax3000s_cv2_diagram.jpg?v=fa0a65926d5ca0a5" ' +
     'alt="Sơ đồ Bài 7: Cấu hình Mesh ONT AX3000S với AX3000CV2" ' +
     'style="max-width:100%;height:auto;border-radius:10px;box-shadow:0 3px 12px rgba(15,23,42,0.12);border:1px solid #e2e8f0;cursor:pointer;display:block;margin:0 auto;transition:transform 0.2s ease;" ' +
     'onmouseover="this.style.transform=\'scale(1.01)\'" onmouseout="this.style.transform=\'scale(1)\'" ' +
     'onclick="window._ftcMoXemAnh && window._ftcMoXemAnh(this.src)" ' +
     'title="Nhấp vào để phóng to toàn màn hình">' +
-    '<div style="font-size:11.5px;color:#64748b;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;" onclick="window._ftcMoXemAnh && window._ftcMoXemAnh(\'assets/mesh_ax3000s_cv2_diagram.jpg?v=1\')">' +
+    '<div style="font-size:11.5px;color:#64748b;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;" onclick="window._ftcMoXemAnh && window._ftcMoXemAnh(\'assets/mesh_ax3000s_cv2_diagram.jpg?v=fa0a65926d5ca0a5\')">' +
     '<span>🔍</span> <i>Nhấp vào ảnh để phóng to toàn màn hình</i>' +
     '</div>' +
     '</div>',

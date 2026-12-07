@@ -288,6 +288,7 @@ class KhoCauHinh:
                 if pend[cfg]:
                     self.du_lieu.setdefault("uci", {})[cfg] = self._merged_uci_config(cfg)
             self.du_lieu["uci_pending"] = {}
+            self.du_lieu["_webgui_touched"] = True
             self._sync_after_uci_commit()
             self.luu()
             return True
@@ -776,6 +777,52 @@ class KhoCauHinh:
                         wireless[uci_name]["hidden"] = "0" if cfg_dict["SSIDAdvertisementEnabled"] else "1"
                     if "X_ZTE-COM_MaxUserNum" in cfg_dict:
                         wireless[uci_name]["maxsta"] = str(cfg_dict["X_ZTE-COM_MaxUserNum"])
+
+                # Dong bo 2.4G -> 5G khi Band Steering dang bat (WLAN1->5, WLAN2->6, WLAN3->7, WLAN4->8)
+                bs_flags = (self.get_usecmapi_inner("webagent_get_bandsteering") or {}).get("BandSteering", {})
+                bs_key_map = {
+                    1: ("BandSteeringEnable", "IGD.LD.WLAN5"),
+                    2: ("BandSteeringEnableSSID2", "IGD.LD.WLAN6"),
+                    3: ("BandSteeringEnableSSID3", "IGD.LD.WLAN7"),
+                    4: ("BandSteeringEnableSSID4", "IGD.LD.WLAN8"),
+                }
+                if num in bs_key_map and bs_flags.get(bs_key_map[num][0]):
+                    pair_iid = bs_key_map[num][1]
+                    pair_num = num + 4
+                    pair_alias = f"SSID{pair_num}"
+                    if isinstance(sc, dict) and isinstance(sc.get("WLANSSID"), list):
+                        for entry in sc["WLANSSID"]:
+                            if entry.get("InstID") == pair_iid:
+                                for k in bool_int_keys:
+                                    if k in cfg_dict:
+                                        entry[k] = 1 if cfg_dict[k] else 0
+                                for k in str_keys:
+                                    if k in cfg_dict and cfg_dict[k] is not None:
+                                        entry[k] = str(cfg_dict[k])
+                                for k in int_keys:
+                                    if k in cfg_dict:
+                                        entry[k] = int(cfg_dict[k])
+                        self.set_usecmapi_inner("webagent_get_wlanssidconfig", sc)
+                    if isinstance(st, dict) and isinstance(st.get("WLANSSID"), list):
+                        for se in st["WLANSSID"]:
+                            if se.get("X_ZTE-COM_Alias") == pair_alias:
+                                if "Enable" in cfg_dict:
+                                    se["Enable"] = bool(cfg_dict["Enable"])
+                                if "SSID" in cfg_dict:
+                                    se["Name"] = str(cfg_dict["SSID"])
+                                for k in str_keys:
+                                    if k in se and k in cfg_dict:
+                                        se[k] = str(cfg_dict[k])
+                        self.set_usecmapi_inner("webagent_get_status", st)
+                    pair_uci = f"wlan{pair_num}"
+                    if pair_uci in wireless:
+                        if "Enable" in cfg_dict:
+                            wireless[pair_uci]["disabled"] = "0" if cfg_dict["Enable"] else "1"
+                        if "SSID" in cfg_dict:
+                            wireless[pair_uci]["ssid"] = str(cfg_dict["SSID"])
+                        if "KeyPassphrase" in cfg_dict:
+                            wireless[pair_uci]["key"] = str(cfg_dict["KeyPassphrase"])
+            self.du_lieu["_webgui_touched"] = True
             self.luu()
 
     def set_wlan_control_mode(self, data_dict):
@@ -849,7 +896,10 @@ class KhoCauHinh:
     def set_mesh_enable(self, data_dict):
         inner = (data_dict or {}).get("data", {})
         if isinstance(inner, dict) and "Enable" in inner:
-            self.set_usecmapi_inner("webagent_get_meshenable", {"data": {"Enable": 1 if inner["Enable"] else 0}})
+            with self.lock:
+                self.du_lieu["_mesh_setting_saved"] = True
+                self.du_lieu["_webgui_touched"] = True
+                self.set_usecmapi_inner("webagent_get_meshenable", {"data": {"Enable": 1 if inner["Enable"] else 0}})
 
     def set_mesh_roam_threshold(self, data_dict):
         with self.lock:
@@ -859,7 +909,117 @@ class KhoCauHinh:
             for k in ("RoamRssiLmt24G", "RoamRssiLmt5G"):
                 if k in (data_dict or {}):
                     cur["data"][k] = int(data_dict[k])
+            self.du_lieu["_mesh_setting_saved"] = True
+            self.du_lieu["_webgui_touched"] = True
             self.set_usecmapi_inner("webagent_get_meshroamthreshold", cur)
+
+    def set_mesh_topology_nodes(self, nodes, root_info=None, clients=None):
+        """Dong bo danh sach Agent & Client vao trang Topology (topo_v2.js)."""
+        with self.lock:
+            topo = self.get_usecmapi_inner("webagent_mesh_get_topodata_info")
+            if not isinstance(topo, dict):
+                topo = {"GetTopoData": {"controllerData": {}, "agentlay1": {"MGET_INST_NUM": 0}, "agentlay2": {"MGET_INST_NUM": 0}}}
+            gtd = topo.setdefault("GetTopoData", {})
+            ctrl = gtd.setdefault("controllerData", {})
+            if isinstance(root_info, dict):
+                if root_info.get("name"):
+                    ctrl["DeviceName"] = str(root_info["name"])
+                if root_info.get("ip"):
+                    ctrl["IpAddr"] = str(root_info["ip"])
+                if root_info.get("mac"):
+                    ctrl["MacAddr"] = str(root_info["mac"]).lower()
+            ctrl.setdefault("DeviceName", "ZTE:F6201B")
+            ctrl.setdefault("IpAddr", "192.168.1.1")
+            ctrl.setdefault("MacAddr", "d4:61:95:a4:b3:1f")
+            ctrl["instID"] = "MESH.CONTROLLER"
+            ctrl["AccessType"] = "connecting"
+
+            valid_nodes = [n for n in (nodes or []) if isinstance(n, dict)]
+            agentlay1 = {"MGET_INST_NUM": len(valid_nodes)}
+            ctrl["accdevCount"] = len(valid_nodes)
+
+            all_ap = self.get_usecmapi_inner("webagent_mesh_get_1905dev_info")
+            if not isinstance(all_ap, dict):
+                all_ap = {"GetALLAP": {}}
+            ctrl_ap = {
+                "BhStaDataUpBpsRate": 0,
+                "BhStaRssi": 0,
+                "DeviceName": ctrl.get("DeviceName", "ZTE:F6201B"),
+                "RxPower": 0,
+                "TxPower": 0,
+                "MacAddr": ctrl.get("MacAddr", "d4:61:95:a4:b3:1f"),
+                "AssocTime": ctrl.get("AssocTime", 2573),
+                "SerialNumber": "D46195A4B31F",
+                "IF_ERRORID": 0,
+                "IpAddr": ctrl.get("IpAddr", "192.168.1.1"),
+                "instID": "MESH.CONTROLLER",
+                "LinkSpeed": 0,
+                "GPONSN": "ZTEGDA783ED7",
+                "role": "controller",
+                "SoftwareVer": ctrl.get("SoftwareVer", "V9.3.50P10N4C"),
+                "AccessType": "connecting",
+                "BhStaSnr": 0,
+                "BhStaDataDownBpsRate": 0,
+            }
+            ap_dict = {"1": ctrl_ap, "MGET_INST_NUM": 1 + len(valid_nodes)}
+
+            for idx, node in enumerate(valid_nodes, start=1):
+                backhaul = str(node.get("backhaul") or "Ethernet")
+                access = "5G" if ("wi-fi" in backhaul.lower() or "wifi" in backhaul.lower()) else "ETH"
+                rssi = int(node.get("rssi") or (-42 if access == "5G" else 0))
+                mac = str(node.get("mac") or f"5c:1a:6f:c3:a2:{idx:02x}").lower()
+                ip_addr = str(node.get("ip") or node.get("lanIp") or f"192.168.1.{200 + idx - 1}")
+                dev_name = str(node.get("name") or node.get("model") or f"AP-AX3000CV2-{idx}")
+                inst_id = f"MESH.AGENT.{idx}"
+                agent_entry = {
+                    "BhStaDataUpBpsRate": 0,
+                    "BhStaRssi": rssi,
+                    "DeviceName": dev_name,
+                    "RxPower": 0,
+                    "TxPower": 0,
+                    "MacAddr": mac,
+                    "AssocTime": 120,
+                    "SerialNumber": f"FPTAGENT{idx:04d}",
+                    "IF_ERRORID": 0,
+                    "IpAddr": ip_addr,
+                    "instID": inst_id,
+                    "instID_Parent": "MESH.CONTROLLER",
+                    "LinkSpeed": 1000 if access == "ETH" else 1200,
+                    "GPONSN": "",
+                    "SoftwareVer": "0.5.3",
+                    "AccessType": access,
+                    "accdevCount": 0,
+                    "BhStaSnr": 35 if access == "5G" else 0,
+                    "BhStaDataDownBpsRate": 0,
+                }
+                agentlay1[str(idx)] = agent_entry
+                ap_entry = dict(agent_entry)
+                ap_entry["role"] = "agent"
+                ap_dict[str(idx + 1)] = ap_entry
+
+            gtd["agentlay1"] = agentlay1
+            gtd["agentlay2"] = {"MGET_INST_NUM": 0}
+            all_ap["GetALLAP"] = ap_dict
+            self.set_usecmapi_inner("webagent_mesh_get_topodata_info", topo)
+            self.set_usecmapi_inner("webagent_mesh_get_1905dev_info", all_ap)
+
+            if clients is not None:
+                valid_clients = [c for c in clients if isinstance(c, dict)]
+                cli_dict = {"MGET_INST_NUM": len(valid_clients)}
+                for idx, c in enumerate(valid_clients, start=1):
+                    band = str(c.get("band") or "Ethernet")
+                    access = "ETH" if "ethernet" in band.lower() or "lan" in band.lower() else "5G"
+                    cli_dict[str(idx)] = {
+                        "HostName": str(c.get("name") or f"Client-{idx}"),
+                        "MacAddr": str(c.get("mac") or f"D8:43:AE:2E:65:{idx:02X}").lower(),
+                        "IpAddr": str(c.get("ip") or f"192.168.1.{50 + idx}"),
+                        "parentType": str(c.get("connected_to") or ctrl.get("DeviceName", "ZTE:F6201B")),
+                        "AccessType": access,
+                        "Rssi": int(c.get("rssi") or (-42 if access != "ETH" else 0)),
+                        "SNR": 32 if access != "ETH" else 0,
+                    }
+                self.set_usecmapi_inner("webagent_mesh_get_all_non1905dev_info", {"GetALLClients": cli_dict})
+            self.luu()
 
     def set_bandsteering(self, data_dict):
         bool_keys = (

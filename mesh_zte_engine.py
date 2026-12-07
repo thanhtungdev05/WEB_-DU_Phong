@@ -1624,10 +1624,12 @@ def get_phase3_missions(scenario_key: str, session_id: str | None = None, worksp
 CATALOG_KEY_TO_SIM_ID = {
     "ax3000c": "sim_ax3000c",
     "ax3000gz_v2": "sim_ax3000gz_v2",
+    "ax3000gzv3": "sim_ax3000gzv3",
     "ax3000hv2": "sim_ax3000hv2",
     "ax1800gz": "sim_ax1800gz",
     "be12000": "sim_be12000",
     "ax3000s": "sim_ax3000s",
+    "ax3000s_ap": "sim_ax3000s_ap",
     "ax3000gz": "sim_ax3000gz",
     "ac1000z": "sim_ac1000z",
     "ont_be6500c": "sim_ONT_be6500c",
@@ -1640,11 +1642,13 @@ CATALOG_KEY_TO_SIM_ID = {
 CATALOG_KEY_TO_DISPLAY_NAME = {
     "ax3000c": "AX3000CV2",
     "ax3000gz_v2": "ONT AX3000GZ V2",
+    "ax3000gzv3": "ONT AX3000GZV3",
     "ax3000hv2": "ONT AX3000HV2",
     "ax1800gz": "ONT AX1800GZ",
     "be12000": "ONT BE12000Z",
     "be15000": "AP BE15000Z",
-    "ax3000s": "AP AX3000S",
+    "ax3000s": "ONT AX3000S",
+    "ax3000s_ap": "AP AX3000S",
     "ax3000gz": "ONT AX3000GZ",
     "ac1000z": "ONT AC1000Z",
     "ont_be6500c": "ONT BE6500C",
@@ -1677,6 +1681,16 @@ DEVICE_LESSON_STANDARDS = {
         "ssid_5g": "FPT Telecom",
         "wifi_pass_2g": "Fptwifi123",
         "wifi_pass_5g": "Fptwifi123",
+    },
+    "ax3000gzv3": {
+        "model": "AX3000GZV3",
+        "pppoe_user": "sgfdl-123456-789",
+        "pppoe_pass": "fpt12345",
+        "wan_proto": "pppoe",
+        "ssid_2g": "FPT Telecom",
+        "ssid_5g": "FPT Telecom",
+        "wifi_pass_2g": "fpt12345",
+        "wifi_pass_5g": "fpt12345",
     },
     "ac1000z": {
         "model": "AC1000Z",
@@ -1867,6 +1881,50 @@ MESH_LESSON_PAIR_SPECS = {
         "secondary_catalog": "ax3000c",
         "wiring_rule": "LAN-LAN",
     },
+    "LAB_AX3000S_08": {
+        "lab_id": "LAB_AX3000S_08",
+        "scenario_key": "p3_mesh_ax3000s_ap",
+        "title": "Bài 8 - Cấu hình Mesh ONT AX3000S với AP AX3000S",
+        "badge": "MESH ONT AX3000S ↔ AP AX3000S",
+        "required_devices": ["ax3000s", "ax3000s_ap"],
+        "pair_label": "ONT AX3000S với AP AX3000S",
+        "primary_catalog": "ax3000s",
+        "secondary_catalog": "ax3000s_ap",
+        "wiring_rule": "LAN-LAN",
+    },
+    "p3_mesh_ax3000s_ap": {
+        "lab_id": "LAB_AX3000S_08",
+        "scenario_key": "p3_mesh_ax3000s_ap",
+        "title": "Bài 8 - Cấu hình Mesh ONT AX3000S với AP AX3000S",
+        "badge": "MESH ONT AX3000S ↔ AP AX3000S",
+        "required_devices": ["ax3000s", "ax3000s_ap"],
+        "pair_label": "ONT AX3000S với AP AX3000S",
+        "primary_catalog": "ax3000s",
+        "secondary_catalog": "ax3000s_ap",
+        "wiring_rule": "LAN-LAN",
+    },
+    "LAB_AX3000GZV3_07": {
+        "lab_id": "LAB_AX3000GZV3_07",
+        "scenario_key": "p3_mesh_ax3000gzv3",
+        "title": "Bài 7 - Cấu hình Mesh ONT AX3000GZV3 với AX3000CV2",
+        "badge": "MESH AX3000GZV3 ↔ AX3000CV2",
+        "required_devices": ["ax3000gzv3", "ax3000c"],
+        "pair_label": "ONT AX3000GZV3 với AP AX3000CV2",
+        "primary_catalog": "ax3000gzv3",
+        "secondary_catalog": "ax3000c",
+        "wiring_rule": "LAN-LAN",
+    },
+    "p3_mesh_ax3000gzv3": {
+        "lab_id": "LAB_AX3000GZV3_07",
+        "scenario_key": "p3_mesh_ax3000gzv3",
+        "title": "Bài 7 - Cấu hình Mesh ONT AX3000GZV3 với AX3000CV2",
+        "badge": "MESH AX3000GZV3 ↔ AX3000CV2",
+        "required_devices": ["ax3000gzv3", "ax3000c"],
+        "pair_label": "ONT AX3000GZV3 với AP AX3000CV2",
+        "primary_catalog": "ax3000gzv3",
+        "secondary_catalog": "ax3000c",
+        "wiring_rule": "LAN-LAN",
+    },
     "LAB_BE12000_07": {
         "lab_id": "LAB_BE12000_07",
         "scenario_key": "p3_mesh_zte",
@@ -2019,6 +2077,11 @@ def evaluate_mesh_4step_grading(
             step1_expected = (
                 f"Thiết bị Chính ({p_std['model']}): Bật Mesh Controller | "
                 "Thiết bị Phụ (AX3000CV2): EasyMesh = Bật, Mesh Role = Agent"
+            )
+        elif spec["secondary_catalog"] == "ax3000s_ap":
+            step1_expected = (
+                f"Thiết bị Chính ({p_std['model']}): Bật Mesh Controller | "
+                "Thiết bị Phụ (AP AX3000S): Mesh = Bật, Role = Agent"
             )
         else:
             step1_expected = f"Kích hoạt chế độ Mesh Controller trên {p_std['model']} và Mesh Agent trên thiết bị phụ"
@@ -2202,20 +2265,24 @@ def evaluate_mesh_4step_grading(
                 step1_fb = (
                     f"Thiết bị phụ ({s_name}) phải để Mesh Role là Agent (hiện đang là '{s_role}')."
                 )
-        elif spec["secondary_catalog"] == "ax3000c":
+        elif spec["secondary_catalog"] in ("ax3000c", "ax3000s_ap"):
+            is_cv2_sec = (spec["secondary_catalog"] == "ax3000c")
+            sec_tag = "AX3000CV2" if is_cv2_sec else "AP AX3000S"
             primary_role_ok = (p_role.lower() == "controller") if spec["primary_catalog"] == "ax3000s" else True
             step1_pass = p_mesh_en and primary_role_ok and s_mesh_en and s_role.lower() == "agent"
             step1_actual = (
                 f"{p_name}: Mesh={'Bật' if p_mesh_en else 'Tắt'}"
                 + (f", Role={p_role}" if spec["primary_catalog"] == "ax3000s" else "")
-                + f" | {s_name} (AX3000CV2): EasyMesh={'Bật' if s_mesh_en else 'Tắt'}, Role={s_role}"
+                + f" | {s_name} ({sec_tag}): {'EasyMesh' if is_cv2_sec else 'Mesh'}={'Bật' if s_mesh_en else 'Tắt'}, Role={s_role}"
             )
             if step1_pass:
                 step1_fb = "Chính xác! Thiết bị đã chọn đúng chế độ Mesh."
             elif not p_mesh_en or not primary_role_ok:
                 step1_fb = f"Vui lòng bật Mesh Enable và chọn Role = Controller trên thiết bị chính ({p_name})."
-            else:
+            elif is_cv2_sec:
                 step1_fb = f"Vui lòng bật EasyMesh và chọn Mesh Role = Agent trên thiết bị AX3000CV2 ({s_name})."
+            else:
+                step1_fb = f"Vui lòng bật Mesh và chọn Role = Agent trên thiết bị AP AX3000S ({s_name})."
         else:
             step1_pass = p_mesh_en and s_mesh_en
             step1_actual = f"{p_name}: Mesh={'Bật' if p_mesh_en else 'Tắt'} | {s_name}: Mesh={'Bật' if s_mesh_en else 'Tắt'}"
@@ -2465,7 +2532,9 @@ def evaluate_mesh_4step_grading(
                 "actual": f"Enabled: {'Bật' if s_mesh_en else 'Tắt'}, MeshRole: {s_role}",
                 "passed": s_mesh_en and s_role.lower() == "agent",
             })
-        elif spec["secondary_catalog"] == "ax3000c":
+        elif spec["secondary_catalog"] in ("ax3000c", "ax3000s_ap"):
+            is_cv2_sec = (spec["secondary_catalog"] == "ax3000c")
+            sec_disp = "AX3000CV2" if is_cv2_sec else "AP AX3000S"
             p_role_ok = (p_role.lower() == "controller") if spec["primary_catalog"] == "ax3000s" else True
             atomic_details.append({
                 "id": "step1_primary_mesh",
@@ -2481,10 +2550,14 @@ def evaluate_mesh_4step_grading(
             })
             atomic_details.append({
                 "id": "step1_secondary_mode",
-                "name": "Bước 1 (Mode Mesh): Thiết bị Phụ (AX3000CV2)",
-                "label": "Bước 1 (Mode Mesh): Thiết bị Phụ (AX3000CV2)",
-                "expected": "Enabled: Bật, MeshRole: Agent",
-                "actual": f"Enabled: {'Bật' if s_mesh_en else 'Tắt'}, MeshRole: {s_role}",
+                "name": f"Bước 1 (Mode Mesh): Thiết bị Phụ ({sec_disp})",
+                "label": f"Bước 1 (Mode Mesh): Thiết bị Phụ ({sec_disp})",
+                "expected": "Enabled: Bật, MeshRole: Agent" if is_cv2_sec else "Mesh: Bật, Role: Agent",
+                "actual": (
+                    f"Enabled: {'Bật' if s_mesh_en else 'Tắt'}, MeshRole: {s_role}"
+                    if is_cv2_sec
+                    else f"Mesh: {'Bật' if s_mesh_en else 'Tắt'}, Role: {s_role}"
+                ),
                 "passed": s_mesh_en and s_role.lower() == "agent",
             })
         else:

@@ -35,7 +35,7 @@
       dns: "210.245.24.20 210.245.24.21", dns1: "210.245.24.20", dns2: "210.245.24.21",
       nat: 1, natenable: 1, connected: true,
       // --- field cho trang WAN Configuration ---
-      networktype: "dhcp", connType: "dhcp", servicelist: "INTERNET_R", enable: 1, dial: 1,
+      networktype: "dhcp", connType: "dhcp", servicelist: 2, enable: 1, dial: 1,
       is_defaultroute: 1, is_defaultroute_v6: 0, mtu: 1500, portbind: "", bindPort: "", multivid: 0,
       dns1v6: "", dns2v6: "", gatewayv6: "", gua: "", prefix: "",
       pppoename: "", pppoepwd: "", PPPoEStaticIPEnable: 0
@@ -50,7 +50,7 @@
       dns: "210.245.24.20", dns1: "210.245.24.20", dns2: "",
       nat: 0, natenable: 0, connected: true,
       // --- field cho trang WAN Configuration ---
-      networktype: "dhcp", connType: "dhcp", servicelist: "TR069_VOICE", enable: 1, dial: 1,
+      networktype: "dhcp", connType: "dhcp", servicelist: 2, enable: 1, dial: 1,
       is_defaultroute: 0, is_defaultroute_v6: 0, mtu: 1500, portbind: "", bindPort: "", multivid: 0,
       dns1v6: "", dns2v6: "", gatewayv6: "", gua: "", prefix: "",
       pppoename: "", pppoepwd: "", PPPoEStaticIPEnable: 0
@@ -152,23 +152,8 @@
     var m = (location.pathname || "").match(/^(\/mesh-node\/[A-Za-z0-9_-]+)?(\/sim_ax3000s)?/);
     return (m && m[0]) ? m[0] : "";
   }
-  function _persistPyState(savedPage) {
+  function _postSavedMessage(savedPage, payload) {
     try {
-      var payload = {
-        _webgui_touched: true,
-        lan: LAN,
-        radios: RADIOS,
-        wan: WAN[0] || {},
-        mesh: MESH,
-        clients: CLIENTS
-      };
-      if (typeof fetch === "function") {
-        fetch(_apiPrefix() + "/api/sim-state", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        }).catch(function () {});
-      }
       var msg = {
         type: "fpt_mesh_fw_saved",
         nodeId: global.__FPT_MESH_NODE_ID || undefined,
@@ -186,6 +171,30 @@
     } catch (e) {}
   }
 
+  function _persistPyState(savedPage) {
+    try {
+      var payload = {
+        _webgui_touched: true,
+        lan: LAN,
+        radios: RADIOS,
+        wan: WAN[0] || {},
+        mesh: MESH,
+        clients: CLIENTS
+      };
+      if (typeof fetch === "function") {
+        fetch(_apiPrefix() + "/api/sim-state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        })
+          .then(function () { _postSavedMessage(savedPage, payload); })
+          .catch(function () { _postSavedMessage(savedPage, payload); });
+      } else {
+        _postSavedMessage(savedPage, payload);
+      }
+    } catch (e) {}
+  }
+
   var _pullInFlight = false;
   function _syncMeshNodesFromPy() {
     if (_pullInFlight || typeof fetch !== "function") return;
@@ -199,7 +208,8 @@
         var nextJson = JSON.stringify(st.mesh.nodes);
         if (prevJson !== nextJson) {
           MESH.nodes = st.mesh.nodes;
-          if (global.oldpath === "wlanMesh" && typeof global.meshTopo_show === "function") {
+          var hasTopoDom = typeof document !== "undefined" && Boolean(document.getElementById("toposhow"));
+          if ((global.oldpath === "wlanMesh" || hasTopoDom) && typeof global.meshTopo_show === "function") {
             try {
               global.meshTopo_show({ result: [0, meshTopology()] });
             } catch (_) {}
@@ -296,7 +306,10 @@
     target.v4_type = netType;
     target.v4_status = "up";
     target.connected = true;
-    if (typeof a.servicelist !== "undefined") target.servicelist = a.servicelist;
+    if (typeof a.servicelist !== "undefined") {
+      // Keep INTERNET service bit (2) on repeated simulated Add clicks so wancfg.js saveServMode() never rejects a re-save as TR069ExistedError.
+      target.servicelist = isAdd ? 2 : a.servicelist;
+    }
     if (typeof a.vlanmode !== "undefined") target.vlanmode = a.vlanmode;
     if (typeof a.vlanid !== "undefined") {
       target.vlanid = a.vlanid;
@@ -524,7 +537,9 @@
     },
     "rtweb.wifi.wlanInfoGet": function () { return { wificapability: "ax" }; },
     "rtweb.wifi.wlanMLOGet": function () { return { enable: 0 }; },
-    "rtweb.wifi.wlanMeshGet": function () { return { enable: 0, role: "controller" }; },
+    "rtweb.wifi.wlanMeshGet": function () {
+      return { enable: MESH.enable ? 1 : 0, role: String(MESH.role || "controller").toLowerCase() };
+    },
     "rtweb.wifi.wlanBandSteeringGet": function () {
       return {
         cfg: [0, 1, 2, 3].map(function (i) {

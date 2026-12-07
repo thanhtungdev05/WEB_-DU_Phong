@@ -342,4 +342,302 @@ function createSpaDoc(oldpath, selectors) {
   assert.strictEqual(lastWan.uPsd, 'd123456');
 }
 
-console.log('✅ ALL 28-STEP SEQUENTIAL WIZARD & BACKEND PERSISTENCE TESTS FOR AX3000S PASSED!');
+// 9. Execute real LuCI views (wlanMesh.js + wancfg.js btnSave) & verify async POST-before-postMessage + cache-bust hashes
+{
+  const crypto = require('crypto');
+  const appHtmlPath = path.join(rootDir, 'simulators/sim_ax3000s/www/app.html');
+  const appHtml = fs.readFileSync(appHtmlPath, 'utf8');
+  for (const rel of [
+    'sim/backend.js',
+    'sim/backend-ext.js',
+    'sim/net-mock.js',
+    'menu.js',
+    'luci-static/resources/sk_gateway.js'
+  ]) {
+    const fileBuf = fs.readFileSync(path.join(rootDir, 'simulators/sim_ax3000s/www', rel));
+    const norm = Buffer.from(fileBuf.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+    const hash = crypto.createHash('sha256').update(norm).digest('hex').slice(0, 16);
+    assert(appHtml.includes(`${rel}?v=${hash}`), `app.html must include cache-busted ${rel}?v=${hash}`);
+  }
+
+  const cryptoCode = fs.readFileSync(path.join(rootDir, 'simulators/sim_ax3000s/www/luci-static/resources/crypto-js.js'), 'utf8');
+  const backendCode = fs.readFileSync(path.join(rootDir, 'simulators/sim_ax3000s/www/sim/backend.js'), 'utf8');
+  const wlanMeshCode = fs.readFileSync(path.join(rootDir, 'simulators/sim_ax3000s/www/luci-static/resources/view/skgwfpt/wlanMesh.js'), 'utf8');
+  const wancfgCode = fs.readFileSync(path.join(rootDir, 'simulators/sim_ax3000s/www/luci-static/resources/view/skgwfpt/wancfg.js'), 'utf8');
+
+  const elements = {};
+  const makeEl = (id, tag) => {
+    if (!elements[id]) {
+      elements[id] = {
+        id,
+        tagName: tag || 'INPUT',
+        value: '',
+        checked: false,
+        disabled: false,
+        style: {},
+        children: [],
+        innerHTML: '',
+        focus() {},
+        appendChild() {},
+        setAttribute() {}
+      };
+    }
+    return elements[id];
+  };
+  [
+    'Frm_MapEnableOn', 'Frm_DeviceRole', 'Frm_Steering', 'btn_mesh_ok', 'toposhow_mode', 'wan_mesh', 'toposhow',
+    'agenttips', 'mesh_cfg', 'wanindex', 'wanform', 'wan_entry_list', 'seletall', 'btn_add', 'btn_edit', 'btn_del',
+    'portbindtable', 'lan_port_list', 'IpVersion', 'connMode', 'serviceMode', 'vlanMode', 'vlanID', 'multiVID',
+    'd8021', 'mtu', 'nat', 'ipAddr', 'netMask', 'defGW', 'firstDns', 'secondDns', 'userName', 'uPsd', 'dialMode',
+    'idleTime', 'EnableStaticIp', 'pppStaticIPAddress', 'pppStaticSubnetMask', 'pppStaticStartAddress',
+    'pppStaticEndAddress', 'enblIANA', 'defaultroute', 'defaultroutev6', 'wanAddress6', 'wanAddress6prefix',
+    'wanGateway6', 'enblPD', 'delegatePrefix', 'delegatePrefixLen', 'dns6Primary', 'dns6Secondary', 'enbl6RD',
+    'ipv6rdBrAddr', 'ipv6rdIpv4MaskLen', 'ipv6rdPrefix', 'ipv6rdPrefixLen', 'enblDSLite', 'dsLiteServer',
+    'enable', 'ipprotopppoe', 'ipprotodhcp', 'wantittleinfo', 'span_mtu', 'nattable', 'PDTable', 'PDTableStatic',
+    'static6Table', 'IANATable', 'dialTable', 'pppStaticIPEnableTable', 'dnsv6Table', 'ipv6rdTable', 'dsliteTable',
+    'ipversionmode', 'Networkconfigid', 'ipv6Table', 'bridgeapply', 'noipv6apply', 'fullapply', 'vlanvfg',
+    'OnDemandTable', 'default_route', 'default_routev6', 'dnsv6disable', 'dnsv6enable', 'autoOption'
+  ].forEach(id => makeEl(id));
+  elements.connMode.value = 'route';
+  elements.IpVersion.value = '2';
+  elements.serviceMode.value = '8';
+  elements.vlanMode.value = '1';
+  elements.dialMode.value = '1';
+  elements.enblIANA.value = '0';
+  elements.Frm_Steering.value = '-70';
+  elements.ipprotopppoe.value = 'pppoe';
+  elements.ipprotodhcp.value = 'dhcp';
+  for (let i = 0; i < 6; i++) makeEl('LanPort' + i, 'INPUT');
+
+  const formObj = new Proxy(elements, { get(t, k) { return t[k] || makeEl(String(k)); } });
+  const warns = [];
+  const events = [];
+  let resolvePost;
+  let postResolved = false;
+
+  function jqWrap(sel) {
+    let list = [];
+    if (typeof sel === 'string') {
+      if (sel.trim().startsWith('<')) list = [{ _html: sel, _kids: [], style: {}, _render() { return this._html + this._kids.map(k => (typeof k === 'string' ? k : k._render())).join(''); } }];
+      else if (sel.startsWith('#')) list = [makeEl(sel.slice(1))];
+      else if (sel.includes("name='rml'") || sel.includes('name="rml"')) {
+        list = [
+          Object.assign(makeEl('rml0'), { checked: true, value: '1' }),
+          Object.assign(makeEl('rml1'), { checked: true, value: '8' })
+        ];
+      } else if (sel.includes('value=\'dhcp\'')) {
+        list = [elements.ipprotodhcp];
+      } else if (sel.includes('value=\'pppoe\'')) {
+        list = [elements.ipprotopppoe];
+      } else if (sel.includes('name="ipproto"]:checked')) {
+        list = elements.ipprotopppoe.checked ? [elements.ipprotopppoe] : [elements.ipprotodhcp];
+      } else if (sel.includes('dnsv6mode')) {
+        list = [elements.dnsv6enable];
+      }
+    } else if (sel && typeof sel === 'object') {
+      list = sel[0] ? [sel[0]] : [sel];
+    }
+    const wrapper = {
+      length: list.length,
+      val(v) {
+        if (v !== undefined) {
+          if (list[0]) list[0].value = String(v);
+          return this;
+        }
+        return list[0] ? list[0].value : '';
+      },
+      prop(k, v) {
+        if (v !== undefined) {
+          list.forEach(e => {
+            e[k] = v;
+            if (k === 'checked' && e === elements.ipprotopppoe && v) elements.ipprotodhcp.checked = false;
+            if (k === 'checked' && e === elements.ipprotodhcp && v) elements.ipprotopppoe.checked = false;
+          });
+          return this;
+        }
+        return list[0] ? Boolean(list[0][k]) : false;
+      },
+      attr() { return this; },
+      show() { if (list[0]) list[0].style.display = 'block'; return this; },
+      hide() { if (list[0]) list[0].style.display = 'none'; return this; },
+      fadeIn() { return this.show(); },
+      empty() { if (list[0]) { list[0].innerHTML = ''; if (list[0]._kids) list[0]._kids = []; } return this; },
+      append(h) {
+        const target = list[0];
+        if (!target) return this;
+        if (target._kids) {
+          target._kids.push((h && typeof h === 'object' && h[0]) ? h[0] : String(h));
+        } else {
+          const htmlStr = (h && typeof h === 'object' && h[0]) ? (typeof h[0]._render === 'function' ? h[0]._render() : (h[0].innerHTML || '')) : String(h);
+          target.innerHTML = (target.innerHTML || '') + htmlStr;
+        }
+        return this;
+      },
+      appendTo(target) {
+        if (target && typeof target.append === 'function') {
+          target.append(this);
+        }
+        return this;
+      },
+      html(h) {
+        if (h !== undefined) {
+          if (list[0]) list[0].innerHTML = String(h);
+          return this;
+        }
+        return list[0] ? list[0].innerHTML : '';
+      },
+      is(q) {
+        if (q === ':checked') return Boolean(list[0] && list[0].checked);
+        if (q === ':visible') return Boolean(list[0] && list[0].style.display !== 'none');
+        return false;
+      },
+      css() { return this; },
+      children() { return this; },
+      eq() { return this; },
+      parents() { return this; },
+      parent() { return this; },
+      closest() { return this; },
+      next() { return this; },
+      prev() { return this; },
+      find() { return this; },
+      hasClass() { return false; },
+      addClass() { return this; },
+      removeClass() { return this; },
+      jOrgChart() { return this; }
+    };
+    list.forEach((el, idx) => { wrapper[idx] = el; });
+    return wrapper;
+  }
+  jqWrap.each = (arr, fn) => {
+    if (Array.isArray(arr)) arr.forEach((v, i) => fn(i, v));
+    else if (arr) Object.keys(arr).forEach(k => fn(k, arr[k]));
+  };
+
+  let topoRenderCalls = 0;
+  const domCtx = {
+    location: { pathname: '/mesh-node/node-1/sim_ax3000s/app.html' },
+    __FPT_MESH_NODE_ID: 'node-1',
+    __FPT_SIM_ID: 'sim_ax3000s',
+    __AX3000S_INIT_STATE: { mesh: { enable: 0, role: 'Auto', meshroleexchange: 0, nodes: [] } },
+    oldpath: 'wlanBasicSetting5g', // Deliberately NOT 'wlanMesh' yet during pageLoad!
+    ft_passthrough_bridge: '0',
+    lanPortNum: '4',
+    document: {
+      forms: [formObj],
+      getElementById: (id) => (id === 'toposhow' ? elements.toposhow : elements[id] || makeEl(id)),
+      querySelectorAll: () => []
+    },
+    $: jqWrap,
+    jQuery: jqWrap,
+    _: (s) => s,
+    setChecked: (id, v) => { makeEl(id).checked = Boolean(v); },
+    getChecked: (id) => Boolean(makeEl(id).checked),
+    setValue: (id, v) => { makeEl(id).value = String(v); },
+    getValue: (id) => makeEl(id).value,
+    warninfo_show: (msg) => { warns.push(msg); },
+    hide_mode: () => {},
+    isNumber: (v) => /^\d+$/.test(String(v)),
+    getAES: (txt) => {
+      const k = domCtx.CryptoJS.enc.Utf8.parse(domCtx.SIM.DEV.key);
+      const iv = domCtx.CryptoJS.enc.Utf8.parse('0000000000000000');
+      return domCtx.CryptoJS.AES.encrypt(String(txt), k, { iv, mode: domCtx.CryptoJS.mode.CBC, padding: domCtx.CryptoJS.pad.Pkcs7 }).toString();
+    },
+    sk_auth_post: (req, cb) => {
+      const fill = (d) => ({ jsonrpc: '2.0', method: 'call', id: d.id, params: ['sim_session_01'].concat(d.params) });
+      const payload = Array.isArray(req) ? req.map(fill) : fill(req);
+      const res = domCtx.SIM.handleRpc(payload);
+      if (typeof cb === 'function') cb(res);
+    },
+    sk_auth_apply: (req, cb) => {
+      const fill = (d) => ({ jsonrpc: '2.0', method: 'call', id: d.id, params: ['sim_session_01'].concat(d.params) });
+      const payload = Array.isArray(req) ? req.map(fill) : fill(req);
+      const res = domCtx.SIM.handleRpc(payload);
+      if (typeof cb === 'function') cb(res);
+    },
+    fetch: (url, opts) => {
+      if (opts && opts.method === 'POST') {
+        return new Promise((res) => {
+          resolvePost = () => {
+            postResolved = true;
+            events.push('post_resolved');
+            res({ ok: true, json: () => Promise.resolve({ ok: true }) });
+          };
+          setTimeout(resolvePost, 5);
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({
+          mesh: {
+            nodes: [{ role: 2, mac: '5C:1A:6F:C3:A2:61', ip: '192.168.1.200', model: 'AP-AX3000CV2', backhaul: 'Ethernet' }]
+          }
+        })
+      });
+    },
+    parent: {
+      postMessage: (m) => {
+        if (m && m.type === 'fpt_mesh_fw_saved') {
+          assert.strictEqual(postResolved, true, 'postMessage must fire AFTER /api/sim-state POST resolves');
+          events.push('postMessage:' + m.savedPage);
+        }
+      }
+    },
+    top: { postMessage: () => {} },
+    setTimeout: (fn, ms) => (typeof fn === 'function' ? setTimeout(fn, ms) : 1),
+    clearTimeout,
+    setInterval: () => 1,
+    clearInterval,
+    console
+  };
+  domCtx.window = domCtx;
+  domCtx.self = domCtx;
+  domCtx.sk_isValidIpAddress6 = (v) => typeof v === 'string' && v.includes(':');
+  Object.keys(elements).forEach(k => { domCtx[k] = elements[k]; });
+  vm.createContext(domCtx);
+  vm.runInContext(cryptoCode, domCtx);
+  vm.runInContext(backendCode, domCtx);
+  vm.runInContext(wlanMeshCode, domCtx);
+  const origMeshTopoShow = domCtx.meshTopo_show;
+  domCtx.meshTopo_show = function (data) {
+    topoRenderCalls++;
+    return origMeshTopoShow(data);
+  };
+
+  // Run wlanMesh pageLoad + save Controller
+  domCtx.pageLoad();
+  domCtx.setChecked('Frm_MapEnableOn', true);
+  domCtx.setValue('Frm_DeviceRole', '1');
+  domCtx.meshcfg_apply();
+
+  // Run real wancfg pageLoad + Add PPPoE + btnSave TWICE (ensuring zero TR069ExistedError!)
+  vm.runInContext(wancfgCode, domCtx);
+  domCtx.pageLoad();
+  domCtx.addwan();
+  elements.ipprotopppoe.checked = true;
+  elements.ipprotodhcp.checked = false;
+  domCtx.selectipproto();
+  elements.userName.value = 'sgfdl-123456-789';
+  elements.uPsd.value = 'd123456';
+  domCtx.btnSave();
+  domCtx.addwan();
+  elements.ipprotopppoe.checked = true;
+  elements.ipprotodhcp.checked = false;
+  domCtx.selectipproto();
+  elements.userName.value = 'sgfdl-123456-789';
+  elements.uPsd.value = 'd123456';
+  domCtx.btnSave();
+
+  setTimeout(() => {
+    assert.deepStrictEqual(warns, [], 'Real LuCI wancfg btnSave must produce zero validation warnings');
+    assert.strictEqual(domCtx.SIM.WAN[0].proto, 'pppoe');
+    assert.strictEqual(domCtx.SIM.WAN[0].pppoename, 'sgfdl-123456-789');
+    assert.strictEqual(domCtx.SIM.WAN[0].pppoepwd, 'd123456');
+    assert(events.includes('post_resolved') && events.includes('postMessage:wancfg'), 'Must complete HTTP persist before signaling parent');
+    assert(topoRenderCalls >= 2, 'Syncing nodes from Python must re-render meshTopo_show even when #toposhow DOM is visible');
+    assert(
+      elements.toposhow.innerHTML.includes('Agent') && elements.toposhow.innerHTML.includes('Controller'),
+      `Rendered MESH Topology DOM must show both Controller and Agent (calls=${topoRenderCalls}, html=${elements.toposhow.innerHTML})`
+    );
+    console.log('✅ ALL 28-STEP SEQUENTIAL WIZARD, REAL LUCI DOM & BACKEND PERSISTENCE TESTS FOR AX3000S PASSED!');
+  }, 50);
+}

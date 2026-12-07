@@ -173,9 +173,11 @@
         p3_mesh: 1,
         p3_mesh_ax3000cv2: 1,
         p3_mesh_ax3000gzv2: 1,
+        p3_mesh_ax3000gzv3: 1,
         p3_mesh_ax3000hv2: 1,
         p3_mesh_ax1800gz: 1,
         p3_mesh_ax3000s: 1,
+        p3_mesh_ax3000s_ap: 1,
         p3_mesh_zte: 1,
         p3_dhcp: 1,
         p3_bridge: 1,
@@ -858,20 +860,44 @@
       const sp = new URLSearchParams(window.location.search || '');
       const labId = (window._embeddedPortalLabId || sp.get('lab') || '').trim();
       const devId = (window._embeddedPortalDeviceId || sp.get('device') || '').trim();
+      const isSap = (labId === 'LAB_AX3000S_08' || (typeof getCurrentScenarioKey === 'function' && getCurrentScenarioKey() === 'p3_mesh_ax3000s_ap'));
+      const isS = (!isSap && (labId === 'LAB_AX3000S_07' || devId === 'ax3000s'));
+      const isGzv3 = (labId === 'LAB_AX3000GZV3_07' || devId === 'ax3000gzv3');
       const isHv2 = (labId === 'LAB_AX3000HV2_07' || devId === 'ax3000hv2');
       const isCv2 = (labId === 'LAB_AX3000CV2_07' || devId === 'ax3000c');
 
       if (titleEl) {
-        titleEl.textContent = isHv2
-          ? 'Bài 7: ONT AX3000HV2 ↔ AX3000CV2'
-          : (isCv2 ? 'Bài 7: AX3000CV2 ↔ AX3000CV2' : 'Thông Số Cấu Hình Mesh');
+        titleEl.textContent = isSap
+          ? 'Bài 8: ONT AX3000S ↔ AP AX3000S'
+          : (isS
+            ? 'Bài 7: ONT AX3000S ↔ AX3000CV2'
+            : (isGzv3
+              ? 'Bài 7: ONT AX3000GZV3 ↔ AX3000CV2'
+              : (isHv2
+                ? 'Bài 7: ONT AX3000HV2 ↔ AX3000CV2'
+                : (isCv2 ? 'Bài 7: AX3000CV2 ↔ AX3000CV2' : 'Thông Số Cấu Hình Mesh'))));
       }
 
-      const dev1Name = isHv2 ? 'ONT AX3000HV2 (Chính)' : 'AX3000CV2 thứ 1 (Chính)';
-      const dev1RoleText = isHv2 ? 'Mesh Setting ➔ Bật Mesh (Mesh Controller)' : 'EasyMesh: Bật • MeshRole = Controller';
-      const dev2Name = isHv2 ? 'AP AX3000CV2 (Phụ)' : 'AX3000CV2 thứ 2 (Phụ)';
+      const dev1Name = (isSap || isS)
+        ? 'ONT AX3000S (Chính)'
+        : (isGzv3 ? 'ONT AX3000GZV3 (Chính)' : (isHv2 ? 'ONT AX3000HV2 (Chính)' : 'AX3000CV2 thứ 1 (Chính)'));
+      const dev1RoleText = (isSap || isS)
+        ? 'WLAN >> Mesh ➔ Enable: On, Role: Controller'
+        : (isGzv3
+          ? 'Mesh Wi-Fi ➔ Enable: On (Controller)'
+          : (isHv2 ? 'Mesh Setting ➔ Bật Mesh (Mesh Controller)' : 'EasyMesh: Bật • MeshRole = Controller'));
+      const dev2Name = isSap
+        ? 'AP AX3000S (Phụ)'
+        : ((isS || isGzv3 || isHv2) ? 'AP AX3000CV2 (Phụ)' : 'AX3000CV2 thứ 2 (Phụ)');
+      const pppoePassVal = isGzv3 ? 'fpt12345' : 'd123456';
       const wifiSepText = isCv2 ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Tách tần số:</span> <span class="mesh-spec-val" style="color:#f59e0b;">Tắt "Use separate SSID"</span></div>' : '';
-      const diagramSrc = isHv2 ? 'assets/mesh_ax3000hv2_cv2_diagram.jpg?v=1' : 'assets/mesh_ax3000cv2_pair_diagram.jpg?v=1';
+      const diagramSrc = isSap
+        ? 'assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83'
+        : (isS
+          ? 'assets/mesh_ax3000s_cv2_diagram.jpg?v=fa0a65926d5ca0a5'
+          : (isGzv3
+            ? 'assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf'
+            : (isHv2 ? 'assets/mesh_ax3000hv2_cv2_diagram.jpg?v=1' : 'assets/mesh_ax3000cv2_pair_diagram.jpg?v=1')));
 
       body.innerHTML = `
         <div style="text-align:center;margin-bottom:4px;background:#0b1120;border-radius:6px;padding:4px;border:1px solid #334155;">
@@ -892,7 +918,7 @@
           </div>
           <div class="mesh-spec-row">
             <span class="mesh-spec-key">PPPoE Pass:</span>
-            <span class="mesh-spec-val copyable" onclick="copySpecText('d123456')" title="Click sao chép">d123456 📋</span>
+            <span class="mesh-spec-val copyable" onclick="copySpecText('${pppoePassVal}')" title="Click sao chép">${pppoePassVal} 📋</span>
           </div>
           ${wifiSepText}
           <div class="mesh-spec-row">

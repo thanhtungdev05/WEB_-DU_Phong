@@ -134,8 +134,11 @@ def _tao_hook_rpc_pubkey():
         "<script>\n"
         "(function(){\n"
         f"    var _simPubKey = {pub_js};\n"
-        "    if (typeof L !== 'undefined' && L) {\n"
-        "        var _proto = Object.getPrototypeOf(L);\n"
+        "    var _proto = (typeof LuCI !== 'undefined' && LuCI && LuCI.prototype)\n"
+        "        ? LuCI.prototype\n"
+        "        : ((typeof L !== 'undefined' && L) ? Object.getPrototypeOf(L) : null);\n"
+        "    if (_proto && typeof _proto.require === 'function' && !_proto.__simReqHooked) {\n"
+        "        _proto.__simReqHooked = true;\n"
         "        var _origRequire = _proto.require;\n"
         "        _proto.require = function(name, from) {\n"
         "            return _origRequire.call(this, name, from).then(function(mod) {\n"
@@ -173,7 +176,30 @@ def _ep_che_do_sang(html):
     )
 
 
-def _render_route_html(route_path, sid, token):
+def _apply_sim_prefix_html(html, sim_prefix=""):
+    if not sim_prefix:
+        return html
+    escaped_prefix = sim_prefix.replace("/", r"\/")
+    html = re.sub(
+        r'"(media|resource|scriptname|ubuspath)"\s*:\s*"\\/(?!sim_ax3000gzv3)',
+        rf'"\1": "{escaped_prefix}\/',
+        html,
+    )
+    html = re.sub(
+        r'(["\'])/(luci-static/|cgi-bin/luci(?:/|["\'])|ubus/)',
+        rf'\1{sim_prefix}/\2',
+        html,
+    )
+    html = re.sub(
+        r'(url=)/(cgi-bin/luci/)',
+        rf'\1{sim_prefix}/\2',
+        html,
+        flags=re.IGNORECASE,
+    )
+    return html
+
+
+def _render_route_html(route_path, sid, token, sim_prefix=""):
     clean = route_path.strip("/")
     if clean in ("", "admin"):
         fpath = os.path.join(_REF_HTML, "auth_luci_home.html")
@@ -187,15 +213,20 @@ def _render_route_html(route_path, sid, token):
     html = _ep_che_do_sang(html)
     html = re.sub(r'"sessionid"\s*:\s*"[^"]*"', f'"sessionid": "{sid}"', html)
     html = re.sub(r'"token"\s*:\s*"[^"]*"', f'"token": "{token}"', html)
+    html = _apply_sim_prefix_html(html, sim_prefix)
     hook = _tao_hook_rpc_pubkey()
-    if '<div id="view">' in html:
+    m_luci = re.search(r'<script>\s*L\s*=\s*new\s+LuCI\(', html)
+    if m_luci:
+        pos = m_luci.start()
+        html = html[:pos] + hook + html[pos:]
+    elif '<div id="view">' in html:
         html = html.replace('<div id="view">', hook + '<div id="view">', 1)
     else:
         html = html.replace("</body>", hook + "</body>", 1)
     return html
 
 
-def _render_unauth_html(client_ip):
+def _render_unauth_html(client_ip, sim_prefix=""):
     html = _doc_tep(os.path.join(_REF_HTML, "unauth_luci.html"))
     html = _ep_che_do_sang(html)
     now = time.time()
@@ -211,7 +242,7 @@ def _render_unauth_html(client_ip):
     html = re.sub(r'var failCount = \d+;', f'var failCount = {fails};', html)
     html = re.sub(r'var loginBlocked\s*=\s*(?:true|false);', f'var loginBlocked = {blocked};', html)
     html = re.sub(r'var remainingLockTime = \d+;', f'var remainingLockTime = {rem};', html)
-    return html
+    return _apply_sim_prefix_html(html, sim_prefix)
 
 
 def _xu_ly_usecmapi(method, data_dict):
@@ -300,6 +331,13 @@ def _xu_ly_usecmapi(method, data_dict):
     res = KHO.get_usecmapi_raw(method)
     if res is not None:
         return 0, res
+
+    if method == "webagent_br_dhcp_enable_set":
+        return 0, {"data": '{"ret_code":0}'}
+    if method == "webagent_get_mgtserver":
+        return 0, {"data": json.dumps({"URL": "", "Username": "", "PeriodicInformEnable": 0})}
+    if method == "webagent_upgrade_status":
+        return 0, {"data": json.dumps({"upgradeStatus": "fail", "ret_code": 0})}
 
     # Cac lenh ghi / tac vu pha hoai (reboot/reset/flash) chua ho tro
     if any(k in method for k in ("_set_", "_set", "reboot", "factoryreset", "upgrade", "_add_", "_del_", "_conf_")):
@@ -634,29 +672,43 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 return rq
         return "default"
 
-    def _get_cookie_sid(self):
+    def _effective_sim_prefix(self, sim_prefix):
+        if sim_prefix:
+            return sim_prefix
+        if getattr(self, "_ktv_id", None) is not None:
+            return "/sim_ax3000gzv3"
+        return ""
+
+    def _get_all_cookie_sids(self):
         hdr = self.headers.get("Cookie", "")
+        sids = []
         for part in hdr.split(";"):
             kv = part.strip().split("=", 1)
-            if len(kv) == 2 and kv[0] == "sysauth_http":
-                return kv[1]
-        return None
+            if len(kv) == 2 and kv[0] == "sysauth_http" and kv[1].strip():
+                sids.append(kv[1].strip())
+        return sids
+
+    def _get_cookie_sid(self):
+        sids = self._get_all_cookie_sids()
+        return sids[0] if sids else None
 
     def _get_session(self, client_key="default"):
-        sid = self._get_cookie_sid()
-        if not sid:
+        sids = self._get_all_cookie_sids()
+        if not sids:
             return None, None
         now = time.time()
         with _SESS_LOCK:
-            sess = _PHIEN.get(sid)
-            if not sess or sess.get("client_key", "default") != client_key:
-                return sid, None
-            idle_limit = max(60, int(sess.get("timeout", 300)))
-            if now - sess.get("last_seen", now) > idle_limit:
-                _PHIEN.pop(sid, None)
-                return sid, None
-            sess["last_seen"] = now
-            return sid, sess
+            for sid in sids:
+                sess = _PHIEN.get(sid)
+                if not sess or sess.get("client_key", "default") != client_key:
+                    continue
+                idle_limit = max(1800, int(sess.get("timeout", 300)))
+                if now - sess.get("last_seen", now) > idle_limit:
+                    _PHIEN.pop(sid, None)
+                    continue
+                sess["last_seen"] = now
+                return sid, sess
+        return sids[0], None
 
     def _reset_client_session(self, client_key):
         _cs.reset_user_store(client_key)
@@ -752,6 +804,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
         _cs.bind_user(client_key)
         parsed = urllib.parse.urlparse(self.path)
         path, sim_prefix = self._strip_sim_prefix(parsed.path)
+        sim_prefix = self._effective_sim_prefix(sim_prefix)
 
         if path in ("/api/reset", "/resetsession", "/sim-reset-session", "/__sim/reset"):
             self._reset_client_session(client_key)
@@ -760,7 +813,8 @@ class F6201BHandler(BaseHTTPRequestHandler):
 
         # 1. Trang goc / -> redirect meta refresh ve cgi-bin/luci/
         if path == "/":
-            data = _doc_tep(os.path.join(_REF_HTML, "root_slash.html"), binary=True)
+            raw_html = _doc_tep(os.path.join(_REF_HTML, "root_slash.html"))
+            data = _apply_sim_prefix_html(raw_html, sim_prefix).encode("utf-8")
             self._send_bytes(data, "text/html; charset=UTF-8")
             return
 
@@ -814,7 +868,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
             sid, sess = self._get_session(client_key)
             if not sess:
                 fail_key = f"{client_key}:{self.client_address[0]}"
-                html = _render_unauth_html(fail_key).encode("utf-8")
+                html = _render_unauth_html(fail_key, sim_prefix=sim_prefix).encode("utf-8")
                 self._send_bytes(
                     html,
                     "text/html; charset=UTF-8",
@@ -831,7 +885,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 return
 
             sub = path[len("/cgi-bin/luci"):].strip("/")
-            rendered = _render_route_html(sub, sid, sess["token"])
+            rendered = _render_route_html(sub, sid, sess["token"], sim_prefix=sim_prefix)
             if rendered is None:
                 self.send_error(404, "Page not found")
                 return
@@ -850,6 +904,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
         _cs.bind_user(client_key)
         parsed = urllib.parse.urlparse(self.path)
         path, sim_prefix = self._strip_sim_prefix(parsed.path)
+        sim_prefix = self._effective_sim_prefix(sim_prefix)
         qs = urllib.parse.parse_qs(parsed.query)
 
         if path in ("/api/reset", "/resetsession", "/sim-reset-session", "/__sim/reset"):
@@ -1010,7 +1065,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
             with _SESS_LOCK:
                 lock_until = _KHOA_DEN.get(fail_key, 0)
                 if lock_until > now:
-                    html = _render_unauth_html(fail_key).encode("utf-8")
+                    html = _render_unauth_html(fail_key, sim_prefix=sim_prefix).encode("utf-8")
                     self._send_bytes(html, "text/html; charset=UTF-8", status=403, extra_headers=[("x-luci-login-required", "yes")])
                     return
 
@@ -1022,9 +1077,9 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 new_sid = secrets.token_hex(16)
                 new_tok = secrets.token_hex(16)
                 try:
-                    idle_s = int((KHO.uci_get("luci", "sauth", "sessiontime") or {}).get("value") or 300)
+                    idle_s = int((KHO.uci_get("luci", "sauth", "sessiontime") or {}).get("value") or 1800)
                 except Exception:
-                    idle_s = 300
+                    idle_s = 1800
                 with _SESS_LOCK:
                     _PHIEN[new_sid] = {
                         "user": user,
@@ -1032,7 +1087,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
                         "client_key": client_key,
                         "created": now,
                         "last_seen": now,
-                        "timeout": max(60, idle_s),
+                        "timeout": max(1800, idle_s),
                     }
                     _SAI_MAT_KHAU[fail_key] = 0
                     _KHOA_DEN.pop(fail_key, None)
@@ -1042,6 +1097,11 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 else:
                     redirect_loc = f"{sim_prefix}/cgi-bin/luci/"
                 self.send_response(302)
+                self.send_header("Set-Cookie", "sysauth_http=; path=/cgi-bin/luci; Max-Age=0")
+                self.send_header("Set-Cookie", "sysauth_http=; path=/cgi-bin/luci/; Max-Age=0")
+                if sim_prefix:
+                    self.send_header("Set-Cookie", f"sysauth_http=; path={sim_prefix}/cgi-bin/luci; Max-Age=0")
+                    self.send_header("Set-Cookie", f"sysauth_http=; path={sim_prefix}/cgi-bin/luci/; Max-Age=0")
                 self.send_header("Set-Cookie", f"sysauth_http={new_sid}; Path=/; SameSite=Lax; HttpOnly")
                 self.send_header("Location", redirect_loc)
                 self.send_header("Content-Length", "0")
@@ -1053,7 +1113,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 _SAI_MAT_KHAU[fail_key] = cnt
                 if cnt >= 5:
                     _KHOA_DEN[fail_key] = now + 60
-            html = _render_unauth_html(fail_key).encode("utf-8")
+            html = _render_unauth_html(fail_key, sim_prefix=sim_prefix).encode("utf-8")
             self._send_bytes(html, "text/html; charset=UTF-8", status=403, extra_headers=[("x-luci-login-required", "yes")])
             return
 

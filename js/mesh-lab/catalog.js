@@ -349,6 +349,40 @@
           { id: 'WIFI6', short: 'Wi-Fi6', name: 'Wi-Fi 6 AX3000', type: 'wifi', speed: 1200, color: '#8b5cf6', vlan: 'WLAN' }
         ]
       },
+      'ax3000gzv3': {
+        key: 'ax3000gzv3',
+        folder: 'sim_ax3000gzv3',
+        name: 'ONT AX3000GZV3',
+        model: 'AX3000GZ V3',
+        realImage: '/assets/devices/ax3000gzv3.png?v=1a284feaa60dfcf2',
+        svgType: 'ont_gpon',
+        category: 'gateway',
+        series: 'wifi6',
+        role: 'master',
+        roleLabel: 'WIFI6 ONT',
+        icon: '🖥️',
+        defaultIp: '192.168.1.1',
+        macBase: 'D4:61:95:A4:B3:1F',
+        loginUrl: '/sim_ax3000gzv3/cgi-bin/luci/',
+        simUrl: '/sim_ax3000gzv3/cgi-bin/luci/',
+        subPages: [
+          { label: '🔐 Đăng Nhập GZV3', url: '/sim_ax3000gzv3/cgi-bin/luci/', displayUrl: 'http://192.168.1.1/cgi-bin/luci/' },
+          { label: '🏠 Home', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/home', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/home' },
+          { label: '🕸️ Mesh Wi-Fi', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/WLAN/mesh', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/WLAN/mesh' },
+          { label: '🌐 WAN / PPPoE', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/internet/wan', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/internet/wan' },
+          { label: '📶 WLAN Basic', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/WLAN/WLANbasic', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/WLAN/WLANbasic' },
+          { label: '🗺️ Topology Mesh', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/topology', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/topology' },
+          { label: '🔗 LAN / DHCP', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/lan', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/lan' }
+        ],
+        ports: [
+          { id: 'PON_GPON', short: 'PON', name: 'PON (GPON)', type: 'fiber', speed: 2500, color: '#f97316', vlan: '35' },
+          { id: 'LAN1', short: 'LAN1', name: 'LAN 1 (1GE)', type: 'eth', speed: 1000, color: '#0284c7', vlan: '1' },
+          { id: 'LAN2', short: 'LAN2', name: 'LAN 2 (1GE)', type: 'eth', speed: 1000, color: '#64748b', vlan: '1' },
+          { id: 'LAN3', short: 'LAN3', name: 'LAN 3 (1GE)', type: 'eth', speed: 1000, color: '#64748b', vlan: '1' },
+          { id: 'LAN4', short: 'LAN4', name: 'LAN 4 (1GE)', type: 'eth', speed: 1000, color: '#64748b', vlan: '1' },
+          { id: 'WIFI6', short: 'Wi-Fi6', name: 'Wi-Fi 6 AX3000', type: 'wifi', speed: 1200, color: '#8b5cf6', vlan: 'WLAN' }
+        ]
+      },
       'ax3000hv2': {
         key: 'ax3000hv2',
         folder: 'sim_ax3000hv2',
@@ -413,6 +447,40 @@
           { id: 'PON_GPON', short: 'PON', name: 'PON (GPON)', type: 'fiber', speed: 2500, color: '#f97316', vlan: '35' },
           { id: 'LAN1_1GE', short: 'LAN1', name: 'LAN 1 (1GE)', type: 'eth', speed: 1000, color: '#0284c7', vlan: '1' },
           { id: 'LAN2_1GE', short: 'LAN2', name: 'LAN 2 (1GE)', type: 'eth', speed: 1000, color: '#64748b', vlan: '1' },
+          { id: 'WIFI6', short: 'Wi-Fi6', name: 'Wi-Fi 6', type: 'wifi', speed: 1200, color: '#8b5cf6', vlan: 'WLAN' }
+        ]
+      },
+      'ax3000s_ap': {
+        key: 'ax3000s_ap',
+        folder: 'sim_ax3000s_ap',
+        name: 'AP AX3000S',
+        model: 'AP AX3000S',
+        realImage: '/assets/devices/ax3000s.png?v=1',
+        svgType: 'ap_mesh',
+        category: 'ap',
+        series: 'wifi6',
+        role: 'slave',
+        roleLabel: 'WIFI6 AP MESH',
+        icon: '📡',
+        defaultIp: '192.168.1.200',
+        macBase: '94:87:E0:30:00:A5',
+        loginUrl: '/sim_ax3000s_ap/cgi-bin/luci/',
+        simUrl: '/sim_ax3000s_ap/cgi-bin/luci/',
+        subPages: [
+          { label: '🔐 Đăng Nhập AP AX3000S', url: '/sim_ax3000s_ap/cgi-bin/luci/', displayUrl: 'http://192.168.1.200/cgi-bin/luci/' },
+          { label: '🏠 Thiết Bị (Status)', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/status/devinfo', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/status/devinfo' },
+          { label: '🕸️ Mesh Wi-Fi', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlanmesh', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlanmesh' },
+          { label: '📶 Wi-Fi 2.4GHz', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g' },
+          { label: '📡 Wi-Fi 5GHz', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g' },
+          { label: '🌐 Cấu Hình WAN', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/network/wancfg', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/network/wancfg' },
+          { label: '🔗 LAN / DHCP', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/network/lancfg/lancfgv4', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/network/lancfg/lancfgv4' }
+        ],
+        ports: [
+          { id: 'WAN_1GE', short: 'WAN', name: 'WAN (1GE)', type: 'eth', speed: 1000, color: '#0284c7', vlan: '1' },
+          { id: 'LAN1_1GE', short: 'LAN1', name: 'LAN 1 (1GE)', type: 'eth', speed: 1000, color: '#64748b', vlan: '1' },
+          { id: 'LAN2_1GE', short: 'LAN2', name: 'LAN 2 (1GE)', type: 'eth', speed: 1000, color: '#64748b', vlan: '1' },
+          { id: 'LAN3_1GE', short: 'LAN3', name: 'LAN 3 (1GE)', type: 'eth', speed: 1000, color: '#64748b', vlan: '1' },
+          { id: 'LAN4_1GE', short: 'LAN4', name: 'LAN 4 (1GE)', type: 'eth', speed: 1000, color: '#64748b', vlan: '1' },
           { id: 'WIFI6', short: 'Wi-Fi6', name: 'Wi-Fi 6', type: 'wifi', speed: 1200, color: '#8b5cf6', vlan: 'WLAN' }
         ]
       },

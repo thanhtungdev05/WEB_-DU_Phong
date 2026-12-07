@@ -83,7 +83,7 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'var m=String(method||"GET").toUpperCase(),u=String(url||""),b=String(bodyStr||"");'
         f'if(m!=="POST"&&m!=="PUT"&&m!=="PATCH")return false;'
         f'if(/login|logout|session_status/i.test(u))return false;'
-        f'if(/\\/ubus/i.test(u)){{if(!b)return false;return /(?:lan_set|wifi_set|wifiadv_set|wan_set|portfwd_set|dmz_set|upnpd_set|firewall_set|dhcp_reservation_set|parentctrl_set|websitefilter_set|\\.set"|"network\\.wireless\\.easymesh"\\s*,\\s*"set"|"data_repo\\.cigext"\\s*,\\s*"set"|commit|apply|save)/i.test(b);}}'
+        f'if(/\\/ubus/i.test(u)){{if(!b)return false;return /(?:lan_set|wifi_set|wifiadv_set|wan_set|portfwd_set|dmz_set|upnpd_set|firewall_set|dhcp_reservation_set|parentctrl_set|websitefilter_set|webagent_set_|\\.set"|"network\\.wireless\\.easymesh"\\s*,\\s*"set"|"data_repo\\.cigext"\\s*,\\s*"set"|"uci"\\s*,\\s*"(?:set|apply|confirm)"|commit|apply|save)/i.test(b);}}'
         f'return /_type=menuData|_type=hiddenData|\\/cgi-bin\\/|\\/api\\/|GponForm|\\.cgi|sim-state|live-sync/i.test(u);}}'
         f'if(window.fetch){{var _of=window.fetch;window.fetch=function(input,init){{'
         f'var u=(typeof input==="string")?input:(input&&input.url)||"";var ru=rw(u);'
@@ -102,14 +102,17 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'if(isCfgWrite(self.__fptM,self.__fptU,typeof b==="string"?b:"")){{this.addEventListener("loadend",function(){{'
         f'if(self.status>=200&&self.status<400)notifySave(self.__fptU);}});}}'
         f'return _os.apply(this,arguments);}};}}'
-        f'function fixDom(){{'
-        f'var els=document.querySelectorAll("frame[src],iframe[src],form[action],a[href],script[src],link[href],img[src]");'
+        f'function patchLuciEnv(){{if(window.L&&window.L.env){{try{{["media","resource","scriptname","ubuspath","base_url"].forEach(function(k){{if(typeof L.env[k]==="string"&&L.env[k][0]==="/")L.env[k]=rw(L.env[k]);}});}}catch(_le){{}}}}}}'
+        f'function fixDom(root){{patchLuciEnv();'
+        f'var scope=(root&&root.querySelectorAll)?root:document;'
+        f'var els=scope.querySelectorAll("frame[src],iframe[src],form[action],a[href],script[src],link[href],img[src]");'
         f'for(var i=0;i<els.length;i++){{var el=els[i];'
         f'var attr=el.hasAttribute("src")?"src":(el.hasAttribute("action")?"action":"href");'
         f'var v=el.getAttribute(attr);if(!v||v[0]!=="/")continue;'
         f'var nv=rw(v);if(nv!==v)el.setAttribute(attr,nv);}}'
         f'}}'
-        f'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fixDom);else fixDom();'
+        f'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){{fixDom(document);}});else fixDom(document);'
+        f'if(typeof MutationObserver!=="undefined"){{try{{var _mo=new MutationObserver(function(muts){{patchLuciEnv();for(var i=0;i<muts.length;i++){{var ad=muts[i].addedNodes;for(var j=0;j<ad.length;j++){{if(ad[j]&&ad[j].nodeType===1)fixDom(ad[j]);}}}}}});_mo.observe(document.documentElement||document,{{childList:true,subtree:true}});}}catch(_me){{}}}}'
         f'document.addEventListener("submit",function(ev){{'
         f'var f=ev.target;if(!f||!f.tagName)return;'
         f'var act=f.getAttribute("action");if(act&&act[0]==="/")f.setAttribute("action",rw(act));'
@@ -129,10 +132,21 @@ def _inject_mesh_node_shim(html_bytes: bytes, node_id: str, sim_id: str) -> byte
     sim_b = sim_id.encode('ascii')
     nid_b = node_id.encode('ascii')
     prefix_b = b'/mesh-node/' + nid_b + b'/' + sim_b + b'/'
-    # Keep all HTML frame/link/form/JS references under /mesh-node/<node_id>/<sim_id>/
+    esc_prefix_b = b'\\/mesh-node\\/' + nid_b + b'\\/' + sim_b + b'\\/'
+    # Keep both normal '/' and JSON-escaped '\/' sim paths under /mesh-node/<node_id>/<sim_id>/
     html_bytes = re.sub(
         rb'(?<!/mesh-node/' + re.escape(nid_b) + rb')/' + re.escape(sim_b) + rb'/',
         prefix_b,
+        html_bytes,
+    )
+    html_bytes = re.sub(
+        rb'(?<!\\/mesh-node\\/' + re.escape(nid_b) + rb')\\/' + re.escape(sim_b) + rb'\\/',
+        esc_prefix_b,
+        html_bytes,
+    )
+    html_bytes = re.sub(
+        rb'(?<!/mesh-node/' + re.escape(nid_b) + rb')(?<!\\/mesh-node\\/' + re.escape(nid_b) + rb')\\/' + re.escape(sim_b) + rb'/',
+        b'\\/mesh-node\\/' + nid_b + b'/' + sim_b + b'/',
         html_bytes,
     )
     shim = _build_mesh_node_shim(node_id, sim_id)

@@ -8,6 +8,7 @@
     if (doc) {
       doc._ftcSaveRejected = true;
       doc._ftcIsSaved = false;
+      doc._ftcLastModalSnapshotStamp = 0;
     }
     if (typeof window !== 'undefined') {
       window._hasClickedSaveInGuide = false;
@@ -64,6 +65,13 @@
     }
     var modal = doc.querySelector('body.modal-overlay-active .cbi-modal');
     if (!modal) {
+      var snapScope = 'ax3000gzv3:' + lessonObj.id;
+      var saveStamp = doc._ftcLastSaveInteraction || 0;
+      if (doc._ftcIsSaved === true && !doc._ftcSaveRejected &&
+          saveStamp && doc._ftcLastModalSnapshotStamp === saveStamp &&
+          window._sessionRuleCacheScope === snapScope && window._sessionRuleCache) {
+        return true;
+      }
       return rejectSave(doc);
     }
     if (modal.querySelector('input.cbi-input-invalid, select.cbi-input-invalid, textarea.cbi-input-invalid')) {
@@ -92,6 +100,7 @@
       }
     });
 
+    doc._ftcLastModalSnapshotStamp = doc._ftcLastSaveInteraction || Date.now();
     return true;
   }
 

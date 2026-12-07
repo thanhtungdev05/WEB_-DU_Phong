@@ -56,7 +56,7 @@
       notifyParentTopologyChanged();
 
       const midY = 175;
-      if (presetKey === 'p3_mesh' || presetKey === 'zte_wifi7' || presetKey === 'p3_mesh_ax3000cv2' || presetKey === 'p3_mesh_ax3000gzv2' || presetKey === 'p3_mesh_ax3000hv2' || presetKey === 'p3_mesh_ax1800gz' || presetKey === 'p3_mesh_ax3000s' || presetKey === 'p3_mesh_zte') {
+      if (presetKey === 'p3_mesh' || presetKey === 'zte_wifi7' || presetKey === 'p3_mesh_ax3000cv2' || presetKey === 'p3_mesh_ax3000gzv2' || presetKey === 'p3_mesh_ax3000gzv3' || presetKey === 'p3_mesh_ax3000hv2' || presetKey === 'p3_mesh_ax1800gz' || presetKey === 'p3_mesh_ax3000s' || presetKey === 'p3_mesh_ax3000s_ap' || presetKey === 'p3_mesh_zte') {
         studioState.currentScenario = (presetKey === 'zte_wifi7') ? 'p3_mesh' : presetKey;
         showToast('📶 Phần: Cấu Hình MESH WIFI — Hãy kéo thả đúng cặp thiết bị của bài cấu hình từ kệ bên dưới lên Canvas!');
       } else if (presetKey === 'p3_dhcp') {
@@ -217,6 +217,42 @@
         createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
 
         showToast('⚡ Đã nạp mẫu Phần: Cấu Hình MESH WIFI (AX3000GZ V2 ↔ AX3000C V2, LAN-LAN)');
+      } else if (sk === 'p3_mesh_ax3000gzv3') {
+        studioState.currentScenario = 'p3_mesh_ax3000gzv3';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('ax3000gzv3', 395, midY, 'ONT_AX3000GZV3');
+        const ap = spawnNode('ax3000c', 715, midY, 'AP_AX3000CV2');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.200';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.200';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_GPON', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT AX3000GZV3 ↔ AX3000CV2, LAN-LAN)');
+      } else if (sk === 'p3_mesh_ax3000s_ap') {
+        studioState.currentScenario = 'p3_mesh_ax3000s_ap';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('ax3000s', 395, midY, 'ONT_AX3000S');
+        const ap = spawnNode('ax3000s_ap', 715, midY, 'AP_AX3000S');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.200';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.200';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_GPON', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1_1GE', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT AX3000S ↔ AP AX3000S, LAN-LAN)');
       } else if (sk === 'p3_dhcp') {
         studioState.currentScenario = 'p3_dhcp';
         spawnNode('olt_cloud', 95, midY, 'FPT_OLT_Core');
@@ -501,7 +537,7 @@
       const links = studioState.links || [];
 
       // 1. Tìm node ONT chính / Controller chính (ưu tiên gateway -> router -> AX3000C Controller -> non-infra)
-      const ont = nodes.find(n => n.category === 'gateway' || n.role === 'master' || (n.model && n.model.toUpperCase().includes('ONT')) || ['ax3000gz_v2', 'be12000', 'ont_be6500c', 'ac1000z', 'ax1800gz', 'ax3000gz', 'ax3000hv2'].includes(n.catalogKey)) ||
+      const ont = nodes.find(n => n.category === 'gateway' || n.role === 'master' || (n.model && n.model.toUpperCase().includes('ONT')) || ['ax3000gz_v2', 'ax3000gzv3', 'be12000', 'ont_be6500c', 'ac1000z', 'ax1800gz', 'ax3000gz', 'ax3000hv2'].includes(n.catalogKey)) ||
                   nodes.find(n => n.catalogKey === 'ax3000c' && String(n.meshRole || (n.firmwareConfig && n.firmwareConfig.meshRole) || '').toLowerCase() === 'controller') ||
                   nodes.find(n => n.category !== 'client' && n.category !== 'core' && n.category !== 'infra' && n.role !== 'core');
 
@@ -1882,11 +1918,12 @@
         : (window._embeddedPortalScenario || studioState.currentScenario || '');
       const map = {
         p3_mesh_ax3000cv2: ['ax3000c'],
-        p3_mesh_ax3000gzv2: ['ax3000gz_v2', 'ax3000c'],
+        p3_mesh_ax3000gzv2: ['ax3000gz_v2', 'ax3000c'], p3_mesh_ax3000gzv3: ['ax3000gzv3', 'ax3000c'],
         p3_mesh_ax3000hv2: ['ax3000hv2', 'ax3000c'],
         p3_mesh: ['ax3000hv2', 'ax3000c'],
         p3_mesh_ax1800gz: ['ax1800gz', 'ax3000c'],
         p3_mesh_ax3000s: ['ax3000s', 'ax3000c'],
+        p3_mesh_ax3000s_ap: ['ax3000s', 'ax3000s_ap'],
         p3_mesh_zte: ['be12000', 'be15000']
       };
       if (map[sk]) return map[sk];

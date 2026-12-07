@@ -1020,6 +1020,9 @@ function login_or_register_fpt_user(string $email, ?string $displayName = null):
         if (database_boolean($existing['is_terminated'] ?? false)) {
             fail(403, 'auth/account-inactive', 'Tài khoản nhân viên này đã bị ngừng kích hoạt.');
         }
+        if (user_is_access_blocked($existing)) {
+            fail(403, 'auth/account-inactive', 'Tài khoản này đã bị quản trị viên khóa quyền truy cập.');
+        }
 
         $stmt = db()->prepare(
             'UPDATE users

@@ -413,9 +413,11 @@
         node.catalogKey === 'ax3000c' ||
         node.catalogKey === 'ax3000hv2' ||
         node.catalogKey === 'ax3000gz_v2' ||
+        node.catalogKey === 'ax3000gzv3' ||
         node.catalogKey === 'ax1800gz' ||
         node.catalogKey === 'be12000' ||
         node.catalogKey === 'ax3000s' ||
+        node.catalogKey === 'ax3000s_ap' ||
         node.catalogKey === 'ax3000gz' ||
         node.catalogKey === 'ac1000z' ||
         node.catalogKey === 'ont_be6500c' ||
@@ -1016,13 +1018,14 @@
             const isWifiLink = link.cableType === 'WIFI_MESH';
             const isCv2Pair = (curr.catalogKey === 'ax3000c' && peer.catalogKey === 'ax3000c' && peer.category === 'ap');
             const isHv2Cv2Pair = (curr.catalogKey === 'ax3000hv2' && peer.catalogKey === 'ax3000c' && peer.category === 'ap');
+            const isGzv3Cv2Pair = (curr.catalogKey === 'ax3000gzv3' && peer.catalogKey === 'ax3000c' && peer.category === 'ap');
             const wrongWanPort = !isWifiLink && (
-              (isHv2Cv2Pair && String(peerPort || '').toUpperCase().includes('WAN')) ||
+              ((isHv2Cv2Pair || isGzv3Cv2Pair) && String(peerPort || '').toUpperCase().includes('WAN')) ||
               (isCv2Pair && (String(peerPort || '').toUpperCase().includes('WAN') || String(currPort || '').toUpperCase().includes('WAN')))
             );
-            const meshDisabledOnParent = (curr.catalogKey === 'ax3000hv2' || curr.catalogKey === 'ax3000c') &&
+            const meshDisabledOnParent = (curr.catalogKey === 'ax3000hv2' || curr.catalogKey === 'ax3000gzv3' || curr.catalogKey === 'ax3000c') &&
               curr.firmwareConfig && curr.firmwareConfig.meshEnabled === false;
-            const treatAsRouterWan = ((isHv2Cv2Pair || isCv2Pair) ? false : isRouterModeNode(peer)) || wrongWanPort || meshDisabledOnParent;
+            const treatAsRouterWan = ((isHv2Cv2Pair || isGzv3Cv2Pair || isCv2Pair) ? false : isRouterModeNode(peer)) || wrongWanPort || meshDisabledOnParent;
 
             if (treatAsRouterWan) {
               // Router A -> Router B (Router mode): ONLY provision WAN from parentCfg; preserve Router B's own LAN & SSID!
@@ -1233,8 +1236,10 @@
           node.catalogKey === 'ax3000hv2' ||
           node.catalogKey === 'ax3000c' ||
           node.catalogKey === 'ax3000gz_v2' ||
+          node.catalogKey === 'ax3000gzv3' ||
           node.catalogKey === 'ax3000gz' ||
           node.catalogKey === 'ax3000s' ||
+          node.catalogKey === 'ax3000s_ap' ||
           node.catalogKey === 'ax1800gz'
         );
 
@@ -1725,7 +1730,7 @@
 
       const preferBackend = Boolean(
         reason === 'cable_plugged' ||
-        (gwNode && ['ax3000hv2', 'ax3000c', 'ax3000gz_v2', 'ax1800gz', 'ax3000s'].includes(gwNode.catalogKey))
+        (gwNode && ['ax3000hv2', 'ax3000c', 'ax3000gz_v2', 'ax3000gzv3', 'ax1800gz', 'ax3000s'].includes(gwNode.catalogKey))
       );
       const syncSrcId = (gwNode && gwNode.id) || (activeNode ? activeNode.id : null);
 
@@ -1758,6 +1763,14 @@
           injectLinkedStateIntoFirmwareDom(sIframe, sNode);
           if (sNode.id !== syncSrcId) {
             refreshOpenAx3000cSpaIframe(sIframe, sNode);
+          }
+          if (reason === 'cable_plugged' && sNode.catalogKey === 'ax3000gzv3') {
+            try {
+              const lw = sIframe.contentWindow;
+              if (lw && lw.location && String(lw.location.href || '').includes('/topology')) {
+                lw.location.reload();
+              }
+            } catch (_) {}
           }
         }
         renderFwLinkSyncOverlay(sNode, slot);
