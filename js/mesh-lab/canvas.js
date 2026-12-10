@@ -56,7 +56,7 @@
       notifyParentTopologyChanged();
 
       const midY = 175;
-      if (presetKey === 'p3_mesh' || presetKey === 'zte_wifi7' || presetKey === 'p3_mesh_ax3000cv2' || presetKey === 'p3_mesh_ax3000gzv2' || presetKey === 'p3_mesh_ax3000gzv3' || presetKey === 'p3_mesh_ax3000hv2' || presetKey === 'p3_mesh_ax1800gz' || presetKey === 'p3_mesh_ax3000s' || presetKey === 'p3_mesh_ax3000s_ap' || presetKey === 'p3_mesh_zte') {
+      if (presetKey === 'p3_mesh' || presetKey === 'zte_wifi7' || presetKey === 'p3_mesh_ax3000cv2' || presetKey === 'p3_mesh_ax3000gzv2' || presetKey === 'p3_mesh_ax3000gzv3' || presetKey === 'p3_mesh_ax3000hv2' || presetKey === 'p3_mesh_ax3000hv2_ap' || presetKey === 'p3_mesh_ax1800gz' || presetKey === 'p3_mesh_ax3000s' || presetKey === 'p3_mesh_ax3000s_ap' || presetKey === 'p3_mesh_zte' || presetKey === 'p3_mesh_ont_be6500c') {
         studioState.currentScenario = (presetKey === 'zte_wifi7') ? 'p3_mesh' : presetKey;
         showToast('📶 Phần: Cấu Hình MESH WIFI — Hãy kéo thả đúng cặp thiết bị của bài cấu hình từ kệ bên dưới lên Canvas!');
       } else if (presetKey === 'p3_dhcp') {
@@ -253,6 +253,60 @@
         createLink('node-2', 'LAN1_1GE', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
         createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
         showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT AX3000S ↔ AP AX3000S, LAN-LAN)');
+      } else if (sk === 'p3_mesh_ax3000hv2_ap') {
+        studioState.currentScenario = 'p3_mesh_ax3000hv2_ap';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('ax3000hv2', 395, midY, 'ONT_AX3000HV2');
+        const ap = spawnNode('ax3000s_ap', 715, midY, 'AP_AX3000S');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.200';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.200';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_GPON', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT AX3000HV2 ↔ AP AX3000S, LAN-LAN)');
+      } else if (sk === 'p3_mesh_zte') {
+        studioState.currentScenario = 'p3_mesh_zte';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('be12000', 395, midY, 'ONT_BE12000Z');
+        const ap = spawnNode('be15000', 715, midY, 'AP_BE15000Z');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.100';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.100';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_10G', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1_10GE', 'node-3', 'LAN_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI7', 'node-4', 'WLAN0', 'WIFI_MESH', 2400);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT BE12000Z ↔ AP BE15000Z, LAN-LAN)');
+      } else if (sk === 'p3_mesh_ont_be6500c') {
+        studioState.currentScenario = 'p3_mesh_ont_be6500c';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('ont_be6500c', 395, midY, 'ONT_BE6500C');
+        const ap = spawnNode('be6500c', 715, midY, 'AP_BE6500C');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.2';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.2';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_GPON', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1_25GE', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI7', 'node-4', 'WLAN0', 'WIFI_MESH', 2400);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT BE6500C ↔ AP BE6500C, LAN-LAN)');
       } else if (sk === 'p3_dhcp') {
         studioState.currentScenario = 'p3_dhcp';
         spawnNode('olt_cloud', 95, midY, 'FPT_OLT_Core');
@@ -437,7 +491,7 @@
           bandwidth: defaultBw,
           wifiEnabled: true,
           meshRole: defaultMeshRole,
-          meshEnabled: true,
+          meshEnabled: (catalogKey === 'be12000' && isPortalMeshLesson) ? false : true,
           lanIp: assignedIp,
           subnetMask: '255.255.255.0',
           wanMode: dev.category === 'gateway' ? 'PPPoE (VLAN 35)' : (dev.category === 'ap' ? (defaultMeshRole === 'Controller' ? 'EasyMesh Controller / PPPoE' : 'EasyMesh Agent / DHCP') : 'DHCP Client'),
@@ -748,9 +802,7 @@
             linkLightState = 'up';
           }
         } else {
-          const isZteBackhaul = (srcNode.catalogKey === 'be12000' && tgtNode.catalogKey === 'be15000') ||
-                                (srcNode.catalogKey === 'be15000' && tgtNode.catalogKey === 'be12000');
-          if ((isZteBackhaul && l.speed < 2500) || l.cableType === 'ETH_CAT5E') {
+          if (l.cableType === 'ETH_CAT5E') {
             wireClass = 'svg-cable eth-bottleneck';
             speedText = '1G Nghẽn ⚠️';
             linkLightState = 'bottleneck';
@@ -1613,7 +1665,7 @@
 
         const jackIcon = p.type === 'fiber' ? '🟢' : (p.type === 'wifi' ? '🟣' : (p.speed >= 10000 ? '🟨' : (p.speed >= 2500 ? '🟦' : '⬜')));
         const spdLabel = p.speed >= 1000 ? `${p.speed / 1000}G` : `${p.speed}M`;
-        const isRecommendedLan1 = (p.id === 'LAN1_1GE' || p.id === 'LAN1');
+        const isRecommendedLan1 = (p.id === 'LAN1_1GE' || p.id === 'LAN1' || p.id === 'LAN1_10GE' || p.id === 'LAN_1GE');
         let statusBadge = existingLink
           ? `<span class="cpt-port-popup-badge" style="color:#fbbf24;">Đang cắm (Đổi)</span>`
           : `<span class="cpt-port-popup-badge" style="color:#4ade80;">${spdLabel} • Trống</span>`;
@@ -1743,11 +1795,10 @@
       }
 
       const srcLanPorts = srcCat.ports.filter(p => p.type === 'eth' && String(p.id || '').toUpperCase().includes('LAN')).sort((a, b) => b.speed - a.speed);
-      const isZteTarget = tgtNode.catalogKey === 'be15000';
       const tgtPreferredPorts = tgtCat.ports.filter(p => {
         if (p.type !== 'eth') return false;
         const pid = String(p.id || '').toUpperCase();
-        return isZteTarget ? pid.includes('WAN') : pid.includes('LAN');
+        return pid.includes('LAN');
       }).sort((a, b) => b.speed - a.speed);
 
       const eth1 = srcLanPorts[0] || srcCat.ports.filter(p => p.type === 'eth').sort((a, b) => b.speed - a.speed)[0];
@@ -1780,8 +1831,7 @@
       const tgtCatalog = FPT_CATALOG[tgtNode.catalogKey];
 
       const defSrcLan = srcCatalog.ports.find(p => p.type === 'eth' && String(p.id || '').toUpperCase().includes('LAN'));
-      const isZteTgt = tgtNode.catalogKey === 'be15000';
-      const defTgtPort = tgtCatalog.ports.find(p => p.type === 'eth' && String(p.id || '').toUpperCase().includes(isZteTgt ? 'WAN' : 'LAN'));
+      const defTgtPort = tgtCatalog.ports.find(p => p.type === 'eth' && String(p.id || '').toUpperCase().includes('LAN'));
       pendingConnection = {
         srcId: srcId,
         tgtId: tgtId,
@@ -1920,11 +1970,13 @@
         p3_mesh_ax3000cv2: ['ax3000c'],
         p3_mesh_ax3000gzv2: ['ax3000gz_v2', 'ax3000c'], p3_mesh_ax3000gzv3: ['ax3000gzv3', 'ax3000c'],
         p3_mesh_ax3000hv2: ['ax3000hv2', 'ax3000c'],
+        p3_mesh_ax3000hv2_ap: ['ax3000hv2', 'ax3000s_ap'],
         p3_mesh: ['ax3000hv2', 'ax3000c'],
         p3_mesh_ax1800gz: ['ax1800gz', 'ax3000c'],
-        p3_mesh_ax3000s: ['ax3000s', 'ax3000c'],
+        p3_mesh_ax3000s: ['ax3000s', 'ax3000s_ap'],
         p3_mesh_ax3000s_ap: ['ax3000s', 'ax3000s_ap'],
-        p3_mesh_zte: ['be12000', 'be15000']
+        p3_mesh_zte: ['be12000', 'be15000'],
+        p3_mesh_ont_be6500c: ['ont_be6500c', 'be6500c']
       };
       if (map[sk]) return map[sk];
       if (window._embeddedPortalDeviceId && FPT_CATALOG[window._embeddedPortalDeviceId]) {

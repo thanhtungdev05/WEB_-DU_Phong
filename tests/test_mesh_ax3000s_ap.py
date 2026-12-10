@@ -95,7 +95,7 @@ class TestMeshAx3000SAp(unittest.TestCase):
             "/api/mesh-lab/grade",
             body={
                 "scenario": "p3_mesh_ax3000s_ap",
-                "lab_id": "LAB_AX3000S_08",
+                "lab_id": "LAB_AX3000S_07",
                 "grading_mode": "4step",
                 "workspace": {"nodes": [ont, ap], "links": []},
             },
@@ -161,7 +161,7 @@ class TestMeshAx3000SAp(unittest.TestCase):
             "/api/mesh-lab/grade",
             body={
                 "scenario": "p3_mesh_ax3000s_ap",
-                "lab_id": "LAB_AX3000S_08",
+                "lab_id": "LAB_AX3000S_07",
                 "grading_mode": "4step",
                 "workspace": {"nodes": [ont, ap], "links": [lan_link]},
             },
@@ -213,7 +213,7 @@ class TestMeshAx3000SAp(unittest.TestCase):
             "/api/mesh-lab/grade",
             body={
                 "scenario": "p3_mesh_ax3000s_ap",
-                "lab_id": "LAB_AX3000S_08",
+                "lab_id": "LAB_AX3000S_07",
                 "grading_mode": "4step",
                 "workspace": {"nodes": [ont, ap], "links": [wrong_wan_link]},
             },
@@ -240,7 +240,7 @@ class TestMeshAx3000SAp(unittest.TestCase):
             "/api/mesh-lab/grade",
             body={
                 "scenario": "p3_mesh_ax3000s_ap",
-                "lab_id": "LAB_AX3000S_08",
+                "lab_id": "LAB_AX3000S_07",
                 "grading_mode": "4step",
                 "workspace": {"nodes": [ont, wrong_ap], "links": []},
             },

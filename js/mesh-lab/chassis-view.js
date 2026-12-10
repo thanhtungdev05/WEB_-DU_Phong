@@ -371,6 +371,14 @@
           navigateWebGuiSubPage(initialPage.url, initialPage.displayUrl || `http://${node.ip}/login`, true);
         } else if (iframe) {
           attachWebGuiTwoWayBridge(iframe, node);
+          if (node.catalogKey === 'ont_be6500c' || node.catalogKey === 'be6500c') {
+            try {
+              const lw = iframe.contentWindow;
+              if (lw && typeof lw.capNhatTopology === 'function' && lw.document && (lw.document.querySelector('.css-6n4fw9') || lw.document.querySelector('.css-1geokqn'))) {
+                lw.capNhatTopology();
+              }
+            } catch (_) {}
+          }
         }
         if (tabWebGuiBtn) tabWebGuiBtn.style.display = 'inline-flex';
       } else {

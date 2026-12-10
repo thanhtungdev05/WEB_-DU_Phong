@@ -65,7 +65,7 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
     script = (
         f'<script data-fpt-mesh-node="1">(function(){{'
         f'var N={nid_js},S={sid_js},P="/mesh-node/"+N+"/"+S;'
-        f'window.__FPT_MESH_NODE_ID=N;window.__FPT_SIM_ID=S;'
+        f'var K=(function(){{try{{var q=new URLSearchParams(location.search).get("_ktv");if(q)return q;return (window.sessionStorage&&sessionStorage.getItem("ktv_client_id"))||"";}}catch(_){{return "";}}}})();window.__FPT_MESH_NODE_ID=N;window.__FPT_SIM_ID=S;if(K)window.__FPT_KTV_ID=K;'
         f'function rw(u){{'
         f'if(typeof u!=="string")return u;'
         f'if(!u||u[0]==="#"||/^(?:https?:|javascript:|data:|mailto:|blob:)/i.test(u)){{'
@@ -83,12 +83,12 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'var m=String(method||"GET").toUpperCase(),u=String(url||""),b=String(bodyStr||"");'
         f'if(m!=="POST"&&m!=="PUT"&&m!=="PATCH")return false;'
         f'if(/login|logout|session_status/i.test(u))return false;'
-        f'if(/\\/ubus/i.test(u)){{if(!b)return false;return /(?:lan_set|wifi_set|wifiadv_set|wan_set|portfwd_set|dmz_set|upnpd_set|firewall_set|dhcp_reservation_set|parentctrl_set|websitefilter_set|webagent_set_|\\.set"|"network\\.wireless\\.easymesh"\\s*,\\s*"set"|"data_repo\\.cigext"\\s*,\\s*"set"|"uci"\\s*,\\s*"(?:set|apply|confirm)"|commit|apply|save)/i.test(b);}}'
+        f'if(/\\/ubus/i.test(u)){{if(!b)return false;return /(?:lan_set|wifi_set|wifiadv_set|wan_set|portfwd_set|dmz_set|upnpd_set|firewall_set|dhcp_reservation_set|parentctrl_set|websitefilter_set|webagent_set_|wlanMeshSet|wlanBasicSet|setWanCfg|setLanCfg|\\.set"|"network\\.wireless\\.easymesh"\\s*,\\s*"set"|"data_repo\\.cigext"\\s*,\\s*"set"|"uci"\\s*,\\s*"(?:set|apply|confirm)"|commit|apply|save)/i.test(b);}}'
         f'return /_type=menuData|_type=hiddenData|\\/cgi-bin\\/|\\/api\\/|GponForm|\\.cgi|sim-state|live-sync/i.test(u);}}'
-        f'if(window.fetch){{var _of=window.fetch;window.fetch=function(input,init){{'
+        f'if(!window.__FPT_PATCHED_NET){{window.__FPT_PATCHED_NET=1;if(window.fetch){{var _of=window.fetch;window.fetch=function(input,init){{'
         f'var u=(typeof input==="string")?input:(input&&input.url)||"";var ru=rw(u);'
         f'var opts=init?Object.assign({{}},init):{{}};'
-        f'try{{var h=new Headers(opts.headers||(input&&input.headers)||{{}});h.set("X-Mesh-Node-ID",N);opts.headers=h;}}catch(_){{}}'
+        f'try{{var h=new Headers(opts.headers||(input&&input.headers)||{{}});h.set("X-Mesh-Node-ID",N);if(K&&typeof ru==="string"&&ru[0]==="/"&&!h.has("X-KTV-Session-ID"))h.set("X-KTV-Session-ID",K);opts.headers=h;}}catch(_){{}}'
         f'var m=(opts.method||(input&&input.method)||"GET");var b=opts.body||"";'
         f'var arg=(typeof input==="string")?ru:(new Request(ru,input));'
         f'var p=_of.call(this,arg,opts);'
@@ -98,10 +98,10 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'var X=window.XMLHttpRequest.prototype,_oo=X.open,_os=X.send,_oh=X.setRequestHeader;'
         f'X.open=function(m,u){{this.__fptM=m;this.__fptU=rw(String(u||""));'
         f'var args=Array.prototype.slice.call(arguments);args[1]=this.__fptU;return _oo.apply(this,args);}};'
-        f'X.send=function(b){{var self=this;try{{_oh.call(this,"X-Mesh-Node-ID",N);}}catch(_){{}}'
+        f'X.send=function(b){{var self=this;if(!self.__fptHdrDone){{self.__fptHdrDone=1;try{{_oh.call(this,"X-Mesh-Node-ID",N);if(K&&typeof self.__fptU==="string"&&self.__fptU[0]==="/")_oh.call(this,"X-KTV-Session-ID",K);}}catch(_){{}}}}'
         f'if(isCfgWrite(self.__fptM,self.__fptU,typeof b==="string"?b:"")){{this.addEventListener("loadend",function(){{'
         f'if(self.status>=200&&self.status<400)notifySave(self.__fptU);}});}}'
-        f'return _os.apply(this,arguments);}};}}'
+        f'return _os.apply(this,arguments);}};}}}}'
         f'function patchLuciEnv(){{if(window.L&&window.L.env){{try{{["media","resource","scriptname","ubuspath","base_url"].forEach(function(k){{if(typeof L.env[k]==="string"&&L.env[k][0]==="/")L.env[k]=rw(L.env[k]);}});}}catch(_le){{}}}}}}'
         f'function fixDom(root){{patchLuciEnv();'
         f'var scope=(root&&root.querySelectorAll)?root:document;'
@@ -124,6 +124,12 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'}})();</script>'
     )
     return script.encode('utf-8')
+
+
+_MESH_NODE_HTML_ATTR_RE = re.compile(
+    rb'(?<![A-Za-z0-9_.-])((?:src|href|action)\s*=\s*)(["\'])(/[^"\']*)\2',
+    re.IGNORECASE,
+)
 
 
 def _inject_mesh_node_shim(html_bytes: bytes, node_id: str, sim_id: str) -> bytes:
@@ -149,6 +155,32 @@ def _inject_mesh_node_shim(html_bytes: bytes, node_id: str, sim_id: str) -> byte
         b'\\/mesh-node\\/' + nid_b + b'/' + sim_b + b'/',
         html_bytes,
     )
+
+    def _rewrite_html_attr(match: re.Match[bytes]) -> bytes:
+        attr_eq = match.group(1)
+        quote = match.group(2)
+        url_val = match.group(3)
+        if url_val.startswith(b'//'):
+            return match.group(0)
+        if (
+            url_val == b'/mesh-node'
+            or url_val.startswith(b'/mesh-node/')
+            or url_val == b'/api/mesh-lab'
+            or url_val.startswith(b'/api/mesh-lab/')
+            or url_val == b'/api/index.php'
+            or url_val.startswith(b'/api/index.php/')
+        ):
+            return match.group(0)
+        if (
+            url_val == b'/' + sim_b
+            or url_val.startswith(b'/' + sim_b + b'/')
+            or url_val.startswith(b'/' + sim_b + b'?')
+        ):
+            return attr_eq + quote + b'/mesh-node/' + nid_b + url_val + quote
+        return attr_eq + quote + prefix_b + url_val.lstrip(b'/') + quote
+
+    # Rewrite root-relative src/href/action BEFORE browser HTML preload scanner caches bare '/<asset>' across sims.
+    html_bytes = _MESH_NODE_HTML_ATTR_RE.sub(_rewrite_html_attr, html_bytes)
     shim = _build_mesh_node_shim(node_id, sim_id)
     lower = html_bytes.lower()
     m_head = re.search(br'<head(?:\s[^>]*)?>', lower)
@@ -1561,6 +1593,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                         data.get('links') or [],
                         source_node_id=data.get('source_node_id'),
                         prefer_backend_source=bool(data.get('prefer_backend_source', False)),
+                        sync_seq=data.get('sync_seq'),
                     )
                 st = mesh_zte_engine.sync_topology_nodes(
                     slaves=data.get('slaves'),
@@ -1583,6 +1616,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                             session_id=base_ktv_id,
                             workspace={'nodes': data.get('nodes') or [], 'links': data.get('links') or []},
                             lab_id=(data.get('lab_id') or '').strip() or None,
+                            sync_backend=False,
                         )
                     except Exception:
                         pass
@@ -1653,21 +1687,37 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     return q['_ktv'][0].strip()
             except Exception:
                 pass
-        cookie = self.headers.get('Cookie', '')
-        if cookie:
-            import re
-            m = re.search(r'(?:ktv_client_id|ftc_session|PHPSESSID)=([a-zA-Z0-9_-]+)', cookie)
-            if m:
-                return m.group(1).strip()
         referer = self.headers.get('Referer', '')
         if referer and '_ktv=' in referer:
             try:
                 from urllib.parse import parse_qs
-                ref_q = parse_qs(urlparse(referer).query)
-                if '_ktv' in ref_q and ref_q['_ktv'][0]:
-                    return ref_q['_ktv'][0].strip()
+                ref_parsed = urlparse(referer)
+                allowed_hosts = {
+                    h.strip().lower()
+                    for h in (
+                        self.headers.get('Host'),
+                        self.headers.get('X-Forwarded-Host'),
+                        urlparse(self.headers.get('Origin') or '').netloc,
+                    )
+                    if h and str(h).strip()
+                }
+                ref_host = (ref_parsed.netloc or '').strip().lower()
+                if not allowed_hosts or not ref_host or ref_host in allowed_hosts:
+                    ref_q = parse_qs(ref_parsed.query)
+                    if '_ktv' in ref_q and ref_q['_ktv'][0]:
+                        ref_ktv = ref_q['_ktv'][0].strip()
+                        if re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', ref_ktv):
+                            return ref_ktv
             except Exception:
                 pass
+        cookie = self.headers.get('Cookie', '')
+        if cookie:
+            m_ktv = re.search(r'(?:^|;\s*)ktv_client_id=([a-zA-Z0-9_-]+)', cookie)
+            if m_ktv:
+                return m_ktv.group(1).strip()
+            m_sess = re.search(r'(?:^|;\s*)(?:ftc_session|PHPSESSID)=([a-zA-Z0-9_-]+)', cookie)
+            if m_sess:
+                return m_sess.group(1).strip()
         import uuid
         return f"ktv_{uuid.uuid4().hex[:16]}"
 

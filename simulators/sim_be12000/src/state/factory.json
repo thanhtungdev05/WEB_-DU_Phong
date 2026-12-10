@@ -1638,6 +1638,7 @@
           "TxBytes",
           "IsNAT",
           "UserName",
+          "Password",
           "EnablePassThrough",
           "xdslMode",
           "wantype",
@@ -1683,7 +1684,7 @@
         ]
       },
       "ghiDangKieu": "rut_gon",
-      "theThemSauRutGon": "<wantype>pppoe</wantype><wantype>pppoe</wantype><Status>2</Status><encode>UserName,Password</encode>"
+      "theThemSauRutGon": "<wantype>pppoe</wantype><wantype>pppoe</wantype><Status>2</Status>"
     },
     "wwan_pin_lua.lua": {
       "objects": [
@@ -1802,6 +1803,7 @@
           "IsNAT",
           "Gua1PrefixLen",
           "UserName",
+          "Password",
           "EnablePassThrough",
           "xdslMode",
           "Pd",
@@ -4083,6 +4085,7 @@
       ]
     },
     "OBJ_WLANAP_ID": {
+      "chonTheoTruong": "_InstID",
       "instances": [
         {
           "_InstID": "DEV.WIFI.AP1",
@@ -7056,12 +7059,16 @@
       ]
     },
     "ID_WAN_COMFIG": {
+      "danhSach": {
+        "tienToId": "IGD.WD1.WCD1.WCPPP"
+      },
       "instances": [
         {
           "LLA": "::",
           "TxBytes": "0",
           "IsNAT": "1",
           "UserName": "ZmFrZVVzZXJOYW1lMDEyMw==",
+          "Password": "",
           "EnablePassThrough": "0",
           "xdslMode": "NULL",
           "wantype": "pppoe",
@@ -7133,6 +7140,7 @@
         "TxBytes",
         "IsNAT",
         "UserName",
+        "Password",
         "EnablePassThrough",
         "xdslMode",
         "wantype",

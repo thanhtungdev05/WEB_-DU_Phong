@@ -1,8 +1,8 @@
 /**
  * devices/ax3000s/lessons/bai7.js
- * Bài 7: Cấu hình Mesh ONT AX3000S với AX3000CV2
+ * Bài 7: Cấu hình Mesh ONT AX3000S với AP AX3000S
  * Trạm chính (Controller): ONT AX3000S
- * Trạm phụ (Agent): AP AX3000CV2
+ * Trạm phụ (Agent): AP AX3000S
  */
 
 if (typeof window !== 'undefined' && !window._ftcMoXemAnh) {
@@ -36,24 +36,24 @@ window.DEVICE_AX3000S_LESSONS = window.DEVICE_AX3000S_LESSONS || [];
 
 var lessonObj = {
   id: 'LAB_AX3000S_07',
-  title: 'Cấu hình Mesh wifi',
-  displayTitle: 'Bài 7 - Cấu hình Mesh ONT AX3000S với AX3000CV2',
-  shortTitle: 'Cấu hình Mesh ONT AX3000S với AX3000CV2',
-  subtitle: 'Cấu hình Mesh ONT AX3000S với AX3000CV2',
+  title: 'Cấu hình Mesh ONT AX3000S với AP AX3000S',
+  displayTitle: 'Bài 7 - Cấu hình Mesh ONT AX3000S với AP AX3000S',
+  shortTitle: 'Cấu hình Mesh ONT AX3000S với AP AX3000S',
+  subtitle: 'Cấu hình Mesh ONT AX3000S với AP AX3000S',
   isMeshTopologyLab: true,
-  meshLabScenario: 'p3_mesh_ax3000s',
-  meshRequiredDevices: ['ax3000s', 'ax3000c'],
-  meshPairLabel: 'ONT AX3000S (Controller) với AP AX3000CV2 (Agent)',
-  meshPracticeUrl: '/mesh-lab.html?embed=1&lab=LAB_AX3000S_07&device=ax3000s&scenario=p3_mesh_ax3000s',
+  meshLabScenario: 'p3_mesh_ax3000s_ap',
+  meshRequiredDevices: ['ax3000s', 'ax3000s_ap'],
+  meshPairLabel: 'ONT AX3000S (Controller) với AP AX3000S (Agent)',
+  meshPracticeUrl: '/mesh-lab.html?embed=1&lab=LAB_AX3000S_07&device=ax3000s&scenario=p3_mesh_ax3000s_ap',
   instructions: [
     '<div class="ftc-mesh-diagram-wrap" style="text-align:center;margin:2px 0 6px;">' +
-    '<img src="assets/mesh_ax3000s_cv2_diagram.jpg?v=fa0a65926d5ca0a5" ' +
-    'alt="Sơ đồ Bài 7: Cấu hình Mesh ONT AX3000S với AX3000CV2" ' +
+    '<img src="assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83" ' +
+    'alt="Sơ đồ Bài 7: Cấu hình Mesh ONT AX3000S với AP AX3000S" ' +
     'style="max-width:100%;height:auto;border-radius:10px;box-shadow:0 3px 12px rgba(15,23,42,0.12);border:1px solid #e2e8f0;cursor:pointer;display:block;margin:0 auto;transition:transform 0.2s ease;" ' +
     'onmouseover="this.style.transform=\'scale(1.01)\'" onmouseout="this.style.transform=\'scale(1)\'" ' +
     'onclick="window._ftcMoXemAnh && window._ftcMoXemAnh(this.src)" ' +
     'title="Nhấp vào để phóng to toàn màn hình">' +
-    '<div style="font-size:11.5px;color:#64748b;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;" onclick="window._ftcMoXemAnh && window._ftcMoXemAnh(\'assets/mesh_ax3000s_cv2_diagram.jpg?v=fa0a65926d5ca0a5\')">' +
+    '<div style="font-size:11.5px;color:#64748b;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;" onclick="window._ftcMoXemAnh && window._ftcMoXemAnh(\'assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83\')">' +
     '<span>🔍</span> <i>Nhấp vào ảnh để phóng to toàn màn hình</i>' +
     '</div>' +
     '</div>',
@@ -63,7 +63,7 @@ var lessonObj = {
     if (simWin && typeof simWin.evaluatePortalMeshLessonSync === 'function') return;
   },
   grading: {
-    description: 'Kiểm tra cấu hình Mesh ONT AX3000S với AX3000CV2 (Đạt / Chưa đạt)',
+    description: 'Kiểm tra cấu hình Mesh ONT AX3000S với AP AX3000S (Đạt / Chưa đạt)',
     customGrading: function (iframeWin) {
       if (iframeWin && typeof iframeWin.evaluatePortalMeshLessonSync === 'function') {
         return iframeWin.evaluatePortalMeshLessonSync('LAB_AX3000S_07');

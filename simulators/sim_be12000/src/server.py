@@ -196,25 +196,43 @@ class Handler(BaseHTTPRequestHandler):
                     return sid
             except Exception:
                 pass
-        cookie = self.headers.get("Cookie", "")
-        if cookie:
-            import re
-            m = re.search(r'(?:ftc_session|be12000_sid|PHPSESSID|ktv_client_id)=([a-zA-Z0-9_-]+)', cookie)
-            if m:
-                self._has_be_cookie = True
-                self._current_be_sid = m.group(1)
-                return m.group(1)
+        import re
         ref = self.headers.get("Referer", "")
         if ref and "_ktv=" in ref:
             try:
-                q = parse_qs(urlparse(ref).query)
-                if "_ktv" in q and q["_ktv"][0]:
-                    sid = q["_ktv"][0].strip()
-                    self._has_be_cookie = True
-                    self._current_be_sid = sid
-                    return sid
+                ref_parsed = urlparse(ref)
+                allowed_hosts = {
+                    h.strip().lower()
+                    for h in (
+                        self.headers.get("Host"),
+                        self.headers.get("X-Forwarded-Host"),
+                        urlparse(self.headers.get("Origin") or "").netloc,
+                    )
+                    if h and str(h).strip()
+                }
+                ref_host = (ref_parsed.netloc or "").strip().lower()
+                if not allowed_hosts or not ref_host or ref_host in allowed_hosts:
+                    q = parse_qs(ref_parsed.query)
+                    if "_ktv" in q and q["_ktv"][0]:
+                        sid = q["_ktv"][0].strip()
+                        if re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', sid):
+                            self._has_be_cookie = True
+                            self._current_be_sid = sid
+                            return sid
             except Exception:
                 pass
+        cookie = self.headers.get("Cookie", "")
+        if cookie:
+            m_ktv = re.search(r'(?:^|;\s*)(?:ktv_client_id|be12000_sid)=([a-zA-Z0-9_-]+)', cookie)
+            if m_ktv:
+                self._has_be_cookie = True
+                self._current_be_sid = m_ktv.group(1)
+                return m_ktv.group(1)
+            m_sess = re.search(r'(?:^|;\s*)(?:ftc_session|PHPSESSID)=([a-zA-Z0-9_-]+)', cookie)
+            if m_sess:
+                self._has_be_cookie = True
+                self._current_be_sid = m_sess.group(1)
+                return m_sess.group(1)
         forwarded = self.headers.get("X-Forwarded-For", "")
         if forwarded:
             ip = forwarded.split(",")[0].strip()
@@ -373,7 +391,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if loai == "menuData":
             sim["session"].cham()
-            if tag in ("topo_lua.lua", "Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua", "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua"):
+            cid_get = self._client_session_info()
+            if "__mn_" not in str(cid_get or "") and tag in ("topo_lua.lua", "Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua", "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua"):
                 try:
                     import mesh_zte_engine
                     mesh_zte_engine._sync_to_be12000()
@@ -463,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
             noi_dung, kieu, ma, ghi_chu = sim["disp"].menu_data_ghi(tag, than)
             if than:
                 ssid = than.get("ESSID") or than.get("SSID")
-                key = than.get("HiddenKeyPass") or than.get("KeyPass") or than.get("WPAKey")
+                key = than.get("HiddenKeyPass") or than.get("KeyPass") or than.get("KeyPassphrase") or than.get("WPAKey")
                 cid = self._client_session_info()
                 mesh_sid = cid if "__mn_" in str(cid or "") else None
                 if ssid or key:
@@ -535,7 +554,7 @@ class Handler(BaseHTTPRequestHandler):
                     if any(k in than for k in ("IPAddr", "SubMask", "SubnetMask", "MinAddress", "MaxAddress", "DNSServer1", "DNSServer2", "ServerEnable", "DnsServerSource", "LeaseTime")):
                         mesh_zte_engine.update_ont_lan_dhcp(than, session_id=mesh_sid)
                     ssid = than.get("ESSID") or than.get("SSID")
-                    key = than.get("HiddenKeyPass") or than.get("KeyPass") or than.get("WPAKey")
+                    key = than.get("HiddenKeyPass") or than.get("KeyPass") or than.get("KeyPassphrase") or than.get("WPAKey")
                     if ssid or key:
                         mesh_zte_engine.update_ont_wifi(ssid, key, session_id=mesh_sid)
                 except Exception:

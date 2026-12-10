@@ -74,6 +74,7 @@ _WORKSPACE_LOCK = threading.RLock()
 
 _WORKSPACES: dict[str, dict[str, Any]] = {}
 _NODE_META: dict[tuple[str, str], dict[str, Any]] = {}
+_LAST_SYNC_SEQ: dict[str, int] = {}
 
 
 # ---------------------------------------------------------------------------
@@ -382,14 +383,18 @@ def normalize_cfg(raw: dict[str, Any] | None = None) -> dict[str, Any]:
         "pppoeUser": str(src.get("pppoeUser") or src.get("pppUser") or ""),
         "pppoePass": str(src.get("pppoePass") or src.get("pppPass") or ""),
         "wanProto": str(src.get("wanProto") or ""),
+        "wanIpMode": str(src.get("wanIpMode") or ""),
         "wanNat": str(src.get("wanNat") or ""),
         "wanVlan": str(src.get("wanVlan") or ""),
         "wanConnectionName": str(src.get("wanConnectionName") or ""),
         "topologyPeerCount": int(src.get("topologyPeerCount") or 0),
         "topologyPeers": list(src.get("topologyPeers") or []),
         "untouchedViolations": list(src.get("untouchedViolations") or []),
+        "internetUp": bool(src.get("internetUp", False)),
         "webguiTouched": bool(src.get("webguiTouched", False)),
         "meshWebguiSaved": bool(src.get("meshWebguiSaved", False)),
+        "meshExplicitAgent": bool(src.get("meshExplicitAgent", False)),
+        "meshRoleRaw": str(src.get("meshRoleRaw") or ""),
     }
 
 
@@ -546,6 +551,55 @@ def _be12000_set_inst(store, ten_obj: str, inst_id: str | None, fields: dict[str
         store.ghi(ten_obj, fields, inst=0)
 
 
+def _build_be12000_topo_payload(cfg: dict[str, Any], em_enabled: bool) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    slaves_raw = [] if not em_enabled else [
+        sl for sl in (cfg.get("meshNodes") or [])
+        if isinstance(sl, dict) and str(sl.get("role") or "").strip().lower() != "router"
+    ]
+    slave_entries: list[dict[str, Any]] = []
+    for idx, sl in enumerate(slaves_raw, start=1):
+        sl_name = str(sl.get("model") or sl.get("name") or "BE15000Z")
+        dev_name = "BE15000Z" if "BE15000" in sl_name.upper() else sl_name
+        bh = str(sl.get("backhaul") or "Ethernet")
+        is_wifi_bh = ("wi-fi" in bh.lower() or "wifi" in bh.lower())
+        access_type = ("2" if "5g" in bh.lower() else "1") if is_wifi_bh else "ETH"
+        slave_entries.append({
+            "DeviceName": dev_name,
+            "SoftwareVer": "V3.0.0P2_VN2-o" if dev_name == "BE15000Z" else "1.0.0",
+            "MacAddr": str(sl.get("mac") or f"aa:bb:cc:00:00:{0x14 + idx:02x}"),
+            "IpAddr": str(sl.get("ip") or sl.get("lanIp") or "192.168.1.100"),
+            "AccessType": access_type,
+            "LinkSpeed": str(int(sl.get("speed_mbps") or 1000)),
+            "instID": f"MESH.AGENT{idx}",
+            "BhStaRssi": "-52" if is_wifi_bh else "0",
+            "BhStaDataUpBpsRate": "0",
+            "BhStaDataDownBpsRate": "0",
+            "BhStaSnr": "0",
+            "RxPower": "0",
+            "TxPower": "0",
+            "AssocTime": "520",
+            "IF_ERRORID": 0,
+        })
+    client_entries: list[dict[str, Any]] = []
+    for cl in (cfg.get("clients") or []):
+        if isinstance(cl, dict):
+            client_entries.append({
+                "parent": "MESH.AGENT1",
+                "AccessType": "2",
+                "HostName": str(cl.get("name") or cl.get("HostName") or "Client"),
+                "MacAddr": str(cl.get("mac") or "34:e1:2d:88:99:aa"),
+                "IpAddr": str(cl.get("ip") or "192.168.1.150"),
+                "AssocTime": "180",
+                "RxRateBps": "480000000",
+                "TxRateBps": "540000000",
+                "Rssi": "-45",
+                "Btm": "1",
+                "Rrm": "1",
+                "WirelessMode": "802.11be",
+            })
+    return slave_entries, client_entries
+
+
 def _write_be12000(mod, session_key: str, cfg: dict[str, Any], mode: str) -> None:
     sim = _ensure_be12000_user_sim(mod, session_key)
     store = sim["store"]
@@ -566,7 +620,20 @@ def _write_be12000(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
         })
         return
 
-    _be12000_set_inst(store, "OBJ_Br0AndDhcpsHosCfg_ID", "IGD", {
+    nsm = _be12000_get_inst(store, "OBJ_NETSPHERE_MAP_ID", "IGD")
+    preserve_source_webgui = (mode == "source") and bool(
+        cfg.get("webguiTouched") or cfg.get("requireExplicitMeshMode") or store._state.get("_webgui_touched")
+    )
+    if preserve_source_webgui:
+        em_enabled = (str(nsm.get("Enable", "0")) == "1")
+        if hasattr(mod, "_cap_nhat_store_topo"):
+            slaves, clients = _build_be12000_topo_payload(cfg, em_enabled)
+            mod._cap_nhat_store_topo(store, slaves, clients)
+        store.luu()
+        _meta_set("sim_be12000", session_key, cfg)
+        return
+
+    br_patch: dict[str, Any] = {
         "IPAddr": cfg["lanIp"],
         "SubMask": cfg["netmask"],
         "SubnetMask": cfg["netmask"],
@@ -574,11 +641,14 @@ def _write_be12000(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
         "MinAddress": cfg["dhcpStart"],
         "MaxAddress": cfg["dhcpEnd"],
         "LeaseTime": cfg["dhcpLease"],
-        "DNSServer1": cfg["dns1"],
-        "DNSServer2": cfg["dns2"],
-        "DnsServerSource": "1",
-    })
-    _be12000_set_inst(store, "OBJ_LANDNS_ID", "IGD", {"Ipv4DnsOrigin": "0", "IPv4AssignLANIP": "0"})
+    }
+    if cfg.get("hasExplicitDns"):
+        br_patch["DNSServer1"] = cfg["dns1"]
+        br_patch["DNSServer2"] = cfg["dns2"]
+        br_patch["DnsServerSource"] = "1"
+        _be12000_set_inst(store, "OBJ_LANDNS_ID", "IGD", {"Ipv4DnsOrigin": "0", "IPv4AssignLANIP": "0"})
+    _be12000_set_inst(store, "OBJ_Br0AndDhcpsHosCfg_ID", "IGD", br_patch)
+
     sec_fields = _zte_sec_tuple(cfg["security"])
     for ap_id, band_ssid in (("DEV.WIFI.AP1", cfg["ssid"]), ("DEV.WIFI.AP5", cfg["ssid5g"]), ("DEV.WIFI.AP9", cfg["ssid5g"])):
         _be12000_set_inst(store, "OBJ_WLANAP_ID", ap_id, {"Enable": "1", "ESSID": band_ssid, **sec_fields})
@@ -595,15 +665,32 @@ def _write_be12000(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
         "AutoChannelEnabled": auto_ch,
         "BandWidth": cfg["bandwidth"],
     })
-    if hasattr(store, "cap_nhat_topology_mesh"):
-        store.cap_nhat_topology_mesh(cfg["meshNodes"], cfg["clients"], {
-            "lan_ip": cfg["lanIp"], "subnet_mask": cfg["netmask"],
-            "dhcp_start": cfg["dhcpStart"], "dhcp_end": cfg["dhcpEnd"],
-            "primary_dns": cfg["dns1"], "secondary_dns": cfg["dns2"],
-            "lease_time": cfg["dhcpLease"], "dhcp_enable": "1" if cfg["dhcpEnable"] else "0",
+    if cfg.get("meshEnabled") is not None:
+        _be12000_set_inst(store, "OBJ_NETSPHERE_MAP_ID", "IGD", {
+            "Enable": "1" if bool(cfg["meshEnabled"]) else "0",
+            "Mode": "Master",
         })
+    if cfg.get("meshWebguiSaved"):
+        store._state["_mesh_setting_saved"] = True
+
+    em_enabled = True if cfg.get("meshEnabled") is None else bool(cfg.get("meshEnabled"))
+    if hasattr(mod, "_cap_nhat_store_topo"):
+        slaves, clients = _build_be12000_topo_payload(cfg, em_enabled)
+        mod._cap_nhat_store_topo(store, slaves, clients)
     store.luu()
     _meta_set("sim_be12000", session_key, cfg)
+
+
+def _be12000_pick_wan(store) -> dict[str, Any]:
+    insts = store.instances("ID_WAN_COMFIG") if hasattr(store, "instances") else []
+    if not insts:
+        return {}
+    for w in insts:
+        if isinstance(w, dict) and str(w.get("WANCName") or "").strip() == "FPT":
+            return dict(w)
+    if len(insts) > 1 and isinstance(insts[-1], dict):
+        return dict(insts[-1])
+    return dict(insts[0])
 
 
 def _read_be12000(mod, session_key: str) -> dict[str, Any]:
@@ -615,23 +702,59 @@ def _read_be12000(mod, session_key: str) -> dict[str, Any]:
     ap4 = _be12000_get_inst(store, "OBJ_WLANAP_ID", "DEV.WIFI.AP4")
     ap5 = _be12000_get_inst(store, "OBJ_WLANAP_ID", "DEV.WIFI.AP5")
     psk1 = _be12000_get_inst(store, "OBJ_WLANPSK_ID", "DEV.WIFI.AP1.PSK1")
+    psk5 = _be12000_get_inst(store, "OBJ_WLANPSK_ID", "DEV.WIFI.AP5.PSK1")
     rd2 = _be12000_get_inst(store, "OBJ_WLANSETTING_ID", "DEV.WIFI.RD2")
-    wan0 = _be12000_get_inst(store, "ID_WAN_COMFIG", None)
+    nsm = _be12000_get_inst(store, "OBJ_NETSPHERE_MAP_ID", "IGD")
+    wan0 = _be12000_pick_wan(store)
+
+    key_pass_2g = str(psk1.get("KeyPassphrase") or "").strip()
+    if not key_pass_2g or (len(key_pass_2g) == 24 and key_pass_2g.endswith("==")):
+        key_pass_2g = meta.get("password") or "12345678"
+    key_pass_5g = str(psk5.get("KeyPassphrase") or "").strip()
+    if not key_pass_5g or (len(key_pass_5g) == 24 and key_pass_5g.endswith("==")):
+        key_pass_5g = meta.get("password5g") or meta.get("password") or key_pass_2g
+
     beacon = ap1.get("BeaconType") or "WPAand11i"
     sec = meta.get("security") or ("WPA3-SAE" if "WPA3" in beacon else ("Open" if beacon == "None" else "WPA2/WPA3-PSK"))
     violations: list[str] = []
     if (br.get("IPAddr") and br.get("IPAddr") != "192.168.1.1") or (br.get("SubMask") and br.get("SubMask") != "255.255.255.0") or str(br.get("ServerEnable", "1")) == "0":
         violations.append("Cấu hình LAN / DHCP")
-    if br.get("DNSServer1") == "8.8.8.8" or br.get("DNSServer2") == "8.8.4.4":
+    d1 = str(br.get("DNSServer1") or "").strip()
+    d2 = str(br.get("DNSServer2") or "").strip()
+    if (d1 and d1 not in ("192.168.1.1", "0.0.0.0")) or (d2 and d2 not in ("0.0.0.0",)):
         violations.append("Cấu hình DNS LAN")
-    if str(ap4.get("Enable", "0")) == "1":
-        violations.append("Cấu hình Wi-Fi IoT")
-    slaves = store.instances("OBJ_MESH_SLAVE_ID") if hasattr(store, "instances") else []
-    topo_peers = [s.get("DeviceName") or s.get("IpAddr") or "Agent" for s in (slaves or []) if isinstance(s, dict)]
+    if str(ap4.get("Enable", "0")) == "1" or str(ap4.get("ESSID", "")).strip() == "FPT IoT":
+        violations.append("Cấu hình Wi-Fi IoT (SSID4)")
+    fwpm = store.instances("OBJ_FWPM_ID") if hasattr(store, "instances") else []
+    if fwpm and len(fwpm) > 0:
+        violations.append("Cấu hình Port Forwarding")
+
+    jt = (store._state.get("jsonThoDataTags") or {}) if hasattr(store, "_state") else {}
+    slaves = ((jt.get("topo_lua.lua") or {}).get("raw") or {}).get("slave") or []
+    topo_peers = [str(s.get("DeviceName") or s.get("IpAddr") or "Agent") for s in slaves if isinstance(s, dict)]
+
+    mesh_enabled = (str(nsm.get("Enable", "0")) == "1")
+    mesh_role_raw = str(nsm.get("Mode") or "Master").strip()
+    mesh_role = "Controller" if mesh_role_raw.lower() in ("master", "controller", "") else mesh_role_raw
+    webgui_touched = bool(getattr(store, "_state", {}).get("_webgui_touched"))
+    mesh_saved = bool(getattr(store, "_state", {}).get("_mesh_setting_saved"))
+
+    wan_nat_raw = str(wan0.get("IsNAT") if wan0.get("IsNAT") is not None else "1").strip()
+    wan_vlan_raw = str(wan0.get("VlanEnable") if wan0.get("VlanEnable") is not None else "0").strip()
+    wan_nat = "Enable" if wan_nat_raw in ("1", "true", "Enable", "enable") else "Disable"
+    wan_vlan = "Enable" if wan_vlan_raw in ("1", "true", "Enable", "enable") else "Disable"
+    trans_type = str(wan0.get("TransType") or "PPPoE").strip()
+    wan_proto = "pppoe" if (trans_type.lower() == "pppoe" or str(wan0.get("linkMode") or "").upper() == "PPP") else trans_type.lower()
+
+    w2_dis = (str(ap1.get("Enable", "1")) == "0")
+    w5_dis = (str(ap5.get("Enable", "1")) == "0")
+
     raw = {
-        "ssid": ap1.get("ESSID") or "ZTE_2.4G_DEMO01",
-        "ssid5g": ap5.get("ESSID") or ap1.get("ESSID") or "ZTE_5G_DEMO01",
-        "password": meta.get("password") or psk1.get("KeyPassphrase") or "12345678",
+        **meta,
+        "ssid": ap1.get("ESSID") or meta.get("ssid") or "ZTE_2.4G_DEMO01",
+        "ssid5g": ap5.get("ESSID") or meta.get("ssid5g") or ap1.get("ESSID") or "ZTE_5G_DEMO01",
+        "password": key_pass_2g,
+        "password5g": key_pass_5g,
         "security": sec,
         "channel": meta.get("channel") or ("auto" if rd2.get("AutoChannelEnabled") == "1" else rd2.get("Channel", "auto")),
         "bandwidth": meta.get("bandwidth") or rd2.get("BandWidth") or "80MHz",
@@ -641,24 +764,49 @@ def _read_be12000(mod, session_key: str) -> dict[str, Any]:
         "dhcpStart": br.get("MinAddress") or "192.168.1.2",
         "dhcpEnd": br.get("MaxAddress") or "192.168.1.254",
         "dhcpLease": br.get("LeaseTime") or "86400",
-        "dns1": br.get("DNSServer1") or "192.168.1.1",
-        "dns2": br.get("DNSServer2") or "0.0.0.0",
+        "dns1": d1 or "192.168.1.1",
+        "dns2": d2 or "0.0.0.0",
         "wanIp": wan0.get("IPAddress") or "",
         "wanMask": wan0.get("SubnetMask") or "",
         "wanGateway": wan0.get("GateWay") or "",
         "wanDns1": wan0.get("DNS1") or "",
         "wanDns2": wan0.get("DNS2") or "",
+        "wanProto": wan_proto,
         "pppoeUser": str(wan0.get("UserName") or wan0.get("username") or "").strip(),
         "pppoePass": str(wan0.get("Password") or wan0.get("password") or "").strip(),
         "wanConnectionName": str(wan0.get("WANCName") or "").strip(),
-        "wanNat": str(wan0.get("IsNAT") if wan0.get("IsNAT") is not None else "1"),
-        "wanVlan": str(wan0.get("VlanEnable") if wan0.get("VlanEnable") is not None else "0"),
+        "wanNat": wan_nat,
+        "wanVlan": wan_vlan,
+        "meshEnabled": mesh_enabled,
+        "meshRole": mesh_role,
+        "meshWebguiSaved": mesh_saved,
+        "webguiTouched": webgui_touched,
+        "wifi2gDisabled": w2_dis,
+        "wifi5gDisabled": w5_dis,
         "topologyPeerCount": len(topo_peers),
         "topologyPeers": topo_peers,
         "untouchedViolations": violations,
-        **meta,
     }
-    return _to_frontend_contract(raw)
+    _meta_set("sim_be12000", session_key, raw, patch_only={
+        "ssid": raw["ssid"],
+        "ssid5g": raw["ssid5g"],
+        "password": key_pass_2g,
+        "password5g": key_pass_5g,
+    })
+    out = _to_frontend_contract(raw)
+    out["meshEnabled"] = mesh_enabled
+    out["meshRole"] = mesh_role
+    out["meshWebguiSaved"] = mesh_saved
+    out["webguiTouched"] = webgui_touched
+    out["wanProto"] = wan_proto
+    out["pppoeUser"] = raw["pppoeUser"]
+    out["pppoePass"] = raw["pppoePass"]
+    out["wanConnectionName"] = raw["wanConnectionName"]
+    out["wanNat"] = wan_nat
+    out["wanVlan"] = wan_vlan
+    out["wifi2gDisabled"] = w2_dis
+    out["wifi5gDisabled"] = w5_dis
+    return out
 
 
 def _write_be15000(mod, session_key: str, cfg: dict[str, Any], mode: str) -> None:
@@ -699,14 +847,20 @@ def _write_be15000(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
         },
         session_id=session_key,
     )
-    _meta_set("sim_be15000", session_key, cfg)
+    _meta_set("sim_be15000", session_key, cfg, {
+        "meshEnabled": True if cfg.get("meshEnabled") is None else bool(cfg.get("meshEnabled")),
+        "meshRole": str(cfg.get("meshRole") or "Agent"),
+    })
 
 
 def _read_be15000(mod, session_key: str) -> dict[str, Any]:
     import mesh_zte_engine
     st = mesh_zte_engine.get_state(session_id=session_key)
     meta = _meta_get("sim_be15000", session_key)
+    mesh_en = True if meta.get("meshEnabled") is None else bool(meta.get("meshEnabled"))
+    mesh_role = str(meta.get("meshRole") or "Agent")
     raw = {
+        **meta,
         "ssid": st.get("ap_synced_ssid") or st.get("ont_wifi_ssid") or "FPT_Telecom_WiFi7",
         "ssid5g": st.get("ap_synced_ssid") or st.get("ont_wifi_ssid") or "FPT_Telecom_WiFi7",
         "password": st.get("ap_synced_key") or st.get("ont_wifi_key") or "12345678",
@@ -727,9 +881,13 @@ def _read_be15000(mod, session_key: str) -> dict[str, Any]:
         "wanGateway": st.get("wan_gateway") or meta.get("wanGateway") or "",
         "wanDns1": st.get("wan_dns1") or meta.get("wanDns1") or "",
         "wanDns2": st.get("wan_dns2") or meta.get("wanDns2") or "",
-        **meta,
+        "meshEnabled": mesh_en,
+        "meshRole": mesh_role,
     }
-    return _to_frontend_contract(raw)
+    out = _to_frontend_contract(raw)
+    out["meshEnabled"] = mesh_en
+    out["meshRole"] = mesh_role
+    return out
 
 
 def _write_ax3000s(mod, session_key: str, cfg: dict[str, Any], mode: str) -> None:
@@ -1219,17 +1377,28 @@ def _write_ax3000s_ap(mod, session_key: str, cfg: dict[str, Any], mode: str) -> 
                 r["bandwidth"] = bw_str
 
         mesh_cfg = data.setdefault("mesh", {}).setdefault("cfg", {})
-        mesh_cfg["enable"] = bool(cfg.get("meshEnabled", True))
+        mesh_cfg["enable"] = True if cfg.get("meshEnabled") is None else bool(cfg.get("meshEnabled"))
         mesh_role_low = str(cfg.get("meshRole") or "").strip().lower()
-        mesh_cfg["role"] = 1 if ("controller" in mesh_role_low or cfg.get("opMode") == "router") else 2
-        mesh_cfg["meshroleexchange"] = 1
+        preserve_auto = (
+            bool(cfg.get("_preserveMeshRoleExchange"))
+            or str(cfg.get("meshRoleRaw") or "").strip().lower() == "auto"
+            or (bool(cfg.get("requireExplicitMeshMode")) and not bool(cfg.get("meshExplicitAgent")))
+        )
+        if preserve_auto:
+            mesh_cfg["role"] = 1 if ("controller" in mesh_role_low or cfg.get("opMode") == "router") else int(mesh_cfg.get("role") or 1)
+            mesh_cfg["meshroleexchange"] = 0
+        else:
+            mesh_cfg["role"] = 1 if ("controller" in mesh_role_low or cfg.get("opMode") == "router") else 2
+            mesh_cfg["meshroleexchange"] = 1
         store._save()
     _meta_set("sim_ax3000s_ap", session_key, cfg)
 
 
 def _read_ax3000s_ap(mod, session_key: str) -> dict[str, Any]:
     store = mod._cs.get_user_store(session_key)
-    meta = _meta_get("sim_ax3000s_ap", session_key)
+    meta = dict(_meta_get("sim_ax3000s_ap", session_key) or {})
+    for _k in ("meshEnabled", "meshRole", "meshExplicitAgent", "meshRoleRaw"):
+        meta.pop(_k, None)
     with store._lock:
         data = store._data
         lan = copy.deepcopy(data.get("lan_cfg", {}))
@@ -1248,6 +1417,8 @@ def _read_ax3000s_ap(mod, session_key: str) -> dict[str, Any]:
     role_exch = int(mesh_cfg.get("meshroleexchange", 1) if mesh_cfg.get("meshroleexchange") is not None else 1)
     mesh_enabled_val = bool(mesh_cfg.get("enable", True))
     mesh_role_str = "Controller" if (role_exch != 0 and role_val == 1) else "Agent"
+    mesh_role_raw = "Auto" if role_exch == 0 else ("Controller" if role_val == 1 else "Agent")
+    mesh_explicit_agent = bool(mesh_enabled_val and role_exch == 1 and role_val == 2)
     raw = {
         "ssid": b2.get("ssid") or "FPT_AX3000S_AP",
         "ssid5g": b5.get("ssid") or b2.get("ssid") or "FPT_AX3000S_AP",
@@ -1269,11 +1440,13 @@ def _read_ax3000s_ap(mod, session_key: str) -> dict[str, Any]:
         "wanGateway": wan0.get("gateway") or "",
         "wanDns1": wan0.get("dns1") or "",
         "wanDns2": wan0.get("dns2") or "",
+        **meta,
         "meshEnabled": mesh_enabled_val,
         "meshRole": mesh_role_str,
+        "meshExplicitAgent": mesh_explicit_agent,
+        "meshRoleRaw": mesh_role_raw,
         "meshNodes": [],
         "clients": [],
-        **meta,
     }
     return _to_frontend_contract(raw)
 
@@ -2039,6 +2212,321 @@ def _prplos_cs_module(sim_id: str, mod):
     return sys.modules.get("simulators.ont_be6500c.src.config_store") or importlib.import_module("simulators.ont_be6500c.src.config_store")
 
 
+def _prplos_dev_ip(dev: dict[str, Any]) -> str:
+    ips = dev.get("ipAddresses") if isinstance(dev.get("ipAddresses"), list) else []
+    for entry in ips:
+        if isinstance(entry, dict) and entry.get("version") == 4 and entry.get("address"):
+            return str(entry.get("address"))
+    return str(dev.get("ipv4Address") or "")
+
+
+def _prplos_state_sig(cs) -> tuple[Any, ...]:
+    ssids = cs.doc("ssids") or []
+    primary = [s for s in ssids if isinstance(s, dict) and s.get("type") == "Primary"] or ssids
+    ssid_sig = tuple(
+        sorted(
+            (
+                str(s.get("radio") or ""),
+                str(s.get("name") or ""),
+                str(s.get("passphrase") or ""),
+                str(s.get("securityMode") or ""),
+                bool(s.get("enabled", True)),
+            )
+            for s in primary
+            if isinstance(s, dict)
+        )
+    )
+    ifaces = cs.doc("interfaces/configurations") or []
+    wan = next((i for i in ifaces if str(i.get("id") or i.get("name") or "").lower() == "wan"), {})
+    wan6 = next((i for i in ifaces if str(i.get("id") or i.get("name") or "").lower() == "wan6"), {})
+    lan = next((i for i in ifaces if str(i.get("id") or i.get("name") or "").lower() == "lan"), {})
+    w4 = wan.get("ipv4Settings") or {}
+    w6 = wan6.get("ipv6Settings") or {}
+    em = cs.doc("easyMesh") or {}
+    em_primary = next(
+        (x for x in (em.get("ssidTypesConfigurations") or []) if isinstance(x, dict) and x.get("type") == "Primary"),
+        {},
+    )
+    return (
+        ssid_sig,
+        bool(wan.get("enabled", True)),
+        str(w4.get("protocol") or ""),
+        str((w4.get("pppoe") or {}).get("username") or ""),
+        str((w4.get("pppoe") or {}).get("password") or ""),
+        str(w4.get("ipAddress") or ""),
+        bool(wan6.get("enabled", False)) and bool(w6.get("enabled", False)),
+        str((lan.get("ipv4Settings") or {}).get("ipAddress") or ""),
+        bool(em.get("enabled", True)),
+        str(em.get("role") or ""),
+        bool(em_primary.get("separatedSsid", False)),
+    )
+
+
+def _prplos_untouched_violations(cs) -> list[str]:
+    seed_fn = getattr(cs, "_seed", None)
+    if not callable(seed_fn):
+        return []
+    seed = seed_fn() or {}
+    violations: list[str] = []
+
+    cur_ssids = [
+        (s.get("id"), s.get("type"), bool(s.get("enabled", True)), s.get("name"), s.get("passphrase"), s.get("securityMode"), bool(s.get("broadcastEnabled", True)))
+        for s in (cs.doc("ssids") or [])
+        if isinstance(s, dict) and s.get("type") in ("Guest", "SmartHome")
+    ]
+    seed_ssids = [
+        (s.get("id"), s.get("type"), bool(s.get("enabled", True)), s.get("name"), s.get("passphrase"), s.get("securityMode"), bool(s.get("broadcastEnabled", True)))
+        for s in (seed.get("ssids") or [])
+        if isinstance(s, dict) and s.get("type") in ("Guest", "SmartHome")
+    ]
+    cur_em_other = [
+        (x.get("type"), bool(x.get("separatedSsid", False)), bool(x.get("mloEnabled", False)))
+        for x in ((cs.doc("easyMesh") or {}).get("ssidTypesConfigurations") or [])
+        if isinstance(x, dict) and x.get("type") in ("Guest", "SmartHome")
+    ]
+    seed_em_other = [
+        (x.get("type"), bool(x.get("separatedSsid", False)), bool(x.get("mloEnabled", False)))
+        for x in ((seed.get("easyMesh") or {}).get("ssidTypesConfigurations") or [])
+        if isinstance(x, dict) and x.get("type") in ("Guest", "SmartHome")
+    ]
+    if sorted(cur_ssids) != sorted(seed_ssids) or sorted(cur_em_other) != sorted(seed_em_other):
+        violations.append("Wi-Fi Guest / SmartHome")
+
+    cur_radios = [
+        (r.get("id"), bool(r.get("enabled", True)), bool(r.get("autoChannelEnabled", True)), r.get("channel"), r.get("bandwidth"), tuple(r.get("operatingStandards") or []))
+        for r in (cs.doc("radios") or [])
+        if isinstance(r, dict)
+    ]
+    seed_radios = [
+        (r.get("id"), bool(r.get("enabled", True)), bool(r.get("autoChannelEnabled", True)), r.get("channel"), r.get("bandwidth"), tuple(r.get("operatingStandards") or []))
+        for r in (seed.get("radios") or [])
+        if isinstance(r, dict)
+    ]
+    if sorted(cur_radios) != sorted(seed_radios) or (cs.doc("mloEnabled") != seed.get("mloEnabled")):
+        violations.append("Wi-Fi Advanced / Kênh & Băng thông")
+
+    cur_ifaces = cs.doc("interfaces/configurations") or []
+    seed_ifaces = seed.get("interfaces/configurations") or []
+    cur_lan = next((i for i in cur_ifaces if str(i.get("id") or "").lower() == "lan"), {})
+    seed_lan = next((i for i in seed_ifaces if str(i.get("id") or "").lower() == "lan"), {})
+    lan_keys = ("enabled", "mtu", "autoDnsEnabled", "dnsServers")
+    cur_lan_sig = (
+        tuple(cur_lan.get(k) for k in lan_keys),
+        cur_lan.get("ipv4Settings"),
+        cur_lan.get("ipv6Settings"),
+        cs.doc("dhcp/servers"),
+    )
+    seed_lan_sig = (
+        tuple(seed_lan.get(k) for k in lan_keys),
+        seed_lan.get("ipv4Settings"),
+        seed_lan.get("ipv6Settings"),
+        seed.get("dhcp/servers"),
+    )
+    if cur_lan_sig != seed_lan_sig:
+        violations.append("Cấu hình LAN / DHCP")
+
+    cur_wan = next((i for i in cur_ifaces if str(i.get("id") or "").lower() == "wan"), {})
+    seed_wan = next((i for i in seed_ifaces if str(i.get("id") or "").lower() == "wan"), {})
+    cur_wan6 = next((i for i in cur_ifaces if str(i.get("id") or "").lower() == "wan6"), {})
+    seed_wan6 = next((i for i in seed_ifaces if str(i.get("id") or "").lower() == "wan6"), {})
+
+    def _vlan_t(obj):
+        v = obj.get("vlan") or {}
+        return (bool(v.get("enabled", False)), bool(v.get("autoDetectionEnabled", False)), int(v.get("id") or 0))
+
+    if _vlan_t(cur_wan) != _vlan_t(seed_wan):
+        violations.append("WAN VLAN")
+    if int(cur_wan.get("mtu") or 1500) != int(seed_wan.get("mtu") or 1500) or int(cur_wan6.get("mtu") or 1500) != int(seed_wan6.get("mtu") or 1500):
+        violations.append("WAN MTU")
+    def _dns_t(obj):
+        return (
+            bool(obj.get("autoDnsEnabled", False)),
+            [str(x).strip() for x in (obj.get("dnsServers") or []) if str(x or "").strip()],
+        )
+
+    if _dns_t(cur_wan) != _dns_t(seed_wan) or _dns_t(cur_wan6) != _dns_t(seed_wan6):
+        violations.append("WAN DNS")
+    c6 = cur_wan6.get("ipv6Settings") or {}
+    s6 = seed_wan6.get("ipv6Settings") or {}
+    if (c6.get("protocol"), bool(c6.get("slaacEnabled", False)), c6.get("ipAddress") or "", c6.get("gateway") or "", c6.get("prefix") or "") != (
+        s6.get("protocol"), bool(s6.get("slaacEnabled", False)), s6.get("ipAddress") or "", s6.get("gateway") or "", s6.get("prefix") or ""
+    ):
+        violations.append("WAN IPv6")
+
+    for res_key in ("portForwarding/policies", "staticRouting/policies", "dmz/configurations", "ddns/configurations", "upnp", "firewall", "alg"):
+        if cs.doc(res_key) != seed.get(res_key):
+            violations.append("Cấu hình Nâng cao (NAT / Routing / Security)")
+            break
+
+    return violations
+
+
+def _prplos_sync_devices_and_inet(sim_id: str, cs, cfg: dict[str, Any], em_enabled: bool) -> None:
+    devs = copy.deepcopy(cs.doc("devices") or [])
+    root_mac = str(cfg.get("rootMac") or "94:f7:17:a9:c1:50").lower()
+    root_host = str(cfg.get("rootHostname") or "ONT-BE6500C-C150")
+    lan_ip = str(cfg.get("lanIp") or cfg.get("rootLanIp") or "192.168.1.1")
+    primary_ssid = str(cfg.get("ssid") or "FPT Telecom-C151")
+
+    mesh_nodes = (cfg.get("meshNodes") or []) if em_enabled else []
+    mesh_macs = {str(cl.get("mac") or "").lower() for cl in mesh_nodes if cl.get("mac")}
+    client_nodes = cfg.get("clients") or []
+
+    cleaned: list[dict[str, Any]] = []
+    router_idx: int | None = None
+    existing_by_mac: dict[str, int] = {}
+    is_ap_meshed = (sim_id == "sim_be6500c" and em_enabled and bool(mesh_nodes) and bool(root_mac))
+    root_lan_ip = str(cfg.get("rootLanIp") or ("192.168.1.1" if sim_id == "sim_be6500c" else lan_ip))
+
+    for d in devs:
+        if not isinstance(d, dict):
+            continue
+        dtype = str(d.get("type") or "")
+        mac_l = str(d.get("macAddress") or d.get("id") or "").lower()
+        if dtype == "Extender" and mac_l not in mesh_macs:
+            continue
+        if sim_id == "sim_be6500c" and dtype == "Router" and (not is_ap_meshed or mac_l != root_mac):
+            continue
+        if dtype == "Router":
+            router_idx = len(cleaned)
+        if mac_l:
+            existing_by_mac[mac_l] = len(cleaned)
+        cleaned.append(d)
+
+    if is_ap_meshed and router_idx is None:
+        router_rec = {
+            "id": root_mac,
+            "macAddress": root_mac,
+            "hostname": root_host,
+            "hostName": root_host,
+            "type": "Router",
+            "status": "Up",
+            "upstreamId": "00:00:00:00:00:00",
+            "capabilities": [
+                {"type": "Ethernet"},
+                {"radio": "2.4G", "type": "Wireless"},
+                {"radio": "5G", "type": "Wireless"},
+            ],
+            "ipAddresses": [{"lifetime": 0, "lifetimeState": "Infinite", "version": 4, "address": root_lan_ip}],
+            "ipv4Address": root_lan_ip,
+            "connections": [],
+        }
+        if root_mac in existing_by_mac:
+            router_idx = existing_by_mac[root_mac]
+            cleaned[router_idx].update(router_rec)
+        else:
+            router_idx = len(cleaned)
+            existing_by_mac[root_mac] = router_idx
+            cleaned.append(router_rec)
+    elif router_idx is not None:
+        cleaned[router_idx]["hostname"] = root_host
+        cleaned[router_idx]["status"] = "Up"
+        cleaned[router_idx]["ipAddresses"] = [{"lifetime": 0, "lifetimeState": "Infinite", "version": 4, "address": root_lan_ip}]
+
+    for cl in client_nodes:
+        mac = str(cl.get("mac") or "").lower()
+        if not mac:
+            continue
+        cl_ip = str(cl.get("ip") or "")
+        is_wifi = str(cl.get("band") or "").lower() not in ("", "lan ethernet", "ethernet")
+        conn = (
+            {"type": "Wireless", "uptime": 120, "wireless": {"downlinkPhyRate": int(cl.get("rate_mbps") or 1200) * 1000000}}
+            if is_wifi
+            else {"type": "Ethernet", "uptime": 120, "ethernet": {"port": 2, "bitRate": int(cl.get("rate_mbps") or 1000) * 1000000}}
+        )
+        rec = {
+            "id": mac,
+            "macAddress": mac,
+            "hostname": cl.get("name") or "Client-Device",
+            "hostName": cl.get("name") or "Client-Device",
+            "type": "Device",
+            "status": "Up",
+            "upstreamId": root_mac,
+            "capabilities": [],
+            "ipAddresses": ([{"lifetime": 43200, "lifetimeState": "Valid", "version": 4, "address": cl_ip}] if cl_ip else []),
+            "ipv4Address": cl_ip,
+            "connections": [conn],
+        }
+        if mac in existing_by_mac:
+            cleaned[existing_by_mac[mac]].update(rec)
+        else:
+            existing_by_mac[mac] = len(cleaned)
+            cleaned.append(rec)
+
+    for cl in mesh_nodes:
+        mac = str(cl.get("mac") or "").lower()
+        if not mac:
+            continue
+        cl_ip = str(cl.get("ip") or cl.get("lanIp") or "192.168.1.2")
+        bh = str(cl.get("backhaul") or "Ethernet")
+        is_wifi = "wi-fi" in bh.lower() or "wifi" in bh.lower()
+        speed_mbps = int(cl.get("speed_mbps") or (2400 if is_wifi else 1000))
+        m_port = re.search(r"(\d+)", str(cl.get("local_port") or "1"))
+        port_num = _parse_int(m_port.group(1) if m_port else "1", 1)
+        conn = (
+            {"type": "Wireless", "uptime": 120, "wireless": {"downlinkPhyRate": speed_mbps * 1000000}}
+            if is_wifi
+            else {"type": "Ethernet", "uptime": 120, "ethernet": {"port": port_num, "bitRate": speed_mbps * 1000000}}
+        )
+        rec = {
+            "id": mac,
+            "macAddress": mac,
+            "hostname": cl.get("name") or cl.get("model") or "AP-BE6500C",
+            "hostName": cl.get("name") or cl.get("model") or "AP-BE6500C",
+            "type": "Extender",
+            "status": "Up",
+            "upstreamId": root_mac,
+            "capabilities": [
+                {"type": "Ethernet"},
+                {"radio": "2.4G", "type": "Wireless"},
+                {"radio": "5G", "type": "Wireless"},
+            ],
+            "ipAddresses": [{"lifetime": 0, "lifetimeState": "Infinite", "version": 4, "address": cl_ip}],
+            "ipv4Address": cl_ip,
+            "connections": [conn],
+            "syncedSsid": primary_ssid,
+            "interfaceType": bh,
+        }
+        if mac in existing_by_mac:
+            cleaned[existing_by_mac[mac]].update(rec)
+        else:
+            existing_by_mac[mac] = len(cleaned)
+            cleaned.append(rec)
+
+    stale_ids = [
+        d.get("id") for d in devs
+        if isinstance(d, dict) and d.get("id") and (
+            (d.get("type") == "Extender" and str(d.get("macAddress") or d.get("id") or "").lower() not in mesh_macs)
+            or (sim_id == "sim_be6500c" and d.get("type") == "Router" and (not is_ap_meshed or str(d.get("macAddress") or d.get("id") or "").lower() != root_mac))
+        )
+    ]
+    if stale_ids and hasattr(cs, "xoa"):
+        cs.xoa("devices", {"ids": stale_ids})
+    if cleaned:
+        cs.ghi("devices", cleaned)
+
+    if sim_id == "sim_ONT_be6500c":
+        ifaces = cs.doc("interfaces/configurations") or []
+        wan_obj = next((i for i in ifaces if str(i.get("id") or i.get("name") or "").lower() == "wan"), {})
+        w4 = wan_obj.get("ipv4Settings") or {}
+        pppoe_obj = w4.get("pppoe") or {}
+        has_pppoe = (
+            bool(wan_obj.get("enabled", True))
+            and str(w4.get("protocol") or "").lower() == "pppoe"
+            and bool(str(pppoe_obj.get("username") or "").strip())
+            and bool(str(pppoe_obj.get("password") or "").strip())
+        )
+        has_static = (
+            bool(wan_obj.get("enabled", True))
+            and str(w4.get("protocol") or "").lower() == "static"
+            and bool(str(w4.get("ipAddress") or "").strip())
+        )
+        has_dhcp = bool(wan_obj.get("enabled", True)) and str(w4.get("protocol") or "").lower() == "dhcp"
+        cs.ghi("internetConnection", {"status": "Up" if (has_pppoe or has_static or has_dhcp) else "Down"})
+    elif sim_id == "sim_be6500c":
+        cs.ghi("internetConnection", {"status": "Up" if (is_ap_meshed and bool(cfg.get("internetUp"))) else "Down"})
+
+
 def _write_prplos_be6500(sim_id: str, mod, session_key: str, cfg: dict[str, Any], mode: str) -> None:
     cs = _prplos_cs_module(sim_id, mod)
     cs.dat_nguoi_dung_hien_tai(session_key)
@@ -2066,9 +2554,31 @@ def _write_prplos_be6500(sim_id: str, mod, session_key: str, cfg: dict[str, Any]
                 },
             })
         cs.ghi("interfaces/configurations", ifaces)
+        _prplos_sync_devices_and_inet(sim_id, cs, cfg, False)
         _meta_set(sim_id, session_key, cfg, {
             "wanIp": cfg["wanIp"], "wanMask": cfg["wanMask"], "wanGateway": cfg["wanGateway"],
             "wanDns1": cfg["wanDns1"], "wanDns2": cfg["wanDns2"], "opMode": cfg.get("opMode") or "router",
+            "_adapterWrittenMode": mode, "_adapterSig": _prplos_state_sig(cs),
+        })
+        return
+
+    preserve_source_webgui = (mode == "source") and bool(
+        cfg.get("webguiTouched") or cfg.get("requireExplicitMeshMode") or cfg.get("_preserveSourceWebgui")
+    )
+    if preserve_source_webgui:
+        em = cs.doc("easyMesh") or {}
+        em_enabled = True if em.get("enabled") is None else bool(em.get("enabled"))
+        _prplos_sync_devices_and_inet(sim_id, cs, cfg, em_enabled)
+        _meta_set(sim_id, session_key, cfg)
+        _meta_set(sim_id, session_key, cfg, patch_only={
+            "meshNodes": copy.deepcopy(cfg.get("meshNodes") or []),
+            "clients": copy.deepcopy(cfg.get("clients") or []),
+            "rootMac": cfg.get("rootMac") or "",
+            "rootHostname": cfg.get("rootHostname") or "",
+            "rootLanIp": cfg.get("rootLanIp") or "",
+            "rootModel": cfg.get("rootModel") or "",
+            "webguiTouched": bool(cfg.get("webguiTouched", False)),
+            "_adapterWrittenMode": mode,
         })
         return
 
@@ -2076,10 +2586,17 @@ def _write_prplos_be6500(sim_id: str, mod, session_key: str, cfg: dict[str, Any]
         "None" if cfg["security"] == "Open" else "WPA3-Personal-Transition"
     )
     ssids = copy.deepcopy(cs.doc("ssids") or [])
+    has_typed_primary = any(isinstance(s, dict) and s.get("type") == "Primary" for s in ssids)
     for item in ssids:
-        radio = str(item.get("radio") or "")
-        if item.get("isGuest") or "guest" in str(item.get("name", "")).lower():
+        if not isinstance(item, dict):
             continue
+        itype = str(item.get("type") or "")
+        if has_typed_primary:
+            if itype != "Primary":
+                continue
+        elif item.get("isGuest") or "guest" in str(item.get("name", "")).lower():
+            continue
+        radio = str(item.get("radio") or "")
         item["name"] = cfg["ssid"] if radio == "2.4G" else cfg["ssid5g"]
         item["passphrase"] = cfg["password"]
         item["securityMode"] = sec_mode
@@ -2120,32 +2637,21 @@ def _write_prplos_be6500(sim_id: str, mod, session_key: str, cfg: dict[str, Any]
     cs.ghi("dhcp/servers", dhcps)
 
     em = copy.deepcopy(cs.doc("easyMesh") or {})
-    em["enabled"] = True
+    em_enabled = True if cfg.get("meshEnabled") is None else bool(cfg["meshEnabled"])
+    em["enabled"] = em_enabled
     em["role"] = cfg["meshRole"]
+    if cfg.get("vapDiffMode") is not None and isinstance(em.get("ssidTypesConfigurations"), list):
+        for entry in em["ssidTypesConfigurations"]:
+            if isinstance(entry, dict) and entry.get("type") == "Primary":
+                entry["separatedSsid"] = bool(cfg["vapDiffMode"])
     cs.ghi("easyMesh", em)
 
-    devs = copy.deepcopy(cs.doc("devices") or [])
-    existing_macs = {d.get("macAddress"): i for i, d in enumerate(devs) if isinstance(d, dict)}
-    for cl in cfg["clients"] + cfg["meshNodes"]:
-        mac = cl.get("mac") or ""
-        if not mac:
-            continue
-        rec = {
-            "id": mac,
-            "macAddress": mac,
-            "hostName": cl.get("name") or "Mesh-Device",
-            "ipv4Address": cl.get("ip") or "",
-            "status": "Up",
-            "interfaceType": cl.get("backhaul") or cl.get("band") or "Ethernet",
-        }
-        if mac in existing_macs:
-            devs[existing_macs[mac]].update(rec)
-        else:
-            existing_macs[mac] = len(devs)
-            devs.append(rec)
-    if devs:
-        cs.ghi("devices", devs)
+    _prplos_sync_devices_and_inet(sim_id, cs, cfg, em_enabled)
     _meta_set(sim_id, session_key, cfg)
+    _meta_set(sim_id, session_key, cfg, patch_only={
+        "_adapterWrittenMode": mode,
+        "_adapterSig": _prplos_state_sig(cs),
+    })
 
 
 def _read_prplos_be6500(sim_id: str, mod, session_key: str) -> dict[str, Any]:
@@ -2157,21 +2663,79 @@ def _read_prplos_be6500(sim_id: str, mod, session_key: str) -> dict[str, Any]:
     ifaces = cs.doc("interfaces/configurations") or []
     dhcps = cs.doc("dhcp/servers") or []
     em = cs.doc("easyMesh") or {}
+    devs = cs.doc("devices") or []
 
-    s2 = next((s for s in ssids if s.get("radio") == "2.4G"), ssids[0] if ssids else {})
-    s5 = next((s for s in ssids if s.get("radio") == "5G"), s2)
+    primary_ssids = [s for s in ssids if isinstance(s, dict) and s.get("type") == "Primary"] or ssids
+    s2 = next((s for s in primary_ssids if s.get("radio") == "2.4G"), primary_ssids[0] if primary_ssids else {})
+    s5 = next((s for s in primary_ssids if s.get("radio") == "5G"), s2)
     r5 = next((r for r in radios if r.get("band") == "5G"), radios[0] if radios else {})
     lan_if = next((i for i in ifaces if str(i.get("id") or i.get("name") or "").lower() == "lan"), {}).get("ipv4Settings", {})
-    wan_obj = next((i for i in ifaces if "wan" in str(i.get("id") or i.get("name") or "").lower()), {})
+    wan_obj = next((i for i in ifaces if str(i.get("id") or i.get("name") or "").lower() == "wan"), {})
+    wan6_obj = next((i for i in ifaces if str(i.get("id") or i.get("name") or "").lower() == "wan6"), {})
     wan_if = wan_obj.get("ipv4Settings", {})
+    wan6_if = wan6_obj.get("ipv6Settings", {})
     dhcp_lan = next((d for d in dhcps if str(d.get("interfaceId") or "").lower() == "lan"), {}).get("ipv4Settings", {})
     dns_list = dhcp_lan.get("dnsServers") or []
 
+    b4 = bool(wan_obj.get("enabled", True))
+    b6 = bool(wan6_obj.get("enabled", False)) and bool(wan6_if.get("enabled", False))
+    wan_ip_mode = "4" if (b4 and not b6) else ("6" if (not b4 and b6) else ("10" if (b4 and b6) else ""))
+    wan_proto = str(wan_if.get("protocol") or "static").strip().lower()
+
+    em_primary = next(
+        (x for x in (em.get("ssidTypesConfigurations") or []) if isinstance(x, dict) and x.get("type") == "Primary"),
+        {},
+    )
+    vap_diff_mode = bool(em_primary.get("separatedSsid", False))
+    mesh_enabled = True if em.get("enabled") is None else bool(em.get("enabled"))
+    ext_peers = [
+        d for d in devs
+        if isinstance(d, dict) and d.get("type") == "Extender" and str(d.get("status") or "").lower() == "up"
+    ] if mesh_enabled else []
+    topo_peers = [
+        str(d.get("hostname") or d.get("hostName") or _prplos_dev_ip(d) or d.get("macAddress") or "AP BE6500C")
+        for d in ext_peers
+    ]
+
+    seed_fn = getattr(cs, "_seed", None)
+    cur_sig = _prplos_state_sig(cs)
+    seed_sig: tuple[Any, ...] | None = None
+    if callable(seed_fn):
+        seed_data = seed_fn() or {}
+        class _SeedView:
+            @staticmethod
+            def doc(k):
+                return seed_data.get(k)
+        seed_sig = _prplos_state_sig(_SeedView())
+
+    adapter_sig = meta.get("_adapterSig")
+    adapter_mode = meta.get("_adapterWrittenMode")
+    if meta.get("webguiTouched"):
+        webgui_touched = True
+    elif seed_sig is not None and cur_sig != seed_sig and cur_sig != adapter_sig:
+        webgui_touched = True
+    else:
+        webgui_touched = False
+
+    violations: list[str] = []
+    if sim_id == "sim_ONT_be6500c" and adapter_mode != "ap_mesh":
+        violations = _prplos_untouched_violations(cs)
+        if violations:
+            webgui_touched = True
+
+    clean_meta = {k: v for k, v in meta.items() if not str(k).startswith("_")}
     raw = {
+        **clean_meta,
         "ssid": s2.get("name") or "FPT Telecom",
         "ssid5g": s5.get("name") or s2.get("name") or "FPT Telecom",
         "password": s2.get("passphrase") or "12345678",
+        "password5g": s5.get("passphrase") or s2.get("passphrase") or "12345678",
         "security": _normalize_security(s2.get("securityMode")),
+        "security2g": _normalize_security(s2.get("securityMode")),
+        "security5g": _normalize_security(s5.get("securityMode")),
+        "wifi2gDisabled": not bool(s2.get("enabled", True)),
+        "wifi5gDisabled": not bool(s5.get("enabled", True)),
+        "vapDiffMode": vap_diff_mode,
         "channel": "auto" if r5.get("autoChannelEnabled", True) else str(r5.get("channel") or r5.get("channelInUse") or "auto"),
         "bandwidth": r5.get("bandwidth") or r5.get("bandwidthInUse") or "80MHz",
         "lanIp": lan_if.get("ipAddress") or "192.168.1.1",
@@ -2182,14 +2746,21 @@ def _read_prplos_be6500(sim_id: str, mod, session_key: str) -> dict[str, Any]:
         "dhcpLease": str(dhcp_lan.get("leaseTime") or "86400"),
         "dns1": dns_list[0] if len(dns_list) > 0 else "192.168.1.1",
         "dns2": dns_list[1] if len(dns_list) > 1 else "8.8.8.8",
+        "wanProto": wan_proto,
+        "wanIpMode": wan_ip_mode,
         "wanIp": wan_if.get("ipAddress") or "",
         "wanMask": wan_if.get("mask") or "",
         "wanGateway": wan_if.get("gateway") or "",
         "wanDns1": (wan_obj.get("dnsServers") or [""])[0] if wan_obj.get("dnsServers") else "",
         "pppoeUser": str((wan_if.get("pppoe") or {}).get("username") or wan_if.get("username") or "").strip(),
         "pppoePass": str((wan_if.get("pppoe") or {}).get("password") or wan_if.get("password") or "").strip(),
-        "meshRole": em.get("role") or "Agent",
-        **meta,
+        "meshRole": em.get("role") or ("Controller" if sim_id == "sim_ONT_be6500c" else "Agent"),
+        "meshEnabled": mesh_enabled,
+        "internetUp": str((cs.doc("internetConnection") or {}).get("status") or "").lower() == "up",
+        "topologyPeerCount": len(ext_peers),
+        "topologyPeers": topo_peers,
+        "untouchedViolations": violations,
+        "webguiTouched": webgui_touched,
     }
     return _to_frontend_contract(raw)
 
@@ -3002,6 +3573,8 @@ def write_node_backend_config(
     if mod is None:
         raise RuntimeError(f"Simulator module not loaded for {sim_id!r}")
     norm = normalize_cfg(raw_cfg)
+    if raw_cfg.get("_preserveSourceWebgui"):
+        norm["_preserveSourceWebgui"] = True
     writer, _ = entry
     with _ADAPTER_LOCK:
         writer(mod, session_key, norm, mode)
@@ -3166,16 +3739,42 @@ def sync_all_nodes_backend(
     links: list[dict[str, Any]],
     source_node_id: str | None = None,
     prefer_backend_source: bool = False,
+    sync_seq: int | None = None,
 ) -> dict[str, Any]:
-    """Propagate upstream Gateway/Controller configs downstream across all links.
+    """Thread-safe entrypoint serializing per-workspace sync and rejecting stale sequence numbers."""
+    with _ADAPTER_LOCK:
+        safe_ktv = sanitize_base_ktv_id(base_ktv_id)
+        if sync_seq is not None:
+            try:
+                seq_val = int(sync_seq)
+            except (TypeError, ValueError):
+                seq_val = None
+            if seq_val is not None:
+                prev_seq = _LAST_SYNC_SEQ.get(safe_ktv, -1)
+                if seq_val < prev_seq:
+                    return {
+                        "status": "stale_ignored",
+                        "synced_count": 0,
+                        "sync_modes": {},
+                        "node_configs": {},
+                    }
+                _LAST_SYNC_SEQ[safe_ktv] = seq_val
+        return _sync_all_nodes_backend_impl(
+            base_ktv_id,
+            nodes,
+            links,
+            source_node_id=source_node_id,
+            prefer_backend_source=prefer_backend_source,
+        )
 
-    Rules:
-    - Gateway/Controller A -> AP Mesh / Switch / Client B: propagates SSID, key,
-      security, channel/BW, LAN/DHCP pool, DNS, topology, and clients/ARP tables.
-    - Router A -> Router B (running Router mode): ONLY provisions B's WAN IP,
-      mask, gateway, and DNS; B keeps its own LAN subnet and Wi-Fi SSID/key.
-    - All backend writes go strictly into per-(base_ktv_id, node_id) stores.
-    """
+
+def _sync_all_nodes_backend_impl(
+    base_ktv_id: str,
+    nodes: list[dict[str, Any]],
+    links: list[dict[str, Any]],
+    source_node_id: str | None = None,
+    prefer_backend_source: bool = False,
+) -> dict[str, Any]:
     node_map: dict[str, dict[str, Any]] = {}
     node_order: list[str] = []
     for n in (nodes or []):
@@ -3230,13 +3829,33 @@ def sync_all_nodes_backend(
                     ensure_ax3000c_mesh_lesson_agent_default(skey)
                 elif sim_id == "sim_ax3000s" and req_explicit:
                     ensure_ax3000s_mesh_lesson_default(skey)
-                existing_b = read_node_backend_config(sim_id, skey, n.get("firmwareConfig")) if (req_explicit or sim_id in ("sim_ax3000c", "sim_ax3000hv2", "sim_ax3000s", "sim_ax3000s_ap", "sim_ax3000gzv3")) else {}
-                if (prefer_backend_source and nid == source_node_id) or req_explicit or existing_b.get("webguiTouched"):
-                    cfg = existing_b or read_node_backend_config(sim_id, skey, n.get("firmwareConfig"))
+                existing_b = read_node_backend_config(sim_id, skey, n.get("firmwareConfig")) if (req_explicit or sim_id in ("sim_ax3000c", "sim_ax3000hv2", "sim_ax3000s", "sim_ax3000s_ap", "sim_ax3000gzv3", "sim_be12000", "sim_be15000", "sim_ONT_be6500c", "sim_be6500c")) else {}
+                is_ont65_preserve = (sim_id == "sim_ONT_be6500c" and not (n.get("firmwareConfig") or {}).get("hasKtvCustomConfig"))
+                def _clear_isolated_prplos(sim_name: str, sk: str, base_cfg: dict[str, Any]) -> dict[str, Any]:
+                    if sim_name in ("sim_ONT_be6500c", "sim_be6500c") and (
+                        base_cfg.get("topologyPeerCount", 0) > 0 or bool(base_cfg.get("internetUp"))
+                    ):
+                        cfg_iso = dict(base_cfg)
+                        cfg_iso["meshNodes"] = []
+                        cfg_iso["clients"] = []
+                        if sim_name == "sim_be6500c":
+                            cfg_iso["internetUp"] = False
+                        cfg_iso["_preserveSourceWebgui"] = True
+                        return write_node_backend_config(sim_name, sk, cfg_iso, mode="source")
+                    return base_cfg
+
+                if (prefer_backend_source and nid == source_node_id) or req_explicit or existing_b.get("webguiTouched") or is_ont65_preserve:
+                    base_iso = existing_b or read_node_backend_config(sim_id, skey, n.get("firmwareConfig"))
+                    cfg = _clear_isolated_prplos(sim_id, skey, base_iso)
                 elif sim_id == "sim_ax3000hv2" and not (n.get("firmwareConfig") or {}).get("hasKtvCustomConfig"):
                     cfg = existing_b or read_node_backend_config(sim_id, skey, n.get("firmwareConfig"))
+                elif sim_id == "sim_be6500c" and not (n.get("firmwareConfig") or {}):
+                    base_iso = existing_b or read_node_backend_config(sim_id, skey, n.get("firmwareConfig"))
+                    cfg = _clear_isolated_prplos(sim_id, skey, base_iso)
                 else:
                     fw = dict(n.get("firmwareConfig") or {})
+                    if not fw.get("meshRole") and (n.get("meshRole") or str(n.get("category") or "").lower() == "ap"):
+                        fw["meshRole"] = n.get("meshRole") or "Agent"
                     if n.get("ip") and not fw.get("lanIp"):
                         fw["lanIp"] = n["ip"]
                     cfg = write_node_backend_config(sim_id, skey, fw, mode="ap_mesh")
@@ -3258,6 +3877,18 @@ def sync_all_nodes_backend(
                     if isinstance(cn.get("firmwareConfig"), dict):
                         cn["firmwareConfig"]["meshRole"] = cn["meshRole"]
                         cn["firmwareConfig"]["meshEnabled"] = cb.get("meshEnabled", True)
+                except Exception:
+                    pass
+            elif csim == "sim_ax3000s_ap" and req_exp:
+                try:
+                    cskey = make_node_session_key(base_ktv_id, cid)
+                    cb = read_node_backend_config(csim, cskey)
+                    cn["meshRole"] = cb.get("meshRole") or "Agent"
+                    if isinstance(cn.get("firmwareConfig"), dict):
+                        cn["firmwareConfig"]["meshRole"] = cn["meshRole"]
+                        cn["firmwareConfig"]["meshEnabled"] = cb.get("meshEnabled", True)
+                        cn["firmwareConfig"]["meshExplicitAgent"] = bool(cb.get("meshExplicitAgent", False))
+                        cn["firmwareConfig"]["meshRoleRaw"] = str(cb.get("meshRoleRaw") or "")
                 except Exception:
                     pass
             elif csim == "sim_ax3000s" and req_exp:
@@ -3287,8 +3918,18 @@ def sync_all_nodes_backend(
         root_req_explicit = bool(root_node.get("requireExplicitMeshMode") or (root_node.get("firmwareConfig") or {}).get("requireExplicitMeshMode"))
         b_root_live = read_node_backend_config(root_sim, root_skey, root_node.get("firmwareConfig")) if root_sim in _ADAPTER_TABLE else {}
 
-        if (prefer_backend_source and root_id == source_node_id and root_sim in _ADAPTER_TABLE) or root_req_explicit or b_root_live.get("webguiTouched"):
-            root_cfg = b_root_live
+        is_ont65_root_preserve = (root_sim == "sim_ONT_be6500c" and not (root_node.get("firmwareConfig") or {}).get("hasKtvCustomConfig"))
+        is_sap_unlinked_preserve = (
+            root_sim == "sim_ax3000s_ap"
+            and str(root_node.get("category") or "").lower() == "ap"
+            and not (root_node.get("firmwareConfig") or {}).get("hasKtvCustomConfig")
+        )
+        if (prefer_backend_source and root_id == source_node_id and root_sim in _ADAPTER_TABLE) or root_req_explicit or b_root_live.get("webguiTouched") or is_ont65_root_preserve or is_sap_unlinked_preserve:
+            root_cfg = dict(b_root_live)
+            if root_sim == "sim_ONT_be6500c":
+                root_cfg["_preserveSourceWebgui"] = True
+            if is_sap_unlinked_preserve and str(b_root_live.get("meshRoleRaw") or "").strip().lower() == "auto":
+                root_cfg["_preserveMeshRoleExchange"] = True
         else:
             raw_root = dict(root_node.get("firmwareConfig") or {})
             if root_node.get("ip") and not raw_root.get("lanIp"):
@@ -3299,7 +3940,7 @@ def sync_all_nodes_backend(
                     raw_root["dhcpStart"] = "192.168.100.100"
                     raw_root["dhcpEnd"] = "192.168.100.250"
             raw_root.setdefault("meshRole", "Controller")
-            if root_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000gzv3") and "meshEnabled" not in raw_root:
+            if (root_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000gzv3", "sim_ONT_be6500c") or (root_sim == "sim_be12000" and (root_req_explicit or b_root_live.get("webguiTouched")))) and "meshEnabled" not in raw_root:
                 if "meshEnabled" in b_root_live and b_root_live["meshEnabled"] is not None:
                     raw_root["meshEnabled"] = b_root_live["meshEnabled"]
             root_cfg = normalize_cfg(raw_root)
@@ -3307,7 +3948,7 @@ def sync_all_nodes_backend(
         root_actual_role = str(root_cfg.get("meshRole") or "Controller")
         root_actual_mesh_enabled = True if root_cfg.get("meshEnabled") is None else bool(root_cfg.get("meshEnabled"))
         root_mesh_enabled = root_actual_mesh_enabled
-        if root_req_explicit and root_sim in ("sim_ax3000c", "sim_ax3000s") and root_actual_role.lower() != "controller":
+        if ((root_req_explicit and root_sim in ("sim_ax3000c", "sim_ax3000s")) or root_sim == "sim_ONT_be6500c") and root_actual_role.lower() != "controller":
             root_mesh_enabled = False
 
         # Build topology & client tables per component before writing stores
@@ -3387,15 +4028,27 @@ def sync_all_nodes_backend(
                     parent_port = str(ln.get("srcPort") or ln.get("fromPort") or "")
 
             hv2_cv2_pair = (root_sim == "sim_ax3000hv2" and child_sim == "sim_ax3000c" and child_cat == "ap")
+            hv2_sap_pair = (root_sim == "sim_ax3000hv2" and child_sim == "sim_ax3000s_ap" and child_cat == "ap")
             cv2_cv2_pair = (root_sim == "sim_ax3000c" and child_sim == "sim_ax3000c" and child_cat == "ap")
             gzv2_cv2_pair = (root_sim == "sim_ax3000gz_v2" and child_sim == "sim_ax3000c" and child_cat == "ap")
             s_cv2_pair = (root_sim == "sim_ax3000s" and child_sim == "sim_ax3000c" and child_cat == "ap")
             s_sap_pair = (root_sim == "sim_ax3000s" and child_sim == "sim_ax3000s_ap" and child_cat == "ap")
             gzv3_cv2_pair = (root_sim == "sim_ax3000gzv3" and child_sim == "sim_ax3000c" and child_cat == "ap")
             ax1800gz_cv2_pair = (root_sim == "sim_ax1800gz" and child_sim == "sim_ax3000c" and child_cat == "ap")
-            is_managed_mesh_pair = hv2_cv2_pair or cv2_cv2_pair or gzv2_cv2_pair or s_cv2_pair or s_sap_pair or gzv3_cv2_pair or ax1800gz_cv2_pair
+            be12k_be15k_pair = (
+                root_sim == "sim_be12000"
+                and child_sim == "sim_be15000"
+                and child_cat == "ap"
+                and (root_req_explicit or bool(b_root_live.get("webguiTouched")))
+            )
+            ont65_ap65_pair = (
+                root_sim == "sim_ONT_be6500c"
+                and child_sim == "sim_be6500c"
+                and child_cat == "ap"
+            )
+            is_managed_mesh_pair = hv2_cv2_pair or hv2_sap_pair or cv2_cv2_pair or gzv2_cv2_pair or s_cv2_pair or s_sap_pair or gzv3_cv2_pair or ax1800gz_cv2_pair or be12k_be15k_pair or ont65_ap65_pair
             hv2_wrong_wan_port = (
-                hv2_cv2_pair
+                (hv2_cv2_pair or hv2_sap_pair)
                 and not is_wifi_link
                 and "WAN" in child_port.upper()
             )
@@ -3430,16 +4083,32 @@ def sync_all_nodes_backend(
             s_mesh_off = (root_sim == "sim_ax3000s" and not root_mesh_enabled)
             gzv3_mesh_off = (root_sim == "sim_ax3000gzv3" and not root_mesh_enabled)
             ax1800gz_mesh_off = (root_sim == "sim_ax1800gz" and not root_mesh_enabled)
+            be12k_wrong_wan_port = (
+                be12k_be15k_pair
+                and not is_wifi_link
+                and ("WAN" in child_port.upper() or "WAN" in parent_port.upper())
+            )
+            be12k_mesh_off = (be12k_be15k_pair and not root_mesh_enabled)
+            ont65_wrong_wan_port = (
+                ont65_ap65_pair
+                and not is_wifi_link
+                and ("WAN" in child_port.upper() or "WAN" in parent_port.upper() or "PON" in parent_port.upper())
+            )
+            ont65_mesh_off = (ont65_ap65_pair and not root_mesh_enabled)
             child_mesh_off = False
-            if child_sim in ("sim_ax3000c", "sim_ax3000s_ap"):
+            child_req_exp = False
+            child_b_check: dict[str, Any] = {}
+            if child_sim in ("sim_ax3000c", "sim_ax3000s_ap", "sim_be6500c"):
                 child_req_exp = bool(child_node.get("requireExplicitMeshMode") or (child_node.get("firmwareConfig") or {}).get("requireExplicitMeshMode"))
                 child_b_check = read_node_backend_config(child_sim, make_node_session_key(base_ktv_id, nid))
                 if child_req_exp or child_b_check.get("webguiTouched"):
                     if not bool(child_b_check.get("meshEnabled", True)) or str(child_b_check.get("meshRole") or "Agent").lower() != "agent":
                         child_mesh_off = True
+                    elif child_sim == "sim_ax3000s_ap" and child_req_exp and not bool(child_b_check.get("meshExplicitAgent")):
+                        child_mesh_off = True
             child_is_router = False if is_managed_mesh_pair else is_router_mode_node(child_node)
 
-            if child_is_router or child_mesh_off or hv2_wrong_wan_port or cv2_wrong_wan_port or gzv2_wrong_wan_port or s_wrong_wan_port or gzv3_wrong_wan_port or ax1800gz_wrong_wan_port or hv2_mesh_off or cv2_mesh_off or gzv2_mesh_off or s_mesh_off or gzv3_mesh_off or ax1800gz_mesh_off:
+            if child_is_router or child_mesh_off or hv2_wrong_wan_port or cv2_wrong_wan_port or gzv2_wrong_wan_port or s_wrong_wan_port or gzv3_wrong_wan_port or ax1800gz_wrong_wan_port or be12k_wrong_wan_port or ont65_wrong_wan_port or hv2_mesh_off or cv2_mesh_off or gzv2_mesh_off or s_mesh_off or gzv3_mesh_off or ax1800gz_mesh_off or be12k_mesh_off or ont65_mesh_off:
                 # Router A -> Router B (Router mode): ONLY provision WAN! Preserve B's own LAN & SSID.
                 child_skey = make_node_session_key(base_ktv_id, nid) if child_sim in _ADAPTER_TABLE else ""
                 backend_own = read_node_backend_config(child_sim, child_skey) if child_sim in _ADAPTER_TABLE else {}
@@ -3479,6 +4148,9 @@ def sync_all_nodes_backend(
                         seed_cfg = copy.deepcopy(b_own)
                         seed_cfg["meshNodes"] = []
                         seed_cfg["clients"] = []
+                        if child_sim == "sim_ax3000s_ap" and child_req_exp and not bool(child_b_check.get("meshExplicitAgent")):
+                            seed_cfg["_preserveMeshRoleExchange"] = True
+                            seed_cfg["meshRoleRaw"] = "Auto"
                         write_node_backend_config(child_sim, child_skey, seed_cfg, mode="source")
                 else:
                     b_own = normalize_cfg(backend_own)
@@ -3518,9 +4190,14 @@ def sync_all_nodes_backend(
                 ip_slot = (199 + slot - 1) if (cv2_cv2_pair or hv2_cv2_pair or gzv2_cv2_pair or s_cv2_pair or s_sap_pair or gzv3_cv2_pair or ax1800gz_cv2_pair) else slot
                 mgmt_ip = _derive_subnet_ip(par_cfg["lanIp"], par_cfg["netmask"], ip_slot, str(child_node.get("ip") or ""))
                 b_cfg = copy.deepcopy(par_cfg)
+                b_cfg["untouchedViolations"] = []
+                b_cfg["webguiTouched"] = False
+                b_cfg["meshWebguiSaved"] = False
                 b_cfg["lanIp"] = mgmt_ip
                 b_cfg["gatewayIp"] = par_cfg["lanIp"]
                 b_cfg["meshRole"] = "Agent"
+                if ont65_ap65_pair:
+                    b_cfg["dhcpEnable"] = False
                 if is_managed_mesh_pair or child_cat == "ap":
                     b_cfg["opMode"] = "ap"
                 else:
@@ -3532,13 +4209,13 @@ def sync_all_nodes_backend(
                 slaves_list.append({
                     "nodeId": nid,
                     "name": child_node.get("name") or nid,
-                    "model": "AX3000CV2" if child_sim == "sim_ax3000c" else ("AP AX3000S" if child_sim == "sim_ax3000s_ap" else (child_node.get("model") or child_sim or "AP")),
+                    "model": "AX3000CV2" if child_sim == "sim_ax3000c" else ("AP AX3000S" if child_sim == "sim_ax3000s_ap" else ("BE15000Z" if child_sim == "sim_be15000" else ("AP BE6500C" if child_sim == "sim_be6500c" else (child_node.get("model") or child_sim or "AP")))),
                     "mac": child_node.get("mac") or f"5C:1A:6F:C3:A2:{0x60 + slot:02X}",
                     "ip": mgmt_ip,
                     "lanIp": mgmt_ip,
                     "role": "Agent",
                     "backhaul": backhaul,
-                    "speed_mbps": int(ln.get("speedMbps") or (1000 if (cv2_cv2_pair or gzv2_cv2_pair or hv2_cv2_pair or s_cv2_pair or s_sap_pair or gzv3_cv2_pair or ax1800gz_cv2_pair) and not is_wifi_link else (2500 if not is_wifi_link else 2400))),
+                    "speed_mbps": int(ln.get("speedMbps") or ln.get("speed") or (1000 if (cv2_cv2_pair or gzv2_cv2_pair or hv2_cv2_pair or s_cv2_pair or s_sap_pair or gzv3_cv2_pair or ax1800gz_cv2_pair or be12k_be15k_pair or ont65_ap65_pair) and not is_wifi_link else (2500 if not is_wifi_link else 2400))),
                     "rssi": -28 if is_wifi_link else 0,
                     "upstream_port": parent_port or str(ln.get("fromPort") or ""),
                     "local_port": child_port or str(ln.get("toPort") or ""),
@@ -3549,14 +4226,14 @@ def sync_all_nodes_backend(
                 sync_modes[nid] = "ap_mesh"
 
         # Inject complete component meshNodes & clients into root + all ap_mesh nodes and persist to backends
-        root_mac_default = "94:F7:17:24:0A:90" if root_sim == "sim_ax3000c" else ("84:3c:99:29:0e:a5" if root_sim == "sim_ax3000gz_v2" else ("D4:61:95:A4:B3:1F" if root_sim == "sim_ax3000gzv3" else ("94:87:E0:66:00:18" if root_sim == "sim_ax1800gz" else ("AC:9E:17:10:20:30" if root_sim == "sim_ax3000s" else "20:be:b4:0b:16:91"))))
-        root_host_default = "AP-AX3000CV2-0A91" if root_sim == "sim_ax3000c" else ("ZTE:F6201B" if root_sim in ("sim_ax3000gz_v2", "sim_ax3000gzv3") else ("ONT_AX1800GZ" if root_sim == "sim_ax1800gz" else ("AX3000S" if root_sim == "sim_ax3000s" else "AX3000HV2-1691")))
+        root_mac_default = "94:F7:17:24:0A:90" if root_sim == "sim_ax3000c" else ("84:3c:99:29:0e:a5" if root_sim == "sim_ax3000gz_v2" else ("D4:61:95:A4:B3:1F" if root_sim == "sim_ax3000gzv3" else ("94:87:E0:AA:BB:01" if root_sim == "sim_be12000" else ("94:87:E0:66:00:18" if root_sim == "sim_ax1800gz" else ("AC:9E:17:10:20:30" if root_sim == "sim_ax3000s" else ("94:F7:17:A9:C1:50" if root_sim == "sim_ONT_be6500c" else "20:be:b4:0b:16:91"))))))
+        root_host_default = "AP-AX3000CV2-0A91" if root_sim == "sim_ax3000c" else ("ZTE:F6201B" if root_sim in ("sim_ax3000gz_v2", "sim_ax3000gzv3") else ("ZTE:F8728D" if root_sim == "sim_be12000" else ("ONT_AX1800GZ" if root_sim == "sim_ax1800gz" else ("AX3000S" if root_sim == "sim_ax3000s" else ("ONT-BE6500C-C150" if root_sim == "sim_ONT_be6500c" else "AX3000HV2-1691")))))
         comp_root_mac = str(root_node.get("mac") or root_mac_default)
         comp_root_host = str(root_node.get("name") or root_host_default)
         comp_root_ip = str(effective_cfg[root_id].get("lanIp") or "192.168.100.1")
         comp_root_model = (
             "ONT-AX3000HV2" if root_sim == "sim_ax3000hv2"
-            else ("AP-AX3000CV2" if root_sim == "sim_ax3000c" else str(root_node.get("model") or root_host_default))
+            else ("AP-AX3000CV2" if root_sim == "sim_ax3000c" else ("ONT BE12000Z" if root_sim == "sim_be12000" else ("ONT BE6500C" if root_sim == "sim_ONT_be6500c" else str(root_node.get("model") or root_host_default))))
         )
 
         for nid in bfs_order:
@@ -3577,18 +4254,21 @@ def sync_all_nodes_backend(
                 cfg_out["rootHostname"] = comp_root_host
                 cfg_out["rootLanIp"] = comp_root_ip
                 cfg_out["rootModel"] = comp_root_model
+                cfg_out["internetUp"] = bool(root_cfg.get("internetUp", False))
                 if nid == root_id:
                     cfg_out["requireExplicitMeshMode"] = root_req_explicit
                     cfg_out["meshWebguiSaved"] = bool(root_cfg.get("meshWebguiSaved", False))
-                    if root_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000s", "sim_ax3000gzv3"):
+                    if root_cfg.get("_preserveSourceWebgui"):
+                        cfg_out["_preserveSourceWebgui"] = True
+                    if root_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000s", "sim_ax3000gzv3", "sim_ONT_be6500c") or (root_sim == "sim_be12000" and (root_req_explicit or root_cfg.get("webguiTouched"))):
                         cfg_out["meshEnabled"] = root_actual_mesh_enabled
-                    if root_req_explicit and root_sim in ("sim_ax3000c", "sim_ax3000s") and root_actual_role.lower() != "controller":
+                    if ((root_req_explicit and root_sim in ("sim_ax3000c", "sim_ax3000s")) or root_sim in ("sim_ONT_be6500c", "sim_ax3000s_ap")) and root_actual_role.lower() != "controller":
                         cfg_out["meshRole"] = root_actual_role
                     else:
                         cfg_out["meshRole"] = "Controller"
                     sync_modes[nid] = "source"
                     write_mode = "source"
-                elif root_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000s", "sim_ax3000gzv3"):
+                elif root_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000s", "sim_ax3000gzv3", "sim_ONT_be6500c") or (root_sim == "sim_be12000" and (root_req_explicit or root_cfg.get("webguiTouched"))):
                     cfg_out["meshEnabled"] = root_mesh_enabled
                     write_mode = "ap_mesh"
                 else:
@@ -3711,11 +4391,12 @@ def reset_workspace(base_ktv_id: str, extra_nodes: list[dict[str, Any]] | None =
     # Also reset any cached _NODE_META entries and common node-1..node-6 stores belonging to this KTV
     prefix = f"{safe_ktv}__mn_"
     with _ADAPTER_LOCK:
+        _LAST_SYNC_SEQ.pop(safe_ktv, None)
         for sim_id, skey in list(_NODE_META.keys()):
             if skey == safe_ktv or skey.startswith(prefix):
                 targets.append((sim_id, skey))
 
-    for def_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000gz_v2", "sim_ax3000gzv3", "sim_ax1800gz", "sim_ax3000s", "sim_be12000", "sim_be15000"):
+    for def_sim in ("sim_ax3000hv2", "sim_ax3000c", "sim_ax3000gz_v2", "sim_ax3000gzv3", "sim_ax1800gz", "sim_ax3000s", "sim_be12000", "sim_be15000", "sim_ONT_be6500c", "sim_be6500c"):
         for idx in range(1, 7):
             targets.append((def_sim, make_node_session_key(safe_ktv, f"node-{idx}")))
 

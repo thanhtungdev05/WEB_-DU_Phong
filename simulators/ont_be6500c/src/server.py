@@ -28,7 +28,7 @@ import json
 import os
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 try:
     from . import config_store
@@ -155,6 +155,9 @@ class H(SimpleHTTPRequestHandler):
         return None
 
     def _client_id(self):
+        scoped = (getattr(self, "_ktv_id", None) or "").strip()
+        if scoped:
+            return scoped
         hdr = (self.headers.get("X-KTV-Session-ID", "") or "").strip()
         if hdr:
             return hdr
@@ -166,10 +169,13 @@ class H(SimpleHTTPRequestHandler):
             except Exception:
                 pass
         cookie_raw = self.headers.get("Cookie", "")
-        for part in cookie_raw.split(";"):
-            part = part.strip()
-            if part.startswith("ftc_session=") or part.startswith("PHPSESSID=") or part.startswith("ktv_client_id=") or part.startswith("be6500c_sid="):
-                return part.split("=", 1)[1]
+        cookie_pairs = [p.strip() for p in cookie_raw.split(";") if "=" in p]
+        for prefix in ("ktv_client_id=", "be6500c_sid=", "ftc_session=", "PHPSESSID="):
+            for part in cookie_pairs:
+                if part.startswith(prefix):
+                    val = part.split("=", 1)[1].strip()
+                    if val:
+                        return val
         ref = self.headers.get("Referer", "")
         if ref and "_ktv=" in ref:
             try:

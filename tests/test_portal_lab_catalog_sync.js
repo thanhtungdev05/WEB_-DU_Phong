@@ -137,7 +137,8 @@ const migrations = [
   '064_activate_vigor2927_bai8_catalog.sql',
   '065_update_mikrotik_hexs_labs.sql',
   '067_activate_ax3000s_ap_catalog.sql',
-  '072_activate_ax3000gzv3_catalog.sql'
+  '072_activate_ax3000gzv3_catalog.sql',
+  '074_activate_be12000_mesh_lab.sql'
 ].map((file) => fs.readFileSync(path.join(root, 'api/migrations', file), 'utf8')).join('\n');
 for (const device of context.DEVICES.filter((item) => Object.hasOwn(expected, item.id))) {
   const lessons = device.categories.flatMap((category) => category.lessons || []);
@@ -212,7 +213,7 @@ const expectedLessonCounts = {
   ac1000HI: 6,
   ac1000z: 6,
   ax1800gz: 6,
-  be12000: 6,
+  be12000: 7,
   be15000: 1,
   vigor2927: 8,
   be6500c: 5,

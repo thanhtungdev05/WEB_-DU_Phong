@@ -64,7 +64,7 @@
 <body>
     <div class="login-container">
         <h2>Gateway Login</h2>
-        <form action="home__overview.html" method="GET">
+        <form action="home__overview.html" method="GET" onsubmit="return window._ftcBe65kLoginSubmit && window._ftcBe65kLoginSubmit(event)">
             <div class="form-group">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" class="login" placeholder="admin">
@@ -73,8 +73,26 @@
                 <label for="password">Password</label>
                 <input type="password" id="password" name="password" class="login" placeholder="admin">
             </div>
-            <button type="button" class="btn-login login" onclick="this.form.submit()">Login</button>
+            <button type="button" class="btn-login login" onclick="window._ftcBe65kLoginSubmit ? window._ftcBe65kLoginSubmit() : this.form.submit()">Login</button>
         </form>
     </div>
+<script>
+window._ftcBe65kLoginSubmit = function (ev) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  try {
+    var sp = new URLSearchParams(location.search);
+    var np = new URLSearchParams();
+    var k = sp.get('_ktv');
+    if (k) np.set('_ktv', k);
+    var d = sp.get('dt');
+    if (d === '0' || d === '1') np.set('dt', d);
+    var qs = np.toString();
+    location.href = 'home__overview.html' + (qs ? ('?' + qs) : '');
+  } catch (_) {
+    location.href = 'home__overview.html';
+  }
+  return false;
+};
+</script>
 </body>
 </html>

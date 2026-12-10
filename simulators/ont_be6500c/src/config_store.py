@@ -301,6 +301,19 @@ def _dong_bo_noi_bo(d):
         if isinstance(b, dict) and b.get("usage") == "Guest":
             b["enabled"] = nen_bat
 
+    wan_obj = next((b for b in ifaces if isinstance(b, dict) and str(b.get("id") or "").lower() == "wan"), None)
+    if wan_obj is not None and isinstance(d.get("internetConnection"), dict):
+        w4 = wan_obj.get("ipv4Settings") or {}
+        ppp = w4.get("pppoe") or {}
+        proto = str(w4.get("protocol") or "").lower()
+        wan_up = bool(wan_obj.get("enabled", True)) and (
+            (proto == "pppoe" and bool(str(ppp.get("username") or "").strip()) and bool(str(ppp.get("password") or "").strip()))
+            or (proto == "static" and bool(str(w4.get("ipAddress") or "").strip()))
+            or (proto == "dhcp")
+        )
+        d["internetConnection"]["status"] = "Up" if wan_up else "Down"
+
+
 
 def ghi(resource, du_lieu_moi):
     """PATCH. Tra True neu ghi duoc, None neu resource khong co trong kho.

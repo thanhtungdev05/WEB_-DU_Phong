@@ -5418,7 +5418,12 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
             dashboardReportCache.clear();
             dashboardReportsByView.overview = null;
             dashboardReportsByView.analytics = null;
-            state.assignmentsLoaded = false;
+            // Views that reload assignments right after this keep the previous
+            // data on screen; clearing the flag would blank the class matrix
+            // (and leave it empty permanently if the reload fails).
+            if (!['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
+                state.assignmentsLoaded = false;
+            }
         }
         if (version !== '' && version !== lastDashboardVersion) {
             technicianFilterCatalog = [];
@@ -5435,10 +5440,23 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         state.dashboardReportStatus = data.reportStatus || (data.report ? 'ready' : 'unavailable');
         const signature = buildDashboardSignature(data.raw);
         if (!force && signature === lastDashboardSignature) {
+            // Version endpoint was unavailable or unchanged-signature: a manual
+            // refresh must still reload the active view instead of reporting
+            // "latest" without refetching its data.
+            const activeViewRefresh = announce
+                ? await refreshActiveDashboardView()
+                : { attempted: false, succeeded: true };
             state.lastSuccessfulRefreshAt = new Date();
-            setDashboardSyncState('ready');
+            setDashboardSyncState(activeViewRefresh.succeeded ? 'ready' : 'stale');
             if (previousReportStatus !== state.dashboardReportStatus) renderAll();
-            if (announce) showToast('Dữ liệu dashboard đã là phiên bản mới nhất.', 'success');
+            if (announce) {
+                showToast(
+                    activeViewRefresh.succeeded
+                        ? (activeViewRefresh.attempted ? 'Đã làm mới dữ liệu của mục đang xem.' : 'Dữ liệu dashboard đã là phiên bản mới nhất.')
+                        : 'Một phần dữ liệu chưa thể làm mới. Dashboard vẫn giữ bản gần nhất.',
+                    activeViewRefresh.succeeded ? 'success' : 'error'
+                );
+            }
             return false;
         }
         lastDashboardSignature = signature;
@@ -5447,8 +5465,14 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         if (activeDashboardView === 'technicians') {
             await reloadTechnicianSummaries();
         }
+        let assignmentsRefreshed = true;
         if (['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
-            await ensureTrainingAssignmentsLoaded({ force: true });
+            try {
+                await ensureTrainingAssignmentsLoaded({ force: true });
+            } catch (error) {
+                assignmentsRefreshed = false;
+                console.warn('Không làm mới được dữ liệu phân lớp; giữ bản gần nhất.', error);
+            }
         }
         const allKtvs = getLearnerFilterIdentities();
         const allDevices = getCanonicalDeviceList();
@@ -5461,18 +5485,19 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         const reportDetailsReady = activeDashboardView === 'overview'
             ? await reloadDashboardReportDetails(dashboardReportRequestSequence, 'overview')
             : true;
+        const allReady = reportDetailsReady && assignmentsRefreshed;
         state.lastSuccessfulRefreshAt = new Date();
         if (!reportDetailsReady) state.dashboardReportStatus = 'stale';
-        setDashboardSyncState(reportDetailsReady ? 'ready' : 'stale');
+        setDashboardSyncState(allReady ? 'ready' : 'stale');
         if (announce) {
             showToast(
-                reportDetailsReady
+                allReady
                     ? 'Dashboard đã được cập nhật với dữ liệu mới nhất.'
-                    : 'Dữ liệu chính đã cập nhật, nhưng một phần báo cáo chưa tải xong.',
-                reportDetailsReady ? 'success' : 'error'
+                    : 'Dữ liệu chính đã cập nhật, nhưng một phần dữ liệu chưa tải xong.',
+                allReady ? 'success' : 'error'
             );
         }
-        return reportDetailsReady;
+        return allReady;
     } catch (error) {
         console.warn('Đồng bộ dashboard thất bại; giữ dữ liệu gần nhất.', error);
         setDashboardSyncState(navigator.onLine ? 'stale' : 'offline', state.lastSuccessfulRefreshAt

@@ -1744,6 +1744,54 @@
          touchEvents.initTouchEvents();
          var t = null;
          var isScrolling = false;
+         var holdDistance = 0;
+         var handledInTouchEnd = false;
+         var handledResetTimer = null;
+         function applyMenu3Scroll(delta) {
+            var scrollTarget = $("#class3MenuMainContent");
+            var nowPosition = scrollTarget.scrollLeft() || 0;
+            var tabWidth = parseInt($("#_totalTabWidth").val(), 10) || 0;
+            var firstLi = $("#class3MenuMainContent ul li:first")[0];
+            var lastLiEl = $("#class3MenuMainContent ul li:last")[0];
+            if (firstLi && lastLiEl && firstLi.getBoundingClientRect) {
+               var domTotal = Math.ceil(lastLiEl.getBoundingClientRect().right - firstLi.getBoundingClientRect().left) + 2;
+               if (domTotal > tabWidth) {
+                  tabWidth = domTotal;
+                  $("#_totalTabWidth").val(tabWidth);
+               }
+            }
+            var scrollTotalLen = Math.max(0, tabWidth - scrollTarget.width());
+            var nextPos = Math.max(0, Math.min(scrollTotalLen, nowPosition + delta));
+            scrollTarget.scrollLeft(nextPos);
+            var afterPosition = scrollTarget.scrollLeft();
+            $("#_Menu3Location").text(afterPosition);
+            StatusOfLRBtnOf3MenuHandle(afterPosition);
+            return afterPosition;
+         }
+         function markTouchEndHandled() {
+            handledInTouchEnd = true;
+            if (handledResetTimer) clearTimeout(handledResetTimer);
+            handledResetTimer = setTimeout(function () {
+               handledInTouchEnd = false;
+               handledResetTimer = null;
+            }, 60);
+         }
+         function stopMenu3HoldScroll(triggerQuickStep, dirStep) {
+            if (isScrolling) {
+               isScrolling = false;
+               if (t) {
+                  cancelAnimationFrame(t);
+                  t = null;
+               }
+            }
+            if (triggerQuickStep && dirStep) {
+               if (holdDistance < 40) {
+                  applyMenu3Scroll(dirStep > 0 ? 280 : -280);
+               }
+               markTouchEndHandled();
+            }
+            holdDistance = 0;
+         }
          scrollBtn.unbind(touchEvents.touchstart);
          scrollBtn.bind(touchEvents.touchstart, function (e) {
             if (!$(this).hasClass("EnableScrollBtn")) {
@@ -1758,39 +1806,40 @@
                step = -step;
             }
             isScrolling = true;
+            holdDistance = 0;
             function smoothScroll() {
-               var scrollTarget = $("#class3MenuMainContent");
-               var nowPosition = scrollTarget.scrollLeft();
-               var tabWidth = $("#_totalTabWidth").val();
-               var scrollTotalLen = tabWidth - scrollTarget.width();
-               if (nowPosition + step < 0) {
-                  scrollTarget.scrollLeft(0);
-               } else if (nowPosition + step > scrollTotalLen) {
-                  scrollTarget.scrollLeft(scrollTotalLen);
-               } else {
-                  scrollTarget.scrollLeft(nowPosition + step);
-               }
-               var afterPosition = scrollTarget.scrollLeft();
-               StatusOfLRBtnOf3MenuHandle(afterPosition);
+               holdDistance += Math.abs(step);
+               applyMenu3Scroll(step);
                if (isScrolling) {
                   t = requestAnimationFrame(smoothScroll);
                }
             }
             t = requestAnimationFrame(smoothScroll);
+            $(document).one(touchEvents.touchend + ".menu3Scroll", function () {
+               stopMenu3HoldScroll(true, step);
+            });
             e.stopPropagation();
             e.preventDefault();
          });
          scrollBtn.unbind(touchEvents.touchend);
          scrollBtn.bind(touchEvents.touchend, function (e) {
-            if (isScrolling) {
-               isScrolling = false;
-               if (t) {
-                  cancelAnimationFrame(t);
-                  t = null;
-               }
-            }
+            var step = $(this).attr("id") === "scrollLeftBtn" ? -10 : 10;
+            $(document).off(touchEvents.touchend + ".menu3Scroll");
+            stopMenu3HoldScroll(true, step);
             e.stopPropagation();
             e.preventDefault();
+         });
+         scrollBtn.unbind("click.menu3Scroll").bind("click.menu3Scroll", function (e) {
+            if (!$(this).hasClass("EnableScrollBtn")) {
+               return;
+            }
+            if (handledInTouchEnd) {
+               handledInTouchEnd = false;
+               return;
+            }
+            var delta = $(this).attr("id") === "scrollLeftBtn" ? -280 : 280;
+            applyMenu3Scroll(delta);
+            e.stopPropagation();
          });
       }
       function Class2MenuShow(selectPageID, selectSupId, selectMidId) {

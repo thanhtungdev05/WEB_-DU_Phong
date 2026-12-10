@@ -14,7 +14,17 @@
         window._isEmbeddedPortalLesson = (sp.get('embed') === '1' || Boolean(sp.get('lab')));
         window._embeddedPortalLabId = (sp.get('lab') || '').trim();
         window._embeddedPortalDeviceId = (sp.get('device') || '').trim();
-        window._embeddedPortalScenario = (sp.get('scenario') || (window._embeddedPortalLabId === 'LAB_AX3000CV2_07' ? 'p3_mesh_ax3000cv2' : '')).trim();
+        const labScenarioFallbackMap = {
+          LAB_AX3000CV2_07: 'p3_mesh_ax3000cv2',
+          LAB_AX3000HV2_07: 'p3_mesh_ax3000hv2',
+          LAB_AX3000HV2_08: 'p3_mesh_ax3000hv2_ap',
+          LAB_AX3000S_07: 'p3_mesh_ax3000s_ap',
+          LAB_AX3000S_08: 'p3_mesh_ax3000s_ap',
+          LAB_AX3000GZV3_07: 'p3_mesh_ax3000gzv3',
+          LAB_BE12000_07: 'p3_mesh_zte',
+          LAB_ONT_BE6500C_07: 'p3_mesh_ont_be6500c'
+        };
+        window._embeddedPortalScenario = (sp.get('scenario') || labScenarioFallbackMap[window._embeddedPortalLabId] || '').trim();
         if (window._isEmbeddedPortalLesson) {
           document.body.classList.add('portal-lesson-embed');
           const topbar = document.querySelector('.lab-topbar');
@@ -175,10 +185,12 @@
         p3_mesh_ax3000gzv2: 1,
         p3_mesh_ax3000gzv3: 1,
         p3_mesh_ax3000hv2: 1,
+        p3_mesh_ax3000hv2_ap: 1,
         p3_mesh_ax1800gz: 1,
         p3_mesh_ax3000s: 1,
         p3_mesh_ax3000s_ap: 1,
         p3_mesh_zte: 1,
+        p3_mesh_ont_be6500c: 1,
         p3_dhcp: 1,
         p3_bridge: 1,
         p3_static: 1
@@ -738,7 +750,7 @@
           });
         } catch (_) {}
         loadPresetTopology('p3_mesh');
-        _workspaceReady = true;
+        _workspaceReady = true; window._meshLabReady = true;
         if (typeof syncTopologyNodesToBackend === 'function') {
           await syncTopologyNodesToBackend(null, false);
         }
@@ -770,7 +782,7 @@
         window.__lastGrading4Step = null;
         window.__grading4StepDirty = true;
         loadPresetTopology(targetInitialScenario);
-        _workspaceReady = true;
+        _workspaceReady = true; window._meshLabReady = true;
         if (typeof syncTopologyNodesToBackend === 'function') {
           await syncTopologyNodesToBackend(null, false);
         }
@@ -780,13 +792,13 @@
       }
       const savedWs = await tryLoadSavedWorkspace();
       if (savedWs && await restoreWorkspaceFromBackend(savedWs)) {
-        _workspaceReady = true;
+        _workspaceReady = true; window._meshLabReady = true;
         if (typeof syncTopologyNodesToBackend === 'function') {
           await syncTopologyNodesToBackend(null, false);
         }
       } else {
         loadPresetTopology(targetInitialScenario);
-        _workspaceReady = true;
+        _workspaceReady = true; window._meshLabReady = true;
         if (typeof syncTopologyNodesToBackend === 'function') {
           await syncTopologyNodesToBackend(null, false);
         }
@@ -860,44 +872,86 @@
       const sp = new URLSearchParams(window.location.search || '');
       const labId = (window._embeddedPortalLabId || sp.get('lab') || '').trim();
       const devId = (window._embeddedPortalDeviceId || sp.get('device') || '').trim();
-      const isSap = (labId === 'LAB_AX3000S_08' || (typeof getCurrentScenarioKey === 'function' && getCurrentScenarioKey() === 'p3_mesh_ax3000s_ap'));
-      const isS = (!isSap && (labId === 'LAB_AX3000S_07' || devId === 'ax3000s'));
-      const isGzv3 = (labId === 'LAB_AX3000GZV3_07' || devId === 'ax3000gzv3');
-      const isHv2 = (labId === 'LAB_AX3000HV2_07' || devId === 'ax3000hv2');
-      const isCv2 = (labId === 'LAB_AX3000CV2_07' || devId === 'ax3000c');
+      const isOntBe6500c = (labId === 'LAB_ONT_BE6500C_07' || devId.toLowerCase() === 'ont_be6500c' || (typeof getCurrentScenarioKey === 'function' && getCurrentScenarioKey() === 'p3_mesh_ont_be6500c'));
+      const isBe12k = (!isOntBe6500c && (labId === 'LAB_BE12000_07' || devId === 'be12000' || (typeof getCurrentScenarioKey === 'function' && getCurrentScenarioKey() === 'p3_mesh_zte')));
+      const isHv2Sap = (!isOntBe6500c && !isBe12k && (labId === 'LAB_AX3000HV2_08' || (typeof getCurrentScenarioKey === 'function' && getCurrentScenarioKey() === 'p3_mesh_ax3000hv2_ap')));
+      const isSap = (!isOntBe6500c && !isBe12k && !isHv2Sap && (labId === 'LAB_AX3000S_07' || labId === 'LAB_AX3000S_08' || devId === 'ax3000s' || (typeof getCurrentScenarioKey === 'function' && getCurrentScenarioKey() === 'p3_mesh_ax3000s_ap')));
+      const isS = (!isOntBe6500c && !isBe12k && !isHv2Sap && !isSap && (labId === 'LAB_AX3000S_07' || devId === 'ax3000s'));
+      const isGzv3 = (!isOntBe6500c && !isBe12k && !isHv2Sap && (labId === 'LAB_AX3000GZV3_07' || devId === 'ax3000gzv3'));
+      const isHv2 = (!isOntBe6500c && !isBe12k && !isHv2Sap && (labId === 'LAB_AX3000HV2_07' || devId === 'ax3000hv2'));
+      const isCv2 = (!isOntBe6500c && !isBe12k && !isHv2Sap && (labId === 'LAB_AX3000CV2_07' || devId === 'ax3000c'));
 
       if (titleEl) {
-        titleEl.textContent = isSap
-          ? 'Bài 8: ONT AX3000S ↔ AP AX3000S'
-          : (isS
-            ? 'Bài 7: ONT AX3000S ↔ AX3000CV2'
-            : (isGzv3
-              ? 'Bài 7: ONT AX3000GZV3 ↔ AX3000CV2'
-              : (isHv2
-                ? 'Bài 7: ONT AX3000HV2 ↔ AX3000CV2'
-                : (isCv2 ? 'Bài 7: AX3000CV2 ↔ AX3000CV2' : 'Thông Số Cấu Hình Mesh'))));
+        titleEl.textContent = isOntBe6500c
+          ? 'Bài 7: ONT BE6500C ↔ AP BE6500C'
+          : (isBe12k
+            ? 'Bài 7: ONT BE12000Z ↔ AP BE15000Z'
+            : (isHv2Sap
+              ? 'Bài 8: ONT AX3000HV2 ↔ AP AX3000S'
+              : (isSap
+                ? 'Bài 7: ONT AX3000S ↔ AP AX3000S'
+                : (isS
+                  ? 'Bài 7: ONT AX3000S ↔ AX3000CV2'
+                  : (isGzv3
+                    ? 'Bài 7: ONT AX3000GZV3 ↔ AX3000CV2'
+                    : (isHv2
+                      ? 'Bài 7: ONT AX3000HV2 ↔ AX3000CV2'
+                      : (isCv2 ? 'Bài 7: AX3000CV2 ↔ AX3000CV2' : 'Thông Số Cấu Hình Mesh')))))));
       }
 
-      const dev1Name = (isSap || isS)
-        ? 'ONT AX3000S (Chính)'
-        : (isGzv3 ? 'ONT AX3000GZV3 (Chính)' : (isHv2 ? 'ONT AX3000HV2 (Chính)' : 'AX3000CV2 thứ 1 (Chính)'));
-      const dev1RoleText = (isSap || isS)
-        ? 'WLAN >> Mesh ➔ Enable: On, Role: Controller'
-        : (isGzv3
-          ? 'Mesh Wi-Fi ➔ Enable: On (Controller)'
-          : (isHv2 ? 'Mesh Setting ➔ Bật Mesh (Mesh Controller)' : 'EasyMesh: Bật • MeshRole = Controller'));
-      const dev2Name = isSap
-        ? 'AP AX3000S (Phụ)'
-        : ((isS || isGzv3 || isHv2) ? 'AP AX3000CV2 (Phụ)' : 'AX3000CV2 thứ 2 (Phụ)');
-      const pppoePassVal = isGzv3 ? 'fpt12345' : 'd123456';
-      const wifiSepText = isCv2 ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Tách tần số:</span> <span class="mesh-spec-val" style="color:#f59e0b;">Tắt "Use separate SSID"</span></div>' : '';
-      const diagramSrc = isSap
-        ? 'assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83'
-        : (isS
-          ? 'assets/mesh_ax3000s_cv2_diagram.jpg?v=fa0a65926d5ca0a5'
-          : (isGzv3
-            ? 'assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf'
-            : (isHv2 ? 'assets/mesh_ax3000hv2_cv2_diagram.jpg?v=1' : 'assets/mesh_ax3000cv2_pair_diagram.jpg?v=1')));
+      const dev1Name = isOntBe6500c
+        ? 'ONT BE6500C (Chính)'
+        : (isBe12k
+          ? 'ONT BE12000Z (Chính)'
+          : ((isSap || isS)
+            ? 'ONT AX3000S (Chính)'
+            : (isGzv3 ? 'ONT AX3000GZV3 (Chính)' : ((isHv2 || isHv2Sap) ? 'ONT AX3000HV2 (Chính)' : 'AX3000CV2 thứ 1 (Chính)'))));
+      const dev1RoleText = isOntBe6500c
+        ? 'Mặc định Mesh Controller (EasyMesh: Bật)'
+        : ((isBe12k || isGzv3)
+          ? 'Local Network > WLAN > Mesh Wi-Fi ➔ Enable: On (Controller)'
+          : ((isSap || isS)
+            ? 'WLAN >> Mesh ➔ Enable: On, Role: Controller'
+            : ((isHv2 || isHv2Sap) ? 'Mesh Setting ➔ Bật Mesh (Mesh Controller)' : 'EasyMesh: Bật • MeshRole = Controller')));
+      const dev2Name = isOntBe6500c
+        ? 'AP BE6500C (Phụ)'
+        : (isBe12k
+          ? 'AP BE15000Z (Phụ)'
+          : ((isSap || isHv2Sap) ? 'AP AX3000S (Phụ)' : ((isS || isGzv3 || isHv2) ? 'AP AX3000CV2 (Phụ)' : 'AX3000CV2 thứ 2 (Phụ)')));
+      const dev2RoleText = isHv2Sap
+        ? 'WLAN > Mesh Wi-Fi ➔ Chỉnh tay Role: Agent (Save & Apply)'
+        : ((isOntBe6500c || isBe12k)
+          ? 'Mặc định Mesh Agent (tự đồng bộ khi cắm LAN ➔ LAN)'
+          : 'Mặc định (EasyMesh: Bật, Role: Agent)');
+      const wanConnRow = isOntBe6500c
+        ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Basics IP Mode:</span> <span class="mesh-spec-val active-tag">IPv4 &amp; IPv6 (PPPoE)</span></div>'
+        : (isBe12k
+          ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Connection Name:</span> <span class="mesh-spec-val copyable" onclick="copySpecText(\'FPT\')" title="Click sao chép">FPT 📋</span></div>'
+          : '');
+      const pppoeUserVal = (isHv2 || isHv2Sap) ? 'sgfdl-210208-218' : ((isOntBe6500c || isBe12k) ? 'hnfdl-123456-789' : 'sgfdl-123456-789');
+      const pppoePassVal = (isGzv3 || isHv2 || isHv2Sap) ? 'fpt12345' : 'd123456';
+      const wifiPassVal = isBe12k ? '19006600' : 'fpt12345';
+      const wifiSepText = isOntBe6500c
+        ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Tách tần số:</span> <span class="mesh-spec-val" style="color:#f59e0b;">Tắt "Use separate network"</span></div>'
+        : (isCv2 ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Tách tần số:</span> <span class="mesh-spec-val" style="color:#f59e0b;">Tắt "Use separate SSID"</span></div>' : '');
+      const diagramSrc = isOntBe6500c
+        ? 'assets/mesh_ont_be6500c_ap_be6500c_diagram.jpg?v=1'
+        : (isBe12k
+          ? 'assets/mesh_be12000_be15000_diagram.jpg?v=1'
+          : (isHv2Sap
+            ? 'assets/mesh_ax3000hv2_ap_ax3000s_diagram.jpg?v=1'
+            : (isSap
+              ? 'assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83'
+              : (isS
+                ? 'assets/mesh_ax3000s_cv2_diagram.jpg?v=fa0a65926d5ca0a5'
+                : (isGzv3
+                  ? 'assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf'
+                  : (isHv2 ? 'assets/mesh_ax3000hv2_cv2_diagram.jpg?v=1' : 'assets/mesh_ax3000cv2_pair_diagram.jpg?v=1'))))));
+      const wiringPortsText = isOntBe6500c
+        ? 'LAN 1/2/3 (ONT BE6500C) ➔ LAN 1 (AP BE6500C)'
+        : (isBe12k
+          ? 'LAN 1 (BE12000Z) ➔ LAN (BE15000Z)'
+          : (isHv2Sap ? 'LAN 1 (ONT AX3000HV2) ➔ LAN 1 (AP AX3000S)' : 'LAN 1 (Chính) ➔ LAN 1 (Phụ)'));
 
       body.innerHTML = `
         <div style="text-align:center;margin-bottom:4px;background:#0b1120;border-radius:6px;padding:4px;border:1px solid #334155;">
@@ -912,9 +966,10 @@
             <span class="mesh-spec-key">Chế độ Mesh:</span>
             <span class="mesh-spec-val active-tag">${dev1RoleText}</span>
           </div>
+          ${wanConnRow}
           <div class="mesh-spec-row">
             <span class="mesh-spec-key">PPPoE User:</span>
-            <span class="mesh-spec-val copyable" onclick="copySpecText('sgfdl-123456-789')" title="Click sao chép">sgfdl-123456-789 📋</span>
+            <span class="mesh-spec-val copyable" onclick="copySpecText('${pppoeUserVal}')" title="Click sao chép">${pppoeUserVal} 📋</span>
           </div>
           <div class="mesh-spec-row">
             <span class="mesh-spec-key">PPPoE Pass:</span>
@@ -927,7 +982,7 @@
           </div>
           <div class="mesh-spec-row">
             <span class="mesh-spec-key">Mật khẩu Wi-Fi:</span>
-            <span class="mesh-spec-val copyable" onclick="copySpecText('fpt12345')" title="Click sao chép">fpt12345 📋</span>
+            <span class="mesh-spec-val copyable" onclick="copySpecText('${wifiPassVal}')" title="Click sao chép">${wifiPassVal} 📋</span>
           </div>
         </div>
 
@@ -935,7 +990,7 @@
           <div class="mesh-spec-sec-head">📡 2. Thiết Bị 2: ${dev2Name}</div>
           <div class="mesh-spec-row">
             <span class="mesh-spec-key">Chế độ Mesh:</span>
-            <span class="mesh-spec-val">Mặc định (EasyMesh: Bật, Role: Agent)</span>
+            <span class="mesh-spec-val">${dev2RoleText}</span>
           </div>
         </div>
 
@@ -947,7 +1002,7 @@
           </div>
           <div class="mesh-spec-row">
             <span class="mesh-spec-key">Đấu nối cổng:</span>
-            <span class="mesh-spec-val active-tag" style="color:#34d399;">LAN 1 (Chính) ➔ LAN 1 (Phụ)</span>
+            <span class="mesh-spec-val active-tag" style="color:#34d399;">${wiringPortsText}</span>
           </div>
         </div>
 

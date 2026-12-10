@@ -224,8 +224,9 @@ def xoa(resource, du_lieu):
         d = _tai()
         if resource not in d or not isinstance(d[resource], list):
             return None
+        items = du_lieu.get("ids") if isinstance(du_lieu, dict) else du_lieu
         can_xoa = set()
-        for x in (du_lieu or []):
+        for x in (items or []):
             if isinstance(x, dict) and "id" in x:
                 can_xoa.add(x["id"])
             elif isinstance(x, str):

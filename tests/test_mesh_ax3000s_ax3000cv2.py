@@ -377,25 +377,25 @@ class TestMeshAx3000SAx3000Cv2(unittest.TestCase):
         }
         ap = {
             "id": "node-2",
-            "catalogKey": "ax3000c",
-            "simId": "sim_ax3000c",
-            "name": "AX3000C_2",
-            "model": "AX3000C",
+            "catalogKey": "ax3000s_ap",
+            "simId": "sim_ax3000s_ap",
+            "name": "AP_AX3000S",
+            "model": "AP AX3000S",
             "category": "ap",
             "role": "slave",
             "ip": "192.168.1.200",
-            "mac": "5C:1A:6F:C3:A2:61",
+            "mac": "94:87:E0:30:00:A5",
             "power": True,
-            "requireExplicitMeshMode": True,
-            "firmwareConfig": {"requireExplicitMeshMode": True, "hasKtvCustomConfig": False},
+            "firmwareConfig": {},
         }
 
+        self._req("POST", "/api/mesh-lab/reset", body={"nodes": [ont, ap]})
         # 1. Before any Web GUI configuration or wiring -> all 4 steps fail
         st0, _, raw0 = self._req(
             "POST",
             "/api/mesh-lab/grade",
             body={
-                "scenario": "p3_mesh_ax3000s",
+                "scenario": "p3_mesh_ax3000s_ap",
                 "lab_id": "LAB_AX3000S_07",
                 "grading_mode": "4step",
                 "workspace": {"nodes": [ont, ap], "links": []},
@@ -428,7 +428,7 @@ class TestMeshAx3000SAx3000Cv2(unittest.TestCase):
             "POST",
             "/api/mesh-lab/grade",
             body={
-                "scenario": "p3_mesh_ax3000s",
+                "scenario": "p3_mesh_ax3000s_ap",
                 "lab_id": "LAB_AX3000S_07",
                 "grading_mode": "4step",
                 "workspace": {"nodes": [ont, ap], "links": []},
@@ -464,7 +464,7 @@ class TestMeshAx3000SAx3000Cv2(unittest.TestCase):
             "POST",
             "/api/mesh-lab/grade",
             body={
-                "scenario": "p3_mesh_ax3000s",
+                "scenario": "p3_mesh_ax3000s_ap",
                 "lab_id": "LAB_AX3000S_07",
                 "grading_mode": "4step",
                 "workspace": {"nodes": [ont, ap], "links": [lan_link]},

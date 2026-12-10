@@ -960,7 +960,7 @@ FPT_MESH_COMPATIBILITY_MATRIX = {
     "AX3000C v2": {"controllers": ["AX1800C", "AX3000GZ", "AX3000GZ V2", "AX3000GZ V3", "AX3000HI", "AX3000HV2"], "port_type": "LAN-LAN"},
     "AX3000AZ": {"controllers": ["AC1000Z", "AX1800GZ", "AX3000GZ", "AX3000GZ V2"], "port_type": "LAN-WAN"},
     "AX3000S": {"controllers": ["AX3000HI", "AX3000HV2", "ONT AX3000S"], "port_type": "LAN-LAN"},
-    "BE15000Z": {"controllers": ["BE12000Z"], "port_type": "LAN-WAN"},
+    "BE15000Z": {"controllers": ["BE12000Z"], "port_type": "LAN-LAN"},
     "BE6500C": {"controllers": ["ONT BE6500C", "BE6500C"], "port_type": "LAN-LAN"},
 }
 
@@ -970,7 +970,7 @@ PHASE3_SCENARIOS = {
         "title": "Phần: Cấu Hình MESH WIFI",
         "badge": "CẤU HÌNH MESH WIFI",
         "summary": "Thiết lập hệ thống Wi-Fi Mesh thống nhất toàn nhà. ONT làm Mesh Controller cấu hình 100%, Agent nhận đồng bộ 100%.",
-        "standard": "Đấu nối theo Ma Trận Chuẩn FPT: ZTE Agent cắm LAN-WAN; Skyworth/Realtek/Broadcom cắm LAN-LAN. Wi-Fi SSID & Mật khẩu đồng bộ 100%.",
+        "standard": "Đấu nối theo Ma Trận Chuẩn FPT: AC1200Z/AX1800AZ/AX3000AZ cắm LAN-WAN; BE15000Z & Skyworth/Realtek/Broadcom cắm LAN-LAN. Wi-Fi SSID & Mật khẩu đồng bộ 100%.",
         "device_pair": "ONT AX3000GZ V2 + AP AX3000C (hoặc ONT BE12000Z + AP BE15000Z)",
     },
     "p3_dhcp": {
@@ -1237,7 +1237,7 @@ def evaluate_phase3_grading(scenario_key: str, session_id: str | None = None, wo
         ap_cat = str((ctx["ap"] and ctx["ap"].get("catalogKey")) or "").strip()
 
         # Nhận diện dòng ZTE: Image 2 quy định ZTE Agent cắm LAN-WAN; các hãng khác cắm LAN-LAN
-        is_zte_agent = any(k in ap_model.upper() for k in ("BE15000", "AC1200Z", "AX1800AZ", "AX3000AZ")) or ap_cat in ("be15000", "ac1000z", "ax1800gz")
+        is_zte_agent = any(k in ap_model.upper() for k in ("AC1200Z", "AX1800AZ", "AX3000AZ")) or ap_cat in ("ac1000z", "ax1800gz")
 
         # 1. KỊCH BẢN 1: MESH WI-FI (ĐỒNG BỘ CONTROLLER - AGENT)
         if scenario_key == "p3_mesh":
@@ -1723,6 +1723,9 @@ DEVICE_LESSON_STANDARDS = {
     },
     "be12000": {
         "model": "BE12000Z",
+        "wan_proto": "pppoe",
+        "wan_nat": "Enable",
+        "wan_vlan": "Disable",
         "pppoe_user": "hnfdl-123456-789",
         "pppoe_pass": "d123456",
         "wan_connection_name": "FPT",
@@ -1751,21 +1754,27 @@ DEVICE_LESSON_STANDARDS = {
     },
     "ont_be6500c": {
         "model": "ONT BE6500C",
-        "pppoe_user": "sgfdl-123456-789",
+        "pppoe_user": "hnfdl-123456-789",
         "pppoe_pass": "d123456",
+        "wan_proto": "pppoe",
+        "wan_ip_mode": "10",
         "ssid_2g": "FPT Telecom",
         "ssid_5g": "FPT Telecom",
         "wifi_pass_2g": "fpt12345",
         "wifi_pass_5g": "fpt12345",
+        "require_unified_ssid": True,
     },
     "be6500c": {
         "model": "AP BE6500C",
-        "pppoe_user": "sgfdl-123456-789",
+        "pppoe_user": "hnfdl-123456-789",
         "pppoe_pass": "d123456",
+        "wan_proto": "pppoe",
+        "wan_ip_mode": "10",
         "ssid_2g": "FPT Telecom",
         "ssid_5g": "FPT Telecom",
         "wifi_pass_2g": "fpt12345",
         "wifi_pass_5g": "fpt12345",
+        "require_unified_ssid": True,
     },
 }
 
@@ -1837,6 +1846,30 @@ MESH_LESSON_PAIR_SPECS = {
         "secondary_catalog": "ax3000c",
         "wiring_rule": "LAN-LAN",
     },
+    "LAB_AX3000HV2_08": {
+        "lab_id": "LAB_AX3000HV2_08",
+        "scenario_key": "p3_mesh_ax3000hv2_ap",
+        "title": "Bài 8 - Cấu hình Mesh ONT AX3000HV2 với AP AX3000S",
+        "badge": "MESH ONT AX3000HV2 ↔ AP AX3000S",
+        "required_devices": ["ax3000hv2", "ax3000s_ap"],
+        "pair_label": "ONT AX3000HV2 với AP AX3000S",
+        "primary_catalog": "ax3000hv2",
+        "secondary_catalog": "ax3000s_ap",
+        "wiring_rule": "LAN-LAN",
+        "require_explicit_agent": True,
+    },
+    "p3_mesh_ax3000hv2_ap": {
+        "lab_id": "LAB_AX3000HV2_08",
+        "scenario_key": "p3_mesh_ax3000hv2_ap",
+        "title": "Bài 8 - Cấu hình Mesh ONT AX3000HV2 với AP AX3000S",
+        "badge": "MESH ONT AX3000HV2 ↔ AP AX3000S",
+        "required_devices": ["ax3000hv2", "ax3000s_ap"],
+        "pair_label": "ONT AX3000HV2 với AP AX3000S",
+        "primary_catalog": "ax3000hv2",
+        "secondary_catalog": "ax3000s_ap",
+        "wiring_rule": "LAN-LAN",
+        "require_explicit_agent": True,
+    },
     "LAB_AX1800GZ_07": {
         "lab_id": "LAB_AX1800GZ_07",
         "scenario_key": "p3_mesh_ax1800gz",
@@ -1861,30 +1894,30 @@ MESH_LESSON_PAIR_SPECS = {
     },
     "LAB_AX3000S_07": {
         "lab_id": "LAB_AX3000S_07",
-        "scenario_key": "p3_mesh_ax3000s",
-        "title": "Bài 7 - Cấu hình Mesh AX3000S với AX3000CV2",
-        "badge": "MESH AX3000S ↔ AX3000CV2",
-        "required_devices": ["ax3000s", "ax3000c"],
-        "pair_label": "AX3000S với AP AX3000CV2",
+        "scenario_key": "p3_mesh_ax3000s_ap",
+        "title": "Bài 7 - Cấu hình Mesh ONT AX3000S với AP AX3000S",
+        "badge": "MESH ONT AX3000S ↔ AP AX3000S",
+        "required_devices": ["ax3000s", "ax3000s_ap"],
+        "pair_label": "ONT AX3000S với AP AX3000S",
         "primary_catalog": "ax3000s",
-        "secondary_catalog": "ax3000c",
+        "secondary_catalog": "ax3000s_ap",
         "wiring_rule": "LAN-LAN",
     },
     "p3_mesh_ax3000s": {
         "lab_id": "LAB_AX3000S_07",
-        "scenario_key": "p3_mesh_ax3000s",
-        "title": "Bài 7 - Cấu hình Mesh AX3000S với AX3000CV2",
-        "badge": "MESH AX3000S ↔ AX3000CV2",
-        "required_devices": ["ax3000s", "ax3000c"],
-        "pair_label": "AX3000S với AP AX3000CV2",
+        "scenario_key": "p3_mesh_ax3000s_ap",
+        "title": "Bài 7 - Cấu hình Mesh ONT AX3000S với AP AX3000S",
+        "badge": "MESH ONT AX3000S ↔ AP AX3000S",
+        "required_devices": ["ax3000s", "ax3000s_ap"],
+        "pair_label": "ONT AX3000S với AP AX3000S",
         "primary_catalog": "ax3000s",
-        "secondary_catalog": "ax3000c",
+        "secondary_catalog": "ax3000s_ap",
         "wiring_rule": "LAN-LAN",
     },
     "LAB_AX3000S_08": {
-        "lab_id": "LAB_AX3000S_08",
+        "lab_id": "LAB_AX3000S_07",
         "scenario_key": "p3_mesh_ax3000s_ap",
-        "title": "Bài 8 - Cấu hình Mesh ONT AX3000S với AP AX3000S",
+        "title": "Bài 7 - Cấu hình Mesh ONT AX3000S với AP AX3000S",
         "badge": "MESH ONT AX3000S ↔ AP AX3000S",
         "required_devices": ["ax3000s", "ax3000s_ap"],
         "pair_label": "ONT AX3000S với AP AX3000S",
@@ -1893,9 +1926,9 @@ MESH_LESSON_PAIR_SPECS = {
         "wiring_rule": "LAN-LAN",
     },
     "p3_mesh_ax3000s_ap": {
-        "lab_id": "LAB_AX3000S_08",
+        "lab_id": "LAB_AX3000S_07",
         "scenario_key": "p3_mesh_ax3000s_ap",
-        "title": "Bài 8 - Cấu hình Mesh ONT AX3000S với AP AX3000S",
+        "title": "Bài 7 - Cấu hình Mesh ONT AX3000S với AP AX3000S",
         "badge": "MESH ONT AX3000S ↔ AP AX3000S",
         "required_devices": ["ax3000s", "ax3000s_ap"],
         "pair_label": "ONT AX3000S với AP AX3000S",
@@ -1928,24 +1961,46 @@ MESH_LESSON_PAIR_SPECS = {
     "LAB_BE12000_07": {
         "lab_id": "LAB_BE12000_07",
         "scenario_key": "p3_mesh_zte",
-        "title": "Bài 7 - Cấu hình Mesh BE12000Z với BE15000Z",
+        "title": "Bài 7 - Cấu hình Mesh ONT BE12000Z với AP BE15000Z",
         "badge": "MESH ZTE BE12000Z ↔ BE15000Z",
         "required_devices": ["be12000", "be15000"],
         "pair_label": "ONT BE12000Z với AP BE15000Z",
         "primary_catalog": "be12000",
         "secondary_catalog": "be15000",
-        "wiring_rule": "LAN-WAN",
+        "wiring_rule": "LAN-LAN",
     },
     "p3_mesh_zte": {
         "lab_id": "LAB_BE12000_07",
         "scenario_key": "p3_mesh_zte",
-        "title": "Bài 7 - Cấu hình Mesh BE12000Z với BE15000Z",
+        "title": "Bài 7 - Cấu hình Mesh ONT BE12000Z với AP BE15000Z",
         "badge": "MESH ZTE BE12000Z ↔ BE15000Z",
         "required_devices": ["be12000", "be15000"],
         "pair_label": "ONT BE12000Z với AP BE15000Z",
         "primary_catalog": "be12000",
         "secondary_catalog": "be15000",
-        "wiring_rule": "LAN-WAN",
+        "wiring_rule": "LAN-LAN",
+    },
+    "LAB_ONT_BE6500C_07": {
+        "lab_id": "LAB_ONT_BE6500C_07",
+        "scenario_key": "p3_mesh_ont_be6500c",
+        "title": "Bài 7 - Cấu hình Mesh ONT BE6500C với AP BE6500C",
+        "badge": "MESH ONT BE6500C ↔ AP BE6500C",
+        "required_devices": ["ont_be6500c", "be6500c"],
+        "pair_label": "ONT BE6500C với AP BE6500C",
+        "primary_catalog": "ont_be6500c",
+        "secondary_catalog": "be6500c",
+        "wiring_rule": "LAN-LAN",
+    },
+    "p3_mesh_ont_be6500c": {
+        "lab_id": "LAB_ONT_BE6500C_07",
+        "scenario_key": "p3_mesh_ont_be6500c",
+        "title": "Bài 7 - Cấu hình Mesh ONT BE6500C với AP BE6500C",
+        "badge": "MESH ONT BE6500C ↔ AP BE6500C",
+        "required_devices": ["ont_be6500c", "be6500c"],
+        "pair_label": "ONT BE6500C với AP BE6500C",
+        "primary_catalog": "ont_be6500c",
+        "secondary_catalog": "be6500c",
+        "wiring_rule": "LAN-LAN",
     },
 }
 
@@ -2007,13 +2062,14 @@ def evaluate_mesh_4step_grading(
     session_id: str | None = None,
     workspace: dict | None = None,
     lab_id: str | None = None,
+    sync_backend: bool | None = None,
 ) -> dict:
     """
     Chấm bài thực hành Mesh theo đúng 4 bước (Chỉ chấm ĐẠT / CHƯA ĐẠT, Đúng / Sai từng bước, không chấm điểm số):
     - Ràng buộc thiết bị: Kiểm tra KTV kéo thả đúng cặp thiết bị của bài học đã chọn.
     - Bước 1: Chọn Mode Mesh trong giao diện thiết bị (Tập trung AX3000CV2: Controller & Agent).
     - Bước 2: Cấu hình trên thiết bị chính/ONT (Chỉ cấu hình đúng 2 phần PPPoE & Wi-Fi theo chuẩn Bài 1 & Bài 2; sửa phần khác báo Sai).
-    - Bước 3: Kiểm tra Đấu Nối Dây (LAN-LAN tất cả các dòng; LAN-WAN cho dòng ZTE BE12000Z với BE15000Z).
+    - Bước 3: Kiểm tra Đấu Nối Dây (LAN-LAN cho hầu hết các dòng kể cả ONT BE12000Z với AP BE15000Z; LAN-WAN cho các dòng AC1200Z/AX1800AZ/AX3000AZ).
     - Bước 4: Kiểm tra Sơ đồ Topology Mesh trong các thiết bị kết nối.
     """
     import mesh_sync_adapter
@@ -2079,27 +2135,45 @@ def evaluate_mesh_4step_grading(
                 "Thiết bị Phụ (AX3000CV2): EasyMesh = Bật, Mesh Role = Agent"
             )
         elif spec["secondary_catalog"] == "ax3000s_ap":
+            if spec.get("require_explicit_agent"):
+                step1_expected = (
+                    f"Thiết bị Chính ({p_std['model']}): Bật Mesh Controller | "
+                    "Thiết bị Phụ (AP AX3000S): Mesh = Bật, chỉnh tay Role = Agent (Save & Apply)"
+                )
+            else:
+                step1_expected = (
+                    f"Thiết bị Chính ({p_std['model']}): Bật Mesh Controller | "
+                    "Thiết bị Phụ (AP AX3000S): Mesh = Bật, Role = Agent"
+                )
+        elif spec["secondary_catalog"] == "be15000":
             step1_expected = (
-                f"Thiết bị Chính ({p_std['model']}): Bật Mesh Controller | "
-                "Thiết bị Phụ (AP AX3000S): Mesh = Bật, Role = Agent"
+                f"Thiết bị Chính ({p_std['model']}): Mesh Wi-Fi (Enable = On) | "
+                "Thiết bị Phụ (AP BE15000Z): Mặc định Mesh Agent"
+            )
+        elif spec["secondary_catalog"] == "be6500c":
+            step1_expected = (
+                f"Thiết bị Chính ({p_std['model']}): Mặc định Mesh Controller | "
+                "Thiết bị Phụ (AP BE6500C): Mặc định Mesh Agent"
             )
         else:
             step1_expected = f"Kích hoạt chế độ Mesh Controller trên {p_std['model']} và Mesh Agent trên thiết bị phụ"
 
+        sep_lbl = "Use separate network: Tắt" if spec["primary_catalog"] == "ont_be6500c" else "Use separate SSID: Tắt"
+        ip_mode_hint = "IP Mode: IPv4 & IPv6, " if p_std.get("wan_ip_mode") == "10" else ""
         step2_expected = (
             f"Chỉ cấu hình đúng 2 phần trên {p_std['model']}: "
-            f"1) PPPoE (User: {p_std['pppoe_user']}, Pass: {p_std['pppoe_pass']}) và "
+            f"1) PPPoE ({ip_mode_hint}User: {p_std['pppoe_user']}, Pass: {p_std['pppoe_pass']}) và "
             f"2) Wi-Fi (SSID: {p_std['ssid_2g']}, Pass: {p_std['wifi_pass_2g']})"
-            + (", Use separate SSID: Tắt" if p_std.get("require_unified_ssid") else "")
+            + (f", {sep_lbl}" if p_std.get("require_unified_ssid") else "")
             + ". Giữ nguyên mặc định tất cả các phần cấu hình khác"
         )
 
         is_zte_pair = (
             spec["wiring_rule"] == "LAN-WAN"
-            or spec["secondary_catalog"] in ("be15000", "ac1000z", "ax1800gz")
+            or spec["secondary_catalog"] in ("ac1000z", "ax1800gz")
         )
         step3_expected = (
-            "Đấu nối dây LAN ➔ WAN cho dòng ZTE (Cổng LAN thiết bị chính sang cổng WAN thiết bị phụ)"
+            "Đấu nối dây LAN ➔ WAN (Cổng LAN thiết bị chính sang cổng WAN thiết bị phụ)"
             if is_zte_pair
             else "Đấu nối dây LAN ➔ LAN (Cổng LAN thiết bị chính sang cổng LAN thiết bị phụ)"
         )
@@ -2211,21 +2285,38 @@ def evaluate_mesh_4step_grading(
             if not n.get("simId") and ck in CATALOG_KEY_TO_SIM_ID:
                 n["simId"] = CATALOG_KEY_TO_SIM_ID[ck]
 
-        # Đồng bộ topology từ trạng thái backend hiện tại của thiết bị
-        try:
-            p_pre = _read_live_or_fw_node_cfg(primary_node, base_ktv_id)
-            p_fw_check = primary_node.get("firmwareConfig") or {}
-            p_req_exp = bool(primary_node.get("requireExplicitMeshMode") or p_fw_check.get("requireExplicitMeshMode"))
-            prefer_backend = bool(p_pre.get("webguiTouched") or p_req_exp or not p_fw_check.get("hasKtvCustomConfig"))
-            mesh_sync_adapter.sync_all_nodes_backend(
-                base_ktv_id,
-                nodes,
-                links,
-                source_node_id=str(primary_node.get("id") or ""),
-                prefer_backend_source=prefer_backend,
-            )
-        except Exception:
-            pass
+        # Chỉ đồng bộ xuống backend khi nhận workspace tường minh (tránh GET/missions đọc nháp đĩa trễ ghi đè).
+        should_sync = (
+            isinstance(workspace, dict) and isinstance(workspace.get("nodes"), list)
+        ) if sync_backend is None else bool(sync_backend)
+        if should_sync:
+            try:
+                p_pre = _read_live_or_fw_node_cfg(primary_node, base_ktv_id)
+                p_fw_check = primary_node.get("firmwareConfig") or {}
+                p_req_exp = bool(primary_node.get("requireExplicitMeshMode") or p_fw_check.get("requireExplicitMeshMode"))
+                prefer_backend = bool(p_pre.get("webguiTouched") or p_req_exp or not p_fw_check.get("hasKtvCustomConfig"))
+                sync_nodes = nodes
+                if spec["primary_catalog"] in ("be12000", "ont_be6500c"):
+                    if spec["primary_catalog"] == "be12000" and not p_req_exp:
+                        sync_nodes = [
+                            ({**n, "requireExplicitMeshMode": True} if n is primary_node else n)
+                            for n in nodes
+                        ]
+                    prefer_backend = True
+                if spec.get("require_explicit_agent"):
+                    sync_nodes = [
+                        ({**n, "requireExplicitMeshMode": True} if n is secondary_node else n)
+                        for n in sync_nodes
+                    ]
+                mesh_sync_adapter.sync_all_nodes_backend(
+                    base_ktv_id,
+                    sync_nodes,
+                    links,
+                    source_node_id=str(primary_node.get("id") or ""),
+                    prefer_backend_source=prefer_backend,
+                )
+            except Exception:
+                pass
 
         p_cfg = _read_live_or_fw_node_cfg(primary_node, base_ktv_id)
         s_cfg = _read_live_or_fw_node_cfg(secondary_node, base_ktv_id)
@@ -2268,12 +2359,15 @@ def evaluate_mesh_4step_grading(
         elif spec["secondary_catalog"] in ("ax3000c", "ax3000s_ap"):
             is_cv2_sec = (spec["secondary_catalog"] == "ax3000c")
             sec_tag = "AX3000CV2" if is_cv2_sec else "AP AX3000S"
+            sec_explicit_req = bool(spec.get("require_explicit_agent")) and not is_cv2_sec
+            s_explicit_agent_ok = bool(s_cfg.get("meshExplicitAgent", False)) if sec_explicit_req else True
+            s_role_disp = ("Auto (Chưa chỉnh tay sang Agent)" if (sec_explicit_req and not s_explicit_agent_ok) else s_role)
             primary_role_ok = (p_role.lower() == "controller") if spec["primary_catalog"] == "ax3000s" else True
-            step1_pass = p_mesh_en and primary_role_ok and s_mesh_en and s_role.lower() == "agent"
+            step1_pass = p_mesh_en and primary_role_ok and s_mesh_en and s_role.lower() == "agent" and s_explicit_agent_ok
             step1_actual = (
                 f"{p_name}: Mesh={'Bật' if p_mesh_en else 'Tắt'}"
                 + (f", Role={p_role}" if spec["primary_catalog"] == "ax3000s" else "")
-                + f" | {s_name} ({sec_tag}): {'EasyMesh' if is_cv2_sec else 'Mesh'}={'Bật' if s_mesh_en else 'Tắt'}, Role={s_role}"
+                + f" | {s_name} ({sec_tag}): {'EasyMesh' if is_cv2_sec else 'Mesh'}={'Bật' if s_mesh_en else 'Tắt'}, Role={s_role_disp}"
             )
             if step1_pass:
                 step1_fb = "Chính xác! Thiết bị đã chọn đúng chế độ Mesh."
@@ -2281,8 +2375,34 @@ def evaluate_mesh_4step_grading(
                 step1_fb = f"Vui lòng bật Mesh Enable và chọn Role = Controller trên thiết bị chính ({p_name})."
             elif is_cv2_sec:
                 step1_fb = f"Vui lòng bật EasyMesh và chọn Mesh Role = Agent trên thiết bị AX3000CV2 ({s_name})."
+            elif sec_explicit_req and not s_explicit_agent_ok:
+                step1_fb = f"Chưa chỉnh tay chế độ Agent trên {s_name}! Hãy mở Web GUI AP AX3000S ➔ WLAN ➔ Mesh Wi-Fi ➔ chọn Role = Agent và bấm Save & Apply."
             else:
                 step1_fb = f"Vui lòng bật Mesh và chọn Role = Agent trên thiết bị AP AX3000S ({s_name})."
+        elif spec["secondary_catalog"] == "be15000":
+            step1_pass = p_mesh_en and s_mesh_en and s_role.lower() == "agent"
+            step1_actual = (
+                f"{p_name}: Mesh Wi-Fi={'On' if p_mesh_en else 'Off'} | "
+                f"{s_name} (BE15000Z): Mặc định Mesh Agent ({s_role})"
+            )
+            if step1_pass:
+                step1_fb = f"Chính xác! Đã bật Mesh Wi-Fi = On trên {p_name} và AP BE15000Z chạy chế độ Mesh Agent."
+            elif not p_mesh_en:
+                step1_fb = f"Chưa bật Mesh Wi-Fi trên {p_name}! Hãy vào Local Network > WLAN > Mesh Wi-Fi, chọn Enable = On và bấm Apply."
+            else:
+                step1_fb = f"Thiết bị phụ AP BE15000Z ({s_name}) phải ở chế độ Mesh Agent."
+        elif spec["secondary_catalog"] == "be6500c":
+            step1_pass = p_mesh_en and (p_role.lower() == "controller") and s_mesh_en and (s_role.lower() == "agent")
+            step1_actual = (
+                f"{p_name}: Mặc định Controller (Mesh={'Bật' if p_mesh_en else 'Tắt'}, Role={p_role}) | "
+                f"{s_name} (AP BE6500C): Mặc định Agent (Mesh={'Bật' if s_mesh_en else 'Tắt'}, Role={s_role})"
+            )
+            if step1_pass:
+                step1_fb = f"Chính xác! {p_name} chạy mặc định Mesh Controller và AP BE6500C chạy mặc định Mesh Agent."
+            elif not p_mesh_en or p_role.lower() != "controller":
+                step1_fb = f"Thiết bị chính {p_name} phải ở chế độ Mesh Controller (Enabled)."
+            else:
+                step1_fb = f"Thiết bị phụ AP BE6500C ({s_name}) phải ở chế độ Mesh Agent (Enabled)."
         else:
             step1_pass = p_mesh_en and s_mesh_en
             step1_actual = f"{p_name}: Mesh={'Bật' if p_mesh_en else 'Tắt'} | {s_name}: Mesh={'Bật' if s_mesh_en else 'Tắt'}"
@@ -2294,11 +2414,13 @@ def evaluate_mesh_4step_grading(
         actual_pppoe_user = str(p_cfg.get("pppoeUser") or "").strip()
         actual_pppoe_pass = str(p_cfg.get("pppoePass") or "").strip()
         actual_wan_proto = str(p_cfg.get("wanProto") or "pppoe").strip().lower()
+        actual_wan_ip_mode = str(p_cfg.get("wanIpMode") or "").strip()
 
         pppoe_ok = (
             actual_pppoe_user == p_std["pppoe_user"]
             and actual_pppoe_pass == p_std["pppoe_pass"]
             and (not p_std.get("wan_proto") or actual_wan_proto == p_std["wan_proto"])
+            and (not p_std.get("wan_ip_mode") or actual_wan_ip_mode == p_std["wan_ip_mode"])
         )
         if p_std.get("wan_nat") and str(p_cfg.get("wanNat") or "Enable") != p_std["wan_nat"]:
             pppoe_ok = False
@@ -2353,12 +2475,26 @@ def evaluate_mesh_4step_grading(
         else:
             err_parts = []
             if not pppoe_ok:
+                extra_wan = []
+                if p_std.get("wan_ip_mode") and actual_wan_ip_mode != p_std["wan_ip_mode"]:
+                    ipm_txt = {"10": "IPv4 & IPv6", "4": "IPv4", "6": "IPv6"}.get(actual_wan_ip_mode, "Chưa chọn")
+                    extra_wan.append(f"Basics IP Mode='{ipm_txt}' (yêu cầu 'IPv4 & IPv6')")
+                if p_std.get("wan_proto") and actual_wan_proto != p_std["wan_proto"]:
+                    extra_wan.append(f"Connection Type='{actual_wan_proto or 'Chưa chọn'}' (yêu cầu 'pppoe')")
+                if p_std.get("wan_connection_name") and str(p_cfg.get("wanConnectionName") or "") != p_std["wan_connection_name"]:
+                    extra_wan.append(f"Connection Name='{p_cfg.get('wanConnectionName') or 'Trống'}' (yêu cầu '{p_std['wan_connection_name']}')")
+                if p_std.get("wan_nat") and str(p_cfg.get("wanNat") or "Enable") != p_std["wan_nat"]:
+                    extra_wan.append(f"NAT={p_cfg.get('wanNat') or 'Trống'} (yêu cầu {p_std['wan_nat']})")
+                if p_std.get("wan_vlan") and str(p_cfg.get("wanVlan") or "Disable") != p_std["wan_vlan"]:
+                    extra_wan.append(f"VLAN={p_cfg.get('wanVlan') or 'Trống'} (yêu cầu {p_std['wan_vlan']})")
+                extra_msg = ("; " + ", ".join(extra_wan)) if extra_wan else ""
                 err_parts.append(
-                    f"Sai cấu hình PPPoE (Yêu cầu User '{p_std['pppoe_user']}', Pass '{p_std['pppoe_pass']}'; hiện tại User '{actual_pppoe_user or 'Trống'}', Pass '{actual_pppoe_pass or 'Trống'}')"
+                    f"Sai cấu hình PPPoE (Yêu cầu User '{p_std['pppoe_user']}', Pass '{p_std['pppoe_pass']}'; hiện tại User '{actual_pppoe_user or 'Trống'}', Pass '{actual_pppoe_pass or 'Trống'}'{extra_msg})"
                 )
             if not wifi_ok:
                 if p_std.get("require_unified_ssid") and vap_diff:
-                    err_parts.append("Chưa tắt 'Use separate SSID for 2.4G and 5G' trong cấu hình Wi-Fi")
+                    sep_field = "Use separate network" if spec["primary_catalog"] == "ont_be6500c" else "Use separate SSID for 2.4G and 5G"
+                    err_parts.append(f"Chưa tắt '{sep_field}' trong cấu hình Wi-Fi")
                 else:
                     err_parts.append(
                         f"Sai cấu hình Wi-Fi (Yêu cầu SSID '{p_std['ssid_2g']}', Pass '{p_std['wifi_pass_2g']}'; hiện tại SSID '{actual_ssid_2g}', Pass '{actual_pass_2g}')"
@@ -2370,7 +2506,7 @@ def evaluate_mesh_4step_grading(
             step2_fb = " | ".join(err_parts)
 
         # -------------------------------------------------------------------
-        # BƯỚC 3: Kiểm tra Đấu Nối Dây (LAN-LAN tất cả các dòng; LAN-WAN cho ZTE BE12000Z-BE15000Z)
+        # BƯỚC 3: Kiểm tra Đấu Nối Dây (LAN-LAN cho BE12000Z-BE15000Z & các dòng chuẩn; LAN-WAN cho ZTE Agent AC1200Z/AX1800AZ/AX3000AZ)
         # -------------------------------------------------------------------
         p_id = primary_node.get("id")
         s_id = secondary_node.get("id")
@@ -2421,12 +2557,12 @@ def evaluate_mesh_4step_grading(
                 step3_fb = f"Chính xác! Đã đấu nối cáp {actual_wire_type} đúng chuẩn kỹ thuật FPT."
             elif is_zte_pair:
                 step3_fb = (
-                    f"Đấu nối sai cổng ({actual_wire_type})! Dòng ZTE (BE12000Z với BE15000Z) bắt buộc đấu nối LAN ➔ WAN "
+                    f"Đấu nối sai cổng ({actual_wire_type})! Cặp thiết bị này bắt buộc đấu nối LAN ➔ WAN "
                     f"(cổng LAN của {p_name} sang cổng WAN của {s_name})."
                 )
             else:
                 step3_fb = (
-                    f"Đấu nối sai cổng ({actual_wire_type})! Tất cả các dòng (ngoài ZTE BE12000Z-BE15000Z) bắt buộc đấu nối LAN ➔ LAN "
+                    f"Đấu nối sai cổng ({actual_wire_type})! Yêu cầu bắt buộc đấu nối LAN ➔ LAN "
                     f"(cổng LAN của {p_name} sang cổng LAN của {s_name})."
                 )
 
@@ -2548,16 +2684,57 @@ def evaluate_mesh_4step_grading(
                 ),
                 "passed": p_mesh_en and p_role_ok,
             })
+            sec_explicit_req = bool(spec.get("require_explicit_agent")) and not is_cv2_sec
+            s_explicit_agent_ok = bool(s_cfg.get("meshExplicitAgent", False)) if sec_explicit_req else True
+            s_role_disp = ("Auto (Chưa chỉnh tay sang Agent)" if (sec_explicit_req and not s_explicit_agent_ok) else s_role)
             atomic_details.append({
                 "id": "step1_secondary_mode",
                 "name": f"Bước 1 (Mode Mesh): Thiết bị Phụ ({sec_disp})",
                 "label": f"Bước 1 (Mode Mesh): Thiết bị Phụ ({sec_disp})",
-                "expected": "Enabled: Bật, MeshRole: Agent" if is_cv2_sec else "Mesh: Bật, Role: Agent",
+                "expected": (
+                    "Enabled: Bật, MeshRole: Agent"
+                    if is_cv2_sec
+                    else ("Mesh: Bật, Role: Agent (chỉnh tay)" if sec_explicit_req else "Mesh: Bật, Role: Agent")
+                ),
                 "actual": (
                     f"Enabled: {'Bật' if s_mesh_en else 'Tắt'}, MeshRole: {s_role}"
                     if is_cv2_sec
-                    else f"Mesh: {'Bật' if s_mesh_en else 'Tắt'}, Role: {s_role}"
+                    else f"Mesh: {'Bật' if s_mesh_en else 'Tắt'}, Role: {s_role_disp}"
                 ),
+                "passed": s_mesh_en and s_role.lower() == "agent" and s_explicit_agent_ok,
+            })
+        elif spec["secondary_catalog"] == "be15000":
+            atomic_details.append({
+                "id": "step1_primary_mesh",
+                "name": f"Bước 1 (Mode Mesh): Mesh Wi-Fi ({p_std['model']})",
+                "label": f"Bước 1 (Mode Mesh): Mesh Wi-Fi ({p_std['model']})",
+                "expected": "Enable = On",
+                "actual": "On" if p_mesh_en else "Off",
+                "passed": p_mesh_en,
+            })
+            atomic_details.append({
+                "id": "step1_secondary_mode",
+                "name": "Bước 1 (Mode Mesh): Thiết bị Phụ (AP BE15000Z)",
+                "label": "Bước 1 (Mode Mesh): Thiết bị Phụ (AP BE15000Z)",
+                "expected": "Mặc định Mesh Agent (Mesh: Bật, Role: Agent)",
+                "actual": f"Mesh: {'Bật' if s_mesh_en else 'Tắt'}, Role: {s_role}",
+                "passed": s_mesh_en and s_role.lower() == "agent",
+            })
+        elif spec["secondary_catalog"] == "be6500c":
+            atomic_details.append({
+                "id": "step1_primary_mode",
+                "name": f"Bước 1 (Mode Mesh): Thiết bị Chính ({p_std['model']})",
+                "label": f"Bước 1 (Mode Mesh): Thiết bị Chính ({p_std['model']})",
+                "expected": "Mặc định Mesh Controller (Mesh: Bật, Role: Controller)",
+                "actual": f"Mesh: {'Bật' if p_mesh_en else 'Tắt'}, Role: {p_role}",
+                "passed": p_mesh_en and p_role.lower() == "controller",
+            })
+            atomic_details.append({
+                "id": "step1_secondary_mode",
+                "name": "Bước 1 (Mode Mesh): Thiết bị Phụ (AP BE6500C)",
+                "label": "Bước 1 (Mode Mesh): Thiết bị Phụ (AP BE6500C)",
+                "expected": "Mặc định Mesh Agent (Mesh: Bật, Role: Agent)",
+                "actual": f"Mesh: {'Bật' if s_mesh_en else 'Tắt'}, Role: {s_role}",
                 "passed": s_mesh_en and s_role.lower() == "agent",
             })
         else:
@@ -2571,6 +2748,16 @@ def evaluate_mesh_4step_grading(
             })
 
         # Bước 2 chi tiết từng trường PPPoE, Wi-Fi và Vi phạm ngoài phạm vi
+        if p_std.get("wan_ip_mode"):
+            ip_mode_label = {"10": "IPv4 & IPv6", "4": "IPv4", "6": "IPv6"}.get(actual_wan_ip_mode, actual_wan_ip_mode or "Chưa chọn")
+            atomic_details.append({
+                "id": "step2_wan_ip_mode",
+                "name": "Bước 2 (PPPoE): Basics IP Mode",
+                "label": "Bước 2 (PPPoE): Basics IP Mode",
+                "expected": "IPv4 & IPv6",
+                "actual": ip_mode_label,
+                "passed": actual_wan_ip_mode == p_std["wan_ip_mode"],
+            })
         if p_std.get("wan_proto"):
             atomic_details.append({
                 "id": "step2_wan_proto",
@@ -2607,10 +2794,15 @@ def evaluate_mesh_4step_grading(
                 "passed": actual_conn_name == p_std["wan_connection_name"],
             })
         if p_std.get("require_unified_ssid"):
+            sep_title = (
+                "Bước 2 (Wi-Fi): Use separate network"
+                if spec["primary_catalog"] == "ont_be6500c"
+                else "Bước 2 (Wi-Fi): Use separate SSID for 2.4G and 5G"
+            )
             atomic_details.append({
                 "id": "step2_wifi_separate",
-                "name": "Bước 2 (Wi-Fi): Use separate SSID for 2.4G and 5G",
-                "label": "Bước 2 (Wi-Fi): Use separate SSID for 2.4G and 5G",
+                "name": sep_title,
+                "label": sep_title,
                 "expected": "Tắt",
                 "actual": "Bật" if vap_diff else "Tắt",
                 "passed": not vap_diff,
@@ -2654,7 +2846,7 @@ def evaluate_mesh_4step_grading(
             "id": "step3_wiring",
             "name": "Bước 3 (Đấu nối dây): Cổng cắm cáp giữa 2 thiết bị",
             "label": "Bước 3 (Đấu nối dây): Cổng cắm cáp giữa 2 thiết bị",
-            "expected": "LAN ➔ WAN (Dòng ZTE)" if is_zte_pair else "LAN ➔ LAN",
+            "expected": "LAN ➔ WAN" if is_zte_pair else "LAN ➔ LAN",
             "actual": f"{actual_wire_type} ({p_port} ↔ {s_port})" if cable_connected else "Chưa nối dây cáp",
             "passed": step3_pass,
         })
@@ -2728,6 +2920,7 @@ def evaluate_mesh_4step_grading(
             "device_pair_valid": True,
             "device_pair_error": "",
             "primary_mesh_saved": bool(p_cfg.get("meshWebguiSaved", False)),
+            "secondary_mesh_explicit_agent": bool(s_cfg.get("meshExplicitAgent", False)),
             "total_rules": len(rules),
             "passed_rules": passed_count,
             "rules": rules,
@@ -2751,6 +2944,7 @@ def get_mesh_4step_missions(
         session_id=session_id,
         workspace=workspace,
         lab_id=lab_id,
+        sync_backend=False,
     )
     spec = _resolve_mesh_4step_spec(scenario_key=scenario_key, lab_id=lab_id)
     rules = grading["rules"]

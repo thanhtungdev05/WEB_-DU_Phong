@@ -391,7 +391,7 @@ assert(appCode.includes('target.scrollIntoView'), 'app.js must auto-scroll offsc
     'Bước 24'
   );
   testDoubleClickAfterWiring(
-    { id: 'LAB_AX3000S_07', deviceId: 'ax3000s', meshRequiredDevices: ['ax3000s', 'ax3000c'] },
+    { id: 'LAB_AX3000S_07', deviceId: 'ax3000s', meshRequiredDevices: ['ax3000s', 'ax3000s_ap'] },
     'Bước 26: Double-click mở lại ONT AX3000S kiểm tra Topology',
     'Bước 28'
   );

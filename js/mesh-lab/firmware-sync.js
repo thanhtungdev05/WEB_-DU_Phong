@@ -1240,7 +1240,8 @@
           node.catalogKey === 'ax3000gz' ||
           node.catalogKey === 'ax3000s' ||
           node.catalogKey === 'ax3000s_ap' ||
-          node.catalogKey === 'ax1800gz'
+          node.catalogKey === 'ax1800gz' ||
+          node.catalogKey === 'be12000'
         );
 
         // 0. Restore any customFieldMap entries edited by KTV on this device so static HTML never resets them
@@ -1594,7 +1595,15 @@
     }
 
     // Layer 3C: Push live canvas topology & synced parameters to Python backend across all 16 simulators
-    async function syncTopologyNodesToBackend(sourceNodeId = null, preferBackendSource = false) {
+    let _syncTopoQueue = Promise.resolve();
+    let _syncTopoSeq = 0;
+    function syncTopologyNodesToBackend(sourceNodeId = null, preferBackendSource = false) {
+      const run = () => _syncTopologyNodesToBackendNow(sourceNodeId, preferBackendSource);
+      const next = _syncTopoQueue.then(run, run);
+      _syncTopoQueue = next.catch(() => {});
+      return next;
+    }
+    async function _syncTopologyNodesToBackendNow(sourceNodeId = null, preferBackendSource = false) {
       const cfgSsid = document.getElementById('cfg-wifi-ssid');
       const cfgKey = document.getElementById('cfg-wifi-key');
       const gwNode = studioState.nodes.find(n => n.category === 'gateway' && n.power) ||
@@ -1673,11 +1682,15 @@
             nodes: serializedNodes,
             links: serializedLinks,
             source_node_id: sourceNodeId || (gwNode && gwNode.id) || null,
-            prefer_backend_source: !!preferBackendSource
+            prefer_backend_source: !!preferBackendSource,
+            sync_seq: ++_syncTopoSeq
           })
         });
         if (res.ok) {
           backendZteState = await res.json();
+          if (backendZteState && backendZteState.adapter_sync && backendZteState.adapter_sync.status === 'stale_ignored') {
+            return;
+          }
           if (backendZteState && backendZteState.grading_4step) {
             window.__lastGrading4Step = backendZteState.grading_4step;
             window.__grading4StepDirty = false;
@@ -1729,8 +1742,8 @@
       }
 
       const preferBackend = Boolean(
-        reason === 'cable_plugged' ||
-        (gwNode && ['ax3000hv2', 'ax3000c', 'ax3000gz_v2', 'ax3000gzv3', 'ax1800gz', 'ax3000s'].includes(gwNode.catalogKey))
+        reason === 'cable_plugged' || reason === 'cable_connect' ||
+        (gwNode && ['ax3000hv2', 'ax3000c', 'ax3000gz_v2', 'ax3000gzv3', 'ax1800gz', 'ax3000s', 'be12000', 'ont_be6500c'].includes(gwNode.catalogKey))
       );
       const syncSrcId = (gwNode && gwNode.id) || (activeNode ? activeNode.id : null);
 
@@ -1769,6 +1782,20 @@
               const lw = sIframe.contentWindow;
               if (lw && lw.location && String(lw.location.href || '').includes('/topology')) {
                 lw.location.reload();
+              }
+            } catch (_) {}
+          } else if (sNode.catalogKey === 'be12000') {
+            try {
+              const lw = sIframe.contentWindow;
+              if (lw && typeof lw.UpdateTopo === 'function' && lw.document && lw.document.getElementById('master')) {
+                lw.UpdateTopo();
+              }
+            } catch (_) {}
+          } else if (sNode.catalogKey === 'ont_be6500c' || sNode.catalogKey === 'be6500c') {
+            try {
+              const lw = sIframe.contentWindow;
+              if (lw && typeof lw.capNhatTopology === 'function' && lw.document && lw.document.querySelector('.css-6n4fw9')) {
+                lw.capNhatTopology();
               }
             } catch (_) {}
           }
@@ -1885,7 +1912,7 @@
           (l.tgtId === node.id && l.tgtPort === p.id)
         );
         const isConnected = !!activeLink;
-        const isBottleneck = activeLink && activeLink.speed < 2500 && node.catalogKey === 'be12000' && p.id.startsWith('LAN');
+        const isBottleneck = activeLink && activeLink.cableType === 'ETH_CAT5E' && node.catalogKey === 'be12000' && p.id.startsWith('LAN');
         const card = document.createElement('div');
         card.className = `physical-port-card ${isConnected ? (isBottleneck ? 'bottleneck' : 'connected') : ''}`;
         card.innerHTML = `
@@ -2167,6 +2194,7 @@
               type: 'FTC_MESH_LAB_SAVED',
               nodeId: srcNode.id,
               simId: simId,
+              config: srcNode.firmwareConfig || null,
               grading: window.__lastGrading4Step || null,
               ts: Date.now()
             }, window.location.origin);
@@ -2294,6 +2322,40 @@
           handleIframeBackendSaved(targetNodeId, msg.simId || '');
         }, 120);
       });
+
+      const prevMeshOnSimSave = window.onSimulatorSave;
+      window.onSimulatorSave = function (savedWin) {
+        try {
+          if (typeof prevMeshOnSimSave === 'function' && prevMeshOnSimSave !== window.onSimulatorSave) {
+            prevMeshOnSimSave(savedWin);
+          }
+        } catch (_) {}
+        try {
+          const iframe1 = document.getElementById('device-sim-iframe');
+          const iframe2 = document.getElementById('device-sim-iframe-2');
+          let targetNodeId = null;
+          if (savedWin) {
+            const w1 = iframe1 && iframe1.contentWindow;
+            const w2 = iframe2 && iframe2.contentWindow;
+            if (w1 && (savedWin === w1 || savedWin.parent === w1 || savedWin.top === window && iframe1.contentDocument === savedWin.document)) {
+              targetNodeId = iframe1.dataset && iframe1.dataset.loadedNodeId;
+            } else if (w2 && (savedWin === w2 || savedWin.parent === w2)) {
+              targetNodeId = iframe2.dataset && iframe2.dataset.loadedNodeId;
+            }
+          }
+          if (!targetNodeId) {
+            targetNodeId = (iframe1 && iframe1.dataset && iframe1.dataset.loadedNodeId) || studioState.activeDeviceWindowNodeId;
+          }
+          if (targetNodeId) {
+            clearTimeout(_autoSyncDebounceTimer);
+            clearTimeout(_fwSavedDebounceTimer);
+            _lastBackendSavedAt = Date.now();
+            _fwSavedDebounceTimer = setTimeout(() => {
+              handleIframeBackendSaved(targetNodeId, '');
+            }, 80);
+          }
+        } catch (_) {}
+      };
     })();
 
     (function initWindowDraggable() {

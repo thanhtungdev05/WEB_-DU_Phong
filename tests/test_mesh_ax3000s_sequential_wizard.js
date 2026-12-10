@@ -1,7 +1,7 @@
 /**
  * tests/test_mesh_ax3000s_sequential_wizard.js
  * Comprehensive contract test verifying the 28-step Live Sequential Validation Wizard
- * and simulated LuCI backend persistence for Bài 7 (LAB_AX3000S_07: ONT AX3000S + AP AX3000CV2).
+ * and simulated LuCI backend persistence for Bài 7 (LAB_AX3000S_07: ONT AX3000S + AP AX3000S).
  */
 
 const fs = require('fs');
@@ -20,9 +20,9 @@ assert.strictEqual(mockLessonWin.DEVICE_AX3000S_LESSONS.length, 1);
 const lesson = mockLessonWin.DEVICE_AX3000S_LESSONS[0];
 assert.strictEqual(lesson.id, 'LAB_AX3000S_07');
 assert.strictEqual(lesson.isMeshTopologyLab, true);
-assert.strictEqual(lesson.meshLabScenario, 'p3_mesh_ax3000s');
-assert.deepStrictEqual(lesson.meshRequiredDevices, ['ax3000s', 'ax3000c']);
-assert(lesson.displayTitle.includes('Bài 7 - Cấu hình Mesh ONT AX3000S với AX3000CV2'));
+assert.strictEqual(lesson.meshLabScenario, 'p3_mesh_ax3000s_ap');
+assert.deepStrictEqual(lesson.meshRequiredDevices, ['ax3000s', 'ax3000s_ap']);
+assert(lesson.displayTitle.includes('Bài 7 - Cấu hình Mesh ONT AX3000S với AP AX3000S'));
 assert(typeof lesson.grading.customGrading === 'function');
 
 // 2. Verify app.js login button selector & flag resets for LAB_AX3000S_07
@@ -35,7 +35,7 @@ assert(appCode.includes('window._sWifi5gSaved = false;'), 'app.js must reset _sW
 assert(appCode.includes('Bước 22: Bấm "⬅ Sơ đồ Canvas"'), 'app.js must define Bước 22 back-to-canvas for LAB_AX3000S_07');
 assert(appCode.includes('Bước 23: Bấm chọn "🔌 Nối Cáp Mạng"'), 'app.js must define Bước 23 wire tool for LAB_AX3000S_07');
 assert(appCode.includes('Bước 24: Chọn cổng LAN 1 trên ONT AX3000S'), 'app.js must define Bước 24 ONT LAN1 for LAB_AX3000S_07');
-assert(appCode.includes('Bước 25: Chọn cổng LAN 1 trên AP AX3000CV2'), 'app.js must define Bước 25 AP LAN1 for LAB_AX3000S_07');
+assert(appCode.includes('Bước 25: Chọn cổng LAN 1 trên AP AX3000S'), 'app.js must define Bước 25 AP LAN1 for LAB_AX3000S_07');
 assert(appCode.includes('Bước 26: Double-click mở lại ONT AX3000S kiểm tra Topology'), 'app.js must define Bước 26 reopen ONT for LAB_AX3000S_07');
 assert(appCode.includes('Bước 28: Bấm nút "Nộp bài & Chấm điểm"'), 'app.js must define Bước 28 submit for LAB_AX3000S_07');
 
