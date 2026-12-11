@@ -48,7 +48,7 @@ _SESSION_CTX = threading.local()
 _USER_CACHES = {}
 _USER_LAST_SEEN = {}
 _USER_TTL_SECONDS = 1800
-_MAX_USER_CACHES = 60
+_MAX_USER_CACHES = max(60, int(os.environ.get("FTC_BE6500C_MAX_USER_CACHES", "500") or 500))
 _cache = None
 
 
@@ -78,6 +78,15 @@ def _evict_user_caches_unlocked(now, incoming_key=None):
     if incoming_key and incoming_key not in _USER_CACHES and len(_USER_CACHES) >= _MAX_USER_CACHES:
         excess = len(_USER_CACHES) - _MAX_USER_CACHES + 1
         oldest = [k for k, _ in sorted(_USER_LAST_SEEN.items(), key=lambda kv: kv[1])[:excess]]
+        if oldest:
+            import sys as _sys
+            _sys.stderr.write(json.dumps({
+                "level": "warning",
+                "event": "simulator_session_evicted",
+                "sim_id": "ont_be6500c",
+                "evicted_count": len(oldest),
+                "limit": _MAX_USER_CACHES,
+            }) + "\n")
         for k in oldest:
             _USER_CACHES.pop(k, None)
             _USER_LAST_SEEN.pop(k, None)

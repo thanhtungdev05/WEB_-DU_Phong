@@ -33,7 +33,7 @@ except ImportError:
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8098
+PORT = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8098
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
 STARTED = time.monotonic()

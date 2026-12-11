@@ -40,6 +40,37 @@ def get_nav_and_tab_for_page(page_name):
     return "/cgi-bin/navigation-basic.asp", "Network"
 
 
+_AC1K_TOP_LOC_RE = re.compile(r'\b(?:window\.)?top\.(?:window\.)?location\b')
+_AC1K_PARENT_LOC_RE = re.compile(r'\b(?:window\.)?parent\.(?:window\.)?location\b')
+_AC1K_TARGET_TOP_RE = re.compile(r'(\btarget\s*=\s*)(["\']?)_top\2', re.IGNORECASE)
+_AC1K_FRAMESET_SCRIPT = '<script data-ac1k-fs="1">window.__ac1kIsIndex=true;</script>'
+_FTC_AC1000F_OPEN_GUARD = (
+    b'<script>'
+    b'(function(){try{'
+    b'if(window._ftcAc1000fNavGuard)return;window._ftcAc1000fNavGuard=true;'
+    b'if(typeof window.open==="function"&&!window._ftcAc1kOrigOpen){'
+    b'window._ftcAc1kOrigOpen=window.open;'
+    b'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcAc1kOrigOpen.apply(window,arguments);};}'
+    b'document.addEventListener("click",function(e){try{var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href")||"";if(!h||h[0]==="#"||/^(?:javascript:|mailto:)/i.test(h))return;var p=new URL(h,window.location.href);if(p.origin!==window.location.origin){e.preventDefault();e.stopPropagation();}}catch(_err){}},true);'
+    b'}catch(_err){}})();'
+    b'</script>'
+)
+
+
+def _ac1k_shim_script(sim_id: str) -> str:
+    return (
+        '<script data-ac1k-shim="1">'
+        '(function(){if(window.__ac1kRoot)return;'
+        'window.__ac1kRoot=function(){try{var c=window;for(var i=0;i<6;i++){'
+        'if(c.__ac1kIsIndex)return c;'
+        'if(!c.parent||c.parent===c)break;'
+        'var pp="";try{var cd=c.parent.document;pp=cd&&cd.location&&cd.location.pathname||"";}catch(e){}'
+        f'if(!c.parent.__ac1kIsIndex&&pp.indexOf("/{sim_id}/")===-1&&pp.indexOf("/cgi-bin/")!==0)break;'
+        'c=c.parent;}return c;}catch(e){return window;}};'
+        '})();</script>'
+    )
+
+
 def rewrite_sim_urls(content: str, sim_id: str = "sim_ac1000f") -> str:
     if not content:
         return content
@@ -52,6 +83,22 @@ def rewrite_sim_urls(content: str, sim_id: str = "sim_ac1000f") -> str:
         content,
         flags=re.IGNORECASE
     )
+    root_expr = '(window.__ac1kRoot?window.__ac1kRoot():window)'
+    content = _AC1K_TOP_LOC_RE.sub(f'{root_expr}.location', content)
+    content = _AC1K_PARENT_LOC_RE.sub(f'{root_expr}.location', content)
+    content = _AC1K_TARGET_TOP_RE.sub(r'\1\2_self\2', content)
+    lower = content.lower()
+    if 'data-ac1k-shim="1"' not in content and ("<head" in lower or "<frameset" in lower or "<html" in lower or "<body" in lower):
+        shim = (_AC1K_FRAMESET_SCRIPT if "<frameset" in lower else "") + _ac1k_shim_script(sim_id)
+        m_head = re.search(r'</head>', content, re.IGNORECASE)
+        if m_head:
+            content = content[:m_head.start()] + shim + content[m_head.start():]
+        else:
+            m_fs = re.search(r'<frameset\b', content, re.IGNORECASE)
+            if m_fs:
+                content = content[:m_fs.start()] + shim + content[m_fs.start():]
+            else:
+                content = shim + content
     return content
 
 
@@ -208,6 +255,15 @@ def apply_sim_state_to_html(html_str, p_path, state=None):
 
 class H(BaseHTTPRequestHandler):
     def _send(self, data, ctype, code=200, cache_control="no-store"):
+        if "text/html" in ctype and isinstance(data, (bytes, bytearray)) and b"_ftcAc1000fNavGuard" not in data:
+            if b"</head>" in data:
+                data = data.replace(b"</head>", _FTC_AC1000F_OPEN_GUARD + b"</head>", 1)
+            elif b"</HEAD>" in data:
+                data = data.replace(b"</HEAD>", _FTC_AC1000F_OPEN_GUARD + b"</HEAD>", 1)
+            elif b"</body>" in data:
+                data = data.replace(b"</body>", _FTC_AC1000F_OPEN_GUARD + b"</body>", 1)
+            elif b"</BODY>" in data:
+                data = data.replace(b"</BODY>", _FTC_AC1000F_OPEN_GUARD + b"</BODY>", 1)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
