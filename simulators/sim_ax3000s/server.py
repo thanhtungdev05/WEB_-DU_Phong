@@ -11,7 +11,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8098
+PORT = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8098
 BASE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(BASE, "www")
 

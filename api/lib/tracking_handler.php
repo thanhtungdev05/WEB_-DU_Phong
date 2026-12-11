@@ -413,6 +413,128 @@ function handle_tracking(array $segments, string $method): void
         ]);
     }
 
+    if ($sub === 'client-error' && $method === 'POST') {
+        $hasSessionActor = (function_exists('dev_bypass_enabled') && dev_bypass_enabled())
+            || (function_exists('current_user_id') && current_user_id())
+            || (function_exists('current_email') && current_email());
+
+        $input = json_body_with_limit(4096);
+        $allowedCategories = [
+            'iframe_slow',
+            'iframe_blank',
+            'bundle_missing',
+            'api_timeout',
+            'api_error',
+            'js_error',
+            'unhandled_rejection',
+            'viewport_escape',
+        ];
+        $category = optional_text($input, 'category', 40) ?? '';
+        if (!in_array($category, $allowedCategories, true)) {
+            fail(400, 'bad-request', 'Unsupported client-error category.');
+        }
+
+        $cleanLogText = static function (?string $value, int $maxLen): ?string {
+            if ($value === null) {
+                return null;
+            }
+            $cleaned = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $value));
+            if ($cleaned === '') {
+                return null;
+            }
+            return function_exists('mb_substr') ? mb_substr($cleaned, 0, $maxLen, 'UTF-8') : substr($cleaned, 0, $maxLen);
+        };
+
+        $httpStatus = null;
+        if (isset($input['http_status']) && $input['http_status'] !== null && $input['http_status'] !== '') {
+            $parsedStatus = filter_var($input['http_status'], FILTER_VALIDATE_INT);
+            if ($parsedStatus !== false && $parsedStatus >= 100 && $parsedStatus <= 599) {
+                $httpStatus = $parsedStatus;
+            }
+        }
+
+        $rawCookieKtv = (string)($_COOKIE['ktv_client_id'] ?? '');
+        $ktvId = $cleanLogText(optional_text($input, 'ktv_client_id', 64) ?? ($rawCookieKtv !== '' ? $rawCookieKtv : null), 64);
+
+        // Rate-limit client telemetry per client IP + ktv_client_id to prevent unauthenticated log floods.
+        $clientIpRaw = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        if ($clientIpRaw === '' && function_exists('client_ip')) {
+            $clientIpRaw = (string)(client_ip() ?? '');
+        }
+        $rateKey = hash('sha256', ($clientIpRaw !== '' ? $clientIpRaw : 'unknown') . '|' . ($ktvId ?? 'none'));
+        $rateFile = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'ftc-client-error-rl.json';
+        $rateLimited = false;
+        $rlMaxPerMin = 10;
+        $rlWindowSec = 60;
+        $nowTs = time();
+        $rlHandle = @fopen($rateFile, 'c+');
+        if ($rlHandle !== false) {
+            if (@flock($rlHandle, LOCK_EX)) {
+                $rawMap = stream_get_contents($rlHandle);
+                $buckets = is_string($rawMap) && $rawMap !== '' ? json_decode($rawMap, true) : [];
+                if (!is_array($buckets)) {
+                    $buckets = [];
+                }
+                foreach ($buckets as $bKey => $timestamps) {
+                    if (!is_array($timestamps)) {
+                        unset($buckets[$bKey]);
+                        continue;
+                    }
+                    $fresh = array_values(array_filter(
+                        $timestamps,
+                        static fn($ts): bool => is_int($ts) && ($nowTs - $ts) >= 0 && ($nowTs - $ts) < $rlWindowSec
+                    ));
+                    if ($fresh === []) {
+                        unset($buckets[$bKey]);
+                    } else {
+                        $buckets[$bKey] = $fresh;
+                    }
+                }
+                $currentHits = $buckets[$rateKey] ?? [];
+                if (count($currentHits) >= $rlMaxPerMin) {
+                    $rateLimited = true;
+                } else {
+                    $currentHits[] = $nowTs;
+                    $buckets[$rateKey] = $currentHits;
+                    if (count($buckets) > 512) {
+                        $buckets = array_slice($buckets, -512, null, true);
+                    }
+                }
+                @rewind($rlHandle);
+                @ftruncate($rlHandle, 0);
+                @fwrite($rlHandle, (string)json_encode($buckets));
+                @fflush($rlHandle);
+                @flock($rlHandle, LOCK_UN);
+            }
+            @fclose($rlHandle);
+        }
+        if ($rateLimited) {
+            respond(['accepted' => false, 'reason' => 'rate_limited'], 202);
+        }
+
+        $level = in_array($category, ['bundle_missing', 'js_error', 'unhandled_rejection', 'viewport_escape'], true)
+            ? 'error'
+            : 'warning';
+
+        error_log(json_encode([
+            'level' => $level,
+            'event' => 'client_error',
+            'authenticated' => (bool)$hasSessionActor,
+            'request_id' => $GLOBALS['request_id'] ?? null,
+            'user_id' => $hasSessionActor && function_exists('current_user_id') ? current_user_id() : null,
+            'ktv_client_id' => $ktvId,
+            'category' => $category,
+            'device_id' => $cleanLogText(optional_text($input, 'device_id', 100), 64),
+            'lesson_id' => $cleanLogText(optional_text($input, 'lesson_id', 100), 64),
+            'viewport' => $cleanLogText(optional_text($input, 'viewport', 64), 32),
+            'path' => $cleanLogText(optional_text($input, 'path', 500), 160),
+            'http_status' => $httpStatus,
+            'reason' => $cleanLogText(optional_text($input, 'reason', 500), 220),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+        respond(['ok' => true], 202);
+    }
+
     $trackingActor = verify_tracking_access();
 
     // POST /tracking/timer/start reserves an immutable practice attempt number.

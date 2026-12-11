@@ -1258,6 +1258,216 @@ html, body {
   pointer-events: none;
 }
 
+/* ── Fox Technician Runner Loading Indicator (Cách 2: Sprite Sheet) ── */
+.fox-loader-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 26px;
+  width: min(420px, 92vw);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 30px rgba(26, 29, 46, 0.12);
+  border: 1px solid rgba(0, 184, 212, 0.22);
+  text-align: center;
+}
+
+.fox-loader-card--dark {
+  background: rgba(26, 29, 46, 0.92);
+  border-color: rgba(0, 229, 255, 0.28);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+}
+
+.fox-runner-stage {
+  position: relative;
+  width: 100%;
+  height: 92px;
+  overflow: hidden;
+}
+
+.fox-runner-track {
+  position: absolute;
+  left: 8px;
+  right: 36px;
+  bottom: 10px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(0, 184, 212, 0.16);
+  overflow: hidden;
+}
+
+.fox-loader-card--dark .fox-runner-track {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.fox-runner-fill {
+  height: 100%;
+  width: 35%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff7043, #00b8d4);
+  animation: foxProgressFill 2.8s ease-in-out infinite;
+}
+
+.fox-runner-actor {
+  position: absolute;
+  bottom: 14px;
+  left: 4px;
+  width: 64px;
+  height: 76px;
+  animation: foxRunAcross 2.8s ease-in-out infinite, foxRunnerBounce 0.56s ease-in-out infinite;
+  will-change: left, transform;
+}
+
+.fox-sprite-viewport {
+  width: 64px;
+  height: 76px;
+  overflow: hidden;
+}
+
+.fox-sprite-strip {
+  display: block;
+  width: 256px;
+  height: 76px;
+  max-width: none;
+  animation: foxSpriteRun 0.56s steps(4) infinite;
+  will-change: transform;
+}
+
+.fox-runner-goal {
+  position: absolute;
+  right: 4px;
+  bottom: 6px;
+  font-size: 24px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.18));
+}
+
+.fox-sweat-drop {
+  display: none;
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 16px;
+  z-index: 2;
+  animation: foxSweatBob 0.55s ease-in-out infinite alternate;
+}
+
+.fox-loading-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.fox-loading-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.fox-loading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.btn-fox-retry {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: none;
+  background: #ff6d00;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.btn-fox-retry:hover {
+  background: #e65100;
+  transform: translateY(-1px);
+}
+
+.btn-fox-dismiss {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-fox-dismiss:hover {
+  background: #f8fafc;
+}
+
+.iframe-loading.is-slow .fox-loader-card {
+  border-color: rgba(255, 109, 0, 0.45);
+  box-shadow: 0 12px 34px rgba(255, 109, 0, 0.16);
+}
+
+.iframe-loading.is-slow .fox-runner-fill {
+  background: linear-gradient(90deg, #ff9100, #ff3d00);
+  animation-duration: 1.9s;
+}
+
+.iframe-loading.is-slow .fox-runner-actor {
+  animation: foxRunAcross 1.9s ease-in-out infinite, foxRunnerBounce 0.38s ease-in-out infinite;
+}
+
+.iframe-loading.is-slow .fox-sprite-strip {
+  animation-duration: 0.38s;
+}
+
+.iframe-loading.is-slow .fox-sweat-drop {
+  display: block;
+}
+
+.iframe-loading.is-slow .fox-loading-title {
+  color: #c2410c;
+}
+
+@keyframes foxSpriteRun {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-256px); }
+}
+
+@keyframes foxRunnerBounce {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-2px); }
+}
+
+@keyframes foxRunAcross {
+  0%   { left: 4px; }
+  100% { left: calc(100% - 96px); }
+}
+
+@keyframes foxProgressFill {
+  0%   { width: 12%; }
+  65%  { width: 88%; }
+  100% { width: 100%; }
+}
+
+@keyframes foxSweatBob {
+  from { transform: translateY(0) scale(0.95); opacity: 0.85; }
+  to   { transform: translateY(-4px) scale(1.1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fox-runner-actor,
+  .fox-sprite-strip,
+  .fox-runner-fill,
+  .fox-sweat-drop {
+    animation: none !important;
+  }
+}
+
 .iframe-spinner {
   width: 36px;
   height: 36px;

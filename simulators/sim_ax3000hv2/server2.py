@@ -45,6 +45,42 @@ def get_nav_and_tab_for_page(page_name):
     return "/cgi-bin/navigation-basic.asp", "Network"
 
 
+_HV2_TOP_TOKEN_RE = re.compile(
+    r'\b(?:window\.)?top\.(Content_[A-Za-z0-9_]+|g_url|json_string|gateWayName|ModelName)\b'
+)
+_HV2_TOP_LOC_RE = re.compile(r'\b(?:window\.)?top\.(?:window\.)?location\b')
+_HV2_PARENT_LOC_RE = re.compile(r'\b(?:window\.)?parent\.(?:window\.)?location\b')
+_HV2_TOP_TEST_NAV_RE = re.compile(r'\b(?:window\.)?top\.test\.nav\.location\b')
+_HV2_TARGET_TOP_RE = re.compile(r'(\btarget\s*=\s*)(["\']?)_top\2', re.IGNORECASE)
+_HV2_FRAMESET_SCRIPT = '<script data-hv2-fs="1">window.__hv2IsIndex=true;</script>'
+
+
+def _hv2_shim_script(sim_id: str) -> str:
+    return (
+        '<script data-hv2-shim="1">'
+        '(function(){if(window.__hv2Root)return;'
+        'window.__hv2Root=function(){try{var c=window;for(var i=0;i<6;i++){'
+        'if(c.__hv2IsIndex)return c;'
+        'if(!c.parent||c.parent===c)break;'
+        'var pp="";try{pp=c.parent.location&&c.parent.location.pathname||"";}catch(e){}'
+        f'if(pp.indexOf("/{sim_id}/")===-1&&!c.parent.ary_strings)break;'
+        'c=c.parent;}return c;}catch(e){return window;}};'
+        'var r=window.__hv2Root();'
+        'if(r&&!r.gateWayName)r.gateWayName="FPT Internet Hub";'
+        'if(r&&!r.ModelName)r.ModelName="AX3000HV2";'
+        '})();</script>'
+    )
+
+
+def _rewrite_hv2_js(js: str) -> str:
+    root_expr = '(window.__hv2Root?window.__hv2Root():window)'
+    js = _HV2_TOP_TEST_NAV_RE.sub(f'(({root_expr}.nav||{root_expr}).location)', js)
+    js = _HV2_TOP_LOC_RE.sub(f'{root_expr}.location', js)
+    js = _HV2_PARENT_LOC_RE.sub(f'{root_expr}.location', js)
+    js = _HV2_TOP_TOKEN_RE.sub(rf'{root_expr}.\1', js)
+    return js
+
+
 def rewrite_sim_urls(content: str, sim_id: str = "sim_ax3000hv2") -> str:
     if not content:
         return content
@@ -61,6 +97,16 @@ def rewrite_sim_urls(content: str, sim_id: str = "sim_ax3000hv2") -> str:
         _RE_ASSETS_CACHE[sim_id] = re_assets
     content = re_cgibin.sub(f'/{sim_id}/cgi-bin/', content)
     content = re_assets.sub(rf'/{sim_id}/\1', content)
+    content = _rewrite_hv2_js(content)
+    content = _HV2_TARGET_TOP_RE.sub(r'\1\2_self\2', content)
+    if 'data-hv2-shim="1"' not in content and ("<head" in content.lower() or "<frameset" in content.lower() or "<html" in content.lower()):
+        is_fs = "<frameset" in content.lower()
+        shim = (_HV2_FRAMESET_SCRIPT if is_fs else "") + _hv2_shim_script(sim_id)
+        m_head = re.search(r'</head>', content, re.IGNORECASE)
+        if m_head:
+            content = content[:m_head.start()] + shim + content[m_head.start():]
+        else:
+            content = shim + content
     return content
 
 
@@ -498,6 +544,8 @@ class H(BaseHTTPRequestHandler):
                 else:
                     with open(f, "rb") as fh:
                         content = fh.read()
+                    if ext == ".js":
+                        content = _rewrite_hv2_js(content.decode("utf-8", errors="replace")).encode("utf-8")
                     _HV2_STATIC_CACHE[f] = content
                 return self._send(content, CT.get(ext, "application/octet-stream"), cache_control="public, max-age=86400, stale-while-revalidate=86400")
 

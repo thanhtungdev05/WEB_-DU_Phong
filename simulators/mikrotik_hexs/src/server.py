@@ -45,7 +45,7 @@ from urllib.parse import unquote  # noqa: E402
 _HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(_HERE, "www")
 DU_LIEU = os.path.join(_HERE, "du_lieu_goc")
-CONG = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+CONG = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8080
 
 # The he thong trong khung M2 (xac nhan tu ma goc + 46 khung that)
 T_PHIEN = 0xFF0001     # mang u32 — [id phien]  (trong YEU CAU: duong dan)
