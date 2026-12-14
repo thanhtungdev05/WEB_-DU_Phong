@@ -170,6 +170,121 @@ class MikroTikStateGradingTests(unittest.TestCase):
         self.assertEqual(st_b, 200)
         self.assertFalse(any(t['name'] in ('ra-wan1', 'ra-wan2') for t in data_b['bai5']['routing_tables']))
 
+    def post_json(self, path, payload, ktv_id):
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        try:
+            body = json.dumps(payload).encode('utf-8')
+            conn.request(
+                'POST',
+                path,
+                body=body,
+                headers={
+                    'Content-Type': 'application/json',
+                    'Content-Length': str(len(body)),
+                    'Cookie': f'current_sim=sim_mikrotik_hexs; ktv_client_id={ktv_id}',
+                },
+            )
+            resp = conn.getresponse()
+            resp_body = resp.read().decode('utf-8')
+            return resp.status, {k.lower(): v for k, v in resp.getheaders()}, json.loads(resp_body)
+        finally:
+            conn.close()
+
+    def test_range_network_decoding_and_bai5_pending_table_reconcile(self):
+        # 1. Real WebFig range:1 [ip, ip] must NOT turn into /9 or /10
+        self.assertEqual(mk_srv._dinh_dang_khoang_mang(_ip_u32('192.168.1.100'), _ip_u32('192.168.1.100')), '192.168.1.100')
+        self.assertEqual(mk_srv._dinh_dang_khoang_mang(_ip_u32('192.168.1.101'), _ip_u32('192.168.1.101')), '192.168.1.101')
+        self.assertEqual(mk_srv._dinh_dang_khoang_mang(_ip_u32('192.168.1.0'), _ip_u32('192.168.1.255')), '192.168.1.0/24')
+        self.assertEqual(mk_srv._dinh_dang_khoang_mang(0, 0xFFFFFFFF), '0.0.0.0/0')
+        self.assertEqual(mk_srv._dinh_dang_khoang_mang(_ip_u32('192.168.1.10'), _ip_u32('192.168.1.20')), '192.168.1.10-192.168.1.20')
+
+        # 2. Reverse order (3 -> 2 -> 1) via pending tables + WebFig range:1 Mangle
+        ktv_rev = 'ktv_mk_bai5_reverse_321'
+        key_rev = f'cookie:ktv_client_id:{ktv_rev}'
+        mk_srv.dat_lai_factory_ktv(key_rev)
+
+        st1, hdr1, r1 = self.post_json(f'/sim_mikrotik_hexs/ftc_bang_cho?_ktv={ktv_rev}', {'name': 'ra-wan1'}, ktv_rev)
+        st2, _, r2 = self.post_json(f'/sim_mikrotik_hexs/ftc_bang_cho?_ktv={ktv_rev}', {'name': 'ra-wan2'}, ktv_rev)
+        st1_dup, _, r1_dup = self.post_json(f'/sim_mikrotik_hexs/ftc_bang_cho?_ktv={ktv_rev}', {'name': 'ra-wan1'}, ktv_rev)
+        self.assertEqual(st1, 200)
+        self.assertEqual(st2, 200)
+        self.assertEqual(hdr1.get('cache-control'), 'no-store')
+        self.assertTrue(r1['pending'])
+        self.assertEqual(r1['id'], r1_dup['id'])
+        self.assertNotEqual(r1['id'], r2['id'])
+
+        kho = mk_srv._kho_cua_ktv(key_rev)
+        # Step 3 first: IP > Routes using pending IDs
+        kho.them_dong((44, 21), {
+            0x105: (41, {'the': [(0xFEFF20, 8, 0), (0xFEFF25, 9, 0)]}),
+            0x10D: (41, {'the': [(0xFEFF22, 9, 9)]}),
+            0x4F: (8, r1['id']),
+        }, 2147483700)
+        kho.them_dong((44, 21), {
+            0x105: (41, {'the': [(0xFEFF20, 8, 0), (0xFEFF25, 9, 0)]}),
+            0x10D: (41, {'the': [(0xFEFF22, 9, 10)]}),
+            0x4F: (8, r2['id']),
+        }, 2147483700)
+
+        # Step 2 second: IP > Firewall > Mangle with real WebFig [ip, ip] (range: 1)
+        kho.them_dong((20, 7), {
+            0x27: (33, b'prerouting'),
+            0x1A2: (1, True),
+            0x32: (8, _ip_u32('192.168.1.100')),
+            0x33: (8, _ip_u32('192.168.1.100')),
+            0x28: (9, 36),
+            0x3F0: (8, r1['id']),
+        }, 29)
+        kho.them_dong((20, 7), {
+            0x27: (33, b'prerouting'),
+            0x1A2: (1, True),
+            0x32: (8, _ip_u32('192.168.1.101')),
+            0x33: (8, _ip_u32('192.168.1.101')),
+            0x28: (9, 36),
+            0x3F0: (8, r2['id']),
+        }, 29)
+
+        # Before Step 1: Routes & Mangle pass, Part 1 MUST NOT exist yet!
+        _, _, st_mid = self.get_json(f'/sim_mikrotik_hexs/ftc_trang_thai?bai=5&_ktv={ktv_rev}', ktv_rev)
+        b5_mid = st_mid['bai5']
+        self.assertFalse(any(t['name'] in ('ra-wan1', 'ra-wan2') for t in b5_mid['routing_tables']))
+        self.assertTrue(any(r['routing_table'] == 'ra-wan1' and r['gateway'] == '%pppoe-out1' for r in b5_mid['routes']))
+        self.assertTrue(any(r['routing_table'] == 'ra-wan2' and r['gateway'] == '%pppoe-out2' for r in b5_mid['routes']))
+        self.assertTrue(any(m['src_address'] == '192.168.1.100' and m['new_routing_mark'] == 'ra-wan1' for m in b5_mid['mangle_rules']))
+        self.assertTrue(any(m['src_address'] == '192.168.1.101' and m['new_routing_mark'] == 'ra-wan2' for m in b5_mid['mangle_rules']))
+        self.assertIn(str(r1['id']), b5_mid['pending_tables'])
+
+        # Step 1 last: create ra-wan1 and ra-wan2 via _xu_ly_ghi -> reconciles pending IDs!
+        mk_srv._KHO_CONTEXT.key = key_rev
+        mk_srv._xu_ly_ghi(
+            list(mk_srv.DD_BANG_DT),
+            mk_srv.L_THEM_DONG,
+            [(0xFE0010, 0x21, b'ra-wan1'), (0x02, 0x01, True)],
+            1,
+            0,
+        )
+        mk_srv._xu_ly_ghi(
+            list(mk_srv.DD_BANG_DT),
+            mk_srv.L_THEM_DONG,
+            [(0xFE0010, 0x21, b'ra-wan2'), (0x02, 0x01, True)],
+            2,
+            0,
+        )
+
+        _, _, st_done = self.get_json(f'/sim_mikrotik_hexs/ftc_trang_thai?bai=5&_ktv={ktv_rev}', ktv_rev)
+        b5_done = st_done['bai5']
+        self.assertEqual(b5_done['pending_tables'], {})
+        self.assertTrue(any(t['name'] == 'ra-wan1' and t['fib'] is True for t in b5_done['routing_tables']))
+        self.assertTrue(any(t['name'] == 'ra-wan2' and t['fib'] is True for t in b5_done['routing_tables']))
+        self.assertTrue(any(m['src_address'] == '192.168.1.100' and m['new_routing_mark'] == 'ra-wan1' and m['new_routing_mark_id'] < 0x40000000 for m in b5_done['mangle_rules']))
+        self.assertTrue(any(r['gateway'] == '%pppoe-out2' and r['routing_table'] == 'ra-wan2' and r['routing_table_id'] < 0x40000000 for r in b5_done['routes']))
+
+        # Reset b?i 5 clears bang_cho cleanly
+        self.post_json(f'/sim_mikrotik_hexs/ftc_bang_cho?_ktv={ktv_rev}', {'name': 'tam-thoi'}, ktv_rev)
+        self.get_json(f'/sim_mikrotik_hexs/ftc_dat_lai?bai=5&_ktv={ktv_rev}', ktv_rev)
+        _, _, st_reset = self.get_json(f'/sim_mikrotik_hexs/ftc_trang_thai?bai=5&_ktv={ktv_rev}', ktv_rev)
+        self.assertEqual(st_reset['bai5']['pending_tables'], {})
+
 
 if __name__ == '__main__':
     unittest.main()
