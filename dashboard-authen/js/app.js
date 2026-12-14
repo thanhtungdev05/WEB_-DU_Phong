@@ -32,6 +32,21 @@ let technicianFilterCatalog = [];
 let technicianFilterCatalogRequest = null;
 const dashboardReportCache = new Map();
 const dashboardReportRequests = new Map();
+// One-shot payloads delivered by the batched /dashboard/refresh request.
+let primedRefreshPayloads = {
+    assignments: null,
+    technicians: null,
+    technicianHistory: null,
+    sessions: null
+};
+function clearPrimedRefreshPayloads() {
+    primedRefreshPayloads = {
+        assignments: null,
+        technicians: null,
+        technicianHistory: null,
+        sessions: null
+    };
+}
 let dashboardReportLoadingView = '';
 let classEditorOpenInFlight = false;
 
@@ -59,6 +74,22 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 25_000) {
         return await fetch(url, { ...options, signal: controller.signal });
     } finally {
         window.clearTimeout(timeoutId);
+    }
+}
+
+async function readResponseJson(response, timeoutMs = 20_000) {
+    let timerId = 0;
+    const timeoutPromise = new Promise((_, reject) => {
+        timerId = window.setTimeout(() => {
+            const err = new Error('Hết thời gian đọc phản hồi từ máy chủ.');
+            err.name = 'AbortError';
+            reject(err);
+        }, timeoutMs);
+    });
+    try {
+        return await Promise.race([response.json(), timeoutPromise]);
+    } finally {
+        window.clearTimeout(timerId);
     }
 }
 
@@ -4566,7 +4597,7 @@ async function fetchDashboardReport(query = dashboardReportQuery()) {
                 signal: controller.signal
             });
             if (!response.ok) throw new Error(`API báo cáo trả về HTTP ${response.status}`);
-            const payload = await response.json();
+            const payload = await readResponseJson(response);
             const report = payload.data || null;
             dashboardReportCache.set(key, report);
             return report;
@@ -4578,10 +4609,126 @@ async function fetchDashboardReport(query = dashboardReportQuery()) {
     return request;
 }
 
+// One request that carries the version check plus the data the active tab
+// needs. Returns a pure bundle object without mutating caches so callers can
+// decide cache invalidation before applying it.
+async function fetchViewRefreshBundle(view = activeDashboardView) {
+    const items = [{ key: 'version', action: 'version', query: {} }];
+    const reportQueries = [];
+    let technicianHistoryPersonId = '';
+    if (view === 'overview' || view === 'analytics') {
+        const sections = view === 'analytics'
+            ? ['matrix']
+            : ['summary', ...dashboardReportDetailSections(view)];
+        sections.forEach(section => {
+            const query = dashboardReportQuery(section, view);
+            reportQueries.push({ key: `report:${section}`, cacheKey: query.toString() });
+            items.push({ key: `report:${section}`, action: 'report', query: Object.fromEntries(query) });
+        });
+    } else if (view === 'class_matrix') {
+        const requestDate = toDateKey(new Date());
+        items.push({
+            key: 'assignments',
+            action: 'all',
+            query: { from: requestDate, to: requestDate, limit: '50', include_sessions: '0', include_assignments: '1' }
+        });
+    } else if (view === 'instructors') {
+        const requestDate = toDateKey(new Date());
+        const periods = getKpiComparisonPeriods();
+        items.push({
+            key: 'assignments',
+            action: 'all',
+            query: { from: requestDate, to: requestDate, limit: '50', include_sessions: '0', include_assignments: '1' }
+        });
+        items.push({
+            key: 'sessions',
+            action: 'all',
+            query: { from: periods.currentStart, to: periods.currentEnd, limit: '500', include_assignments: '0' }
+        });
+    } else if (view === 'technicians') {
+        items.push({
+            key: 'technicians',
+            action: 'technicians',
+            query: Object.fromEntries(buildTechnicianSummaryQuery())
+        });
+        if (state.selectedLearnerPersonId) {
+            const periods = getKpiComparisonPeriods();
+            technicianHistoryPersonId = state.selectedLearnerPersonId;
+            items.push({
+                key: 'technicianHistory',
+                action: 'technician-sessions',
+                query: {
+                    from: periods.currentStart,
+                    to: periods.currentEnd,
+                    person_id: technicianHistoryPersonId
+                }
+            });
+        }
+    } else {
+        return null;
+    }
+    const response = await fetchWithTimeout(
+        `${API_BASE_URL}/dashboard/refresh?${new URLSearchParams({ requests: JSON.stringify(items) })}`,
+        {},
+        30_000
+    );
+    if (!response.ok) throw new Error(`API làm mới gộp trả về HTTP ${response.status}`);
+    const payload = await readResponseJson(response);
+    const results = payload.data?.results || {};
+    const bodyOf = key => (results[key]?.status === 200 ? results[key].body?.data : undefined);
+    const reports = [];
+    reportQueries.forEach(({ key, cacheKey }) => {
+        const report = bodyOf(key);
+        if (report) reports.push({ cacheKey, report });
+    });
+    const rawAssignments = bodyOf('assignments');
+    const assignments = (rawAssignments && rawAssignments.assignments_available === true) ? rawAssignments : null;
+    const technicians = bodyOf('technicians') || null;
+    const rawHistory = bodyOf('technicianHistory');
+    const technicianHistory = (technicianHistoryPersonId && rawHistory)
+        ? { personId: technicianHistoryPersonId, payload: rawHistory }
+        : null;
+    const sessionsPayload = bodyOf('sessions') || null;
+    return {
+        view,
+        version: String(bodyOf('version')?.data_version || ''),
+        reports,
+        assignments,
+        technicians,
+        technicianHistory,
+        sessions: sessionsPayload
+    };
+}
+
+function applyViewRefreshBundle(bundle) {
+    if (!bundle) return;
+    (bundle.reports || []).forEach(({ cacheKey, report }) => {
+        dashboardReportCache.set(cacheKey, report);
+    });
+    primedRefreshPayloads = {
+        assignments: bundle.assignments || null,
+        technicians: bundle.technicians || null,
+        technicianHistory: bundle.technicianHistory || null,
+        sessions: bundle.sessions || null
+    };
+}
+
+function invalidateActiveViewReportCache(view = activeDashboardView) {
+    if (view === 'analytics') {
+        dashboardReportCache.delete(dashboardReportQuery('matrix', 'analytics').toString());
+        return;
+    }
+    if (view === 'overview') {
+        ['summary', ...dashboardReportDetailSections('overview')].forEach(section => {
+            dashboardReportCache.delete(dashboardReportQuery(section, 'overview').toString());
+        });
+    }
+}
+
 async function fetchDashboardVersion() {
     const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/version`, {}, 15_000);
     if (!response.ok) throw new Error(`API phiên bản dashboard trả về HTTP ${response.status}`);
-    const payload = await response.json();
+    const payload = await readResponseJson(response);
     return String(payload.data?.data_version || '');
 }
 
@@ -4706,16 +4853,22 @@ async function ensureDashboardTechnicianCatalogLoaded() {
 
 async function reloadDashboardSessionsForRange() {
     if (!state.dashboardDataLoaded) return;
-    const periods = getKpiComparisonPeriods();
-    const query = new URLSearchParams({
-        from: periods.currentStart,
-        to: periods.currentEnd,
-        limit: '500',
-        include_assignments: '0'
-    });
-    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 25_000);
-    if (!response.ok) throw new Error(`API dữ liệu chi tiết trả về HTTP ${response.status}`);
-    const data = (await response.json()).data || {};
+    let data;
+    if (primedRefreshPayloads.sessions) {
+        data = primedRefreshPayloads.sessions;
+        primedRefreshPayloads.sessions = null;
+    } else {
+        const periods = getKpiComparisonPeriods();
+        const query = new URLSearchParams({
+            from: periods.currentStart,
+            to: periods.currentEnd,
+            limit: '500',
+            include_assignments: '0'
+        });
+        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 25_000);
+        if (!response.ok) throw new Error(`API dữ liệu chi tiết trả về HTTP ${response.status}`);
+        data = (await readResponseJson(response)).data || {};
+    }
     const activeLabNames = new Set(deviceCatalog.flatMap(device => device.labs || []).filter(Boolean));
     sessions = mapApiSessions(data.sessions || []).filter(item => (
         (!activeLabNames.size || activeLabNames.has(item.lab))
@@ -4817,11 +4970,17 @@ async function reloadTechnicianSummaries({ resetPage = false } = {}) {
     state.technicianSummaryLoading = true;
     renderAll();
     try {
-        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technicians?${buildTechnicianSummaryQuery()}`, {
-            signal: controller.signal
-        }, 25_000);
-        if (!response.ok) throw new Error(`API tổng hợp KTV trả về HTTP ${response.status}`);
-        const payload = (await response.json()).data || {};
+        let payload;
+        if (!resetPage && primedRefreshPayloads.technicians) {
+            payload = primedRefreshPayloads.technicians;
+            primedRefreshPayloads.technicians = null;
+        } else {
+            const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technicians?${buildTechnicianSummaryQuery()}`, {
+                signal: controller.signal
+            }, 25_000);
+            if (!response.ok) throw new Error(`API tổng hợp KTV trả về HTTP ${response.status}`);
+            payload = (await readResponseJson(response)).data || {};
+        }
         if (technicianSummaryRequest !== controller) return false;
         technicianSummaries = mapTechnicianSummaries(payload.items || []);
         state.technicianSummaryTotal = Number(payload.page?.total) || 0;
@@ -4843,6 +5002,7 @@ async function reloadTechnicianSummaries({ resetPage = false } = {}) {
         );
         refreshFilterOptionLists();
         renderAll();
+        markViewLoaded('technicians');
         return true;
     } catch (error) {
         if (error?.name !== 'AbortError') {
@@ -4889,23 +5049,34 @@ async function loadSelectedTechnicianHistory({ append = false } = {}) {
         query.set('cursor', state.selectedLearnerHistoryCursor);
     }
     try {
-        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technician-sessions?${query}`, {
-            signal: controller.signal
-        }, 25_000);
-        if (!response.ok) throw new Error(`API lịch sử KTV trả về HTTP ${response.status}`);
-        const payload = (await response.json()).data || {};
+        let payload;
+        if (!append
+            && primedRefreshPayloads.technicianHistory?.personId === personId
+            && primedRefreshPayloads.technicianHistory.payload) {
+            payload = primedRefreshPayloads.technicianHistory.payload;
+            primedRefreshPayloads.technicianHistory = null;
+        } else {
+            const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technician-sessions?${query}`, {
+                signal: controller.signal
+            }, 25_000);
+            if (!response.ok) throw new Error(`API lịch sử KTV trả về HTTP ${response.status}`);
+            payload = (await readResponseJson(response)).data || {};
+        }
         const mapped = mapApiSessions(payload.sessions || []);
-        if (state.selectedLearnerPersonId !== personId) return;
+        if (state.selectedLearnerPersonId !== personId) return false;
         state.currentLearnerRows = append
             ? [...(state.currentLearnerRows || []), ...mapped]
             : mapped;
         state.selectedLearnerHistoryHasMore = payload.session_page?.has_more === true;
         state.selectedLearnerHistoryCursor = String(payload.session_page?.next_cursor || '');
+        return true;
     } catch (error) {
         if (error?.name !== 'AbortError') {
             console.warn('Không tải được lịch sử KTV.', error);
             showToast('Chưa thể tải lịch sử KTV.', 'error');
+            return false;
         }
+        return true;
     } finally {
         if (technicianDetailRequest === controller) technicianDetailRequest = null;
         if (state.selectedLearnerPersonId === personId) {
@@ -5003,7 +5174,9 @@ async function reloadDashboardReport(targetView = activeDashboardView) {
                 state.dashboardReportStatus = 'ready';
                 renderAll();
             }
-            return Boolean(report?.matrix);
+            const ready = Boolean(report?.matrix);
+            if (ready) markViewLoaded(targetView);
+            return ready;
         }
         const summaryPromise = fetchDashboardReport(dashboardReportQuery('summary', targetView));
         const detailsPromise = reloadDashboardReportDetails(requestSequence, targetView, { skipRender: true });
@@ -5022,6 +5195,7 @@ async function reloadDashboardReport(targetView = activeDashboardView) {
             state.dashboardReportStatus = detailsReady ? 'ready' : 'stale';
             renderAll();
         }
+        if (detailsReady) markViewLoaded(targetView);
         return detailsReady;
     } catch (error) {
         console.warn('Không tải được báo cáo dashboard theo kỳ.', error);
@@ -5047,6 +5221,9 @@ async function refreshActiveDashboardView() {
     const requests = [];
     if (activeDashboardView === 'technicians') {
         requests.push(reloadTechnicianSummaries());
+        if (state.selectedLearnerPersonId) {
+            requests.push(loadSelectedTechnicianHistory());
+        }
     } else if (dashboardViewNeedsSessions()) {
         requests.push(reloadDashboardSessionsForRange());
     }
@@ -5135,7 +5312,7 @@ async function fetchDashboardData(versionHint = '') {
     const detailRequest = sessionsRequested
         ? fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${allParams}`, {}, 25_000).then(async response => {
             if (!response.ok) throw new Error(`API dữ liệu chi tiết trả về HTTP ${response.status}`);
-            return response.json();
+            return readResponseJson(response);
         })
         : Promise.resolve({
             data: {
@@ -5385,21 +5562,163 @@ function refreshFilterOptionLists() {
     });
 }
 
-async function refreshDashboardData({ force = false, announce = false } = {}) {
+const DASHBOARD_REFRESH_DEADLINE_MS = 60_000;
+let dashboardRefreshRunId = 0;
+
+// Per-tab freshness: switching to a tab whose data is stale (>5 min old, or
+// loaded under an older server data_version) shows existing data immediately
+// and revalidates only that tab in the background.
+const DASHBOARD_VIEW_STALE_MS = 5 * 60 * 1000;
+const dashboardViewFreshness = new Map();
+
+function markViewLoaded(viewName = activeDashboardView, version = lastDashboardVersion) {
+    dashboardViewFreshness.set(viewName, {
+        loadedAt: Date.now(),
+        version: String(version || lastDashboardVersion || '')
+    });
+}
+
+function isDashboardViewStale(viewName = activeDashboardView) {
+    const entry = dashboardViewFreshness.get(viewName);
+    if (!entry || !entry.loadedAt) return false;
+    if (Date.now() - entry.loadedAt > DASHBOARD_VIEW_STALE_MS) return true;
+    if (viewName !== 'roster' && viewName !== 'classes') {
+        return Boolean(lastDashboardVersion && entry.version && entry.version !== lastDashboardVersion);
+    }
+    return false;
+}
+
+function isDashboardViewBusy(viewName = activeDashboardView) {
+    if (viewName === 'classes') return Boolean(trainingClassesRequest);
+    if (viewName === 'roster') return !state.rosterLoaded;
+    if (dashboardRefreshInFlight || dashboardLoadRequest) return true;
+    if (viewName === 'overview' || viewName === 'analytics') {
+        return state.dashboardReportStatus === 'loading' && dashboardReportLoadingView === viewName;
+    }
+    if (viewName === 'class_matrix' || viewName === 'instructors') {
+        return Boolean(trainingAssignmentsRequest)
+            || Boolean(technicianCatalogRequest)
+            || Boolean(dashboardSessionsRequest)
+            || Boolean(state.assignmentsLoading)
+            || Boolean(state.technicianCatalogLoading);
+    }
+    if (viewName === 'technicians') {
+        return Boolean(technicianSummaryRequest) || Boolean(state.technicianSummaryLoading);
+    }
+    return false;
+}
+
+function revalidateStaleDashboardView(viewName = activeDashboardView) {
+    if (!state.isAdmin) return;
+    const isManagementView = viewName === 'roster' || viewName === 'classes';
+    if (!isManagementView && !state.dashboardDataLoaded) return;
+    if (!isDashboardViewStale(viewName) || isDashboardViewBusy(viewName)) return;
+    const entry = dashboardViewFreshness.get(viewName);
+    // Stamp immediately so rapid tab toggling does not re-queue duplicate requests;
+    // reset on failure so the next visit can retry.
+    if (entry) entry.loadedAt = Date.now();
+    const run = viewName === 'classes'
+        ? loadTrainingClasses()
+        : (viewName === 'roster'
+            ? loadRosterList()
+            : refreshDashboardData({ force: false, announce: false, tabRevalidate: true }));
+    void Promise.resolve(run)
+        .then(succeeded => {
+            if (succeeded === false && entry) entry.loadedAt = 0;
+        })
+        .catch(error => {
+            if (entry) entry.loadedAt = 0;
+            console.warn('Không tự làm mới được tab.', error);
+        });
+}
+
+// Watchdog wrapper: a refresh that exceeds the deadline releases the button
+// and in-flight lock so the dashboard never stays stuck on "Đang làm mới".
+async function refreshDashboardData(options = {}) {
+    if (activeDashboardView === 'roster' && !options.force) return false;
+    if (dashboardRefreshInFlight || (document.hidden && !options.force)) return false;
+    const runId = ++dashboardRefreshRunId;
+    let timerId = 0;
+    const deadline = new Promise(resolve => {
+        timerId = window.setTimeout(() => resolve('timeout'), DASHBOARD_REFRESH_DEADLINE_MS);
+    });
+    try {
+        const result = await Promise.race([refreshDashboardDataCore(options, runId), deadline]);
+        if (result !== 'timeout') return result;
+        dashboardRefreshRunId += 1; // invalidate the abandoned run's cleanup
+        dashboardRefreshInFlight = false;
+        refreshButtonBusyCount = 0;
+        setRefreshButtonBusy(false);
+        console.warn('Làm mới dashboard quá thời gian; giải phóng nút và giữ dữ liệu gần nhất.');
+        setDashboardSyncState('stale', state.lastSuccessfulRefreshAt
+            ? formatDashboardSyncDetail(state.lastSuccessfulRefreshAt)
+            : 'Máy chủ phản hồi chậm');
+        if (options.announce) showToast('Làm mới quá lâu. Dashboard vẫn giữ bản gần nhất, vui lòng thử lại.', 'error');
+        return false;
+    } finally {
+        window.clearTimeout(timerId);
+    }
+}
+
+async function refreshDashboardDataCore({ force = false, announce = false, tabRevalidate = false } = {}, runId = 0) {
     if (activeDashboardView === 'roster' && !force) return false;
     if (dashboardRefreshInFlight || (document.hidden && !force)) return false;
     dashboardRefreshInFlight = true;
     setRefreshButtonBusy(true);
     setDashboardSyncState('syncing', 'Đang kiểm tra dữ liệu mới nhất');
     try {
-        let version = '';
-        try {
-            version = await fetchDashboardVersion();
-        } catch (error) {
-            console.warn('Không đọc được phiên bản dashboard; tiếp tục đồng bộ dữ liệu chính.', error);
+        // Manual refresh and stale tab revalidation ask for the version plus the
+        // active tab's data in one batch, applying caches only after checking
+        // whether the server version changed.
+        const useViewBundle = (announce || tabRevalidate) && !force;
+        let bundle = null;
+        if (useViewBundle) {
+            try {
+                bundle = await fetchViewRefreshBundle(activeDashboardView);
+            } catch (error) {
+                console.warn('Làm mới gộp không khả dụng; dùng từng yêu cầu riêng.', error);
+            }
         }
-        if (!force && version !== '' && version === lastDashboardVersion) {
+        let version = bundle ? bundle.version : '';
+        if (!bundle) {
+            try {
+                version = await fetchDashboardVersion();
+            } catch (error) {
+                console.warn('Không đọc được phiên bản dashboard; tiếp tục đồng bộ dữ liệu chính.', error);
+            }
+        }
+        const versionChanged = version !== '' && version !== lastDashboardVersion;
+        // A manual refresh or tab revalidation refreshes only the tab being viewed.
+        // Shared data (catalog, regions, sessions) reloads only when the server
+        // reports a newer data version; an unreachable version endpoint must not
+        // trigger the expensive full sync.
+        const versionUnchanged = version !== '' && version === lastDashboardVersion;
+        const viewOnlyRefresh = !force && (versionUnchanged || (useViewBundle && version === ''));
+        if (force || versionChanged) {
+            dashboardReportCache.clear();
+            // Views that reload assignments right after this keep the previous
+            // data on screen; clearing the flag would blank the class matrix
+            // (and leave it empty permanently if the reload fails).
+            if (!['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
+                state.assignmentsLoaded = false;
+            }
+        } else if (useViewBundle && !bundle) {
+            invalidateActiveViewReportCache(activeDashboardView);
+        }
+        if (versionChanged) {
+            technicianFilterCatalog = [];
+            state.technicianFilterCatalogLoaded = false;
+            state.technicianCatalogLoaded = false;
+            try {
+                localStorage.removeItem('ftc-dashboard-technician-filter-catalog-v1');
+            } catch (_error) {
+                // In-memory invalidation is sufficient when browser storage is unavailable.
+            }
+        }
+        if (bundle) applyViewRefreshBundle(bundle);
+        if (viewOnlyRefresh) {
             const activeViewRefresh = await refreshActiveDashboardView();
+            if (activeViewRefresh.succeeded) markViewLoaded(activeDashboardView, version || lastDashboardVersion);
             state.lastSuccessfulRefreshAt = new Date();
             setDashboardSyncState(activeViewRefresh.succeeded ? 'ready' : 'stale');
             if (announce) {
@@ -5412,40 +5731,21 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
                     activeViewRefresh.succeeded ? 'success' : 'error'
                 );
             }
-            return activeViewRefresh.succeeded && activeViewRefresh.attempted;
-        }
-        if (force || (version !== '' && version !== lastDashboardVersion)) {
-            dashboardReportCache.clear();
-            dashboardReportsByView.overview = null;
-            dashboardReportsByView.analytics = null;
-            // Views that reload assignments right after this keep the previous
-            // data on screen; clearing the flag would blank the class matrix
-            // (and leave it empty permanently if the reload fails).
-            if (!['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
-                state.assignmentsLoaded = false;
-            }
-        }
-        if (version !== '' && version !== lastDashboardVersion) {
-            technicianFilterCatalog = [];
-            state.technicianFilterCatalogLoaded = false;
-            state.technicianCatalogLoaded = false;
-            try {
-                localStorage.removeItem('ftc-dashboard-technician-filter-catalog-v1');
-            } catch (_error) {
-                // In-memory invalidation is sufficient when browser storage is unavailable.
-            }
+            return activeViewRefresh.succeeded;
         }
         const data = await fetchDashboardData(version);
         const previousReportStatus = state.dashboardReportStatus;
         state.dashboardReportStatus = data.reportStatus || (data.report ? 'ready' : 'unavailable');
         const signature = buildDashboardSignature(data.raw);
         if (!force && signature === lastDashboardSignature) {
+            const effectiveVersion = data.version || version;
+            if (effectiveVersion) lastDashboardVersion = effectiveVersion;
             // Version endpoint was unavailable or unchanged-signature: a manual
-            // refresh must still reload the active view instead of reporting
-            // "latest" without refetching its data.
-            const activeViewRefresh = announce
+            // refresh or tab revalidation must still reload the active view.
+            const activeViewRefresh = (announce || tabRevalidate)
                 ? await refreshActiveDashboardView()
                 : { attempted: false, succeeded: true };
+            if (activeViewRefresh.succeeded) markViewLoaded(activeDashboardView, lastDashboardVersion);
             state.lastSuccessfulRefreshAt = new Date();
             setDashboardSyncState(activeViewRefresh.succeeded ? 'ready' : 'stale');
             if (previousReportStatus !== state.dashboardReportStatus) renderAll();
@@ -5457,13 +5757,18 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
                     activeViewRefresh.succeeded ? 'success' : 'error'
                 );
             }
-            return false;
+            return activeViewRefresh.succeeded;
         }
         lastDashboardSignature = signature;
         lastDashboardVersion = data.version || version;
         applyDashboardData(data);
+        let techniciansRefreshed = true;
         if (activeDashboardView === 'technicians') {
-            await reloadTechnicianSummaries();
+            const summaryOk = await reloadTechnicianSummaries();
+            const historyOk = state.selectedLearnerPersonId
+                ? await loadSelectedTechnicianHistory()
+                : true;
+            techniciansRefreshed = summaryOk !== false && historyOk !== false;
         }
         let assignmentsRefreshed = true;
         if (['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
@@ -5485,7 +5790,8 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         const reportDetailsReady = activeDashboardView === 'overview'
             ? await reloadDashboardReportDetails(dashboardReportRequestSequence, 'overview')
             : true;
-        const allReady = reportDetailsReady && assignmentsRefreshed;
+        const allReady = reportDetailsReady && assignmentsRefreshed && techniciansRefreshed;
+        if (allReady) markViewLoaded(activeDashboardView, lastDashboardVersion);
         state.lastSuccessfulRefreshAt = new Date();
         if (!reportDetailsReady) state.dashboardReportStatus = 'stale';
         setDashboardSyncState(allReady ? 'ready' : 'stale');
@@ -5506,8 +5812,11 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         if (announce) showToast('Không thể làm mới dữ liệu. Dashboard vẫn giữ bản gần nhất.', 'error');
         return false;
     } finally {
-        dashboardRefreshInFlight = false;
-        setRefreshButtonBusy(false);
+        clearPrimedRefreshPayloads();
+        if (runId === dashboardRefreshRunId) {
+            dashboardRefreshInFlight = false;
+            setRefreshButtonBusy(false);
+        }
     }
 }
 
@@ -5531,6 +5840,7 @@ async function loadDashboardFromApi() {
             state.lastSuccessfulRefreshAt = new Date();
             setDataSourceLabel('Dữ liệu vận hành đã đồng bộ');
             setDashboardSyncState('ready');
+            if (activeDashboardView === 'overview') markViewLoaded('overview');
             mergeUntouchedFilterSets(
                 [...new Set(sessions.map(item => item.learner))].sort(),
                 getCanonicalDeviceList(),
@@ -10342,23 +10652,32 @@ async function ensureTrainingAssignmentsLoaded({ force = false } = {}) {
     // The shared endpoint still requires a valid range, but assignment progress
     // and compact counters are cumulative and intentionally ignore overview dates.
     const requestDate = toDateKey(new Date());
-    const query = new URLSearchParams({
-        from: requestDate,
-        to: requestDate,
-        limit: '50',
-        include_sessions: '0',
-        include_assignments: '1'
-    });
-    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 30_000);
-    if (!response.ok) throw new Error(`API tiến độ lớp trả về HTTP ${response.status}`);
-    const payload = await response.json();
-    const data = payload.data || {};
+    let data;
+    if (primedRefreshPayloads.assignments) {
+        data = primedRefreshPayloads.assignments;
+        primedRefreshPayloads.assignments = null;
+    } else {
+        const query = new URLSearchParams({
+            from: requestDate,
+            to: requestDate,
+            limit: '50',
+            include_sessions: '0',
+            include_assignments: '1'
+        });
+        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 30_000);
+        if (!response.ok) throw new Error(`API tiến độ lớp trả về HTTP ${response.status}`);
+        const payload = await readResponseJson(response);
+        data = payload.data || {};
+    }
     if (data.assignments_available !== true) {
         throw new Error('Dữ liệu phân lớp hiện không khả dụng.');
     }
     trainingAssignments = normalizeTrainingAssignments(data.assignments || []);
     classMemberships = normalizeClassMemberships(data.class_memberships || []);
     state.assignmentsLoaded = true;
+    if (activeDashboardView === 'class_matrix' || activeDashboardView === 'instructors') {
+        markViewLoaded(activeDashboardView);
+    }
     initializeInstructorClasses();
     if (['instructors', 'class_matrix', 'analytics', 'technicians'].includes(activeDashboardView)) renderAll();
         return trainingAssignments;
@@ -11204,6 +11523,7 @@ function switchDashboardView(viewName, { updateHistory = true, focusHeading = tr
         if (activeView) enhanceDashboardTables(activeView);
         if (focusHeading) document.getElementById('pageTitle')?.focus({ preventScroll: true });
     });
+    revalidateStaleDashboardView(activeDashboardView);
 }
 
 function initDashboardViewRouting() {
@@ -11277,25 +11597,51 @@ function initSidebarNavigation() {
 
 async function refreshManagementDashboardView(viewName) {
     setRefreshButtonBusy(true);
-    try {
+    let timerId = 0;
+    let timedOut = false;
+    const deadline = new Promise(resolve => {
+        timerId = window.setTimeout(() => {
+            timedOut = true;
+            resolve('timeout');
+        }, DASHBOARD_REFRESH_DEADLINE_MS);
+    });
+    const run = (async () => {
         if (viewName === 'classes') {
             setDashboardSyncState('syncing', 'Đang làm mới danh sách lớp');
             const succeeded = await loadTrainingClasses();
+            if (timedOut) return false;
+            if (succeeded) state.lastSuccessfulRefreshAt = new Date();
             setDashboardSyncState(succeeded ? 'ready' : 'stale');
             showToast(succeeded ? 'Danh sách lớp đã được cập nhật.' : 'Không thể làm mới danh sách lớp.', succeeded ? 'success' : 'error');
             return succeeded;
         }
         if (viewName === 'roster') {
+            setDashboardSyncState('syncing', 'Đang làm mới danh sách KTV');
             const requests = [loadRosterList()];
             if (state.rosterTab === 'history') requests.push(loadRosterHistory());
             const results = await Promise.all(requests);
+            if (timedOut) return false;
             const succeeded = results.every(Boolean);
+            if (succeeded) state.lastSuccessfulRefreshAt = new Date();
+            setDashboardSyncState(succeeded ? 'ready' : 'stale');
             showToast(succeeded ? 'Danh sách KTV đã được cập nhật.' : 'Không thể làm mới toàn bộ dữ liệu KTV.', succeeded ? 'success' : 'error');
             return succeeded;
         }
         return false;
-    } finally {
+    })();
+    try {
+        const result = await Promise.race([run, deadline]);
+        if (result !== 'timeout') return result;
+        refreshButtonBusyCount = 0;
         setRefreshButtonBusy(false);
+        setDashboardSyncState('stale', state.lastSuccessfulRefreshAt
+            ? formatDashboardSyncDetail(state.lastSuccessfulRefreshAt)
+            : 'Máy chủ phản hồi chậm');
+        showToast('Làm mới quá lâu. Dashboard vẫn giữ bản gần nhất, vui lòng thử lại.', 'error');
+        return false;
+    } finally {
+        window.clearTimeout(timerId);
+        if (!timedOut) setRefreshButtonBusy(false);
     }
 }
 
@@ -11600,7 +11946,7 @@ async function loadRosterList() {
             err.serverMessage = detail;
             throw err;
         }
-        const json = await resp.json();
+        const json = await readResponseJson(resp);
         if (requestSequence !== state.rosterRequestSequence) return false;
         const data = json.data || {};
         state.rosterItems = data.items || [];
@@ -11608,6 +11954,7 @@ async function loadRosterList() {
         state.rosterLoaded = true;
         renderRosterList();
         void loadRosterMeta();
+        markViewLoaded('roster');
         if (activeDashboardView === 'roster') {
             state.lastSuccessfulRefreshAt = new Date();
             setDashboardSyncState('ready');
@@ -12278,15 +12625,18 @@ async function loadTrainingClasses() {
     trainingClassesRequest = (async () => {
     try {
         const response = await fetchWithTimeout(`${API_BASE_URL}/classes`, { credentials: 'include' }, 25_000);
-        const json = await response.json().catch(() => ({}));
+        const json = await readResponseJson(response).catch(() => ({}));
         if (!response.ok) throw new Error(json.error?.message || `HTTP ${response.status}`);
         state.classItems = json.items || [];
         state.classLoaded = true;
         renderTrainingClasses();
+        markViewLoaded('classes');
         return true;
     } catch (error) {
         console.error('Class list error:', error);
-        if (body) body.innerHTML = `<tr><td colspan="7">${escapeHTML(error.message || 'Không thể tải danh sách lớp.')}</td></tr>`;
+        if (body && !state.classLoaded) {
+            body.innerHTML = `<tr><td colspan="7">${escapeHTML(error.message || 'Không thể tải danh sách lớp.')}</td></tr>`;
+        }
         return false;
     } finally {
         trainingClassesRequest = null;

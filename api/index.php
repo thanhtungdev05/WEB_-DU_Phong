@@ -89,6 +89,9 @@ function report_json_body(): array
 
 function respond(array $payload = [], int $status = 200): void
 {
+    if (!empty($GLOBALS['respond_capture'])) {
+        throw new DashboardCapturedResponse($status, $payload);
+    }
     http_response_code($status);
     $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if ($json === false) {
@@ -97,16 +100,35 @@ function respond(array $payload = [], int $status = 200): void
         exit;
     }
 
+    if (!empty($GLOBALS['dashboard_skip_etag'])) {
+        header_remove('ETag');
+        header_remove('Cache-Control');
+        header('Cache-Control: no-store, private');
+    } elseif ($status === 200 && !empty($GLOBALS['response_etag_enabled']) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        $etag = !empty($GLOBALS['dashboard_prepared_etag'])
+            ? (string)$GLOBALS['dashboard_prepared_etag']
+            : ('"' . substr(hash('sha256', $json), 0, 32) . '"');
+        header('ETag: ' . $etag);
+        if (etag_matches_if_none_match($etag, (string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''))) {
+            // Unchanged payload: skip the body so refresh stays cheap on the wire.
+            http_response_code(304);
+            exit;
+        }
+    }
+
     $responseBytes = strlen($json);
     $queryCount = function_exists('database_query_count') ? database_query_count() : 0;
     $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '/';
     $isDashboardDataEndpoint = str_contains($requestPath, '/dashboard/');
-    $responseBudget = $isDashboardDataEndpoint
+    $batchMultiplier = str_contains($requestPath, '/dashboard/refresh')
+        ? max(1, (int)($GLOBALS['dashboard_batch_size'] ?? 4))
+        : 1;
+    $responseBudget = ($isDashboardDataEndpoint
         ? env_int('DASHBOARD_MAX_RESPONSE_BYTES', 2097152, 65536, 16777216)
-        : env_int('API_MAX_RESPONSE_BYTES', 8388608, 65536, 33554432);
-    $queryBudget = $isDashboardDataEndpoint
+        : env_int('API_MAX_RESPONSE_BYTES', 8388608, 65536, 33554432)) * $batchMultiplier;
+    $queryBudget = ($isDashboardDataEndpoint
         ? env_int('DASHBOARD_MAX_QUERY_COUNT', 8, 1, 100)
-        : env_int('API_MAX_QUERY_COUNT', 20, 1, 200);
+        : env_int('API_MAX_QUERY_COUNT', 20, 1, 200)) * $batchMultiplier;
     header('X-Response-Bytes: ' . $responseBytes);
     header('X-Database-Queries: ' . $queryCount);
     $durationMs = (int)round((microtime(true) - (float)($GLOBALS['request_started_at'] ?? microtime(true))) * 1000);
@@ -3047,15 +3069,87 @@ function handle_learning(array $segments, string $method): void
     fail(404, 'not-found', 'Learning endpoint not found.');
 }
 
+/**
+ * Thrown by respond() while a batch is running so a sub-request's payload can
+ * be collected instead of being echoed. Handlers that wrap respond() in a
+ * generic catch must rethrow it.
+ */
+final class DashboardCapturedResponse extends RuntimeException
+{
+    public function __construct(public readonly int $statusCode, public readonly array $payload)
+    {
+        parent::__construct('captured dashboard response');
+    }
+}
+
+/**
+ * GET /dashboard/refresh?requests=[{"key","action","query"}...]
+ * Runs several read-only dashboard actions in one HTTP request so a refresh
+ * pays authentication and the database connection once. Each sub-request goes
+ * through the normal handler, so scope and permission checks are unchanged.
+ */
+function dashboard_batch_refresh(): void
+{
+    $requests = json_decode((string)($_GET['requests'] ?? ''), true);
+    if (!is_array($requests) || $requests === [] || count($requests) > 8) {
+        $GLOBALS['dashboard_skip_etag'] = true;
+        fail(400, 'invalid-batch', 'Batch requires between 1 and 8 requests.');
+    }
+    $allowedActions = ['version', 'report', 'all', 'technicians', 'technician-sessions'];
+    $GLOBALS['dashboard_batch_size'] = count($requests);
+    $originalGet = $_GET;
+    $results = [];
+    foreach ($requests as $item) {
+        $key = is_array($item) ? (string)($item['key'] ?? '') : '';
+        $action = is_array($item) ? (string)($item['action'] ?? '') : '';
+        if ($key === '' || isset($results[$key]) || !in_array($action, $allowedActions, true)) {
+            $_GET = $originalGet;
+            $GLOBALS['dashboard_skip_etag'] = true;
+            fail(400, 'invalid-batch-item', 'Batch item is invalid.');
+        }
+        $query = is_array($item['query'] ?? null) ? $item['query'] : [];
+        $_GET = array_map(
+            static fn ($value): string => is_scalar($value) ? (string)$value : '',
+            $query
+        );
+        $GLOBALS['respond_capture'] = true;
+        try {
+            handle_dashboard(['dashboard', $action], 'GET');
+            $results[$key] = ['status' => 500, 'body' => null];
+        } catch (DashboardCapturedResponse $captured) {
+            $results[$key] = ['status' => $captured->statusCode, 'body' => $captured->payload];
+        } catch (Throwable $exception) {
+            report_exception($exception, 'dashboard-batch');
+            $results[$key] = ['status' => 500, 'body' => null];
+        } finally {
+            $GLOBALS['respond_capture'] = false;
+        }
+        $subStatus = $results[$key]['status'];
+        $subBody = $results[$key]['body'];
+        if ($subStatus !== 200 || ($subBody['data']['assignments_available'] ?? true) === false) {
+            $GLOBALS['dashboard_skip_etag'] = true;
+        }
+    }
+    $_GET = $originalGet;
+    respond(['data' => ['results' => $results]]);
+}
+
 function handle_dashboard(array $segments, string $method): void
 {
     if ($method !== 'GET') {
         fail(405, 'method-not-allowed', 'Dashboard endpoint only supports GET.');
     }
 
-    require_admin();
+    if (!empty($GLOBALS['dashboard_batch_ctx'])) {
+        [$actor] = $GLOBALS['dashboard_batch_ctx'];
+    } else {
+        $actor = require_admin();
+    }
 
     $action = $segments[1] ?? '';
+    if (in_array($action, ['report', 'version', 'all', 'technicians', 'technician-sessions', 'refresh'], true)) {
+        dashboard_prepare_revision_etag(db(), $actor, null);
+    }
 
     if ($action === 'report') {
         try {
@@ -3067,6 +3161,8 @@ function handle_dashboard(array $segments, string $method): void
             header('X-Dashboard-Cache: ' . ($GLOBALS['dashboard_report_cache_status'] ?? 'unknown'));
             header('Server-Timing: dashboard;dur=' . $reportDurationMs);
             respond(['data' => $report]);
+        } catch (DashboardCapturedResponse $captured) {
+            throw $captured;
         } catch (InvalidArgumentException $exception) {
             fail(400, 'invalid-report-period', $exception->getMessage());
         } catch (Throwable $exception) {
@@ -3075,10 +3171,21 @@ function handle_dashboard(array $segments, string $method): void
         }
     }
 
+    if ($action === 'refresh') {
+        $GLOBALS['dashboard_batch_ctx'] = [$actor];
+        try {
+            dashboard_batch_refresh();
+        } finally {
+            unset($GLOBALS['dashboard_batch_ctx'], $GLOBALS['dashboard_batch_size']);
+        }
+    }
+
     if ($action === 'version') {
         $pdo = db();
         try {
             respond(['data' => ['data_version' => dashboard_report_data_version($pdo)]]);
+        } catch (DashboardCapturedResponse $captured) {
+            throw $captured;
         } catch (Throwable $exception) {
             report_exception($exception, 'dashboard-version');
             fail(500, 'dashboard-version-failed', 'Unable to load dashboard version.');
@@ -3531,6 +3638,8 @@ function handle_dashboard(array $segments, string $method): void
             ];
         }
 
+    } catch (DashboardCapturedResponse $captured) {
+        throw $captured;
     } catch (Throwable $e) {
         report_exception($e, 'dashboard-core-queries');
         fail(500, 'dashboard-query-failed', 'Unable to load dashboard data.');
@@ -3584,6 +3693,8 @@ function handle_dashboard(array $segments, string $method): void
                 ];
             }
         }
+    } catch (DashboardCapturedResponse $captured) {
+        throw $captured;
     } catch (Throwable $ignored) {
         // Bang danh muc chua duoc tao (chua chay migration 008) -> chi dung du lieu tu sessions.
     }
@@ -3853,8 +3964,11 @@ function handle_dashboard(array $segments, string $method): void
                     ],
                 ];
             }
+        } catch (DashboardCapturedResponse $captured) {
+            throw $captured;
         } catch (Throwable $e) {
             $assignmentsAvailable = false;
+            $GLOBALS['dashboard_skip_etag'] = true;
             report_exception($e, 'dashboard-assignments');
         }
     }
@@ -4112,6 +4226,93 @@ function handle_system(array $segments, string $method): void
     }
 
     fail(404, 'not-found', 'System endpoint not found.');
+}
+
+/**
+ * Check whether an ETag matches any candidate in an If-None-Match header.
+ */
+function etag_matches_if_none_match(string $etag, string $ifNoneMatchHeader): bool
+{
+    if (trim($ifNoneMatchHeader) === '') {
+        return false;
+    }
+    $normalize = static fn (string $value): string => preg_replace(
+        '/^W\//',
+        '',
+        preg_replace('/-gzip"$/', '"', trim($value))
+    );
+    $target = $normalize($etag);
+    foreach (explode(',', $ifNoneMatchHeader) as $candidate) {
+        $normalized = $normalize($candidate);
+        if ($normalized === '*' || ($normalized !== '' && $normalized === $target)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Let the browser keep a private copy of a dashboard GET response but force it
+ * to revalidate every time. respond() then answers 304 when the ETag matches.
+ */
+function enable_response_etag(?string $preparedEtag = null): void
+{
+    if (!empty($GLOBALS['respond_capture'])) {
+        return;
+    }
+    header_remove('Cache-Control');
+    header('Cache-Control: private, no-cache');
+    header('Vary: Cookie', false);
+    $GLOBALS['response_etag_enabled'] = true;
+    $GLOBALS['dashboard_skip_etag'] = false;
+    $GLOBALS['dashboard_prepared_etag'] = $preparedEtag;
+}
+
+/**
+ * Compute a deterministic ETag from dashboard_revision_seq + actor/scope + URI
+ * before executing heavy queries so unchanged refreshes return 304 immediately.
+ */
+function dashboard_prepare_revision_etag(PDO $pdo, ?array $actor = null, ?array $scope = null): void
+{
+    if (!empty($GLOBALS['respond_capture'])) {
+        return;
+    }
+    $version = '';
+    try {
+        $version = dashboard_report_data_version($pdo);
+    } catch (Throwable) {
+        $version = '';
+    }
+    if ($version === '') {
+        enable_response_etag(null);
+        return;
+    }
+    $tzName = function_exists('normalize_app_timezone') && function_exists('env_value')
+        ? normalize_app_timezone(env_value('APP_TIMEZONE'))
+        : 'Asia/Ho_Chi_Minh';
+    $today = (new DateTimeImmutable('today', new DateTimeZone($tzName)))->format('Y-m-d');
+    $seed = [
+        'v' => 1,
+        'dv' => $version,
+        'uid' => (string)($actor['user_id'] ?? ''),
+        'role' => (string)($actor['role'] ?? ''),
+        'scope' => $scope,
+        'day' => $today,
+        'uri' => (string)($_SERVER['REQUEST_URI'] ?? ''),
+        'code' => [
+            @filemtime(__FILE__) ?: 0,
+            @filemtime(__DIR__ . '/lib/dashboard_report.php') ?: 0,
+            @filemtime(__DIR__ . '/lib/dashboard_technicians.php') ?: 0,
+        ],
+    ];
+    $etag = '"dv-' . substr(hash('sha256', json_encode($seed, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)), 0, 32) . '"';
+    enable_response_etag($etag);
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+        && etag_matches_if_none_match($etag, (string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''))) {
+        header('ETag: ' . $etag);
+        http_response_code(304);
+        exit;
+    }
 }
 
 function respond_private_cache(array $payload, int $maxAge = 21600): void
