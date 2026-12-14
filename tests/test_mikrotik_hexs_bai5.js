@@ -219,15 +219,187 @@ sandbox.window._ftcMkKhoState = {
 };
 let resNoFib = customGrading([{ location: { hash: '#IP:Routes.new' }, querySelectorAll: () => [] }]);
 assert.equal(resNoFib.passed, false, 'Thiếu tích FIB trên ra-wan1 phải chấm FAIL');
-assert.ok(resNoFib.details[0].actual.includes('FIB'), 'Thông báo lỗi phải chỉ rõ thiếu FIB');
+assert.equal(resNoFib.totalRules, 18, 'Bài 5 thực hành phải chấm chi tiết 18 tiêu chí ô nhập');
+assert.equal(resNoFib.passedCount, 17, 'Chỉ thiếu 1 ô FIB phải đạt 17/18');
+const failedFib = resNoFib.details.find(d => d.id === 'mk5_b1_fib');
+assert.equal(failedFib.passed, false);
+assert.ok(failedFib.actual.includes('Chưa tích'), 'Cột thực tế phải chỉ rõ Chưa tích (no)');
 
 // 6c. KHO đủ hết (dù làm ngược Routes trước Mangle, WAN2 trước WAN1, và đang mở dialog) -> PHẢI PASS 100%
 sandbox.window._ftcMkKhoState.bai5.routing_tables[1].fib = true;
 let resKhoPass = customGrading([{ location: { hash: '#IP:Firewall.Mangle.new' }, querySelectorAll: () => [] }]);
 assert.equal(resKhoPass.passed, true, 'Thực hành chấm theo KHO phải PASS bất kể thứ tự bước hay đang mở dialog');
 assert.equal(resKhoPass.score, 100);
-assert.equal(resKhoPass.passedCount, 3);
+assert.equal(resKhoPass.passedCount, 18);
 console.log('✔ Chế độ Thực hành Bài 5 chấm KHO chuẩn: kiểm tra đủ FIB/prerouting/mark-routing/gateway và chấp nhận mọi thứ tự.');
+
+console.log('\n--- TEST 7: MỞ KHÓA CẢ 6 THỨ TỰ TRONG THỰC HÀNH & BÁO LỖI CHI TIẾT TỪNG Ô ---');
+function taoKhoMau(co1, co2, co3) {
+  return {
+    routing_tables: [
+      { id: 0, name: 'main', fib: true, dynamic: true, disabled: false },
+      { id: 1024, name: 'to_WAN1', fib: true, dynamic: false, disabled: false },
+      { id: 1025, name: 'to_WAN2', fib: true, dynamic: false, disabled: false }
+    ].concat(co1 ? [
+      { id: 1026, name: 'ra-wan1', fib: true, disabled: false },
+      { id: 1027, name: 'ra-wan2', fib: true, disabled: false }
+    ] : []),
+    mangle_rules: [
+      { id: 10, chain: 'prerouting', src_address: '', action: 'mark-routing', new_routing_mark: 'to_WAN1', disabled: false, dynamic: false },
+      { id: 11, chain: 'prerouting', src_address: '', action: 'mark-routing', new_routing_mark: 'to_WAN2', disabled: false, dynamic: false }
+    ].concat(co2 ? [
+      { id: 30, chain: 'prerouting', src_address: '192.168.1.100', action: 'mark-routing', new_routing_mark: 'ra-wan1', disabled: false, dynamic: false },
+      { id: 31, chain: 'prerouting', src_address: '192.168.1.101', action: 'mark-routing', new_routing_mark: 'ra-wan2', disabled: false, dynamic: false }
+    ] : []),
+    routes: [
+      { id: 2147483649, dst_address: '0.0.0.0/0', gateway: '%pppoe-out1', routing_table: 'to_WAN1', disabled: true, dynamic: false },
+      { id: 2147483651, dst_address: '0.0.0.0/0', gateway: '%pppoe-out1', routing_table: 'main', disabled: false, dynamic: true }
+    ].concat(co3 ? [
+      { id: 2147483701, dst_address: '0.0.0.0/0', gateway: '%pppoe-out1', routing_table: 'ra-wan1', disabled: false, dynamic: false },
+      { id: 2147483702, dst_address: '0.0.0.0/0', gateway: '%pppoe-out2', routing_table: 'ra-wan2', disabled: false, dynamic: false }
+    ] : [])
+  };
+}
+
+const perms = [
+  [1, 2, 3], [1, 3, 2],
+  [2, 1, 3], [2, 3, 1],
+  [3, 1, 2], [3, 2, 1]
+];
+sandbox.window.ftcLayCheDo = () => 'practice';
+for (const perm of perms) {
+  const done = { 1: false, 2: false, 3: false };
+  for (let step = 0; step < perm.length; step++) {
+    done[perm[step]] = true;
+    sandbox.window._ftcMkKhoState = { bai5: taoKhoMau(done[1], done[2], done[3]) };
+    const res = customGrading([]);
+    const p1AllOk = res.details.slice(0, 4).every(d => d.passed);
+    const p2AllOk = res.details.slice(4, 12).every(d => d.passed);
+    const p3AllOk = res.details.slice(12, 18).every(d => d.passed);
+    assert.equal(p1AllOk, done[1], `Thu tu ${perm.join(',')} buoc ${step + 1}: Phan 1`);
+    assert.equal(p2AllOk, done[2], `Thu tu ${perm.join(',')} buoc ${step + 1}: Phan 2`);
+    assert.equal(p3AllOk, done[3], `Thu tu ${perm.join(',')} buoc ${step + 1}: Phan 3`);
+    assert.equal(res.passed, step === 2, `Thu tu ${perm.join(',')} chi dat ca bai o buoc cuoi`);
+    if (!done[1]) {
+      assert.equal(res.details[0].actual, '(chưa tạo bảng)', 'Khong nhan nham bang mac dinh main/to_WAN1');
+    }
+    if (!done[2]) {
+      assert.equal(res.details[4].actual, '(chưa tạo luật)', 'Khong nhan nham mangle mac dinh id<=29');
+    }
+    if (!done[3]) {
+      assert.equal(res.details[12].actual, '(chưa tạo tuyến)', 'Khong nhan nham route mac dinh');
+    }
+  }
+}
+
+// 7b. Sai chi tiết từng ô nhập -> phải chỉ đúng tên ô và giá trị thực tế KTV đã nhập
+sandbox.window._ftcMkKhoState = {
+  bai5: {
+    routing_tables: [
+      { id: 1026, name: 'ra-wan3', fib: true, disabled: false },
+      { id: 1027, name: 'ra-wan2', fib: false, disabled: false }
+    ],
+    mangle_rules: [
+      { id: 30, chain: 'prerouting', src_address: '192.168.1.101', action: 'mark-routing', new_routing_mark: 'ra-wan2', disabled: false, dynamic: false },
+      { id: 31, chain: 'forward', src_address: '192.168.1.10', action: 'accept', new_routing_mark: 'ra-wan1', disabled: false, dynamic: false }
+    ],
+    routes: [
+      { id: 2147483701, dst_address: '192.168.1.0/24', gateway: '2.2.2.9', routing_table: 'sai-ten', disabled: false, dynamic: false },
+      { id: 2147483702, dst_address: '0.0.0.0/0', gateway: '%pppoe-out1', routing_table: 'ra-wan1', disabled: false, dynamic: false }
+    ]
+  }
+};
+const resWrong = customGrading([]);
+assert.equal(resWrong.passed, false);
+const byId = Object.fromEntries(resWrong.details.map(d => [d.id, d]));
+assert.equal(byId.mk5_b1_name.passed, false);
+assert.equal(byId.mk5_b1_name.actual, 'ra-wan3');
+assert.equal(byId.mk5_b1_fib.passed, true, 'FIB cua Bang 1 van cham dung doc lap');
+assert.equal(byId.mk5_b2_name.passed, true);
+assert.equal(byId.mk5_b2_fib.passed, false);
+assert.equal(byId.mk5_b2_fib.actual, 'Chưa tích (no)');
+assert.equal(byId.mk5_m2_src.passed, true, 'Best-match ghep dung PC2 du tao truoc PC1');
+assert.equal(byId.mk5_m1_chain.passed, false);
+assert.equal(byId.mk5_m1_chain.actual, 'forward');
+assert.equal(byId.mk5_m1_src.passed, false);
+assert.equal(byId.mk5_m1_src.actual, '192.168.1.10');
+assert.equal(byId.mk5_m1_action.passed, false);
+assert.equal(byId.mk5_m1_action.actual, 'accept');
+assert.equal(byId.mk5_m1_mark.passed, true);
+assert.equal(byId.mk5_r1_gw.passed, true, 'Best-match ghep dung WAN1 du tao sau WAN2');
+assert.equal(byId.mk5_r2_dst.passed, false);
+assert.equal(byId.mk5_r2_dst.actual, '192.168.1.0/24');
+assert.equal(byId.mk5_r2_gw.passed, false);
+assert.equal(byId.mk5_r2_gw.actual, '2.2.2.9');
+assert.equal(byId.mk5_r2_table.passed, false);
+assert.equal(byId.mk5_r2_table.actual, 'sai-ten');
+
+// 7c. Kiểm tra tách biệt Hướng dẫn vs Thực hành đối với ô nhập tên bảng chờ
+let guideAppended = 0;
+let guideOrigToStrCalls = 0;
+const fakeSelectGuide = {
+  disabled: false, options: [], selectedIndex: -1, value: '',
+  closest: () => ({ appendChild: () => { guideAppended += 1; } }),
+  addEventListener: () => {}
+};
+const fakeDocGuide = {
+  defaultView: { location: { hash: '#IP:Routes.new' } },
+  querySelectorAll: () => [{
+    querySelector: (sel) => sel.includes('label') ? { textContent: 'Routing Table' } : fakeSelectGuide
+  }],
+  createElement: () => ({ style: {}, addEventListener: () => {} })
+};
+sandbox.window.ftcLayCheDo = () => 'guide';
+sandbox.window.mkBai5GanNhapBangCho({ enm: { dynamic: { toString: () => { guideOrigToStrCalls += 1; return null; } } } }, fakeDocGuide);
+assert.equal(guideAppended, 0, 'Che do Huong dan KHONG duoc chen o nhap bang cho');
+
+// Chế độ Thực hành phải chèn đúng 1 ô nhập ở Routing Table và wrap enm.dynamic.toString
+let practiceAppended = 0;
+let appendedInput = null;
+const fakeOpts = [{ value: '0', text: 'main' }];
+const fakeSelectPrac = {
+  disabled: false,
+  options: fakeOpts,
+  selectedIndex: 0,
+  value: '0',
+  ownerDocument: null,
+  closest: () => ({ appendChild: (el) => { practiceAppended += 1; appendedInput = el.children[0]; } }),
+  appendChild: (opt) => { opt.index = fakeOpts.length; fakeOpts.push(opt); },
+  dispatchEvent: () => {},
+  addEventListener: () => {}
+};
+const fakeDocPrac = {
+  defaultView: { location: { hash: '#IP:Routes.new' } },
+  activeElement: null,
+  querySelectorAll: () => [{
+    querySelector: (sel) => sel.includes('label') ? { textContent: 'Routing Table' } : fakeSelectPrac
+  }],
+  createElement: (tag) => ({
+    tagName: tag.toUpperCase(),
+    children: [],
+    style: {},
+    setAttribute: () => {},
+    addEventListener: () => {},
+    appendChild: function (child) { this.children.push(child); }
+  })
+};
+fakeSelectPrac.ownerDocument = fakeDocPrac;
+const fakeSimPrac = {
+  Event: function (t) { this.type = t; },
+  document: fakeDocPrac,
+  setTimeout: () => 1,
+  fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, bai5: { pending_tables: {} } }) }),
+  enm: { dynamic: { toString: () => null } }
+};
+sandbox.window.ftcLayCheDo = () => 'practice';
+sandbox.window._FTC_MK5_BANG_CHO_MAP = { '1073741825': 'ra-wan1' };
+sandbox.window.mkBai5GanNhapBangCho(fakeSimPrac, fakeDocPrac);
+assert.equal(practiceAppended, 1, 'Che do Thuc hanh phai chen o nhap bang cho o Routes/Mangle');
+assert.equal(appendedInput.placeholder.includes('ra-wan1'), false, 'Placeholder KHONG duoc lam lo dap an ra-wan1');
+assert.equal(fakeSimPrac.enm.dynamic.toString(1073741825, { path: [44, 20] }), 'ra-wan1', 'enm.dynamic.toString phai hien ten bang cho trong Thuc hanh');
+sandbox.window.ftcLayCheDo = () => 'guide';
+assert.equal(fakeSimPrac.enm.dynamic.toString(1073741825, { path: [44, 20] }), null, 'Chuyen ve Huong dan khong duoc resolve bang cho');
+console.log('✔ Cả 6 hoán vị (1,2,3)..(3,2,1) & tách biệt Thực hành/Hướng dẫn đều đạt chuẩn.');
 
 console.log('\n================================================================');
 console.log('TẤT CẢ CÁC BÀI KIỂM THỬ BÀI 5 POLICY ROUTING ĐỀU ĐẠT 100%!');
