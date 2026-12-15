@@ -66,6 +66,48 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
 
 # Bo nho dem template HTML goc trong RAM de tranh doc dia khi 1000 KTV truy cap
 _HTML_CACHE = {}
+_TARGET_TOP_RE = re.compile(r'(\btarget\s*=\s*)(["\']?)_top\2', re.IGNORECASE)
+_TOP_LOC_RE = re.compile(r'\b(?:window\.)?top\.(?:window\.)?location\b')
+_PARENT_LOC_RE = re.compile(r'\b(?:window\.)?parent\.(?:window\.)?location\b')
+_ACHI_ROOT_EXPR = '(window.__acHiRoot?window.__acHiRoot():window)'
+_ACHI_FRAMESET_SCRIPT = '<script data-achi-fs="1">window.__acHiIsIndex=true;</script>'
+_ACHI_OPEN_GUARD = (
+    '<script data-achi-guard="1">(function(){try{'
+    'if(!window.__acHiRoot){'
+    'window.__acHiRoot=function(){try{var c=window;for(var i=0;i<6;i++){'
+    'if(c.__acHiIsIndex)return c;'
+    'if(!c.parent||c.parent===c)break;'
+    'var pp="";try{var cd=c.parent.document;pp=cd&&cd.location&&cd.location.pathname||"";}catch(e){}'
+    'if(!c.parent.__acHiIsIndex&&pp.indexOf("/sim_ac1000HI/")===-1&&pp.indexOf("/cgi-bin/")!==0)break;'
+    'c=c.parent;}return c;}catch(e){return window;}};}'
+    'if(!window._ftcAcHiNavGuard){window._ftcAcHiNavGuard=true;'
+    'if(typeof window.open==="function"&&!window._ftcAcHiOrigOpen){'
+    'window._ftcAcHiOrigOpen=window.open;'
+    'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcAcHiOrigOpen.apply(window,arguments);};}'
+    'document.addEventListener("click",function(e){try{var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href")||"";if(!h||h[0]==="#"||/^(?:javascript:|mailto:)/i.test(h))return;var p=new URL(h,window.location.href);if(p.origin!==window.location.origin){e.preventDefault();e.stopPropagation();}}catch(_err){}},true);}'
+    '}catch(_g){}})();</script>'
+)
+
+
+def _guard_iframe_navigation(html):
+    if not html:
+        return html
+    html = _TARGET_TOP_RE.sub(r'\1\2_self\2', html)
+    html = _TOP_LOC_RE.sub(f'{_ACHI_ROOT_EXPR}.location', html)
+    html = _PARENT_LOC_RE.sub(f'{_ACHI_ROOT_EXPR}.location', html)
+    lower = html.lower()
+    if '_ftcAcHiNavGuard' not in html and ('<head' in lower or '<frameset' in lower or '<html' in lower or '<body' in lower):
+        shim = (_ACHI_FRAMESET_SCRIPT if '<frameset' in lower else '') + _ACHI_OPEN_GUARD
+        m_head = re.search(r'</head>', html, re.IGNORECASE)
+        if m_head:
+            html = html[:m_head.start()] + shim + html[m_head.start():]
+        else:
+            m_fs = re.search(r'<frameset\b', html, re.IGNORECASE)
+            if m_fs:
+                html = html[:m_fs.start()] + shim + html[m_fs.start():]
+            else:
+                html = shim + html
+    return html
 
 
 def _doc_html_goc(duong_dan_file):
@@ -347,6 +389,7 @@ class H(SimpleHTTPRequestHandler):
                             nav_src = "/cgi-bin/navigation-status.asp"
                         html = html.replace('src="/cgi-bin/navigation-status.asp"', f'src="{nav_src}"', 1)
                         html = html.replace('src="/cgi-bin/status_deviceinfo.asp"', f'src="{clean_page}"', 1)
+                html = _guard_iframe_navigation(html)
                 b = html.encode("utf-8", "ignore")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html")
@@ -362,7 +405,7 @@ class H(SimpleHTTPRequestHandler):
             duong_dan_file = os.path.join(ROOT, p.lstrip("/").replace("/", os.sep))
             html = _doc_html_goc(duong_dan_file)
             if html is not None:
-                html = render_dong.bom(p, html)
+                html = _guard_iframe_navigation(render_dong.bom(p, html))
                 b = html.encode("utf-8", "ignore")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html")
@@ -370,7 +413,23 @@ class H(SimpleHTTPRequestHandler):
                 self.end_headers()
                 return self.wfile.write(b)
 
-        # 8) Phuc vu file that trong www/
+        # (HTML/ASP guard ben duoi)
+        # 8) Phuc vu file HTML/ASP tinh kem guard chong thoat iframe
+        if p.lower().endswith((".asp", ".html", ".htm")):
+            root_real = os.path.realpath(ROOT)
+            duong_dan_file = os.path.realpath(os.path.join(ROOT, p.lstrip("/").replace("/", os.sep)))
+            if duong_dan_file.startswith(root_real + os.sep) and os.path.isfile(duong_dan_file):
+                html = _doc_html_goc(duong_dan_file)
+                if html is not None:
+                    html = _guard_iframe_navigation(html)
+                    b = html.encode("utf-8", "ignore")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    return self.wfile.write(b)
+
+        # 9) Phuc vu cac tep tinh khac trong www/
         return super().do_GET()
 
     def do_OPTIONS(self):                                    # noqa: N802
@@ -456,7 +515,7 @@ class H(SimpleHTTPRequestHandler):
             duong_dan_file = os.path.join(ROOT, p.lstrip("/").replace("/", os.sep))
             html = _doc_html_goc(duong_dan_file) or ""
             if render_dong.co_bom(p):
-                html = render_dong.bom(p, html)
+                html = _guard_iframe_navigation(render_dong.bom(p, html))
             b = html.encode("utf-8", "ignore")
             self.send_response(200)
             self.send_header("Content-Type", "text/html;charset=utf-8")

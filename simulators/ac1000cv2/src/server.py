@@ -34,10 +34,73 @@ _REF_IMG = os.path.join(_DEV, "reference", "img")
 ROOT = _DEV
 WWW = _REF_HTML
 
-CONG = int(sys.argv[1]) if len(sys.argv) > 1 else 8085
+CONG = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8085
 
 # Quan ly phien dang nhap theo dia chi client IP va session cookie
-_phien_xac_thuc = set()
+import threading as _ac2_threading
+import time as _ac2_time
+
+_AC2_AUTH_TTL_SECONDS = 1800
+_AC2_MAX_AUTH_SESSIONS = max(200, int(os.environ.get("FTC_AC1000CV2_MAX_SESSIONS", "1000") or 1000))
+
+
+class _BoundedAuthSessions:
+    """Thread-safe bounded set-like auth session store with TTL eviction."""
+
+    def __init__(self, ttl: int = _AC2_AUTH_TTL_SECONDS, max_entries: int = _AC2_MAX_AUTH_SESSIONS):
+        self._ttl = ttl
+        self._max_entries = max_entries
+        self._lock = _ac2_threading.RLock()
+        self._entries: dict[str, float] = {}
+
+    def _prune_unlocked(self, now: float) -> None:
+        expired = [k for k, ts in self._entries.items() if now - ts > self._ttl]
+        for k in expired:
+            self._entries.pop(k, None)
+
+    def add(self, key: str) -> None:
+        if not key:
+            return
+        now = _ac2_time.monotonic()
+        with self._lock:
+            self._prune_unlocked(now)
+            if key not in self._entries and len(self._entries) >= self._max_entries:
+                oldest_key = min(self._entries, key=lambda k: self._entries[k])
+                self._entries.pop(oldest_key, None)
+            self._entries[key] = now
+
+    def discard(self, key: str) -> None:
+        with self._lock:
+            self._entries.pop(key, None)
+
+    def __contains__(self, key: object) -> bool:
+        if not isinstance(key, str):
+            return False
+        now = _ac2_time.monotonic()
+        with self._lock:
+            ts = self._entries.get(key)
+            if ts is None:
+                return False
+            if now - ts > self._ttl:
+                self._entries.pop(key, None)
+                return False
+            self._entries[key] = now
+            return True
+
+    def __len__(self) -> int:
+        now = _ac2_time.monotonic()
+        with self._lock:
+            self._prune_unlocked(now)
+            return len(self._entries)
+
+    def __iter__(self):
+        now = _ac2_time.monotonic()
+        with self._lock:
+            self._prune_unlocked(now)
+            return iter(list(self._entries.keys()))
+
+
+_phien_xac_thuc = _BoundedAuthSessions()
 _current_nonce = "2H7y9kh6bcXGCMY7K9yLwZmK2F3N7rl8"
 
 
@@ -174,8 +237,13 @@ class GponHandler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", "ac1000cv2_auth=1; Path=/; SameSite=Lax")
             self._need_set_auth_cookie = False
         if extra_headers:
-            for k, v in extra_headers.items():
-                self.send_header(k, v)
+            header_items = extra_headers if isinstance(extra_headers, (list, tuple)) else extra_headers.items()
+            for k, v in header_items:
+                if isinstance(v, (list, tuple)):
+                    for item in v:
+                        self.send_header(k, item)
+                else:
+                    self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
@@ -257,6 +325,7 @@ class GponHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(resp)))
             self.send_header("Set-Cookie", "ac1000cv2_auth=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+            self.send_header("Set-Cookie", "ac1000cv2_sid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
             self.end_headers()
             self.wfile.write(resp)
             return
@@ -324,7 +393,13 @@ class GponHandler(BaseHTTPRequestHandler):
             html_logout = (f'<html><head><meta http-equiv="refresh" content="0; url={target}"></head>'
                            f'<body><script>window.location.replace("{target}");</script>'
                            f'<p>Logged out. Redirecting to login page...</p></body></html>')
-            self._send_html(html_logout, extra_headers={"Set-Cookie": f"ac1000cv2_auth=0; ac1000cv2_sid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"})
+            self._send_html(
+                html_logout,
+                extra_headers=[
+                    ("Set-Cookie", "ac1000cv2_auth=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"),
+                    ("Set-Cookie", "ac1000cv2_sid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"),
+                ],
+            )
             return
 
         # 7. Kiem tra xac thuc cho cac trang HTML con lai (ke ca index.html)
@@ -378,6 +453,7 @@ class GponHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(resp)))
             self.send_header("Set-Cookie", "ac1000cv2_auth=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+            self.send_header("Set-Cookie", "ac1000cv2_sid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
             self.end_headers()
             self.wfile.write(resp)
             return
@@ -401,7 +477,14 @@ class GponHandler(BaseHTTPRequestHandler):
                     f'<script>window.location.replace("{target_url}");</script>\n'
                     f'</head><body><p>Redirecting to <a href="{target_url}">index.html</a>...</p></body></html>'
                 )
-                self._send_html(redirect_html, status=200, extra_headers={"Set-Cookie": f"ac1000cv2_auth=1; ac1000cv2_sid={client_key}; Path=/; SameSite=Lax"})
+                self._send_html(
+                    redirect_html,
+                    status=200,
+                    extra_headers=[
+                        ("Set-Cookie", "ac1000cv2_auth=1; Path=/; SameSite=Lax"),
+                        ("Set-Cookie", f"ac1000cv2_sid={client_key}; Path=/; SameSite=Lax"),
+                    ],
+                )
             else:
                 err_url = f"{prefix}/login.html?login_err=1"
                 redirect_err = (
@@ -417,7 +500,14 @@ class GponHandler(BaseHTTPRequestHandler):
         # 2. Dang xuat
         if path.endswith("/LogoutForm"):
             _phien_xac_thuc.discard(client_key)
-            self._send_html("OK", status=200, extra_headers={"Set-Cookie": f"ac1000cv2_auth=0; ac1000cv2_sid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"})
+            self._send_html(
+                "OK",
+                status=200,
+                extra_headers=[
+                    ("Set-Cookie", "ac1000cv2_auth=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"),
+                    ("Set-Cookie", "ac1000cv2_sid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"),
+                ],
+            )
             return
 
         # 3. Luu cau hinh cac trang /GponForm/<page>_XForm

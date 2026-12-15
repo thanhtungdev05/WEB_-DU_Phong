@@ -144,5 +144,132 @@ console.log('OK_AX3000S_GUARD');
         self.assertIn('_ftcGzV2NavGuard', gz2_html)
 
 
+    def test_ac1000hi_ax3000hv2_ax1800gz_strip_top_navigation_and_target_top(self):
+        # sim_ac1000HI: autologin then inspect access_auth.asp, status.asp & home_lan.asp
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        try:
+            conn.request(
+                'GET',
+                '/sim_ac1000HI/cgi-bin/index.asp?autologin=1',
+                headers={'Cookie': 'current_sim=sim_ac1000HI; ktv_client_id=ktv_other_guard_test'},
+            )
+            resp = conn.getresponse()
+            resp.read()
+            self.assertEqual(resp.status, 200)
+            cookies = resp.headers.get_all('Set-Cookie') or []
+            sid = None
+            for c in cookies:
+                m = re.search(r'SESSIONID=([^;]+)', c)
+                if m:
+                    sid = m.group(1)
+            self.assertIsNotNone(sid)
+        finally:
+            conn.close()
+
+        hi_cookie = f'current_sim=sim_ac1000HI; ktv_client_id=ktv_other_guard_test; SESSIONID={sid}'
+        for hi_path in (
+            '/sim_ac1000HI/cgi-bin/status.asp',
+            '/sim_ac1000HI/cgi-bin/access_auth.asp',
+            '/sim_ac1000HI/cgi-bin/tools_system.asp',
+            '/sim_ac1000HI/cgi-bin/home_lan.asp',
+        ):
+            st_hi, hi_html = self.get_with_cookie(hi_path, hi_cookie)
+            self.assertEqual(st_hi, 200, hi_path)
+            self.assertNotRegex(hi_html, r'target\s*=\s*["\']?_top\b')
+            self.assertNotRegex(hi_html, r'\b(?:window\.)?top\.(?:window\.)?location\b')
+            self.assertNotRegex(hi_html, r'\b(?:window\.)?parent\.(?:window\.)?location\b')
+            self.assertIn('_ftcAcHiNavGuard', hi_html)
+            self.assertIn('__acHiRoot', hi_html)
+
+        # Verify sim_ac1000HI guard blocks external window.open but allows same-origin popups
+        _, hi_wizard_html = self.get_with_cookie('/sim_ac1000HI/cgi-bin/home_wizard.asp', hi_cookie)
+        m_hi = re.search(r'<script data-achi-guard="1">([\s\S]*?)</script>', hi_wizard_html)
+        self.assertIsNotNone(m_hi)
+
+        # sim_ax3000hv2: multi-ap pages no longer keep target=_top or :window.parent fallback
+        hv2_server_src = (ROOT / 'simulators/sim_ax3000hv2/server2.py').read_text(encoding='utf-8')
+        self.assertNotIn(':window.parent', hv2_server_src)
+        for hv2_path in (
+            '/sim_ax3000hv2/cgi-bin/wifi_multi_ap_basic.asp',
+            '/sim_ax3000hv2/cgi-bin/wifi_multi_ap_status.asp',
+        ):
+            st_hv2, hv2_page = self.get(hv2_path, 'sim_ax3000hv2')
+            self.assertEqual(st_hv2, 200)
+            self.assertNotRegex(hv2_page, r'target\s*=\s*["\']?_top\b')
+            self.assertRegex(hv2_page, r'target\s*=\s*["\']?_self\b')
+
+        # sim_ax1800gz: root & views strip top.location/parent.location and guard window.open
+        for gz_path in (
+            '/sim_ax1800gz/?autologin=1',
+            '/sim_ax1800gz/?_type=menuView&_tag=Wan3gConfig.html',
+            '/sim_ax1800gz/?_type=menuView&_tag=dms.html',
+            '/sim_ax1800gz/?_type=menuView&_tag=iplimit.html',
+            '/sim_ax1800gz/?_type=menuView&_tag=mmTopology.html',
+        ):
+            st_gz, gz_html = self.get(gz_path, 'sim_ax1800gz')
+            self.assertEqual(st_gz, 200, gz_path)
+            self.assertNotRegex(gz_html, r'\b(?:window\.)?top\.(?:window\.)?location\b')
+            self.assertNotRegex(gz_html, r'\b(?:window\.)?parent\.(?:window\.)?location\b')
+            self.assertNotRegex(gz_html, r'target\s*=\s*["\']?_top\b')
+            if 'autologin=1' in gz_path or 'mmTopology' in gz_path:
+                self.assertIn('_ftcAx1800NavGuard', gz_html)
+
+        # sim_ac1000f: strip top.location / parent.location / target=_top & guard window.open
+        for f_path in (
+            '/sim_ac1000f/cgi-bin/index.asp',
+            '/sim_ac1000f/cgi-bin/status.asp',
+            '/sim_ac1000f/cgi-bin/access_auth.asp',
+            '/sim_ac1000f/cgi-bin/home_lan.asp',
+        ):
+            st_f, f_html = self.get(f_path, 'sim_ac1000f')
+            self.assertEqual(st_f, 200, f_path)
+            self.assertNotRegex(f_html, r'target\s*=\s*["\']?_top\b')
+            self.assertNotRegex(f_html, r'\b(?:window\.)?top\.(?:window\.)?location\b')
+            self.assertNotRegex(f_html, r'\b(?:window\.)?parent\.(?:window\.)?location\b')
+            self.assertIn('_ftcAc1000fNavGuard', f_html)
+            self.assertIn('__ac1kRoot', f_html)
+
+        # Verify VM behavior of ac1000HI & ac1000f window.open guards
+        m_f = re.search(r'<script>(\(function\(\)\{try\{if\(window\._ftcAc1000fNavGuard[\s\S]*?)</script>', f_html)
+        self.assertIsNotNone(m_f)
+        node_guard_test = """
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+for (const code of [process.argv[1], process.argv[2]]) {
+  let opened = 0;
+  const ctx = vm.createContext({
+    URL,
+    document: { addEventListener() {} },
+    location: { pathname: '/sim_test/cgi-bin/status.asp' },
+    window: {
+      location: { origin: 'http://127.0.0.1:8080', href: 'http://127.0.0.1:8080/sim_test/cgi-bin/status.asp', pathname: '/sim_test/cgi-bin/status.asp' },
+      open(u) { opened += 1; return u; }
+    }
+  });
+  ctx.window.window = ctx.window;
+  ctx.window.document = ctx.document;
+  ctx.window.parent = ctx.window;
+  vm.runInContext(code, ctx);
+  assert.equal(ctx.window.open('https://evil.example/escape', '_blank'), null);
+  assert.equal(opened, 0);
+  assert.equal(ctx.window.open('/sim_test/cgi-bin/wizardset.asp', 'Popup'), '/sim_test/cgi-bin/wizardset.asp');
+  assert.equal(opened, 1);
+}
+console.log('OK_OPEN_GUARDS');
+"""
+        res_g = subprocess.run(['node', '-e', node_guard_test, m_hi.group(1), m_f.group(1)], capture_output=True, text=True, check=True)
+        self.assertIn('OK_OPEN_GUARDS', res_g.stdout)
+
+    def get_with_cookie(self, path, cookie_header):
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        try:
+            conn.request('GET', path, headers={'Cookie': cookie_header})
+            resp = conn.getresponse()
+            body = resp.read().decode('utf-8', errors='replace')
+            return resp.status, body
+        finally:
+            conn.close()
+
+
 if __name__ == '__main__':
     unittest.main()

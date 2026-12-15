@@ -108,12 +108,32 @@
     }
   }
 
+  let _wasMeshLabViewport = false;
+  let _unexpectedBlankRecoverCount = 0;
+
   function syncPortalViewportForMeshLab(isMeshLab) {
     try {
       const vp = document.querySelector('meta[name="viewport"]');
       if (!vp) return;
       if (isMeshLab && isMobileOrTouch()) {
+        _wasMeshLabViewport = true;
         vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover');
+      } else if (_wasMeshLabViewport) {
+        _wasMeshLabViewport = false;
+        vp.setAttribute('content', 'width=1280, initial-scale=0.1, user-scalable=yes');
+        const finalizeViewport = function () {
+          try {
+            vp.setAttribute('content', 'width=1280, user-scalable=yes');
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+              window.scrollTo(0, 0);
+            }
+          } catch (_) { }
+        };
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(finalizeViewport);
+        } else {
+          setTimeout(finalizeViewport, 0);
+        }
       } else {
         vp.setAttribute('content', 'width=1280, user-scalable=yes');
       }
@@ -223,6 +243,177 @@
   const practiceScreen = document.getElementById('practice-screen');
   const deviceIframe = document.getElementById('device-iframe');
   const iframeLoading = document.getElementById('iframe-loading');
+  const iframeLoadingText = document.getElementById('iframe-loading-text');
+  const iframeLoadingSub = document.getElementById('iframe-loading-sub');
+  const iframeLoadingActions = document.getElementById('iframe-loading-actions');
+  const btnRetryIframe = document.getElementById('btn-retry-iframe');
+  const btnDismissIframeLoading = document.getElementById('btn-dismiss-iframe-loading');
+  let _iframeRetryUrl = '';
+  let _iframeRetrySimId = '';
+  let _iframeRetryDeviceId = '';
+  let _iframeSlowRetryCount = 0;
+
+  const _reportedClientErrors = new Set();
+  const CLIENT_ERROR_MAX_PER_SESSION = 8;
+
+  function reportPortalClientError(category, details) {
+    try {
+      if (!category || _reportedClientErrors.size >= CLIENT_ERROR_MAX_PER_SESSION) return;
+      const d = details || {};
+      const dedupKey = String(category) + '|' + String(d.device_id || '') + '|' + String(d.lesson_id || '') + '|' + String(d.http_status || '') + '|' + String(d.reason || '').slice(0, 60);
+      if (_reportedClientErrors.has(dedupKey)) return;
+      _reportedClientErrors.add(dedupKey);
+      const vp = (typeof window !== 'undefined' && window.innerWidth && window.innerHeight)
+        ? `${window.innerWidth}x${window.innerHeight}`
+        : '';
+      const payload = {
+        category: String(category),
+        ktv_client_id: (typeof getKtvClientId === 'function') ? getKtvClientId() : '',
+        device_id: String(d.device_id || currentDeviceId || '').slice(0, 64),
+        lesson_id: String(d.lesson_id || currentLessonId || '').slice(0, 64),
+        viewport: vp.slice(0, 32),
+        path: String(d.path || (typeof window !== 'undefined' && window.location ? window.location.pathname : '')).slice(0, 160),
+        http_status: typeof d.http_status === 'number' ? d.http_status : null,
+        reason: String(d.reason || '').slice(0, 220)
+      };
+      if (typeof fetch === 'function') {
+        fetch('/api/index.php/tracking/client-error', {
+          method: 'POST',
+          credentials: 'include',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(function () { });
+      }
+    } catch (_) { }
+  }
+
+  function resetIframeLoadingState() {
+    if (window._iframeLoadingTimeout) {
+      clearTimeout(window._iframeLoadingTimeout);
+      window._iframeLoadingTimeout = null;
+    }
+    if (iframeLoading) iframeLoading.classList.remove('is-slow');
+    if (iframeLoadingText) iframeLoadingText.textContent = 'Đang tải giao diện thiết bị...';
+    if (iframeLoadingSub) iframeLoadingSub.textContent = 'Chú cáo kỹ thuật viên đang khởi tạo phiên thực hành';
+    if (iframeLoadingActions) iframeLoadingActions.style.display = 'none';
+  }
+
+  function replaceDeviceIframeLocation(targetUrl) {
+    if (!deviceIframe || !targetUrl) return;
+    try {
+      const cw = deviceIframe.contentWindow;
+      if (cw && cw.location && typeof cw.location.replace === 'function') {
+        cw.location.replace(targetUrl);
+        return;
+      }
+    } catch (_) { }
+    deviceIframe.src = targetUrl;
+  }
+
+  function clearDeviceIframeToBlank() {
+    if (!deviceIframe) return;
+    const prevPhase = deviceIframe.dataset.loadingPhase;
+    deviceIframe.dataset.loadingPhase = 'blank';
+    let curHref = '';
+    try {
+      curHref = (deviceIframe.contentWindow && deviceIframe.contentWindow.location && deviceIframe.contentWindow.location.href) || '';
+    } catch (_) { }
+    const curSrc = (deviceIframe.getAttribute && deviceIframe.getAttribute('src')) || deviceIframe.src || '';
+    if (prevPhase !== 'target' && curHref === 'about:blank' && (!curSrc || curSrc === 'about:blank')) return;
+    replaceDeviceIframeLocation('about:blank');
+  }
+
+  function navigateDeviceIframeTarget(rawUrl, simId) {
+    if (!deviceIframe || !rawUrl) return;
+    if (simId) document.cookie = 'current_sim=' + simId + ';path=/;SameSite=Lax';
+    const urlObj = new URL(rawUrl, window.location.origin);
+    urlObj.searchParams.set('_t', Date.now());
+    urlObj.searchParams.set('_ktv', getKtvClientId());
+    deviceIframe.dataset.loadingPhase = 'target';
+    replaceDeviceIframeLocation(urlObj.toString());
+  }
+
+  function recoverUnexpectedBlankDeviceIframe() {
+    try {
+      if (!deviceIframe || !practiceScreen || !practiceScreen.classList || !practiceScreen.classList.contains('visible')) {
+        return false;
+      }
+      if (deviceIframe.dataset.loadingPhase === 'blank') return false;
+      let loadedHref = '';
+      try {
+        loadedHref = (deviceIframe.contentWindow && deviceIframe.contentWindow.location && deviceIframe.contentWindow.location.href) || '';
+      } catch (_) { }
+      if (loadedHref !== 'about:blank') return false;
+      if (_iframeRetryUrl && _unexpectedBlankRecoverCount < 2) {
+        _unexpectedBlankRecoverCount += 1;
+        reportPortalClientError('iframe_blank', {
+          device_id: currentDeviceId,
+          lesson_id: currentLessonId,
+          path: _iframeRetryUrl,
+          reason: 'unexpected_about_blank_history_recover'
+        });
+        if (iframeLoading) iframeLoading.classList.remove('hidden');
+        if (iframeLoadingText) iframeLoadingText.textContent = 'Đang khôi phục giao diện thiết bị...';
+        if (iframeLoadingSub) iframeLoadingSub.textContent = 'Phát hiện khung thiết bị vừa lùi về trang trống, đang tự động nạp lại...';
+        navigateDeviceIframeTarget(_iframeRetryUrl, _iframeRetrySimId);
+        return true;
+      }
+    } catch (_) { }
+    return false;
+  }
+
+  function showIframeSlowLoading(autoRetrying) {
+    if (!iframeLoading) return;
+    iframeLoading.classList.add('is-slow');
+    if (iframeLoadingText) iframeLoadingText.textContent = 'Thiết bị đang tải chậm, đang thử tải lại...';
+    if (iframeLoadingSub) {
+      iframeLoadingSub.textContent = autoRetrying
+        ? 'Đang tự động kết nối lại khung thiết bị (giữ nguyên tiến độ bài học)...'
+        : 'Kết nối vẫn chậm. Bạn có thể bấm "Tải lại khung thiết bị" để thử lại ngay.';
+    }
+    if (iframeLoadingActions) iframeLoadingActions.style.display = 'flex';
+  }
+
+  function handleIframeSlowTimeout() {
+    if (!iframeLoading || iframeLoading.classList.contains('hidden')) return;
+    if (_iframeRetryDeviceId && currentDeviceId !== _iframeRetryDeviceId) return;
+    const canAutoRetry = _iframeSlowRetryCount < 1 && Boolean(_iframeRetryUrl);
+    showIframeSlowLoading(canAutoRetry);
+    reportPortalClientError('iframe_slow', {
+      device_id: currentDeviceId,
+      lesson_id: currentLessonId,
+      path: _iframeRetryUrl,
+      reason: canAutoRetry ? 'iframe_slow_8s_autoretry' : 'iframe_slow_after_retry'
+    });
+    console.warn('[Iframe] Tải chậm >8s: chuyển chú cáo sang trạng thái tải chậm' + (canAutoRetry ? ' và tự tải lại khung.' : '.'));
+    if (canAutoRetry) {
+      _iframeSlowRetryCount += 1;
+      const expectedToken = _activeFrameLoadToken;
+      navigateDeviceIframeTarget(_iframeRetryUrl, _iframeRetrySimId);
+      window._iframeLoadingTimeout = setTimeout(function () {
+        if (expectedToken !== _activeFrameLoadToken) return;
+        if (!iframeLoading || iframeLoading.classList.contains('hidden')) return;
+        showIframeSlowLoading(false);
+      }, 12000);
+    }
+  }
+
+  function retryCurrentDeviceIframe() {
+    if (!_iframeRetryUrl || !deviceIframe) return;
+    if (_iframeRetryDeviceId && currentDeviceId !== _iframeRetryDeviceId) return;
+    resetIframeLoadingState();
+    _iframeSlowRetryCount = 0;
+    if (iframeLoading) iframeLoading.classList.remove('hidden');
+    if (iframeLoadingText) iframeLoadingText.textContent = 'Đang tải lại giao diện thiết bị...';
+    if (iframeLoadingSub) iframeLoadingSub.textContent = 'Chú cáo kỹ thuật viên đang kết nối lại thiết bị...';
+    const expectedToken = _activeFrameLoadToken;
+    window._iframeLoadingTimeout = setTimeout(function () {
+      if (expectedToken !== _activeFrameLoadToken) return;
+      handleIframeSlowTimeout();
+    }, 8000);
+    navigateDeviceIframeTarget(_iframeRetryUrl, _iframeRetrySimId);
+  }
   const btnBackLesson = document.getElementById('btn-back-lesson');
   const btnOpenNewTab = document.getElementById('btn-open-new-tab');
   const btnSubmitLab = document.getElementById('btn-submit-lab');
@@ -355,9 +546,7 @@
       });
     } catch (_) { }
     try {
-      if (deviceIframe.src && deviceIframe.src !== 'about:blank') {
-        deviceIframe.src = 'about:blank';
-      }
+      clearDeviceIframeToBlank();
     } catch (_) { }
   }
   window.releaseSimulatorIframeMemory = releaseSimulatorIframeMemory;
@@ -803,7 +992,7 @@
   function startLearningCatalogPrefetch() {
     if (_catalogPrefetchPromise) return _catalogPrefetchPromise;
     const url = '/api/index.php/learning/catalog?v=' + catalogCacheKey();
-    _catalogPrefetchPromise = fetchWithRetry(url, { credentials: 'include' }, 6000, 2)
+    _catalogPrefetchPromise = fetchWithRetry(url, { credentials: 'include' }, 10000, 2, { exponential: true, baseDelayMs: 500, retry500: true })
       .then(function (response) {
         if (!response.ok) {
           const err = new Error('Không thể tải danh sách bài luyện tập.');
@@ -825,9 +1014,13 @@
     const url = '/api/index.php/learning/catalog?v=' + catalogCacheKey();
     const requestPromise = _catalogPrefetchPromise
       ? _catalogPrefetchPromise
-      : fetchWithRetry(url, { credentials: 'include' }, 6000, 2)
+      : fetchWithRetry(url, { credentials: 'include' }, 10000, 2, { exponential: true, baseDelayMs: 500, retry500: true })
           .then(function (response) {
-            if (!response.ok) throw new Error('Không thể tải danh sách bài luyện tập.');
+            if (!response.ok) {
+              const err = new Error('Không thể tải danh sách bài luyện tập.');
+              err.status = response.status;
+              throw err;
+            }
             return response.json();
           });
     _catalogPrefetchPromise = null;
@@ -845,6 +1038,49 @@
 
   // ── Init ─────────────────────────────────────────────────────────
   function init() {
+    if (typeof DEVICES === 'undefined' || !Array.isArray(DEVICES) || DEVICES.length === 0) {
+      try {
+        if (typeof sessionStorage !== 'undefined' && !sessionStorage.getItem('ftc_bundle_recover')) {
+          reportPortalClientError('bundle_missing', { reason: 'window.DEVICES missing at init' });
+          sessionStorage.setItem('ftc_bundle_recover', '1');
+          window.location.replace('/portal.html?_v=' + Date.now());
+          return;
+        }
+      } catch (_) { }
+      if (deviceSelect) {
+        const errOpt = document.createElement('option');
+        errOpt.textContent = 'Lỗi nạp dữ liệu thiết bị';
+        deviceSelect.replaceChildren(errOpt);
+        deviceSelect.disabled = true;
+      }
+      if (navList) {
+        navList.innerHTML = '<div class="empty-state"><p>Không tải được dữ liệu thiết bị. Vui lòng bấm F5 để tải lại trang.</p></div>';
+      }
+      return;
+    }
+    try {
+      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('ftc_bundle_recover');
+    } catch (_) { }
+    syncPortalHistory('hero', 'replace');
+    if (!window._ftcClientTelemetryBound && typeof window.addEventListener === 'function') {
+      window._ftcClientTelemetryBound = true;
+      window.addEventListener('error', function (ev) {
+        try {
+          const fname = String((ev && ev.filename) || '');
+          const msg = String((ev && ev.message) || '');
+          if (!msg || fname.indexOf('content.js') !== -1 || fname.indexOf('extension') !== -1 || msg.indexOf('useCache') !== -1) return;
+          reportPortalClientError('js_error', { path: fname, reason: msg });
+        } catch (_) { }
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        try {
+          const r = ev && ev.reason;
+          const msg = (r && (r.stack || r.message)) ? String(r.stack || r.message) : String(r || '');
+          if (!msg || msg.indexOf('useCache') !== -1 || msg.indexOf('content.js') !== -1 || msg.indexOf('extension') !== -1) return;
+          reportPortalClientError('unhandled_rejection', { reason: msg });
+        } catch (_) { }
+      });
+    }
     const loadingOption = document.createElement('option');
     loadingOption.textContent = 'Đang tải bài luyện tập...';
     deviceSelect.replaceChildren(loadingOption);
@@ -880,6 +1116,24 @@
         e.returnValue = '';
       }
     });
+    window.addEventListener('pageshow', () => {
+      setTimeout(recoverUnexpectedBlankDeviceIframe, 50);
+    });
+    if (!window._ftcPortalPopstateBound) {
+      window._ftcPortalPopstateBound = true;
+      window.addEventListener('popstate', handlePortalPopstate);
+    }
+    if (btnRetryIframe) {
+      btnRetryIframe.addEventListener('click', () => {
+        retryCurrentDeviceIframe();
+      });
+    }
+    if (btnDismissIframeLoading) {
+      btnDismissIframeLoading.addEventListener('click', () => {
+        resetIframeLoadingState();
+        if (iframeLoading) iframeLoading.classList.add('hidden');
+      });
+    }
     if (btnOpenNewTab) btnOpenNewTab.addEventListener('click', () => {
       if (currentIframeUrl) window.open(currentIframeUrl, '_blank', 'noopener');
     });
@@ -1001,10 +1255,22 @@
 
     // When iframe loads, trigger popups if in guide mode + clear fields
     deviceIframe.addEventListener('load', () => {
+      let loadedHref = '';
+      try {
+        loadedHref = (deviceIframe.contentWindow && deviceIframe.contentWindow.location && deviceIframe.contentWindow.location.href) || '';
+      } catch (_) { }
+      if (deviceIframe.dataset.loadingPhase === 'blank') {
+        return;
+      }
+      if (loadedHref === 'about:blank') {
+        recoverUnexpectedBlankDeviceIframe();
+        return;
+      }
       if (window._iframeLoadingTimeout) {
         clearTimeout(window._iframeLoadingTimeout);
         window._iframeLoadingTimeout = null;
       }
+      resetIframeLoadingState();
       iframeLoading.classList.add('hidden');
       try {
         syncMobilePlatformClasses();
@@ -2829,7 +3095,6 @@
       const btnIamLogout = document.getElementById('btn-iam-logout');
       if (btnIamLogout) {
         btnIamLogout.addEventListener('click', function () {
-          clearChallengeGuideSeen();
           fetch('/api/index.php/auth/logout', { method: 'POST', credentials: 'include' })
             .then(function () {
               window.location.href = '/login/index.html';
@@ -2879,90 +3144,12 @@
     return _currentUser;
   }
 
-  // ── Popup thông báo & hướng dẫn Challenge Tuần 5 (hiện 1 lần mỗi phiên đăng nhập) ──
-  const CHALLENGE_GUIDE_KEY = 'ftc_challenge_guide_seen';
-  const CHALLENGE_GUIDE_VERSION = 'w5';
-  let _challengeGuideShownMarker = null;
-
-  function sanitizeChallengeGuideMarker(userId) {
-    const cleanUser = String(userId || 'user').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 56) || 'user';
-    return CHALLENGE_GUIDE_VERSION + '_' + cleanUser;
-  }
-
-  function readChallengeGuideCookie() {
-    try {
-      if (typeof document === 'undefined') return '';
-      const cookies = String(document.cookie || '').split(';');
-      for (let i = 0; i < cookies.length; i++) {
-        const part = cookies[i].trim();
-        if (part.indexOf(CHALLENGE_GUIDE_KEY + '=') === 0) {
-          return decodeURIComponent(part.slice(CHALLENGE_GUIDE_KEY.length + 1));
-        }
-      }
-    } catch (_) { }
-    return '';
-  }
-
-  function hasSeenChallengeGuide(marker) {
-    if (_challengeGuideShownMarker === marker) return true;
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage && sessionStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) {
-        return true;
-      }
-    } catch (_) { }
-    try {
-      if (typeof localStorage !== 'undefined' && localStorage && localStorage.getItem(CHALLENGE_GUIDE_KEY) === marker) {
-        return true;
-      }
-    } catch (_) { }
-    return readChallengeGuideCookie() === marker;
-  }
-
-  function markChallengeGuideSeen(marker) {
-    _challengeGuideShownMarker = marker;
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
-        sessionStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
-      }
-    } catch (_) { }
-    try {
-      if (typeof localStorage !== 'undefined' && localStorage) {
-        localStorage.setItem(CHALLENGE_GUIDE_KEY, marker);
-      }
-    } catch (_) { }
-    try {
-      if (typeof document !== 'undefined') {
-        document.cookie = CHALLENGE_GUIDE_KEY + '=' + encodeURIComponent(marker) + '; path=/; SameSite=Lax';
-      }
-    } catch (_) { }
-  }
-
-  function clearChallengeGuideSeen() {
-    _challengeGuideShownMarker = null;
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
-        sessionStorage.removeItem(CHALLENGE_GUIDE_KEY);
-      }
-    } catch (_) { }
-    try {
-      if (typeof localStorage !== 'undefined' && localStorage) {
-        localStorage.removeItem(CHALLENGE_GUIDE_KEY);
-      }
-    } catch (_) { }
-    try {
-      if (typeof document !== 'undefined') {
-        document.cookie = CHALLENGE_GUIDE_KEY + '=; path=/; Max-Age=0; SameSite=Lax';
-      }
-    } catch (_) { }
-  }
-
   function clearSimulatorSessionStorage(iframeWin) {
     try {
       const st = iframeWin && iframeWin.sessionStorage;
       if (!st) return;
       const keepKeys = new Set([
         'ktv_client_id',
-        CHALLENGE_GUIDE_KEY,
         'ftc_consumed_iam_state'
       ]);
       const keysToRemove = [];
@@ -2974,172 +3161,12 @@
     } catch (_) { }
   }
 
-  function showChallengeGuideOnce(userId) {
-    const CHALLENGE_GUIDE_BANNER = '/assets/challenge-week5-banner.jpg?v=d9982999a98fd030';
-    const marker = sanitizeChallengeGuideMarker(userId);
-    if (hasSeenChallengeGuide(marker)) return;
-    markChallengeGuideSeen(marker);
-    if (document.getElementById('challenge-guide-modal')) return;
-
-    const previousFocus = document.activeElement;
-    const overlay = document.createElement('div');
-    overlay.id = 'challenge-guide-modal';
-    overlay.className = 'challenge-guide-overlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-labelledby', 'challenge-guide-title');
-    overlay.innerHTML = `
-      <div class="challenge-guide-box">
-        <button type="button" class="challenge-guide-close" aria-label="Đóng thông báo thử thách">&times;</button>
-        <h2 id="challenge-guide-title" class="cg-sr-only">Bứt phá tay nghề - Thử thách tuần 5: Đấu trường cấu hình</h2>
-        <div class="challenge-guide-scroll">
-          <div class="challenge-guide-banner-wrap">
-            <img src="${CHALLENGE_GUIDE_BANNER}" alt="Thử thách tuần 5 - Đấu trường cấu hình (Từ 1/12 đến 23:59 ngày 06/12)" width="1024" height="512" class="challenge-guide-banner">
-          </div>
-          <div class="challenge-guide-body">
-            <div class="cg-highlights">
-              <div class="cg-card cg-card-blue">
-                <div class="cg-card-head">THỜI GIAN</div>
-                <div class="cg-card-val">Từ ngày <strong>01/12</strong> tới <strong>23:59 06/12</strong></div>
-              </div>
-              <div class="cg-card cg-card-blue">
-                <div class="cg-card-head">NỀN TẢNG THI</div>
-                <div class="cg-card-val"><strong>Web Giả lập thiết bị</strong></div>
-              </div>
-              <div class="cg-card cg-card-gold">
-                <div class="cg-card-head">GIẢI THƯỞNG</div>
-                <div class="cg-card-val">Top 30 KTV điểm cao nhất:<br><span class="cg-prize-pill">100 gold/giải</span></div>
-              </div>
-            </div>
-
-            <div class="cg-section cg-steps-section">
-              <div class="cg-section-title">CÁC BƯỚC THỰC HIỆN</div>
-              <div class="cg-steps-grid">
-                <div class="cg-step">
-                  <span class="cg-step-num">Bước 1</span>
-                  <span class="cg-step-text">Truy cập <strong>MOBIX</strong> – Chọn <strong>“Tiện ích”</strong>.</span>
-                </div>
-                <div class="cg-step">
-                  <span class="cg-step-num">Bước 2</span>
-                  <span class="cg-step-text">Chọn <strong>Giả lập thiết bị</strong> tại mục <strong>“Diễn đàn”</strong>.</span>
-                </div>
-                <div class="cg-step">
-                  <span class="cg-step-num">Bước 3</span>
-                  <span class="cg-step-text">Thực hiện <strong>đăng nhập</strong>.</span>
-                </div>
-                <div class="cg-step cg-step-highlight">
-                  <span class="cg-step-num">Bước 4</span>
-                  <span class="cg-step-text">Chọn thiết bị <strong>“Router MikroTik”</strong>.</span>
-                </div>
-                <div class="cg-step cg-step-highlight">
-                  <span class="cg-step-num">Bước 5</span>
-                  <span class="cg-step-text">Làm <strong>6 bài cấu hình</strong> ở chế độ <strong>Thực hành</strong>.</span>
-                </div>
-              </div>
-              <div class="cg-note">
-                <span class="cg-note-badge">Lưu ý</span>
-                <span>Với KTV đăng nhập lần đầu tiên vui lòng thực hiện các bước theo hệ thống hướng dẫn để xác minh tài khoản.</span>
-              </div>
-            </div>
-
-            <div class="cg-rules-grid">
-              <div class="cg-rule-card">
-                <div class="cg-rule-head">GHI NHẬN HOÀN THÀNH KHI</div>
-                <ul class="cg-rule-list">
-                  <li class="cg-rule-item">
-                    <span class="cg-icon cg-icon-pass" aria-hidden="true">✓</span>
-                    <span>KTV thực hiện đầy đủ yêu cầu của bài thi.</span>
-                  </li>
-                  <li class="cg-rule-item">
-                    <span class="cg-icon cg-icon-pass" aria-hidden="true">✓</span>
-                    <span>KTV nộp bài trên hệ thống và không bị báo lỗi.</span>
-                  </li>
-                  <li class="cg-rule-item cg-rule-warn">
-                    <span class="cg-icon cg-icon-fail" aria-hidden="true">✕</span>
-                    <span>Trường hợp hệ thống báo lỗi sau khi nộp bài, bài thi được xác định là <strong>CHƯA HOÀN THÀNH</strong> và KTV cần làm lại bài.</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div class="cg-rule-card">
-                <div class="cg-rule-head">NGUYÊN TẮC CHẤM ĐIỂM VÀ XẾP HẠNG</div>
-                <ul class="cg-rule-list">
-                  <li class="cg-rule-item">
-                    <span class="cg-icon cg-icon-dot" aria-hidden="true">•</span>
-                    <span>Thử thách gồm <strong>06 bài thi</strong>, tổng điểm tối đa <strong>100 điểm</strong>.</span>
-                  </li>
-                  <li class="cg-rule-item">
-                    <span class="cg-icon cg-icon-dot" aria-hidden="true">•</span>
-                    <span><strong>Được ghi nhận xét giải:</strong> Hoàn thành và nhận điểm đầy đủ cả <strong>6 bài thi</strong>.</span>
-                  </li>
-                  <li class="cg-rule-item">
-                    <span class="cg-icon cg-icon-dot" aria-hidden="true">•</span>
-                    <span><strong>Xếp hạng Top 30:</strong> KTV có điểm cao nhất. Trường hợp bằng điểm, xét <strong>thời gian hoàn thành</strong> để xác định thứ hạng.</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="challenge-guide-actions">
-          <button type="button" class="challenge-guide-ok">Đã hiểu, bắt đầu</button>
-        </div>
-      </div>`;
-
-    function close() {
-      document.removeEventListener('keydown', onKey);
-      overlay.remove();
-      if (previousFocus && typeof previousFocus.focus === 'function') {
-        try { previousFocus.focus(); } catch (_) { }
-      }
-    }
-    function onKey(e) { if (e.key === 'Escape') close(); }
-
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
-    overlay.querySelector('.challenge-guide-close').addEventListener('click', close);
-    overlay.querySelector('.challenge-guide-ok').addEventListener('click', function () {
-      // Chuyển thẳng vào thiết bị Router MikroTik (không đổi nếu đang làm bài dở và người dùng từ chối rời đi).
-      const target = 'mikrotik_hexs';
-      const alreadyThere = normalizeDeviceId(currentDeviceId) === target;
-      if (!alreadyThere && confirmLeavePracticeSession()) {
-        if (practiceScreen && practiceScreen.classList.contains('visible')) backToLesson();
-        selectDevice(target);
-        // Danh mục thiết bị có thể chưa tải xong: thử lại ngắn nếu chưa chuyển được.
-        let retries = 20;
-        const timer = setInterval(function () {
-          if (normalizeDeviceId(currentDeviceId) === target || --retries <= 0) {
-            clearInterval(timer);
-            return;
-          }
-          selectDevice(target);
-        }, 500);
-      }
-      close();
-    });
-    document.addEventListener('keydown', onKey);
-    // portal.html dùng viewport cố định 1280px nên trên điện thoại trang bị thu nhỏ.
-    // Tính hệ số bù để nút/chữ của popup vẫn đủ lớn (~44px+) và nội dung đọc rõ trên màn hình nhỏ.
-    const screenObj = (typeof window !== 'undefined' && window.screen) ? window.screen : null;
-    const innerW = (typeof window !== 'undefined' && typeof window.innerWidth === 'number') ? window.innerWidth : 0;
-    const deviceWidth = (screenObj && (screenObj.width || screenObj.height))
-      ? Math.min(screenObj.width || 0, screenObj.height || 0)
-      : innerW;
-    const isTouchPhone = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    if (isTouchPhone && deviceWidth > 0 && deviceWidth <= 820) {
-      const boost = Math.max(1, innerW / deviceWidth);
-      overlay.classList.add('is-mobile');
-      overlay.style.setProperty('--cg-boost', boost.toFixed(2));
-    }
-    document.body.appendChild(overlay);
-    overlay.querySelector('.challenge-guide-ok').focus();
-  }
-
   function requestCurrentUserSession() {
     if (currentUserRequest) return currentUserRequest;
     currentUserRequest = fetchWithRetry('/api/index.php/auth/session', {
       credentials: 'include',
       cache: 'no-store'
-    }, 6000, 2)
+    }, 10000, 2, { exponential: true, baseDelayMs: 500, retry500: true })
       .then(function (res) {
         if (res.ok) return res.json();
         return res.json().catch(function () { return {}; }).then(function (payload) {
@@ -3299,6 +3326,14 @@
           activateGuestGuideMode();
           return;
         }
+        reportPortalClientError(
+          (error && error.name === 'AbortError') ? 'api_timeout' : 'api_error',
+          {
+            path: '/api/index.php/learning/catalog',
+            http_status: error && typeof error.status === 'number' ? error.status : null,
+            reason: (error && error.message) ? error.message : 'catalog_load_failed'
+          }
+        );
         _catalogDeviceIds = new Set();
         _catalogLabIds = new Set();
         _catalogLabNames = new Map();
@@ -3319,6 +3354,12 @@
           loadCatalogWithOfflineFallback();
         });
         errorState.append(message, retry);
+        if (deviceSelect) {
+          const errOpt = document.createElement('option');
+          errOpt.textContent = 'Chưa tải được danh mục thiết bị';
+          deviceSelect.replaceChildren(errOpt);
+          deviceSelect.disabled = true;
+        }
         navList.replaceChildren(errorState);
         showHero();
         setBreadcrumb(['Chưa tải được danh mục']);
@@ -3351,7 +3392,6 @@
           btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
         }
         startSessionHeartbeat();
-        showChallengeGuideOnce(user.technician_id);
         return loadCatalogWithOfflineFallback().then(function () {
           return _guestGuideMode ? null : user;
         });
@@ -3368,6 +3408,14 @@
             activateGuestGuideMode();
             return null;
           }
+          reportPortalClientError(
+            (error && error.name === 'AbortError') ? 'api_timeout' : 'api_error',
+            {
+              path: '/api/index.php/auth/session',
+              http_status: error && typeof error.status === 'number' ? error.status : null,
+              reason: (error && error.message) ? error.message : 'auth_session_failed'
+            }
+          );
           showSessionCheckError(error);
           return null;
         });
@@ -3396,6 +3444,29 @@
     });
     box.append(text, retry);
     section.replaceChildren(box);
+    if (deviceSelect) {
+      const errOpt = document.createElement('option');
+      errOpt.textContent = 'Chưa kiểm tra được phiên đăng nhập';
+      deviceSelect.replaceChildren(errOpt);
+      deviceSelect.disabled = true;
+    }
+    if (navList) {
+      const navBox = document.createElement('div');
+      navBox.className = 'empty-state';
+      const navMsg = document.createElement('p');
+      navMsg.textContent = `Không kết nối được máy chủ${status}. Bấm Thử lại để nạp danh sách bài học.`;
+      const navRetry = document.createElement('button');
+      navRetry.type = 'button';
+      navRetry.className = 'btn btn-secondary';
+      navRetry.textContent = 'Thử lại';
+      navRetry.addEventListener('click', function () {
+        navRetry.disabled = true;
+        navRetry.textContent = 'Đang thử...';
+        fetchCurrentUser();
+      });
+      navBox.append(navMsg, navRetry);
+      navList.replaceChildren(navBox);
+    }
   }
 
   // ── Device Selection ─────────────────────────────────────────────
@@ -3760,8 +3831,14 @@
     startPracticeTimer();
 
     // Reset iframe loading state
+    resetIframeLoadingState();
+    _iframeSlowRetryCount = 0;
+    _unexpectedBlankRecoverCount = 0;
+    _iframeRetryUrl = url;
+    _iframeRetrySimId = simId;
+    _iframeRetryDeviceId = device.id;
     iframeLoading.classList.remove('hidden');
-    deviceIframe.src = 'about:blank';
+    clearDeviceIframeToBlank();
     if (window._iframeLoadingTimeout) {
       clearTimeout(window._iframeLoadingTimeout);
       window._iframeLoadingTimeout = null;
@@ -3804,7 +3881,8 @@
       if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
       const requiresVerifiedReset = normalizeDeviceId(currentDeviceId) === 'ax3000gz_v2' || normalizeDeviceId(currentDeviceId) === 'ac1000z';
       if (requiresVerifiedReset && resetSucceeded !== true) {
-        iframeLoading.classList.add('hidden');
+        resetIframeLoadingState();
+      iframeLoading.classList.add('hidden');
         stopPracticeTimer();
         if (btnSubmitLab) btnSubmitLab.disabled = true;
         if (serverWarning) {
@@ -3823,20 +3901,14 @@
       }
       window._iframeLoadingTimeout = setTimeout(function () {
         if (iframeLoading && !iframeLoading.classList.contains('hidden')) {
-          iframeLoading.classList.add('hidden');
-          console.warn('[Iframe] Failsafe timeout 8s: tự động ẩn loading spinner để tránh chặn KTV.');
+          handleIframeSlowTimeout();
+          /* slow-load handled by handleIframeSlowTimeout */
         }
       }, 8000);
 
       _activeFrameTimeoutId = setTimeout(() => {
         if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
-        document.cookie = 'current_sim=' + simId + ';path=/;SameSite=Lax';
-        // Force reload even if only hash changes, after the current user's
-        // simulator state has been reset.
-        const urlObj = new URL(url, window.location.origin);
-        urlObj.searchParams.set('_t', Date.now());
-        urlObj.searchParams.set('_ktv', getKtvClientId());
-        deviceIframe.src = urlObj.toString();
+        navigateDeviceIframeTarget(url, simId);
       }, 80);
     }).catch(function (error) {
       if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
@@ -3846,22 +3918,212 @@
       }
       window._iframeLoadingTimeout = setTimeout(function () {
         if (iframeLoading && !iframeLoading.classList.contains('hidden')) {
-          iframeLoading.classList.add('hidden');
+          handleIframeSlowTimeout();
         }
       }, 8000);
       _activeFrameTimeoutId = setTimeout(() => {
         if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
-        document.cookie = 'current_sim=' + simId + ';path=/;SameSite=Lax';
-        const urlObj = new URL(url, window.location.origin);
-        urlObj.searchParams.set('_t', Date.now());
-        urlObj.searchParams.set('_ktv', getKtvClientId());
-        deviceIframe.src = urlObj.toString();
+        navigateDeviceIframeTarget(url, simId);
       }, 80);
     });
   }
 
+  // ── In-App Browser Back History (Hero <-> Lesson <-> Practice) ───
+  let _applyingPortalPopstate = false;
+  let _portalHistorySeq = 0;
+  let _lastPortalHistoryState = null;
+
+  function buildPortalHistoryState(view, deviceId, lessonId) {
+    _portalHistorySeq += 1;
+    if (view === 'hero') {
+      return { _ftcPortalNav: true, view: 'hero', deviceId: null, lessonId: null, seq: _portalHistorySeq };
+    }
+    return {
+      _ftcPortalNav: true,
+      view: view,
+      deviceId: deviceId || currentDeviceId || null,
+      lessonId: lessonId || currentLessonId || null,
+      seq: _portalHistorySeq
+    };
+  }
+
+  function samePortalHistoryContent(a, b) {
+    return Boolean(
+      a && b && a._ftcPortalNav && b._ftcPortalNav &&
+      a.view === b.view &&
+      a.deviceId === b.deviceId &&
+      a.lessonId === b.lessonId
+    );
+  }
+
+  function syncPortalHistory(view, mode) {
+    if (_applyingPortalPopstate) return;
+    try {
+      const hist = typeof window !== 'undefined' ? window.history : null;
+      if (!hist) return;
+      const curState = hist.state;
+      const candidate = buildPortalHistoryState(view, currentDeviceId, currentLessonId);
+      const targetUrl = (typeof window !== 'undefined' && window.location && window.location.href)
+        ? window.location.href
+        : undefined;
+      if (mode === 'replace' || samePortalHistoryContent(curState, candidate)) {
+        if (curState && typeof curState.seq === 'number' && samePortalHistoryContent(curState, candidate)) {
+          candidate.seq = curState.seq;
+        }
+        if (typeof hist.replaceState === 'function') {
+          hist.replaceState(candidate, '', targetUrl);
+          _lastPortalHistoryState = candidate;
+        }
+        return;
+      }
+      if (
+        mode === 'replace-from-practice' &&
+        curState && curState._ftcPortalNav &&
+        curState.view === 'practice' &&
+        typeof hist.replaceState === 'function'
+      ) {
+        hist.replaceState(candidate, '', targetUrl);
+        _lastPortalHistoryState = candidate;
+        return;
+      }
+      if (typeof hist.pushState === 'function') {
+        hist.pushState(candidate, '', targetUrl);
+        _lastPortalHistoryState = candidate;
+      }
+    } catch (_) { }
+  }
+
+  function restorePortalLessonFromHistory(targetDeviceId, targetLessonId) {
+    if (typeof DEVICES === 'undefined' || !Array.isArray(DEVICES)) {
+      showLesson();
+      return;
+    }
+    const desiredDevId = targetDeviceId || currentDeviceId;
+    const normDev = desiredDevId ? normalizeDeviceId(desiredDevId) : '';
+    const device = normDev ? DEVICES.find(d => normalizeDeviceId(d.id) === normDev) : null;
+    if (!device) {
+      showLesson();
+      return;
+    }
+    if (normalizeDeviceId(currentDeviceId) !== normalizeDeviceId(device.id)) {
+      currentDeviceId = device.id;
+      if (deviceSelect) deviceSelect.value = device.id;
+      if (typeof renderNavList === 'function') renderNavList(device);
+    }
+    const desiredLabId = targetLessonId || currentLessonId;
+    const normLab = desiredLabId ? normalizeLabId(desiredLabId) : '';
+    let foundLesson = null;
+    for (const cat of (device.categories || [])) {
+      const hit = (cat.lessons || []).find(l => normalizeLabId(l.id) === normLab || l.id === desiredLabId);
+      if (hit) { foundLesson = hit; break; }
+    }
+    if (foundLesson) {
+      const itemEl = navList ? navList.querySelector(`[data-lesson-id="${foundLesson.id}"]`) : null;
+      selectLesson(device, foundLesson, itemEl);
+    } else {
+      showLesson();
+    }
+  }
+
+  function handlePortalPopstate(event) {
+    const state = event && event.state;
+    const prevState = _lastPortalHistoryState;
+    const isPracticeOpen = Boolean(practiceScreen && practiceScreen.classList && practiceScreen.classList.contains('visible'));
+
+    if (!state || !state._ftcPortalNav) {
+      if (isPracticeOpen) {
+        setTimeout(recoverUnexpectedBlankDeviceIframe, 50);
+      }
+      return;
+    }
+
+    const isGoingBack = Boolean(prevState && typeof prevState.seq === 'number' && typeof state.seq === 'number' && state.seq < prevState.seq);
+
+    // Clicking Back inside router subpages can emit popstate targeting the active practice entry; keep practice open.
+    if (isPracticeOpen && state.view === 'practice' && state.lessonId === currentLessonId) {
+      _lastPortalHistoryState = state;
+      setTimeout(recoverUnexpectedBlankDeviceIframe, 50);
+      return;
+    }
+
+    if (isPracticeOpen) {
+      if (!confirmLeavePracticeSession()) {
+        syncPortalHistory('practice', 'push');
+        setTimeout(recoverUnexpectedBlankDeviceIframe, 50);
+        return;
+      }
+      _applyingPortalPopstate = true;
+      try {
+        backToLesson();
+        if (state.view === 'hero') {
+          showHero();
+          const dev = (typeof DEVICES !== 'undefined' && currentDeviceId)
+            ? DEVICES.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(currentDeviceId))
+            : null;
+          setBreadcrumb(dev ? [dev.name] : ['Trang chủ']);
+        } else {
+          restorePortalLessonFromHistory(state.deviceId, state.lessonId);
+        }
+        _lastPortalHistoryState = state;
+      } finally {
+        _applyingPortalPopstate = false;
+      }
+      return;
+    }
+
+    // Pressing Browser Forward from lesson/hero toward a closed practice entry keeps user safely on its lesson card.
+    if (state.view === 'practice') {
+      _applyingPortalPopstate = true;
+      try {
+        restorePortalLessonFromHistory(state.deviceId, state.lessonId);
+      } finally {
+        _applyingPortalPopstate = false;
+      }
+      syncPortalHistory('lesson', 'replace');
+      return;
+    }
+
+    // Skip redundant lesson duplicate left behind when user returned via UI "< Quay lại" and now presses Browser Back.
+    if (
+      isGoingBack &&
+      state.view === 'lesson' &&
+      lessonScreen && lessonScreen.classList && lessonScreen.classList.contains('visible') &&
+      samePortalHistoryContent(prevState, state)
+    ) {
+      _lastPortalHistoryState = state;
+      setTimeout(() => {
+        try {
+          if (window.history && typeof window.history.back === 'function') {
+            window.history.back();
+          }
+        } catch (_) { }
+      }, 0);
+      return;
+    }
+
+    _applyingPortalPopstate = true;
+    try {
+      if (state.view === 'hero') {
+        showHero();
+        const dev = (typeof DEVICES !== 'undefined' && currentDeviceId)
+          ? DEVICES.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(currentDeviceId))
+          : null;
+        setBreadcrumb(dev ? [dev.name] : ['Trang chủ']);
+      } else {
+        restorePortalLessonFromHistory(state.deviceId, state.lessonId);
+      }
+      _lastPortalHistoryState = state;
+    } finally {
+      _applyingPortalPopstate = false;
+    }
+  }
+
   // ── View Switchers ───────────────────────────────────────────────
   function showHero() {
+    resetIframeLoadingState();
+    if (practiceScreen) practiceScreen.classList.remove('mesh-lab-active');
+    document.body.classList.remove('mesh-lab-active');
+    syncPortalViewportForMeshLab(false);
     releaseSimulatorIframeMemory();
     heroScreen.style.display = 'flex';
     lessonScreen.classList.remove('visible');
@@ -3871,9 +4133,14 @@
     if (sidebar && sidebar.classList) {
       sidebar.classList.remove('collapsed');
     }
+    syncPortalHistory('hero', 'push');
   }
 
   function showLesson() {
+    resetIframeLoadingState();
+    if (practiceScreen) practiceScreen.classList.remove('mesh-lab-active');
+    document.body.classList.remove('mesh-lab-active');
+    syncPortalViewportForMeshLab(false);
     releaseSimulatorIframeMemory();
     heroScreen.style.display = 'none';
     practiceScreen.classList.remove('visible');
@@ -3890,6 +4157,7 @@
         sidebar.classList.remove('collapsed');
       }
     }
+    syncPortalHistory('lesson', 'replace-from-practice');
   }
 
   function showPractice() {
@@ -3902,6 +4170,7 @@
     if (sidebar && sidebar.classList) {
       sidebar.classList.add('collapsed');
     }
+    syncPortalHistory('practice', 'push');
   }
 
   // Trên màn hình điện thoại (<= 640px), chạm vào vùng nội dung bên phải sẽ tự đóng menu nổi #sidebar
@@ -4406,9 +4675,9 @@
     const requireSuccessfulReset = normDev === 'ax3000gz_v2' || normDev === 'ac1000z';
     const resetExecutionPromise = Promise.all(resetPromises).then(function (results) {
       if (!requireSuccessfulReset) return true;
-      return results.some(Boolean) || true;
+      return results.some(Boolean);
     }).catch(function () {
-      return true;
+      return !requireSuccessfulReset;
     });
     window._inFlightResets[targetDev] = resetExecutionPromise;
     resetExecutionPromise.finally(function () {
@@ -4443,6 +4712,7 @@
       clearTimeout(window._iframeLoadingTimeout);
       window._iframeLoadingTimeout = null;
     }
+    resetIframeLoadingState();
     resetDeviceSession(currentDeviceId);
     // Reset đồng hồ và session tracking
     const sessionToClose = _trackingSession;
@@ -5772,7 +6042,7 @@
         mode: session.mode,
         started_at: session.startedAt
       })
-    }, 6000, 2)
+    }, 10000, 2, { exponential: true, baseDelayMs: 500 })
       .then(function (res) {
         if (!res.ok) {
           return res.json().catch(function () { return {}; }).then(function (err) {

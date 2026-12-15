@@ -285,5 +285,59 @@ class TestAX3000CDomScheduler(unittest.TestCase):
                 self.assertEqual(res.returncode, 0, f"SyntaxError in {p}: {res.stderr}")
 
 
+    def test_recovery_ignores_boot_placeholder_and_preserves_portal_storage(self):
+        self.assertIn("c.id !== 'ftc-ax3000c-boot'", self.js)
+        self.assertNotIn("sessionStorage.clear()", self.js)
+        self.assertNotIn("localStorage.clear()", self.js)
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        script = r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const makeStore = (init) => {
+  const m = new Map(Object.entries(init));
+  return {
+    get length() { return m.size; },
+    key(i) { return Array.from(m.keys())[i] ?? null; },
+    getItem(k) { return m.has(k) ? m.get(k) : null; },
+    setItem(k, v) { m.set(k, String(v)); },
+    removeItem(k) { m.delete(k); },
+    clear() { throw new Error('must not clear all storage'); }
+  };
+};
+const ss = makeStore({ sid: 'old', 'ftc_luu:/lan': '1', ktv_client_id: 'ktv_123', 'ftc-session-heartbeat-lease-v1': 'ok' });
+const ls = makeStore({ AX3000C_tmp: '1', ktv_client_id: 'ktv_123', ftc_guide_popups: '[]' });
+let appChildren = [{ id: 'ftc-ax3000c-boot' }];
+let vueMounted = null;
+const appEl = { get children() { return appChildren; }, get __vue__() { return vueMounted; } };
+const ctx = vm.createContext({
+  console, setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+  sessionStorage: ss, localStorage: ls,
+  location: { href: 'http://127.0.0.1:8080/sim_ax3000c/?logout=1#/', hash: '#/', search: '', pathname: '/sim_ax3000c/' },
+  history: { pushState() {}, replaceState() {} },
+  XMLHttpRequest: function() {}, XMLHttpRequestPrototype: null,
+  document: {
+    getElementById: (id) => (id === 'app' ? appEl : null),
+    querySelectorAll: () => [],
+    addEventListener() {},
+  },
+  window: { addEventListener() {} }
+});
+ctx.XMLHttpRequest.prototype = { open() {}, send() {} };
+ctx.window.window = ctx.window;
+ctx.window.document = ctx.document;
+vm.runInContext(process.argv[1], ctx);
+assert.equal(ss.getItem('sid'), null);
+assert.equal(ss.getItem('ftc_luu:/lan'), null);
+assert.equal(ss.getItem('ktv_client_id'), 'ktv_123');
+assert.equal(ls.getItem('ktv_client_id'), 'ktv_123');
+assert.equal(ls.getItem('ftc_guide_popups'), '[]');
+console.log('OK_AX3000C_LOGOUT_STORAGE');
+"""
+        res = subprocess.run([node, "-e", script, self.js], capture_output=True, text=True, check=True)
+        self.assertIn("OK_AX3000C_LOGOUT_STORAGE", res.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

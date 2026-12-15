@@ -109,8 +109,28 @@ function respond(array $payload = [], int $status = 200): void
         : env_int('API_MAX_QUERY_COUNT', 20, 1, 200);
     header('X-Response-Bytes: ' . $responseBytes);
     header('X-Database-Queries: ' . $queryCount);
+    $durationMs = (int)round((microtime(true) - (float)($GLOBALS['request_started_at'] ?? microtime(true))) * 1000);
+    $budgetExceeded = $responseBytes > $responseBudget || $queryCount > $queryBudget;
+    $logLevel = $status >= 500
+        ? 'error'
+        : (($status >= 400 || $budgetExceeded) ? 'warning' : 'info');
+    $normalizedLogPath = rtrim((string)preg_replace('#^/api(?:/index\.php)?#', '', $requestPath), '/') ?: '/';
+    $quietHealthyPaths = ['/health', '/auth/session', '/dashboard/version', '/tracking/health'];
+    $quietSlowThresholdMs = env_int('API_QUIET_HEALTH_SLOW_MS', 1500, 100, 30000);
+    $shouldSkipRoutineInfoLog = !env_bool('API_LOG_ALL_REQUESTS', false)
+        && $logLevel === 'info'
+        && $durationMs < $quietSlowThresholdMs
+        && in_array($normalizedLogPath, $quietHealthyPaths, true);
+    if (!$shouldSkipRoutineInfoLog) {
+        $errorCode = (isset($payload['error']) && is_array($payload['error'])) ? ($payload['error']['code'] ?? null) : null;
+        $rawKtvCookie = (string)($_COOKIE['ktv_client_id'] ?? '');
+        $safeKtvClientId = preg_match('/^[A-Za-z0-9_-]{1,64}$/', $rawKtvCookie) ? $rawKtvCookie : null;
+        $actorUserId = function_exists('current_user_id') ? current_user_id() : null;
     error_log(json_encode([
-        'level' => ($responseBytes > $responseBudget || $queryCount > $queryBudget) ? 'warning' : 'info',
+        'level' => $logLevel,
+        'error_code' => $errorCode,
+        'user_id' => $actorUserId,
+        'ktv_client_id' => $safeKtvClientId,
         'event' => 'api_response',
         'request_id' => $GLOBALS['request_id'] ?? null,
         'method' => $_SERVER['REQUEST_METHOD'] ?? 'GET',
@@ -122,8 +142,10 @@ function respond(array $payload = [], int $status = 200): void
         'response_budget_bytes' => $responseBudget,
         'query_budget' => $queryBudget,
         'budget_exceeded' => $responseBytes > $responseBudget || $queryCount > $queryBudget,
-        'duration_ms' => (int)round((microtime(true) - (float)($GLOBALS['request_started_at'] ?? microtime(true))) * 1000),
+        'duration_ms' => $durationMs,
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+    }
 
     $acceptEncoding = strtolower((string)($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''));
     if (strlen($json) >= 1024 && str_contains($acceptEncoding, 'gzip') && function_exists('gzencode')) {
@@ -341,13 +363,26 @@ $requiresSession = api_resource_requires_session($resource) || $resource === 'de
 if ($requiresSession) {
     try {
         $isAuthSessionCheck = $resource === 'auth' && ($segments[1] ?? '') === 'session' && $method === 'GET';
+        $isClientErrorTelemetry = $resource === 'tracking' && ($segments[1] ?? '') === 'client-error' && $method === 'POST';
         $readOnlySession = $method === 'GET'
             && !is_root_iam_callback($resource, $method)
             && ($isAuthSessionCheck || !in_array($resource, ['dev', 'iam', 'auth'], true));
+        if ($isClientErrorTelemetry) {
+            $readOnlySession = true;
+        }
         initialize_session($root, $readOnlySession);
     } catch (Throwable $exception) {
-        report_exception($exception, 'session-start');
-        fail(500, 'session-error', 'Unable to initialize the application session.');
+        if ($isClientErrorTelemetry) {
+            error_log(json_encode([
+                'level' => 'warning',
+                'event' => 'client_error_session_init_skipped',
+                'request_id' => $GLOBALS['request_id'] ?? null,
+                'reason' => substr($exception->getMessage(), 0, 160),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        } else {
+            report_exception($exception, 'session-start');
+            fail(500, 'session-error', 'Unable to initialize the application session.');
+        }
     }
 }
 

@@ -44,7 +44,7 @@ _disp = Dispatcher(THU_MUC, _store, _session, _CGI_MAP_OBJ)
 GLOBAL_SIM = {"store": _store, "session": _session, "disp": _disp, "chi_tiet": False}
 _USER_SIMS = {}
 _USER_SIM_TTL_SECONDS = 1800
-_MAX_USER_SIMS = 40
+_MAX_USER_SIMS = max(40, int(os.environ.get("FTC_BE12000_MAX_USER_SIMS", "500") or 500))
 
 
 def _cap_nhat_store_topo(store, slave_list, client_list, lan_dhcp_cfg=None):
@@ -263,6 +263,14 @@ class Handler(BaseHTTPRequestHandler):
                         _USER_SIMS.items(),
                         key=lambda kv: kv[1].get("last_active", 0.0),
                     )[:excess]
+                    import sys as _sys
+                    _sys.stderr.write(json.dumps({
+                        "level": "warning",
+                        "event": "simulator_session_evicted",
+                        "sim_id": "sim_be12000",
+                        "evicted_count": len(oldest),
+                        "limit": _MAX_USER_SIMS,
+                    }) + "\n")
                     for old_cid, _ in oldest:
                         _USER_SIMS.pop(old_cid, None)
                 store = ConfigStore(None, FACTORY)

@@ -10,12 +10,13 @@
   <title>NETWORK SIMULATOR — Hệ Thống Giả Lập Mạng FPT</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=4e6f944506590e28">
   <link rel="apple-touch-icon" href="/assets/logoFPT.png?v=c4742bfa94dcca41">
+  <link rel="preload" as="image" href="/assets/fox-runner-sprite.png?v=609a3819b2255077">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"></noscript>
-  <link rel="stylesheet" href="styles.css?v=42dc8ee9fb390e43">
+  <link rel="stylesheet" href="styles.css?v=f40cd00d57428903">
   <script>window.CATALOG_FINGERPRINT="3e7194615720ce91";</script>
   <script>
     (function () {
@@ -93,8 +94,20 @@
      LOADING OVERLAY
 ════════════════════════════════════════════ -->
   <div id="loading-overlay" role="status" aria-label="Đang tải">
-    <div class="spinner"></div>
-    <div class="loading-text" id="loading-msg">Đang tải...</div>
+    <div class="fox-loader-card fox-loader-card--dark">
+      <div class="fox-runner-stage" aria-hidden="true">
+        <div class="fox-runner-track">
+          <div class="fox-runner-fill"></div>
+        </div>
+        <div class="fox-runner-actor">
+          <div class="fox-sprite-viewport">
+            <img class="fox-sprite-strip" src="/assets/fox-runner-sprite.png?v=609a3819b2255077" alt="" decoding="sync" fetchpriority="high">
+          </div>
+        </div>
+        <span class="fox-runner-goal" title="Hệ thống giả lập">🌐</span>
+      </div>
+      <div class="loading-text" id="loading-msg">Đang tải...</div>
+    </div>
   </div>
 
   <!-- ════════════════════════════════════════════
@@ -271,11 +284,29 @@
 
           <!-- iframe container -->
           <div class="iframe-wrap">
-            <div class="iframe-loading" id="iframe-loading">
-              <div class="iframe-spinner"></div>
-              <p>Đang tải giao diện thiết bị...</p>
+            <div class="iframe-loading" id="iframe-loading" role="status" aria-live="polite">
+              <div class="fox-loader-card" id="iframe-loader-card">
+                <div class="fox-runner-stage" aria-hidden="true">
+                  <div class="fox-runner-track">
+                    <div class="fox-runner-fill"></div>
+                  </div>
+                  <div class="fox-runner-actor">
+                    <span class="fox-sweat-drop" aria-hidden="true">💧</span>
+                    <div class="fox-sprite-viewport">
+                      <img class="fox-sprite-strip" src="/assets/fox-runner-sprite.png?v=609a3819b2255077" alt="" decoding="sync" fetchpriority="high">
+                    </div>
+                  </div>
+                  <span class="fox-runner-goal" title="Thiết bị mạng">📡</span>
+                </div>
+                <p class="fox-loading-title" id="iframe-loading-text">Đang tải giao diện thiết bị...</p>
+                <p class="fox-loading-sub" id="iframe-loading-sub">Chú cáo kỹ thuật viên đang khởi tạo phiên thực hành</p>
+                <div class="fox-loading-actions" id="iframe-loading-actions" style="display: none;">
+                  <button type="button" id="btn-retry-iframe" class="btn-fox-retry">Tải lại khung thiết bị</button>
+                  <button type="button" id="btn-dismiss-iframe-loading" class="btn-fox-dismiss">Xem khung hiện tại</button>
+                </div>
+              </div>
             </div>
-            <iframe id="device-iframe" name="device-frame" title="Giao diện thiết bị" allowfullscreen loading="lazy">
+            <iframe id="device-iframe" name="device-frame" title="Giao diện thiết bị" allowfullscreen loading="eager">
             </iframe>
           </div>
         </section>
@@ -610,7 +641,7 @@
   <script src="devices/mikrotik_hexs/lessons/bai2.js?v=e924aafffb1549eb"></script>
   <script src="devices/mikrotik_hexs/lessons/bai3.js?v=eacb7136e47dcb52"></script>
   <script src="devices/mikrotik_hexs/lessons/bai4.js?v=67a2dddd93f96c30"></script>
-  <script src="devices/mikrotik_hexs/lessons/bai5.js?v=ee572f4ff4bca2fb"></script>
+  <script src="devices/mikrotik_hexs/lessons/bai5.js?v=565f999abe0e7960"></script>
   <script src="devices/mikrotik_hexs/lessons/bai6.js?v=761adfa3293571e7"></script>
   <script src="devices/mikrotik_hexs/data.js?v=c04b70edff3d9c43"></script>
 
@@ -672,7 +703,7 @@
 
   <script src="devices/index.js?v=4e882fe0b2fa81f4"></script>
   <script src="data.js?v=fcd4ab3f5c1cc956"></script>
-  <script src="app.js?v=cd9e3b5af0bf1b2a"></script>
+  <script src="app.js?v=cb9582289ef476b7"></script>
 
 </body>
 

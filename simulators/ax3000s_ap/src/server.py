@@ -45,6 +45,45 @@ ROOT = str(WWW_DIR)
 
 SESSIONS: dict[str, dict] = {}
 SESSION_LOCK = threading.RLock()
+_SESSION_TTL_SECONDS = 1800
+_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000S_AP_MAX_SESSIONS", "1000") or 1000))
+
+
+def _prune_sessions_unlocked(now: float | None = None) -> int:
+    ts = now if now is not None else time.time()
+    expired = [
+        k
+        for k, v in SESSIONS.items()
+        if ts - float(v.get("last_seen", v.get("created_at", ts))) > _SESSION_TTL_SECONDS
+    ]
+    for k in expired:
+        SESSIONS.pop(k, None)
+    evicted = 0
+    while len(SESSIONS) >= _MAX_SESSIONS:
+        oldest_sid = min(
+            SESSIONS,
+            key=lambda k: (
+                1 if SESSIONS[k].get("logged_in") else 0,
+                float(SESSIONS[k].get("last_seen", SESSIONS[k].get("created_at", 0.0))),
+            ),
+        )
+        SESSIONS.pop(oldest_sid, None)
+        evicted += 1
+    if evicted > 0:
+        try:
+            sys.stderr.write(json.dumps({
+                "level": "warning",
+                "event": "simulator_session_evicted",
+                "sim_id": "ax3000s_ap",
+                "evicted_count": evicted,
+                "active_sessions": len(SESSIONS),
+                "max_sessions": _MAX_SESSIONS,
+                "ts": int(ts),
+            }) + "\n")
+            sys.stderr.flush()
+        except Exception:
+            pass
+    return len(expired) + evicted
 
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("text/html; charset=utf-8", ".htm")
@@ -652,9 +691,15 @@ class AX3000SHandler(BaseHTTPRequestHandler):
 
     def _get_or_create_session(self, client_key: str = "default") -> tuple[str, dict]:
         sid = self._get_sid_cookie()
+        now = time.time()
         with SESSION_LOCK:
             if sid and sid in SESSIONS and SESSIONS[sid].get("client_key") == client_key:
-                return sid, SESSIONS[sid]
+                sess = SESSIONS[sid]
+                if now - float(sess.get("last_seen", sess.get("created_at", now))) <= _SESSION_TTL_SECONDS:
+                    sess["last_seen"] = now
+                    return sid, sess
+                SESSIONS.pop(sid, None)
+            _prune_sessions_unlocked(now)
             new_sid = (
                 sid
                 if (sid and sid not in SESSIONS and re.fullmatch(r"[a-fA-F0-9]{32}", sid))
@@ -664,7 +709,8 @@ class AX3000SHandler(BaseHTTPRequestHandler):
                 "logged_in": False,
                 "ifkey": STORE.get_ifkey(),
                 "client_key": client_key,
-                "created_at": time.time(),
+                "created_at": now,
+                "last_seen": now,
             }
             return new_sid, SESSIONS[new_sid]
 
@@ -945,13 +991,16 @@ class AX3000SHandler(BaseHTTPRequestHandler):
             pwd = str(form.get("luci_password", ""))
             if STORE.check_password(user, pwd, sess.get("ifkey")):
                 new_sid = _new_hex_sid()
+                now = time.time()
                 with SESSION_LOCK:
                     SESSIONS.pop(sid, None)
+                    _prune_sessions_unlocked(now)
                     SESSIONS[new_sid] = {
                         "logged_in": True,
                         "ifkey": sess.get("ifkey") or STORE.get_ifkey(),
                         "client_key": client_key,
-                        "created_at": time.time(),
+                        "created_at": now,
+                        "last_seen": now,
                     }
                 self.send_response(HTTPStatus.FOUND)
                 self.send_header("Location", f"{sim_prefix}/cgi-bin/luci/")
@@ -995,8 +1044,14 @@ class AX3000SHandler(BaseHTTPRequestHandler):
                 obj = str(params[1])
                 meth = str(params[2])
                 args = params[3] if len(params) > 3 and isinstance(params[3], dict) else {}
+                now = time.time()
                 with SESSION_LOCK:
                     sess = SESSIONS.get(rpc_sid)
+                    if sess and now - float(sess.get("last_seen", sess.get("created_at", now))) > _SESSION_TTL_SECONDS:
+                        SESSIONS.pop(rpc_sid, None)
+                        sess = None
+                    elif sess:
+                        sess["last_seen"] = now
                     s_ifkey = sess.get("ifkey") if sess else None
                     sess_client = sess.get("client_key") if sess else None
                 if sess_client:

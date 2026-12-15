@@ -59,8 +59,23 @@
           if (ks && ks.indexOf('ftc_luu:') === 0) sessionStorage.removeItem(ks);
         }
         if (location.href.indexOf('logout=1') !== -1) {
-          sessionStorage.clear();
-          localStorage.clear();
+          var _xoaTheoTienTo = function (st) {
+            if (!st) return;
+            for (var si = st.length - 1; si >= 0; si--) {
+              var sk = st.key(si);
+              if (!sk) continue;
+              if (
+                sk === 'sid' || sk === 'token' || sk === 'ftc_vua_luu' ||
+                sk === 'ftc_ax3000c_recover' || sk === 'ftc_ax3000c_tab_t' ||
+                sk.indexOf('ftc_luu:') === 0 || sk.indexOf('ftc_ax3000c') === 0 ||
+                sk.indexOf('AX3000C_') === 0 || sk.indexOf('ax3000c_') === 0
+              ) {
+                st.removeItem(sk);
+              }
+            }
+          };
+          _xoaTheoTienTo(sessionStorage);
+          _xoaTheoTienTo(localStorage);
         }
       }
     }
@@ -321,7 +336,13 @@
   var ID_THONG_BAO = 'ftc-ax3000c-dang-tai';
   function appDaVe() {
     var appEl = document.getElementById('app');
-    return !!(appEl && appEl.children.length > 0);
+    if (!appEl) return false;
+    if (appEl.__vue__) return true;
+    for (var i = 0; i < appEl.children.length; i++) {
+      var c = appEl.children[i];
+      if (c && c.id !== 'ftc-ax3000c-boot') return true;
+    }
+    return false;
   }
   function hienThongBao(noiDung) {
     try {

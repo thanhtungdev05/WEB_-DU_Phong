@@ -54,6 +54,19 @@ def _sanitize_ktv_id_fallback(raw_id: str) -> str:
     cleaned = re.sub(r'[^A-Za-z0-9_-]', '', str(raw_id or ''))
     return cleaned[:64] or 'default'
 
+def _log_dispatcher_event(level: str, event: str, **fields):
+    """Emit structured 1-line JSON diagnostics for anomalies without noisy access logs."""
+    try:
+        record = {'level': level, 'event': event, 'ts': int(time.time())}
+        for k, v in fields.items():
+            if v is not None and v != '':
+                record[k] = str(v)[:200] if isinstance(v, str) else v
+        sys.stderr.write(_json_mod.dumps(record, ensure_ascii=False) + '\n')
+        sys.stderr.flush()
+    except Exception:
+        pass
+
+
 _MESH_NODE_PREFIX_RE = re.compile(r'^/mesh-node/([A-Za-z0-9_-]{1,64})(?:/(.*)|$)$')
 _MESH_NODE_REF_RE = re.compile(r'/mesh-node/([A-Za-z0-9_-]{1,64})(?:/(sim_[A-Za-z0-9_]+)(?=/|\?|$))?')
 
@@ -1087,14 +1100,24 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             path in ('/ubus', '/ubus/')
             or path.startswith(('/ubus/', '/luci-static/', '/cgi-bin/luci', '/cgi-bin/cgi-', '/__sim/'))
         ):
-            for _luci_ubus_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3'):
+            for _luci_ubus_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3', 'sim_ax3000s', 'sim_ax3000gz', 'sim_ax3000c'):
                 if (
                     f'/{_luci_ubus_sim}/' in _referer_hdr
                     or _referer_hdr.rstrip('/').endswith(f'/{_luci_ubus_sim}')
                 ):
                     return _luci_ubus_sim
-            if _cookie_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3'):
-                return _cookie_sim
+            if path in ('/ubus', '/ubus/') or path.startswith('/ubus/'):
+                if _cookie_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3', 'sim_ax3000s', 'sim_ax3000gz', 'sim_ax3000c'):
+                    return _cookie_sim
+            elif path.startswith(('/luci-static/', '/cgi-bin/luci')):
+                if _cookie_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3', 'sim_ax3000s', 'sim_ax3000gz'):
+                    return _cookie_sim
+            elif path.startswith('/cgi-bin/cgi-'):
+                if _cookie_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3', 'sim_ax3000c'):
+                    return _cookie_sim
+            elif path.startswith('/__sim/'):
+                if _cookie_sim in ('sim_ax3000s_ap', 'sim_ax3000gzv3', 'sim_ac1000HI', 'sim_ONT_be6500c', 'sim_be6500c'):
+                    return _cookie_sim
 
         # 3. Ngoại lệ cho AX3000CV2 (fw 0.5.3) khi không có Referer hoặc Referer trỏ tới sim_ax3000c:
         # 1. Các asset tĩnh Vue Webpack (/js/, /css/, /fonts/, /img/, /views/, /icons/, /i18n/, /logo-fpt.ico)
@@ -1110,6 +1133,14 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             or (path.startswith('/fonts/') and ('element-icons' in path or 'NotoSans' in path))
             or (path.startswith('/img/') and ('element-icons' in path or 'logo' in path or 'Up-side' in path or 'product_' in path))
         ):
+            if path in ('/ubus', '/ubus/') and '/sim_ax3000c' not in _referer_hdr:
+                _log_dispatcher_event(
+                    'warning',
+                    'ubus_fallback_without_referer',
+                    path=path,
+                    cookie_sim=_cookie_sim,
+                    has_referer=bool(_referer_hdr),
+                )
             return 'sim_ax3000c'
 
         # Fallback an toan cho tai nguyen doc nhat cua Vigor2927 va AX3000S (tranh current_sim cookie collision khi mo nhieu thiet bi trong mesh-lab)
@@ -1368,6 +1399,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             data = resp.read()
         except Exception as e:
             print('[API-PROXY] Loi chuyen tiep /api/* -> PHP: %s' % e)
+            _log_dispatcher_event('error', 'api_proxy_exception', path=self.path.split('?')[0], error=str(e))
             self.send_error(502, 'Bad Gateway')
             return
         finally:
@@ -1935,7 +1967,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     }
                     is_static = method in ('GET', 'HEAD') and extension in static_extensions
                     is_background_reset = (
-                        response_path in ('/api/reset', '/ftc_dat_lai', '/ftc-dat-bai', '/sim-reset-session', '/ftc_trang_thai')
+                        response_path in ('/api/reset', '/ftc_dat_lai', '/ftc-dat-bai', '/sim-reset-session', '/ftc_trang_thai', '/ftc_bang_cho')
                         or (self.headers.get('X-FTC-Simulator-Reset') or '').strip().lower() == 'current-session'
                     )
                     if not is_static:
@@ -1951,7 +1983,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                                 cache_value = 'public, max-age=31536000, immutable'
                             else:
                                 cache_value = 'public, max-age=86400, stale-while-revalidate=86400'
-                        elif response_path in ('/ubus', '/sim-reset-session', '/api/reset', '/ftc-dat-bai', '/ftc_trang_thai') \
+                        elif response_path in ('/ubus', '/sim-reset-session', '/api/reset', '/ftc-dat-bai', '/ftc_trang_thai', '/ftc_bang_cho') \
                                 or response_path.startswith('/api/'):
                             cache_value = 'no-store'
                         else:
@@ -2035,6 +2067,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             except Exception as e:
                 import traceback
                 print(f"Error in {sim_id} {method}: {e}")
+                _log_dispatcher_event('error', 'simulator_dispatch_error', sim_id=sim_id, method=method, path=self.path.split('?')[0], error=str(e))
                 traceback.print_exc()
                 self.wfile = real_wfile
                 self.__class__ = original_class
@@ -2075,11 +2108,13 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         state = get_portal_bundle_state()
         if state is None:
             if path.startswith(PORTAL_BUNDLE_PREFIX):
+                _log_dispatcher_event('warning', 'stale_portal_bundle_404', path=path, reason='bundle_state_unavailable')
                 self.send_error(404, 'File not found')
                 return True
             return False
 
         if path.startswith(PORTAL_BUNDLE_PREFIX) and path != state['bundle_url']:
+            _log_dispatcher_event('warning', 'stale_portal_bundle_404', path=path, expected=state['bundle_url'])
             self.send_error(404, 'File not found')
             return True
 

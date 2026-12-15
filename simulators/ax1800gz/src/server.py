@@ -48,6 +48,49 @@ _current_nonce = "78389087"
 _nonce_theo_ktv = {}
 
 
+_AX1800_TARGET_TOP_RE = re.compile(r'(\btarget\s*=\s*)(["\']?)_top\2', re.IGNORECASE)
+_AX1800_TOP_LOC_RE = re.compile(r'\b(?:window\.)?top\.(?:window\.)?location\b')
+_AX1800_PARENT_LOC_RE = re.compile(r'\b(?:window\.)?parent\.(?:window\.)?location\b')
+_AX1800_ROOT_EXPR = "(window.__ax1800Root?window.__ax1800Root():window)"
+_AX1800_OPEN_GUARD = (
+    '<script data-ax1800-guard="1">(function(){try{'
+    'if(!window.__ax1800Root){'
+    'window.__ax1800Root=function(){try{var c=window;for(var i=0;i<6;i++){'
+    'if(!c.parent||c.parent===c)break;'
+    'var pp="";try{var cd=c.parent.document;pp=cd&&cd.location&&cd.location.pathname||"";}catch(e){}'
+    'if(pp.indexOf("/sim_ax1800gz")===-1&&pp.indexOf("/ax1800gz")===-1)break;'
+    'c=c.parent;}return c;}catch(e){return window;}};}'
+    'if(!window._ftcAx1800NavGuard){window._ftcAx1800NavGuard=true;'
+    'if(typeof window.open==="function"&&!window._ftcAx1800OrigOpen){'
+    'window._ftcAx1800OrigOpen=window.open;'
+    'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcAx1800OrigOpen.apply(window,arguments);};}'
+    'document.addEventListener("click",function(e){try{var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href")||"";if(!h||h[0]==="#"||/^(?:javascript:|mailto:)/i.test(h))return;var p=new URL(h,window.location.href);if(p.origin!==window.location.origin){e.preventDefault();e.stopPropagation();}}catch(_err){}},true);}'
+    '}catch(_g){}})();</script>'
+)
+
+
+def _guard_ax1800gz_html(content):
+    was_bytes = isinstance(content, (bytes, bytearray))
+    text = content.decode("utf-8", errors="replace") if was_bytes else content
+    if not text:
+        return content
+    guarded = _AX1800_TARGET_TOP_RE.sub(r"\1\2_self\2", text)
+    guarded = _AX1800_TOP_LOC_RE.sub(f"{_AX1800_ROOT_EXPR}.location", guarded)
+    guarded = _AX1800_PARENT_LOC_RE.sub(f"{_AX1800_ROOT_EXPR}.location", guarded)
+    lower = guarded.lower()
+    if "_ftcAx1800NavGuard" not in guarded and ("</head>" in lower or "</body>" in lower or "window.open" in lower):
+        m_head = re.search(r"</head>", guarded, re.IGNORECASE)
+        if m_head:
+            guarded = guarded[:m_head.start()] + _AX1800_OPEN_GUARD + guarded[m_head.start():]
+        else:
+            m_body = re.search(r"</body>", guarded, re.IGNORECASE)
+            if m_body:
+                guarded = guarded[:m_body.start()] + _AX1800_OPEN_GUARD + guarded[m_body.start():]
+            else:
+                guarded = _AX1800_OPEN_GUARD + guarded
+    return guarded.encode("utf-8") if was_bytes else guarded
+
+
 class ZteF6600Handler(BaseHTTPRequestHandler):
     def _strip_sim_prefix(self, raw_path):
         for prefix in ("/sim_ax1800gz", "/ax1800gz"):
@@ -137,6 +180,7 @@ class ZteF6600Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _send_html(self, content, status=200, set_sid=None, clear_sid=False):
+        content = _guard_ax1800gz_html(content)
         data = content.encode("utf-8") if isinstance(content, str) else content
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")

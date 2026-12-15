@@ -49,7 +49,9 @@ _HV2_TOP_TOKEN_RE = re.compile(
     r'\b(?:window\.)?top\.(Content_[A-Za-z0-9_]+|g_url|json_string|gateWayName|ModelName)\b'
 )
 _HV2_TOP_LOC_RE = re.compile(r'\b(?:window\.)?top\.(?:window\.)?location\b')
+_HV2_PARENT_LOC_RE = re.compile(r'\b(?:window\.)?parent\.(?:window\.)?location\b')
 _HV2_TOP_TEST_NAV_RE = re.compile(r'\b(?:window\.)?top\.test\.nav\.location\b')
+_HV2_TARGET_TOP_RE = re.compile(r'(\btarget\s*=\s*)(["\']?)_top\2', re.IGNORECASE)
 
 _HV2_IFRAME_STYLE = (
     '<style data-hv2-responsive="1">'
@@ -98,9 +100,10 @@ def _hv2_shim_script(sim_id: str) -> str:
 
 
 def _rewrite_hv2_js(js: str) -> str:
-    root_expr = '(window.__hv2Root?window.__hv2Root():window.parent)'
-    js = _HV2_TOP_TEST_NAV_RE.sub(f'(({root_expr}.nav||window.parent).location)', js)
+    root_expr = '(window.__hv2Root?window.__hv2Root():window)'
+    js = _HV2_TOP_TEST_NAV_RE.sub(f'(({root_expr}.nav||{root_expr}).location)', js)
     js = _HV2_TOP_LOC_RE.sub(f'{root_expr}.location', js)
+    js = _HV2_PARENT_LOC_RE.sub(f'{root_expr}.location', js)
     js = _HV2_TOP_TOKEN_RE.sub(rf'{root_expr}.\1', js)
     return js
 
@@ -122,6 +125,7 @@ def rewrite_sim_urls(content: str, sim_id: str = "sim_ax3000hv2") -> str:
     content = re_cgibin.sub(f'/{sim_id}/cgi-bin/', content)
     content = re_assets.sub(rf'/{sim_id}/\1', content)
     content = _rewrite_hv2_js(content)
+    content = _HV2_TARGET_TOP_RE.sub(r'\1\2_self\2', content)
     if 'data-hv2-shim="1"' not in content and ("<head" in content.lower() or "<frameset" in content.lower() or "<html" in content.lower()):
         is_fs = "<frameset" in content.lower()
         shim = (_HV2_FRAMESET_SCRIPT if is_fs else _HV2_IFRAME_STYLE) + _hv2_shim_script(sim_id)

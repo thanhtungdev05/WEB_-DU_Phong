@@ -673,6 +673,15 @@ class DispatcherSecurityTests(unittest.TestCase):
         miss_status, _, _ = self.request('/assets/portal-devices-bundle.0000000000000000.js')
         self.assertEqual(miss_status, 404)
 
+        fox_match = re.search(r'(/assets/fox-runner-sprite\.png\?v=[0-9a-f]{16})', html)
+        self.assertIsNotNone(fox_match, 'Served portal.html must reference versioned fox-runner-sprite.png')
+        f_status, f_headers, f_body = self.request(fox_match.group(1))
+        f_norm = {k.lower(): v for k, v in f_headers.items()}
+        self.assertEqual(f_status, 200)
+        self.assertEqual(f_norm.get('content-type'), 'image/png')
+        self.assertIn('immutable', f_norm.get('cache-control', ''))
+        self.assertGreater(len(f_body), 1000)
+
     def test_end_headers_preserves_upstream_security_headers_without_duplicates(self):
         handler = run_all.MasterDispatcher.__new__(run_all.MasterDispatcher)
         handler.path = '/admin/'
