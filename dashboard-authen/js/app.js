@@ -12817,13 +12817,24 @@ function renderRosterPreview(data) {
             `;
         } else {
             const activeRows = Number(data.activeRows || data.active_rows || 0);
+            const scannedRows = Number(data.scannedRows || data.scanned_rows || activeRows);
+            const skippedRows = Number(data.skippedRows || data.skipped_rows || 0);
+            const ktvRows = Number(data.ktvRows || data.ktv_rows || 0);
+            const branchAdminRows = Number(data.branchAdminRows || data.branch_admin_rows || 0);
+            const hasClassCodeColumn = data.hasClassCodeColumn !== false && data.has_class_code_column !== false;
             const promotedCount = Number(data.promoted_to_branch_admin || data.promotedToBranchAdmin || 0);
             const demotedCount = Number(data.demoted_to_ktv || data.demotedToKtv || 0);
             const dirSyncedCount = Number(data.directory_synced || data.directorySynced || 0);
             const protectedCount = Number(data.protected_privileged || data.protectedPrivileged || 0);
-            const modeLabel = `Đồng bộ toàn bộ danh sách HR: ${activeRows} nhân sự`;
+            const modeLabel = skippedRows > 0
+                ? `Quét file tổng: ${scannedRows} dòng → Giữ lại: ${activeRows} (KTV: ${ktvRows}, Admin CN: ${branchAdminRows})`
+                : (branchAdminRows > 0
+                    ? `Đồng bộ toàn bộ danh sách HR: ${activeRows} nhân sự (KTV: ${ktvRows}, Admin CN: ${branchAdminRows})`
+                    : `Đồng bộ toàn bộ danh sách HR: ${activeRows} nhân sự`);
             statsEl.innerHTML = `
                 <span class="roster-preview-stat">${escapeHTML(modeLabel)}</span>
+                ${skippedRows > 0 ? `<span class="roster-preview-stat stat-reactivate">Tự động lọc bỏ: ${skippedRows}</span>` : ''}
+                ${!hasClassCodeColumn ? '<span class="roster-preview-stat">Giữ nguyên lớp hiện tại (file không có cột Ghi chú xếp lớp)</span>' : ''}
                 <span class="roster-preview-stat stat-insert">Thêm mới: ${data.inserted || 0}</span>
                 <span class="roster-preview-stat stat-update">Cập nhật: ${data.updated || 0}</span>
                 <span class="roster-preview-stat">Không đổi: ${data.unchanged || 0}</span>
@@ -12870,10 +12881,32 @@ function renderRosterPreview(data) {
                 html += `<div class="roster-change-group"><h4 class="roster-preview-stat stat-reactivate">Bỏ qua tự động (${data.skipped_excluded || skipped.length})</h4><table><thead><tr><th>Dòng</th><th>Mã vùng</th><th>Họ tên</th><th>Email</th><th>Lý do</th></tr></thead><tbody>${skipped.map(s => `<tr><td>${escapeHTML(s.row || '')}</td><td>${escapeHTML(s.branch_code || '')}</td><td>${escapeHTML(s.full_name || '')}</td><td>${escapeHTML(s.email || '')}</td><td>${escapeHTML(s.reason || '')}</td></tr>`).join('')}</tbody></table></div>`;
             }
         } else {
+            const filterSummary = data.filterSummary || data.filter_summary || {};
+            const skippedTotal = Number(filterSummary.skipped_rows || data.skippedRows || data.skipped_rows || 0);
+            const acceptedKtvTitles = Array.isArray(filterSummary.accepted_ktv_titles) ? filterSummary.accepted_ktv_titles : [];
+            const acceptedAdminTitles = Array.isArray(filterSummary.accepted_admin_titles) ? filterSummary.accepted_admin_titles : [];
+            const skippedGroups = Array.isArray(filterSummary.skipped_groups) ? filterSummary.skipped_groups : [];
+            const acceptedRowsHtml = [
+                ...acceptedAdminTitles.map(item => `<tr><td><span class="roster-preview-stat stat-insert">Admin Chi nhánh</span></td><td>${escapeHTML(item.title || '')}</td><td>${Number(item.count || 0)}</td></tr>`),
+                ...acceptedKtvTitles.map(item => `<tr><td><span class="roster-preview-stat stat-update">KTV</span></td><td>${escapeHTML(item.title || '')}</td><td>${Number(item.count || 0)}</td></tr>`)
+            ].join('');
+            if (skippedTotal > 0 || (acceptedKtvTitles.length + acceptedAdminTitles.length) > 1) {
+                html += `<div class="roster-change-group"><h4 class="roster-preview-stat stat-update">Đối soát lọc tự động theo Khối &amp; Chức danh</h4>`;
+                if (acceptedRowsHtml) {
+                    const activeTotal = Number(data.activeRows || data.active_rows || 0);
+                    html += `<table><thead><tr><th colspan="3">Nhân sự được giữ lại (${activeTotal})</th></tr><tr><th>Vai trò dự kiến</th><th>Chức danh (Job Title)</th><th>Số lượng</th></tr></thead><tbody>${acceptedRowsHtml}</tbody></table>`;
+                }
+                if (skippedTotal > 0 && skippedGroups.length) {
+                    html += `<table style="margin-top:10px"><thead><tr><th colspan="3">Dòng ngoài phạm vi đã tự động bỏ qua (${skippedTotal})</th></tr><tr><th>Nhóm lý do</th><th>Khối / Đơn vị / Chức danh</th><th>Số lượng</th></tr></thead><tbody>${skippedGroups.map(g => `<tr><td>${escapeHTML(g.label || g.category || '')}</td><td>${escapeHTML(g.key || '')}</td><td>${Number(g.count || 0)}</td></tr>`).join('')}</tbody></table>`;
+                }
+                html += '</div>';
+            }
             [['inserted', 'Thêm mới', 'stat-insert'], ['updated', 'Cập nhật', 'stat-update'], ['terminated', 'Nghỉ việc', 'stat-terminate'], ['reactivated', 'Khôi phục', 'stat-reactivate'], ['promoted_to_branch_admin', 'Cấp quyền Admin Chi nhánh', 'stat-insert'], ['demoted_to_ktv', 'Hạ về KTV', 'stat-reactivate'], ['protected_privileged', 'Giữ nguyên quyền cao', '']].forEach(([key, label, cls]) => {
                 const items = changes[key] || [];
                 if (!items.length) return;
-                html += `<div class="roster-change-group"><h4 class="roster-preview-stat ${cls}">${label} (${items.length})</h4><table><thead><tr><th>Mã NV</th><th>Tên</th><th>Email</th><th>Khu vực</th><th>Chi nhánh</th><th>Thông tin thay đổi</th></tr></thead><tbody>${items.map(i => `<tr><td>${escapeHTML(i.employee_id || '')}</td><td>${escapeHTML(i.display_name || '')}</td><td>${escapeHTML(i.email || '')}</td><td>${escapeHTML(i.region || '')}</td><td>${escapeHTML(i.branch || '')}</td><td>${renderRosterFieldChanges(i.fields)}</td></tr>`).join('')}</tbody></table></div>`;
+                const displayItems = items.slice(0, 200);
+                const truncatedNote = items.length > displayItems.length ? ` — Hiển thị ${displayItems.length} / ${items.length} dòng` : '';
+                html += `<div class="roster-change-group"><h4 class="roster-preview-stat ${cls}">${label} (${items.length})${escapeHTML(truncatedNote)}</h4><table><thead><tr><th>Mã NV</th><th>Tên</th><th>Email</th><th>Khu vực</th><th>Chi nhánh</th><th>Thông tin thay đổi</th></tr></thead><tbody>${displayItems.map(i => `<tr><td>${escapeHTML(i.employee_id || '')}</td><td>${escapeHTML(i.display_name || '')}</td><td>${escapeHTML(i.email || '')}</td><td>${escapeHTML(i.region || '')}</td><td>${escapeHTML(i.branch || '')}</td><td>${renderRosterFieldChanges(i.fields)}</td></tr>`).join('')}</tbody></table></div>`;
             });
         }
         changesEl.innerHTML = html || '<p class="roster-preview-empty">Không có thay đổi nào.</p>';
@@ -12938,11 +12971,15 @@ async function confirmRosterImport() {
                 const batchId = result.batch_id || result.batchId || '';
                 const promotedSummary = Number(result.promoted_to_branch_admin || result.promotedToBranchAdmin || 0);
                 const demotedSummary = Number(result.demoted_to_ktv || result.demotedToKtv || 0);
+                const skippedSummary = Number(result.skipped_rows || result.skippedRows || 0);
                 const roleSyncNote = (promotedSummary > 0 || demotedSummary > 0)
                     ? ` Phân quyền Admin CN: +${promotedSummary} / hạ KTV: ${demotedSummary}.`
                     : '';
+                const skippedNote = skippedSummary > 0
+                    ? `, tự động lọc bỏ ${skippedSummary} dòng ngoài phạm vi`
+                    : '';
                 showRosterResult(
-                    `Đã thêm ${result.inserted || 0}, cập nhật ${result.updated || 0}, giữ nguyên ${result.unchanged || 0}, đánh dấu nghỉ ${result.terminated || 0} và khôi phục ${result.reactivated || 0} nhân sự.${roleSyncNote}${batchId ? ` Mã đợt: ${batchId}.` : ''}`,
+                    `Đã thêm ${result.inserted || 0}, cập nhật ${result.updated || 0}, giữ nguyên ${result.unchanged || 0}, đánh dấu nghỉ ${result.terminated || 0} và khôi phục ${result.reactivated || 0} nhân sự${skippedNote}.${roleSyncNote}${batchId ? ` Mã đợt: ${batchId}.` : ''}`,
                     true
                 );
                 state.rosterLoaded = false;

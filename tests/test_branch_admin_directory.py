@@ -95,10 +95,10 @@ def run_php(code: str) -> dict:
 
 
 class BranchAdminDirectoryTests(unittest.TestCase):
-    def test_migration_073_format_and_zero_pii(self):
-        path = ROOT / "api" / "migrations" / "073_branch_admin_directory.sql"
+    def test_migration_079_format_and_zero_pii(self):
+        path = ROOT / "api" / "migrations" / "079_branch_admin_directory.sql"
         raw = path.read_bytes()
-        self.assertNotIn(b"\r\n", raw, "Migration 073 must use Unix LF line endings only.")
+        self.assertNotIn(b"\r\n", raw, "Migration 079 must use Unix LF line endings only.")
         sql = raw.decode("utf-8")
 
         for expected in (

@@ -1,4 +1,4 @@
--- 072_rbac_roles_and_scopes.sql
+-- 078_rbac_roles_and_scopes.sql
 -- Expand RBAC to 5 roles (SUPER_ADMIN, ADMIN, ADMIN_FTC, ADMIN_BRANCH, KTV),
 -- migrate DEV -> SUPER_ADMIN and ADMIN_SOC -> ADMIN_BRANCH,
 -- add business_domain to regions, add user_admin_scopes for branch/SOC scoping,

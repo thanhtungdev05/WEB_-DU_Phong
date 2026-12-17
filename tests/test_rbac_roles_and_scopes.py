@@ -24,10 +24,10 @@ def run_php(code: str) -> dict:
 
 
 class RbacRolesAndScopesTests(unittest.TestCase):
-    def test_migration_072_format_objects_and_zero_pii(self):
-        path = ROOT / "api" / "migrations" / "072_rbac_roles_and_scopes.sql"
+    def test_migration_078_format_objects_and_zero_pii(self):
+        path = ROOT / "api" / "migrations" / "078_rbac_roles_and_scopes.sql"
         raw = path.read_bytes()
-        self.assertNotIn(b"\r\n", raw, "Migration 072 must use Unix LF line endings only.")
+        self.assertNotIn(b"\r\n", raw, "Migration 078 must use Unix LF line endings only.")
         sql = raw.decode("utf-8")
 
         for expected in (
@@ -272,6 +272,14 @@ echo json_encode([
         req_admin_fn = index_php[req_admin_start:req_admin_end]
         self.assertNotIn("dev_bypass_enabled", req_admin_fn)
         self.assertNotIn("mock_bypass_user", req_admin_fn)
+
+        # Ensure upsert_iam_user maps SUPER_ADMIN -> DEV when legacy roles table lacks 078 columns
+        upsert_start = index_php.index("function upsert_iam_user(")
+        upsert_end = index_php.index("function iam_post_login_url(")
+        upsert_fn = index_php[upsert_start:upsert_end]
+        self.assertIn("empty($schemaFlags['has_role_capabilities'])", upsert_fn)
+        self.assertIn("if ($role === 'SUPER_ADMIN')", upsert_fn)
+        self.assertIn("$role = 'DEV';", upsert_fn)
 
         # Local preview script must appear in portal, dashboard, and personal-dashboard
         for html_rel in ("portal.html", "personal-dashboard.html", "dashboard-authen/index.html"):

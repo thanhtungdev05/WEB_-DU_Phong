@@ -1,4 +1,4 @@
--- 073_branch_admin_directory.sql
+-- 079_branch_admin_directory.sql
 -- Add directory view/edit capabilities to roles and create branch_admin_directory
 -- for managing Branch Admin / SOC contacts and syncing HR roster role assignments.
 

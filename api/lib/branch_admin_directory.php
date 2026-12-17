@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Branch Admin Directory management, XLSX import/preview parser,
  * and automatic synchronization with HR roster imports and user_admin_scopes.
  *
- * When migration 073 (branch_admin_directory table) is not yet applied on DB,
+ * When migration 079 (branch_admin_directory table) is not yet applied on DB,
  * local dev/preview safely uses temp/local_branch_admin_directory.json without
  * modifying remote PostgreSQL/Neon schemas or tables.
  */
@@ -38,7 +38,7 @@ function directory_storage_mode(PDO $pdo): string
     if ((function_exists('dev_bypass_enabled') && dev_bypass_enabled()) || PHP_SAPI === 'cli') {
         return 'local_preview';
     }
-    throw new RuntimeException('Bảng branch_admin_directory chưa được khởi tạo (cần chạy migration 073).', 503);
+    throw new RuntimeException('Bảng branch_admin_directory chưa được khởi tạo (cần chạy migration 079).', 503);
 }
 
 function directory_normalize_vietnamese(?string $value): string
@@ -321,7 +321,19 @@ function directory_detect_xlsx_type(string $path): string
                 $mappedDirectoryFields[$dirField] = true;
             }
         }
-        if (isset($rawHeaders['empl id']) || isset($rawHeaders['parent department']) || isset($rawHeaders['child department 1'])) {
+        if (
+            isset($rawHeaders['empl id'])
+            || isset($rawHeaders['employee id'])
+            || isset($rawHeaders['emp id'])
+            || isset($rawHeaders['ma nv'])
+            || isset($rawHeaders['ma nhan vien'])
+            || isset($rawHeaders['parent department'])
+            || isset($rawHeaders['parent dept'])
+            || isset($rawHeaders['child department 1'])
+            || isset($rawHeaders['child department 2'])
+            || isset($rawHeaders['job title vn'])
+            || isset($rawHeaders['ghi chu xep lop'])
+        ) {
             return 'hr_roster';
         }
         if (isset($mappedDirectoryFields['branch_code']) && isset($mappedDirectoryFields['full_name']) && isset($mappedDirectoryFields['email'])) {

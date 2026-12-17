@@ -45,6 +45,182 @@ const KTV_ROSTER_REGION_FAMILIES = [
     'PSOC' => ['SOC', 'TSOC', 'PSOC'],
 ];
 
+const KTV_ROSTER_EXCLUDED_TITLE_KEYWORDS = [
+    'ke toan',
+    'thu ngan',
+    'thu quy',
+    'thu cuoc',
+    'cong no',
+    'tai chinh',
+    'hanh chinh',
+    'nhan su',
+    'tuyen dung',
+    'kinh doanh',
+    'ban hang',
+    'sales',
+    'marketing',
+    'truyen thong',
+    'cham soc khach hang',
+    'dich vu khach hang',
+    'giao dich vien',
+    'quay giao dich',
+    'thu kho',
+    'quan ly kho',
+    'vat tu',
+    'mua hang',
+    'cung ung',
+    'lai xe',
+    'tai xe',
+    'bao ve',
+    'tap vu',
+    'le tan',
+    'van thu',
+    'phap che',
+    'kiem soat noi bo',
+];
+
+const KTV_ROSTER_KTV_TITLE_KEYWORDS = [
+    'ky thuat',
+    'tkbt',
+    'bao tri',
+    'trien khai',
+    'lap dat',
+    'ha tang',
+    'mang luoi',
+    'vien thong',
+];
+
+const KTV_ROSTER_SOC_TITLE_KEYWORDS = [
+    'dieu hanh giam sat',
+    'ho tro kh',
+    'ho tro khach hang',
+    'giam sat mang',
+];
+
+function ktv_roster_classify_job_title(
+    ?string $jobTitle,
+    ?string $displayName = null,
+    ?string $regionCode = null,
+    ?string $unitCode = null,
+    ?string $branchCode = null
+): array {
+    if (directory_is_test_title($jobTitle, null)) {
+        return [
+            'keep' => false,
+            'role' => null,
+            'category' => 'test_account',
+            'label' => 'Tài khoản test',
+        ];
+    }
+
+    $norm = directory_normalize_vietnamese($jobTitle);
+    if ($norm === '') {
+        return [
+            'keep' => true,
+            'role' => 'KTV',
+            'category' => null,
+            'label' => null,
+        ];
+    }
+
+    foreach (KTV_ROSTER_EXCLUDED_TITLE_KEYWORDS as $keyword) {
+        if (str_contains($norm, $keyword)) {
+            return [
+                'keep' => false,
+                'role' => null,
+                'category' => 'excluded_job_title',
+                'label' => 'Chức danh khối văn phòng / kinh doanh',
+            ];
+        }
+    }
+
+    if (directory_is_branch_admin_title($jobTitle, $displayName)) {
+        $effectiveBranch = $branchCode ?? directory_extract_branch_code_from_unit($unitCode, $regionCode);
+        if ($effectiveBranch === '' || in_array($effectiveBranch, DIRECTORY_EXCLUDED_BRANCH_CODES, true)) {
+            return [
+                'keep' => false,
+                'role' => null,
+                'category' => 'excluded_hq_admin',
+                'label' => 'Quản lý cấp khối (HO/TINPNC)',
+            ];
+        }
+        return [
+            'keep' => true,
+            'role' => 'ADMIN_BRANCH',
+            'category' => null,
+            'label' => null,
+        ];
+    }
+
+    $isKtvTitle = preg_match('/\bktv\b/', $norm) === 1;
+    if (!$isKtvTitle) {
+        foreach (KTV_ROSTER_KTV_TITLE_KEYWORDS as $keyword) {
+            if (str_contains($norm, $keyword)) {
+                $isKtvTitle = true;
+                break;
+            }
+        }
+    }
+
+    if (!$isKtvTitle) {
+        $regionUpper = strtoupper(trim((string)$regionCode));
+        $unitUpper = strtoupper(trim((string)$unitCode));
+        $isSocContext = in_array($regionUpper, ['SOC', 'TSOC', 'PSOC'], true)
+            || preg_match('/^(?:SOC|TSOC|PSOC)/', $unitUpper) === 1;
+        if ($isSocContext) {
+            if (preg_match('/\b(?:soc|noc)\b/', $norm) === 1) {
+                $isKtvTitle = true;
+            } else {
+                foreach (KTV_ROSTER_SOC_TITLE_KEYWORDS as $keyword) {
+                    if (str_contains($norm, $keyword)) {
+                        $isKtvTitle = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    if ($isKtvTitle) {
+        return [
+            'keep' => true,
+            'role' => 'KTV',
+            'category' => null,
+            'label' => null,
+        ];
+    }
+
+    return [
+        'keep' => false,
+        'role' => null,
+        'category' => 'unmatched_job_title',
+        'label' => 'Chức danh khác (ngoài nhóm KTV & Admin CN)',
+    ];
+}
+
+function ktv_roster_header_field(string $header): ?string
+{
+    $trimmed = trim($header);
+    if ($trimmed === '') {
+        return null;
+    }
+    if (isset(KTV_ROSTER_REQUIRED_HEADERS[$trimmed])) {
+        return KTV_ROSTER_REQUIRED_HEADERS[$trimmed];
+    }
+    return match (directory_normalize_vietnamese($trimmed)) {
+        'empl id', 'employee id', 'emp id', 'ma nv', 'ma nhan vien' => 'employee_id',
+        'name', 'full name', 'employee name', 'ho ten', 'ho va ten' => 'display_name',
+        'email', 'mail', 'work email', 'email fpt' => 'email',
+        'job title vn', 'job title', 'chuc danh', 'chuc vu', 'vi tri', 'vi tri cong viec' => 'job_title',
+        'branch' => 'branch',
+        'parent department', 'parent dept', 'vung', 'khoi' => 'parent_department',
+        'child department 1', 'child dept 1', 'don vi 1', 'phong ban 1' => 'child_department_1',
+        'child department 2', 'child dept 2', 'don vi 2', 'phong ban 2' => 'child_department_2',
+        'ghi chu xep lop', 'ma lop' => 'class_code',
+        default => null,
+    };
+}
+
 function ktv_roster_column_index(string $reference): int
 {
     if (!preg_match('/^([A-Z]+)/i', $reference, $matches)) {
@@ -298,9 +474,10 @@ function ktv_roster_normalize_row(array $row, int $rowNumber, bool $uses1904Date
     $displayName = trim((string)($row['display_name'] ?? ''));
     $sourceRegion = strtoupper(trim((string)($row['parent_department'] ?? '')));
 
-    if (!preg_match('/^\d{8}$/', $employeeId)) {
-        throw new RuntimeException("Row $rowNumber has invalid Empl ID; expected exactly 8 digits.");
+    if (!preg_match('/^\d{4,8}$/', $employeeId)) {
+        throw new RuntimeException("Row $rowNumber has invalid Empl ID; expected 4 to 8 digits.");
     }
+    $employeeId = str_pad($employeeId, 8, '0', STR_PAD_LEFT);
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         throw new RuntimeException("Row $rowNumber has invalid Email.");
     }
@@ -313,7 +490,8 @@ function ktv_roster_normalize_row(array $row, int $rowNumber, bool $uses1904Date
 
     $childDepartment2 = ktv_roster_nullable_text($row['child_department_2'] ?? null, 100);
     $childDepartment1 = ktv_roster_nullable_text($row['child_department_1'] ?? null, 100);
-    $unitCode = $childDepartment2 ?: $childDepartment1;
+    $preferredUnit = ktv_roster_nullable_text($row['unit_code'] ?? null, 100);
+    $unitCode = $preferredUnit ?: ($childDepartment2 ?: $childDepartment1);
 
     return [
         'employee_id' => $employeeId,
@@ -341,13 +519,74 @@ function ktv_roster_sheet_name_key(string $name): string
         : strtolower($name);
 }
 
+function ktv_roster_sheet_matches_hr_headers(
+    ZipArchive $zip,
+    array $sheet,
+    array $sharedStrings
+): bool {
+    $sheetPath = (string)($sheet['path'] ?? '');
+    $sheetXml = $zip->getFromName($sheetPath);
+    if ($sheetXml === false) {
+        return false;
+    }
+    $reader = new XMLReader();
+    if (!$reader->XML($sheetXml, null, LIBXML_NONET | LIBXML_COMPACT)) {
+        return false;
+    }
+    $foundFields = [];
+    try {
+        while ($reader->read()) {
+            if ($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'row') {
+                continue;
+            }
+            $rowNumber = (int)($reader->getAttribute('r') ?: 0);
+            if ($rowNumber !== 1) {
+                break;
+            }
+            $node = $reader->expand();
+            if ($node) {
+                foreach ($node->getElementsByTagName('c') as $cell) {
+                    if (!$cell instanceof DOMElement) {
+                        continue;
+                    }
+                    $field = ktv_roster_header_field(ktv_roster_cell_value($cell, $sharedStrings));
+                    if ($field !== null) {
+                        $foundFields[$field] = true;
+                    }
+                }
+            }
+            break;
+        }
+    } finally {
+        $reader->close();
+    }
+    return isset($foundFields['employee_id'], $foundFields['email'], $foundFields['parent_department']);
+}
+
+function ktv_roster_sort_count_groups(array $groups): array
+{
+    $list = array_values($groups);
+    usort($list, static function (array $a, array $b): int {
+        $cmp = ((int)($b['count'] ?? 0)) <=> ((int)($a['count'] ?? 0));
+        if ($cmp !== 0) {
+            return $cmp;
+        }
+        return strcmp(
+            (string)($a['key'] ?? $a['title'] ?? $a['label'] ?? ''),
+            (string)($b['key'] ?? $b['title'] ?? $b['label'] ?? '')
+        );
+    });
+    return $list;
+}
+
 function ktv_roster_parse_worksheet(
     ZipArchive $zip,
     array $sheet,
     array $sharedStrings,
     bool $uses1904Dates,
     array $requiredHeaders,
-    callable $normalizer
+    callable $normalizer,
+    ?array $unitCache = null
 ): array {
     $sheetName = trim((string)($sheet['name'] ?? ''));
     $sheetPath = (string)($sheet['path'] ?? '');
@@ -361,13 +600,49 @@ function ktv_roster_parse_worksheet(
         throw new RuntimeException('Unable to parse XLSX worksheet: ' . $sheetName);
     }
 
+    $allowedFields = array_flip(array_values($requiredHeaders));
     $headerFieldsByIndex = [];
     $headers = [];
     $rows = [];
     $errors = [];
     $seenEmployeeIds = [];
     $seenEmails = [];
-    $totalRows = 0;
+    $scannedRows = 0;
+    $skippedRows = 0;
+    $ktvRows = 0;
+    $branchAdminRows = 0;
+    $hasClassCodeColumn = false;
+    $acceptedKtvTitles = [];
+    $acceptedAdminTitles = [];
+    $skippedCategories = [];
+    $skippedGroups = [];
+
+    $recordSkip = static function (string $category, string $label, string $groupKey) use (
+        &$skippedRows,
+        &$skippedCategories,
+        &$skippedGroups
+    ): void {
+        $skippedRows++;
+        if (!isset($skippedCategories[$category])) {
+            $skippedCategories[$category] = [
+                'category' => $category,
+                'label' => $label,
+                'count' => 0,
+            ];
+        }
+        $skippedCategories[$category]['count']++;
+
+        $compositeKey = $category . '|' . $groupKey;
+        if (!isset($skippedGroups[$compositeKey])) {
+            $skippedGroups[$compositeKey] = [
+                'category' => $category,
+                'label' => $label,
+                'key' => $groupKey,
+                'count' => 0,
+            ];
+        }
+        $skippedGroups[$compositeKey]['count']++;
+    };
 
     try {
         while ($reader->read()) {
@@ -385,6 +660,9 @@ function ktv_roster_parse_worksheet(
                     continue;
                 }
                 $index = ktv_roster_column_index($cell->getAttribute('r'));
+                if ($rowNumber !== 1 && !isset($headerFieldsByIndex[$index])) {
+                    continue;
+                }
                 $values[$index] = ktv_roster_cell_value($cell, $sharedStrings);
             }
 
@@ -394,13 +672,35 @@ function ktv_roster_parse_worksheet(
                     $headers[$index] = $header;
                     if (isset($requiredHeaders[$header])) {
                         $headerFieldsByIndex[$index] = $requiredHeaders[$header];
+                        continue;
+                    }
+                    $mapped = ktv_roster_header_field($header);
+                    if ($mapped !== null && isset($allowedFields[$mapped]) && !in_array($mapped, $headerFieldsByIndex, true)) {
+                        $headerFieldsByIndex[$index] = $mapped;
                     }
                 }
+
                 $missing = [];
-                foreach ($requiredHeaders as $header => $field) {
-                    if (!in_array($field, $headerFieldsByIndex, true)) {
-                        $missing[] = $header;
+                $coreLabels = [
+                    'employee_id' => 'Empl ID',
+                    'display_name' => 'Name',
+                    'email' => 'Email',
+                    'job_title' => 'Job Title (VN)',
+                    'parent_department' => 'Parent Department',
+                ];
+                foreach ($coreLabels as $field => $defaultLabel) {
+                    if (isset($allowedFields[$field]) && !in_array($field, $headerFieldsByIndex, true)) {
+                        $expectedHeader = array_search($field, $requiredHeaders, true);
+                        $missing[] = is_string($expectedHeader) ? $expectedHeader : $defaultLabel;
                     }
+                }
+                $needsChildDept = isset($allowedFields['child_department_1']) || isset($allowedFields['child_department_2']);
+                if (
+                    $needsChildDept
+                    && !in_array('child_department_1', $headerFieldsByIndex, true)
+                    && !in_array('child_department_2', $headerFieldsByIndex, true)
+                ) {
+                    $missing[] = 'Child Department 1 / Child Department 2';
                 }
                 if ($missing) {
                     $errors[] = [
@@ -410,6 +710,7 @@ function ktv_roster_parse_worksheet(
                     ];
                     break;
                 }
+                $hasClassCodeColumn = in_array('class_code', $headerFieldsByIndex, true);
                 continue;
             }
 
@@ -426,16 +727,105 @@ function ktv_roster_parse_worksheet(
             if (!$hasMappedValue) {
                 continue;
             }
-            $totalRows++;
+            $scannedRows++;
 
             $raw = [];
             foreach ($headerFieldsByIndex as $index => $field) {
                 $raw[$field] = $values[$index] ?? '';
             }
 
+            $rawJobTitle = trim((string)($raw['job_title'] ?? ''));
+            $rawName = trim((string)($raw['display_name'] ?? ''));
+            $sourceRegion = strtoupper(trim((string)($raw['parent_department'] ?? '')));
+
+            if (directory_is_test_title($rawJobTitle, null)) {
+                $recordSkip('test_account', 'Tài khoản test', $rawJobTitle !== '' ? $rawJobTitle : 'Nhân sự test');
+                continue;
+            }
+
+            try {
+                $childDept2Raw = ktv_roster_nullable_text($raw['child_department_2'] ?? null, 100);
+                $childDept1Raw = ktv_roster_nullable_text($raw['child_department_1'] ?? null, 100);
+            } catch (Throwable $exception) {
+                $errors[] = [
+                    'sheet' => $sheetName,
+                    'row' => $rowNumber,
+                    'message' => $exception->getMessage(),
+                ];
+                continue;
+            }
+
+            $c2Upper = strtoupper((string)$childDept2Raw);
+            $c1Upper = strtoupper((string)$childDept1Raw);
+            if ($unitCache !== null) {
+                if ($c2Upper !== '' && isset($unitCache[$c2Upper])) {
+                    $resolvedUnitCode = $c2Upper;
+                } elseif ($c1Upper !== '' && isset($unitCache[$c1Upper])) {
+                    $resolvedUnitCode = $c1Upper;
+                } else {
+                    $resolvedUnitCode = $c2Upper !== '' ? $c2Upper : $c1Upper;
+                }
+            } else {
+                $resolvedUnitCode = $c2Upper !== '' ? $c2Upper : $c1Upper;
+            }
+
+            if (!isset(KTV_ROSTER_DASHBOARD_REGIONS[$sourceRegion])) {
+                if (
+                    $unitCache !== null
+                    && in_array($sourceRegion, ['', 'TIN', 'PNC', 'TINPNC'], true)
+                    && $resolvedUnitCode !== ''
+                    && isset($unitCache[$resolvedUnitCode])
+                ) {
+                    $sourceRegion = strtoupper((string)($unitCache[$resolvedUnitCode]['region_code'] ?? ''));
+                }
+                if (!isset(KTV_ROSTER_DASHBOARD_REGIONS[$sourceRegion])) {
+                    $recordSkip(
+                        'outside_region',
+                        'Ngoài khối kỹ thuật (TIN/PNC/SOC)',
+                        $sourceRegion !== '' ? $sourceRegion : '(Trống)'
+                    );
+                    continue;
+                }
+            }
+
+            if ($unitCache !== null) {
+                if ($resolvedUnitCode === '' || !isset($unitCache[$resolvedUnitCode])) {
+                    $recordSkip(
+                        'outside_org_unit',
+                        'Đơn vị ngoài danh mục đào tạo (org_units)',
+                        $sourceRegion . ' / ' . ($resolvedUnitCode !== '' ? $resolvedUnitCode : '(Trống)')
+                    );
+                    continue;
+                }
+            }
+
+            $branchCode = directory_extract_branch_code_from_unit($resolvedUnitCode, $sourceRegion);
+            $classification = ktv_roster_classify_job_title(
+                $rawJobTitle,
+                $rawName,
+                $sourceRegion,
+                $resolvedUnitCode,
+                $branchCode
+            );
+            if (empty($classification['keep'])) {
+                $recordSkip(
+                    (string)($classification['category'] ?? 'unmatched_job_title'),
+                    (string)($classification['label'] ?? 'Chức danh khác (ngoài nhóm KTV & Admin CN)'),
+                    $rawJobTitle !== '' ? $rawJobTitle : '(Trống)'
+                );
+                continue;
+            }
+
+            $raw['parent_department'] = $sourceRegion;
+            if ($resolvedUnitCode !== '') {
+                $raw['unit_code'] = $resolvedUnitCode;
+            }
+
             try {
                 $normalized = $normalizer($raw, $rowNumber, $uses1904Dates);
                 $normalized['source_sheet'] = $sheetName;
+                $normalized['_has_class_code'] = $hasClassCodeColumn;
+                $normalized['classified_role'] = $classification['role'];
                 $employeeId = (string)($normalized['employee_id'] ?? '');
                 $email = strtolower(trim((string)($normalized['email'] ?? '')));
                 if ($employeeId !== '' && isset($seenEmployeeIds[$employeeId])) {
@@ -451,6 +841,21 @@ function ktv_roster_parse_worksheet(
                     $seenEmails[$email] = true;
                 }
                 $rows[] = $normalized;
+
+                $titleDisplay = $rawJobTitle !== '' ? $rawJobTitle : '(Chưa ghi chức danh)';
+                if ($classification['role'] === 'ADMIN_BRANCH') {
+                    $branchAdminRows++;
+                    if (!isset($acceptedAdminTitles[$titleDisplay])) {
+                        $acceptedAdminTitles[$titleDisplay] = ['title' => $titleDisplay, 'count' => 0];
+                    }
+                    $acceptedAdminTitles[$titleDisplay]['count']++;
+                } else {
+                    $ktvRows++;
+                    if (!isset($acceptedKtvTitles[$titleDisplay])) {
+                        $acceptedKtvTitles[$titleDisplay] = ['title' => $titleDisplay, 'count' => 0];
+                    }
+                    $acceptedKtvTitles[$titleDisplay]['count']++;
+                }
             } catch (Throwable $exception) {
                 $errors[] = [
                     'sheet' => $sheetName,
@@ -463,16 +868,34 @@ function ktv_roster_parse_worksheet(
         $reader->close();
     }
 
+    $keptRows = count($rows);
     return [
         'name' => $sheetName,
         'headers' => array_values($headers),
         'rows' => $rows,
         'errors' => $errors,
-        'totalRows' => $totalRows,
+        'totalRows' => $keptRows,
+        'scannedRows' => $scannedRows,
+        'skippedRows' => $skippedRows,
+        'ktvRows' => $ktvRows,
+        'branchAdminRows' => $branchAdminRows,
+        'hasClassCodeColumn' => $hasClassCodeColumn,
+        'filterSummary' => [
+            'scanned_rows' => $scannedRows,
+            'kept_rows' => $keptRows,
+            'skipped_rows' => $skippedRows,
+            'ktv_rows' => $ktvRows,
+            'branch_admin_rows' => $branchAdminRows,
+            'has_class_code_column' => $hasClassCodeColumn,
+            'accepted_ktv_titles' => ktv_roster_sort_count_groups($acceptedKtvTitles),
+            'accepted_admin_titles' => ktv_roster_sort_count_groups($acceptedAdminTitles),
+            'skipped_categories' => ktv_roster_sort_count_groups($skippedCategories),
+            'skipped_groups' => array_slice(ktv_roster_sort_count_groups($skippedGroups), 0, 40),
+        ],
     ];
 }
 
-function parse_ktv_roster_xlsx(string $path): array
+function parse_ktv_roster_xlsx(string $path, ?array $unitCache = null): array
 {
     if (!is_file($path)) {
         throw new RuntimeException('KTV roster workbook not found: ' . $path);
@@ -507,6 +930,14 @@ function parse_ktv_roster_xlsx(string $path): array
                 $legacyActiveSheet = $sheet;
             }
         }
+        if ($activeSheet === null && $legacyActiveSheet === null) {
+            foreach ($sheets as $sheet) {
+                if (ktv_roster_sheet_matches_hr_headers($zip, $sheet, $sharedStrings)) {
+                    $activeSheet = $sheet;
+                    break;
+                }
+            }
+        }
         $activeSheet ??= $legacyActiveSheet ?? $sheets[0];
 
         $active = ktv_roster_parse_worksheet(
@@ -515,9 +946,16 @@ function parse_ktv_roster_xlsx(string $path): array
             $sharedStrings,
             $uses1904Dates,
             KTV_ROSTER_REQUIRED_HEADERS,
-            'ktv_roster_normalize_row'
+            'ktv_roster_normalize_row',
+            $unitCache
         );
         $totalRows = (int)$active['totalRows'];
+        $scannedRows = (int)($active['scannedRows'] ?? $totalRows);
+        $skippedRows = (int)($active['skippedRows'] ?? 0);
+        $ktvRows = (int)($active['ktvRows'] ?? 0);
+        $branchAdminRows = (int)($active['branchAdminRows'] ?? 0);
+        $hasClassCodeColumn = (bool)($active['hasClassCodeColumn'] ?? true);
+        $filterSummary = $active['filterSummary'] ?? [];
 
         return [
             'headers' => $active['headers'],
@@ -527,6 +965,18 @@ function parse_ktv_roster_xlsx(string $path): array
             'errors' => $active['errors'],
             'totalRows' => $totalRows,
             'total_rows' => $totalRows,
+            'scannedRows' => $scannedRows,
+            'scanned_rows' => $scannedRows,
+            'skippedRows' => $skippedRows,
+            'skipped_rows' => $skippedRows,
+            'ktvRows' => $ktvRows,
+            'ktv_rows' => $ktvRows,
+            'branchAdminRows' => $branchAdminRows,
+            'branch_admin_rows' => $branchAdminRows,
+            'hasClassCodeColumn' => $hasClassCodeColumn,
+            'has_class_code_column' => $hasClassCodeColumn,
+            'filterSummary' => $filterSummary,
+            'filter_summary' => $filterSummary,
             'activeRows' => count($active['rows']),
             'active_rows' => count($active['rows']),
             'terminationRows' => 0,
@@ -778,7 +1228,8 @@ function sync_ktv_roster(
     string $batch,
     bool $dryRun = false,
     bool $allowTermination = true,
-    array $actor = []
+    array $actor = [],
+    ?array $preloadedUnitCache = null
 ): array
 {
     $totalRows = count($rows);
@@ -823,7 +1274,7 @@ function sync_ktv_roster(
 
     $activeEmployeeIds = [];
     $activeEmails = [];
-    $unitCache = ktv_roster_load_unit_cache($pdo);
+    $unitCache = $preloadedUnitCache ?? ktv_roster_load_unit_cache($pdo);
     $userMatchCache = ktv_roster_load_user_match_cache(
         $pdo,
         $rows,
@@ -869,12 +1320,23 @@ function sync_ktv_roster(
                 continue;
             }
 
+            if ($existing && array_key_exists('_has_class_code', $row) && $row['_has_class_code'] === false) {
+                $row['class_code'] = $existing['class_code'] ?? null;
+            }
+
             $branchCode = directory_extract_branch_code_from_unit($row['unit_code'], $row['region_code']);
-            $desiredRole = (
-                directory_is_branch_admin_title($row['job_title'] ?? null, $row['display_name'] ?? null)
-                && $branchCode !== ''
-                && !in_array($branchCode, DIRECTORY_EXCLUDED_BRANCH_CODES, true)
-            ) ? 'ADMIN_BRANCH' : 'KTV';
+            if (!empty($row['classified_role']) && in_array($row['classified_role'], ['ADMIN_BRANCH', 'KTV'], true)) {
+                $desiredRole = $row['classified_role'];
+            } else {
+                $classified = ktv_roster_classify_job_title(
+                    $row['job_title'] ?? null,
+                    $row['display_name'] ?? null,
+                    $row['region_code'] ?? null,
+                    $row['unit_code'] ?? null,
+                    $branchCode
+                );
+                $desiredRole = ($classified['role'] === 'ADMIN_BRANCH') ? 'ADMIN_BRANCH' : 'KTV';
+            }
 
             $existingRole = null;
             if ($existing) {

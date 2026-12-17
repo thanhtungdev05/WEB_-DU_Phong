@@ -1036,6 +1036,16 @@ function upsert_iam_user(array $profile): array
 
     if ($existing) {
         $role = normalize_role_code($existing['role'] ?? null) ?? 'KTV';
+        $schemaFlags = function_exists('rbac_schema_flags') ? rbac_schema_flags(db()) : [];
+        if (empty($schemaFlags['has_role_capabilities'])) {
+            // Pre-migration legacy roles table only accepts ('KTV', 'ADMIN', 'DEV').
+            $rawExistingRole = strtoupper(trim((string)($existing['role'] ?? '')));
+            if ($role === 'SUPER_ADMIN') {
+                $role = 'DEV';
+            } elseif (!in_array($role, ['ADMIN', 'DEV', 'KTV'], true)) {
+                $role = in_array($rawExistingRole, ['ADMIN', 'DEV', 'KTV'], true) ? $rawExistingRole : 'KTV';
+            }
+        }
 
         $stmt = db()->prepare(
             'UPDATE users
@@ -1945,7 +1955,7 @@ function roster_uploaded_file(): array
         };
         throw new RosterUploadException(400, 'upload-error', $message);
     }
-    $maximumBytes = env_int('ROSTER_IMPORT_MAX_BYTES', 5 * 1024 * 1024, 1024, 20 * 1024 * 1024);
+    $maximumBytes = env_int('ROSTER_IMPORT_MAX_BYTES', 20 * 1024 * 1024, 1024, 30 * 1024 * 1024);
     if ((int)($file['size'] ?? 0) > $maximumBytes) {
         throw new RosterUploadException(413, 'payload-too-large', 'Roster import file exceeds the allowed size.');
     }
@@ -1964,7 +1974,7 @@ function roster_uploaded_file(): array
         }
         try {
             $maxEntries = env_int('ROSTER_IMPORT_MAX_ZIP_ENTRIES', 200, 10, 1000);
-            $maxUncompressedBytes = env_int('ROSTER_IMPORT_MAX_UNCOMPRESSED_BYTES', 50 * 1024 * 1024, 1024 * 1024, 200 * 1024 * 1024);
+            $maxUncompressedBytes = env_int('ROSTER_IMPORT_MAX_UNCOMPRESSED_BYTES', 120 * 1024 * 1024, 1024 * 1024, 250 * 1024 * 1024);
             if ($zip->numFiles > $maxEntries) {
                 throw new RosterUploadException(413, 'payload-too-large', 'Roster workbook archive contains too many entries.');
             }
@@ -2433,8 +2443,9 @@ function handle_roster_import(array $actor): void
         respond(['data' => $result]);
     }
 
+    $unitCache = ktv_roster_load_unit_cache($pdo);
     try {
-        $parsed = parse_ktv_roster_xlsx($file['path']);
+        $parsed = parse_ktv_roster_xlsx($file['path'], $unitCache);
     } catch (Throwable $exception) {
         roster_log_failed_import(
             $pdo,
@@ -2451,12 +2462,29 @@ function handle_roster_import(array $actor): void
     $parseErrors = $parsed['errors'] ?? [];
     $parsedRows = $parsed['rows'] ?? [];
     $validRowCount = count($parsedRows);
+    $filterMetadata = [
+        'scanned_rows' => (int)($parsed['scanned_rows'] ?? $validRowCount),
+        'scannedRows' => (int)($parsed['scanned_rows'] ?? $validRowCount),
+        'skipped_rows' => (int)($parsed['skipped_rows'] ?? 0),
+        'skippedRows' => (int)($parsed['skipped_rows'] ?? 0),
+        'ktv_rows' => (int)($parsed['ktv_rows'] ?? 0),
+        'ktvRows' => (int)($parsed['ktv_rows'] ?? 0),
+        'branch_admin_rows' => (int)($parsed['branch_admin_rows'] ?? 0),
+        'branchAdminRows' => (int)($parsed['branch_admin_rows'] ?? 0),
+        'has_class_code_column' => (bool)($parsed['has_class_code_column'] ?? true),
+        'hasClassCodeColumn' => (bool)($parsed['has_class_code_column'] ?? true),
+        'filter_summary' => $parsed['filter_summary'] ?? [],
+        'filterSummary' => $parsed['filter_summary'] ?? [],
+    ];
     if ($dryRun) {
         $preview = sync_ktv_roster(
             $pdo,
             $parsedRows,
             $batch,
-            true
+            true,
+            true,
+            $actor,
+            $unitCache
         );
         $preview['errors'] = array_merge($parseErrors, $preview['errors'] ?? []);
         $preview['error_count'] = count($preview['errors']);
@@ -2472,10 +2500,18 @@ function handle_roster_import(array $actor): void
         $preview['file_name'] = $file['name'];
         $preview['import_type'] = 'hr_roster';
         $preview['importType'] = 'hr_roster';
+        $preview = array_merge($preview, $filterMetadata);
         if ($preview['error_count'] > 0 || $validRowCount === 0) {
             $previewErrors = $preview['errors'];
             if ($validRowCount === 0 && !$previewErrors) {
-                $previewErrors[] = ['message' => 'Roster workbook does not contain any valid employee rows.'];
+                $skippedCount = (int)($filterMetadata['skipped_rows'] ?? 0);
+                $emptyMessage = $skippedCount > 0
+                    ? "Đã quét {$filterMetadata['scanned_rows']} dòng và tự động lọc bỏ {$skippedCount} dòng ngoài phạm vi, nhưng không tìm thấy KTV hay Admin Chi nhánh hợp lệ thuộc khối TIN/PNC/SOC."
+                    : 'Roster workbook does not contain any valid employee rows.';
+                $previewErrors[] = ['message' => $emptyMessage];
+                $preview['errors'] = $previewErrors;
+                $preview['error_count'] = count($previewErrors);
+                $preview['errorCount'] = $preview['error_count'];
             }
             roster_log_failed_import(
                 $pdo,
@@ -2511,6 +2547,10 @@ function handle_roster_import(array $actor): void
     }
 
     if ($validRowCount === 0) {
+        $skippedCount = (int)($filterMetadata['skipped_rows'] ?? 0);
+        $emptyMessage = $skippedCount > 0
+            ? "Đã quét {$filterMetadata['scanned_rows']} dòng và tự động lọc bỏ {$skippedCount} dòng ngoài phạm vi, nhưng không tìm thấy KTV hay Admin Chi nhánh hợp lệ thuộc khối TIN/PNC/SOC."
+            : 'Roster workbook does not contain any valid employee rows.';
         roster_log_failed_import(
             $pdo,
             $actor,
@@ -2518,9 +2558,9 @@ function handle_roster_import(array $actor): void
             $file['name'],
             0,
             'validation',
-            [['message' => 'Roster workbook does not contain any valid employee rows.']]
+            [['message' => $emptyMessage]]
         );
-        fail(400, 'empty-roster', 'Roster workbook does not contain any valid employee rows.');
+        fail(400, 'empty-roster', $emptyMessage);
     }
 
     $confirmTermination = roster_parse_bool_query('confirm_termination');
@@ -2532,7 +2572,8 @@ function handle_roster_import(array $actor): void
             $batch,
             false,
             $confirmTermination,
-            $actor
+            $actor,
+            $unitCache
         );
         if (($result['error_count'] ?? 0) > 0) {
             $pdo->rollBack();
@@ -2569,6 +2610,7 @@ function handle_roster_import(array $actor): void
         $result['status'] = 'success';
         $result['import_type'] = 'hr_roster';
         $result['importType'] = 'hr_roster';
+        $result = array_merge($result, $filterMetadata);
         $importedBy = ktv_roster_existing_imported_by($pdo, $actor['user_id'] ?? null);
         ktv_roster_log_import($pdo, $result, $importedBy, $file['name']);
         $pdo->commit();
