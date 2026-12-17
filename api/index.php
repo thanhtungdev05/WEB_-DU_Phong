@@ -7,7 +7,9 @@ $root = dirname(__DIR__);
 require_once __DIR__ . '/lib/runtime.php';
 require_once __DIR__ . '/lib/PostgresSessionHandler.php';
 require_once __DIR__ . '/lib/iam_identity.php';
+require_once __DIR__ . '/lib/rbac.php';
 require_once __DIR__ . '/lib/tracking_handler.php';
+require_once __DIR__ . '/lib/branch_admin_directory.php';
 require_once __DIR__ . '/lib/ktv_roster_import.php';
 require_once __DIR__ . '/lib/training_classes.php';
 require_once __DIR__ . '/lib/report_xlsx.php';
@@ -89,6 +91,9 @@ function report_json_body(): array
 
 function respond(array $payload = [], int $status = 200): void
 {
+    if (!empty($GLOBALS['respond_capture'])) {
+        throw new DashboardCapturedResponse($status, $payload);
+    }
     http_response_code($status);
     $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if ($json === false) {
@@ -97,16 +102,35 @@ function respond(array $payload = [], int $status = 200): void
         exit;
     }
 
+    if (!empty($GLOBALS['dashboard_skip_etag'])) {
+        header_remove('ETag');
+        header_remove('Cache-Control');
+        header('Cache-Control: no-store, private');
+    } elseif ($status === 200 && !empty($GLOBALS['response_etag_enabled']) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        $etag = !empty($GLOBALS['dashboard_prepared_etag'])
+            ? (string)$GLOBALS['dashboard_prepared_etag']
+            : ('"' . substr(hash('sha256', $json), 0, 32) . '"');
+        header('ETag: ' . $etag);
+        if (etag_matches_if_none_match($etag, (string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''))) {
+            // Unchanged payload: skip the body so refresh stays cheap on the wire.
+            http_response_code(304);
+            exit;
+        }
+    }
+
     $responseBytes = strlen($json);
     $queryCount = function_exists('database_query_count') ? database_query_count() : 0;
     $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '/';
     $isDashboardDataEndpoint = str_contains($requestPath, '/dashboard/');
-    $responseBudget = $isDashboardDataEndpoint
+    $batchMultiplier = str_contains($requestPath, '/dashboard/refresh')
+        ? max(1, (int)($GLOBALS['dashboard_batch_size'] ?? 4))
+        : 1;
+    $responseBudget = ($isDashboardDataEndpoint
         ? env_int('DASHBOARD_MAX_RESPONSE_BYTES', 2097152, 65536, 16777216)
-        : env_int('API_MAX_RESPONSE_BYTES', 8388608, 65536, 33554432);
-    $queryBudget = $isDashboardDataEndpoint
+        : env_int('API_MAX_RESPONSE_BYTES', 8388608, 65536, 33554432)) * $batchMultiplier;
+    $queryBudget = ($isDashboardDataEndpoint
         ? env_int('DASHBOARD_MAX_QUERY_COUNT', 8, 1, 100)
-        : env_int('API_MAX_QUERY_COUNT', 20, 1, 200);
+        : env_int('API_MAX_QUERY_COUNT', 20, 1, 200)) * $batchMultiplier;
     header('X-Response-Bytes: ' . $responseBytes);
     header('X-Database-Queries: ' . $queryCount);
     error_log(json_encode([
@@ -353,33 +377,61 @@ if ($requiresSession) {
 
 function mock_bypass_user(): array
 {
+    $requestedRole = $_SESSION['dev_preview_role'] ?? 'SUPER_ADMIN';
+    $roleCode = rbac_normalize_role_code($requestedRole) ?? 'SUPER_ADMIN';
+    $def = rbac_role_definition($roleCode);
+    $now = (new DateTimeImmutable())->format(DateTimeInterface::ATOM);
+    $previewScope = is_array($_SESSION['dev_preview_scope'] ?? null)
+        ? $_SESSION['dev_preview_scope']
+        : null;
+    $displayNames = [
+        'SUPER_ADMIN' => 'SuperAdmin (Local Preview)',
+        'ADMIN' => 'Admin (Local Preview)',
+        'ADMIN_FTC' => 'Admin - FTC (Local Preview)',
+        'ADMIN_BRANCH' => 'Admin - Chi nhánh / SOC (Local Preview)',
+        'KTV' => 'KTV (Local Preview)',
+    ];
+
     return [
         'user_id' => '00000000-0000-0000-0000-000000000001',
         'email' => 'dev-bypass@ftc.local',
-        'role' => 'DEV',
-        'role_name' => 'Nhà phát triển',
-        'is_admin' => true,
-        'can_export_reports' => true,
+        'role' => $def['role_code'],
+        'role_name' => $def['role_name'],
+        'is_admin' => $def['is_admin'],
+        'can_export_reports' => $def['can_export_reports'],
+        'data_scope' => $def['data_scope'],
+        'permissions' => $def['permissions'],
         'is_terminated' => false,
         'is_access_blocked' => false,
-        'display_name' => 'KTV DEV (Bypass Mode)',
+        'is_dev_preview' => true,
+        'dev_preview_scope' => $previewScope,
+        'display_name' => $displayNames[$def['role_code']] ?? ($def['role_name'] . ' (Local Preview)'),
         'iam_subject' => 'dev-bypass-admin',
-        'last_login_at' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
-        'created_at' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
-        'updated_at' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
+        'last_login_at' => $now,
+        'created_at' => $now,
+        'updated_at' => $now,
     ];
 }
 
 function normalize_role_code(mixed $role): ?string
 {
+    if (function_exists('rbac_normalize_role_code')) {
+        return rbac_normalize_role_code($role);
+    }
     if (!is_scalar($role)) {
         return null;
     }
     $code = strtoupper(trim((string)$role));
     if ($code === 'USER') {
         $code = 'KTV';
+    } elseif ($code === 'DEV') {
+        $code = 'SUPER_ADMIN';
+    } elseif ($code === 'ADMIN_SOC') {
+        $code = 'ADMIN_BRANCH';
     }
-    return in_array($code, ['KTV', 'ADMIN', 'DEV'], true) ? $code : null;
+    return in_array($code, ['SUPER_ADMIN', 'ADMIN', 'ADMIN_FTC', 'ADMIN_BRANCH', 'KTV'], true)
+        ? $code
+        : null;
 }
 
 function role_definition(mixed $role): array
@@ -390,53 +442,73 @@ function role_definition(mixed $role): array
         return $definitions[$code];
     }
 
-    $stmt = db()->prepare(
-        'SELECT role_code, role_name, is_admin, can_export_reports, sort_order
-           FROM roles
-          WHERE role_code = :role_code'
-    );
-    $stmt->execute(['role_code' => $code]);
-    $row = $stmt->fetch();
-    if (!$row) {
-        fail(500, 'role-config-missing', 'Role configuration is missing.');
+    $pdo = db();
+    $flags = rbac_schema_flags($pdo);
+    if (!empty($flags['has_role_capabilities'])) {
+        $dirCols = !empty($flags['has_directory_capabilities'])
+            ? ', can_view_directory, can_edit_directory'
+            : '';
+        $stmt = $pdo->prepare(
+            'SELECT role_code, role_name, is_admin, can_export_reports, sort_order,
+                    data_scope, can_manage_database,
+                    can_create_roster, can_edit_roster, can_delete_roster, can_view_roster,
+                    can_create_classes, can_edit_classes, can_delete_classes, can_view_classes,
+                    can_view_dashboard, can_practice_devices, can_view_personal_dashboard' . $dirCols . '
+               FROM roles
+              WHERE role_code = :role_code'
+        );
+        $stmt->execute(['role_code' => $code]);
+        $row = $stmt->fetch() ?: null;
+    } else {
+        $queryCode = $code === 'SUPER_ADMIN' ? 'DEV' : $code;
+        $stmt = $pdo->prepare(
+            'SELECT role_code, role_name, is_admin, can_export_reports, sort_order
+               FROM roles
+              WHERE role_code = :role_code'
+        );
+        $stmt->execute(['role_code' => $queryCode]);
+        $row = $stmt->fetch() ?: null;
     }
-    $definitions[$code] = [
-        'role_code' => $code,
-        'role_name' => (string)$row['role_name'],
-        'is_admin' => database_boolean($row['is_admin']),
-        'can_export_reports' => database_boolean($row['can_export_reports']),
-        'sort_order' => (int)$row['sort_order'],
-    ];
+
+    $definitions[$code] = rbac_role_definition($code, is_array($row) ? $row : null);
     return $definitions[$code];
 }
 
 function user_role_definition(array $user): array
 {
+    $code = normalize_role_code($user['role'] ?? null) ?? 'KTV';
     if (
         array_key_exists('is_admin', $user)
         && array_key_exists('can_export_reports', $user)
         && $user['is_admin'] !== null
         && $user['can_export_reports'] !== null
     ) {
+        if (function_exists('rbac_role_definition')) {
+            return rbac_role_definition($code, $user);
+        }
         return [
-            'role_code' => normalize_role_code($user['role'] ?? null) ?? 'KTV',
-            'role_name' => (string)($user['role_name'] ?? ($user['role'] ?? 'KTV')),
+            'role_code' => $code,
+            'role_name' => (string)($user['role_name'] ?? $code),
             'is_admin' => database_boolean($user['is_admin']),
             'can_export_reports' => database_boolean($user['can_export_reports']),
             'sort_order' => (int)($user['sort_order'] ?? 0),
         ];
     }
-    return role_definition($user['role'] ?? null);
+    return role_definition($code);
 }
 
 function role_is_admin(array $user): bool
 {
-    return user_role_definition($user)['is_admin'];
+    return (bool)user_role_definition($user)['is_admin'];
 }
 
 function role_can_export_reports(array $user): bool
 {
-    return user_role_definition($user)['can_export_reports'];
+    $def = user_role_definition($user);
+    if (array_key_exists('permissions', $def) && is_array($def['permissions']) && array_key_exists('exportReports', $def['permissions'])) {
+        return (bool)$def['permissions']['exportReports'];
+    }
+    return (bool)($def['can_export_reports'] ?? false);
 }
 
 function user_is_access_blocked(array $user): bool
@@ -453,12 +525,20 @@ function user_has_active_admin_access(array $user): bool
 
 function user_can_export_reports_access(array $user): bool
 {
-    return user_has_active_admin_access($user) && role_can_export_reports($user);
+    if (!user_has_active_admin_access($user)) {
+        return false;
+    }
+    return function_exists('rbac_user_can')
+        ? rbac_user_can($user, 'exportReports')
+        : role_can_export_reports($user);
 }
 
 function is_dev_bypass_session(): bool
 {
-    return dev_bypass_enabled() && (($_SESSION['iam_subject'] ?? null) === 'dev-bypass-admin');
+    return dev_bypass_enabled() && (
+        ($_SESSION['iam_subject'] ?? null) === 'dev-bypass-admin'
+        || isset($_SESSION['dev_preview_role'])
+    );
 }
 
 function current_email(): ?string
@@ -524,18 +604,28 @@ function require_user(): array
 
 function require_admin(): array
 {
-    if (is_dev_bypass_session()) {
-        return mock_bypass_user();
-    }
-
     $user = require_user();
     if (!user_has_active_admin_access($user)) {
-        if (dev_bypass_enabled()) {
-            return mock_bypass_user();
-        }
         fail(403, 'permission-denied', 'Admin permission is required.');
     }
     return $user;
+}
+
+function require_permission(string $permission, ?array $user = null): array
+{
+    $user = $user ?? require_admin();
+    if (!user_has_active_admin_access($user)) {
+        fail(403, 'permission-denied', 'Admin permission is required.');
+    }
+    if (!rbac_user_can($user, $permission)) {
+        fail(403, 'permission-denied', 'Bạn không có quyền thực hiện thao tác này.');
+    }
+    return $user;
+}
+
+function require_database_admin(?array $user = null): array
+{
+    return require_permission('manageDatabase', $user);
 }
 
 function require_report_export(?array $user = null): array
@@ -545,9 +635,30 @@ function require_report_export(?array $user = null): array
         fail(403, 'permission-denied', 'Admin permission is required.');
     }
     if (!user_can_export_reports_access($user)) {
-        fail(403, 'report-export-forbidden', 'Only the DEV role can export reports.');
+        fail(403, 'report-export-forbidden', 'Bạn không có quyền xuất báo cáo Excel.');
     }
     return $user;
+}
+
+function api_actor_scope(array $actor): array
+{
+    return rbac_resolve_actor_scope(db(), $actor);
+}
+
+function api_bind_statement(PDOStatement $stmt, array $params): void
+{
+    foreach ($params as $key => $value) {
+        $bindKey = str_starts_with((string)$key, ':') ? (string)$key : ':' . (string)$key;
+        if (is_int($value)) {
+            $stmt->bindValue($bindKey, $value, PDO::PARAM_INT);
+        } elseif ($value === null) {
+            $stmt->bindValue($bindKey, null, PDO::PARAM_NULL);
+        } elseif (is_bool($value)) {
+            $stmt->bindValue($bindKey, $value, PDO::PARAM_BOOL);
+        } else {
+            $stmt->bindValue($bindKey, (string)$value, PDO::PARAM_STR);
+        }
+    }
 }
 
 function normalize_email(string $email): string
@@ -615,8 +726,13 @@ function prefixed_column_list(string $columns, string $alias): string
 function user_select_with_role_sql(bool $authorizationOnly): string
 {
     $columns = $authorizationOnly ? AUTH_USER_COLUMNS : USER_COLUMNS;
+    $flags = rbac_schema_flags(db());
+    $extraRoleCols = !empty($flags['has_role_capabilities'])
+        ? ', r.data_scope, r.can_manage_database, r.can_create_roster, r.can_edit_roster, r.can_delete_roster, r.can_view_roster, r.can_create_classes, r.can_edit_classes, r.can_delete_classes, r.can_view_classes, r.can_view_dashboard, r.can_practice_devices, r.can_view_personal_dashboard'
+            . (!empty($flags['has_directory_capabilities']) ? ', r.can_view_directory, r.can_edit_directory' : '')
+        : '';
     return 'SELECT ' . prefixed_column_list($columns, 'u')
-        . ', r.role_name, r.is_admin, r.can_export_reports, r.sort_order'
+        . ', r.role_name, r.is_admin, r.can_export_reports, r.sort_order' . $extraRoleCols
         . ' FROM users u'
         . " LEFT JOIN roles r ON r.role_code = CASE WHEN UPPER(BTRIM(u.role)) = 'USER' THEN 'KTV' ELSE UPPER(BTRIM(u.role)) END";
 }
@@ -645,7 +761,7 @@ function find_user_by_employee_id(string $employeeId): ?array
     return $row ?: null;
 }
 
-function user_response(?array $row): ?array
+function user_response(?array $row, ?array $scopeSummary = null): ?array
 {
     if (!$row) {
         return null;
@@ -653,10 +769,33 @@ function user_response(?array $row): ?array
     $role = user_role_definition($row);
     $isTerminated = database_boolean($row['is_terminated'] ?? false);
     $isAccessBlocked = database_boolean($row['is_access_blocked'] ?? false);
-    $hasActiveAdmin = $role['is_admin'] && !$isTerminated && !$isAccessBlocked;
-    $hasActiveExport = $hasActiveAdmin && $role['can_export_reports'];
+    $hasActiveAdmin = !empty($role['is_admin']) && !$isTerminated && !$isAccessBlocked;
+    $perms = function_exists('rbac_user_permissions')
+        ? rbac_user_permissions($row)
+        : [
+            'manageDatabase' => $role['role_code'] === 'SUPER_ADMIN',
+            'createRoster' => in_array($role['role_code'], ['SUPER_ADMIN', 'ADMIN'], true),
+            'editRoster' => in_array($role['role_code'], ['SUPER_ADMIN', 'ADMIN'], true),
+            'deleteRoster' => in_array($role['role_code'], ['SUPER_ADMIN', 'ADMIN'], true),
+            'viewRoster' => !empty($role['is_admin']),
+            'createClasses' => !empty($role['is_admin']),
+            'editClasses' => !empty($role['is_admin']),
+            'deleteClasses' => !empty($role['is_admin']),
+            'viewClasses' => !empty($role['is_admin']),
+            'viewDashboard' => !empty($role['is_admin']),
+            'viewDirectory' => in_array($role['role_code'], ['SUPER_ADMIN', 'ADMIN', 'ADMIN_FTC'], true),
+            'editDirectory' => in_array($role['role_code'], ['SUPER_ADMIN', 'ADMIN'], true),
+            'exportReports' => role_can_export_reports($row),
+            'practiceDevices' => true,
+            'viewPersonalDashboard' => true,
+            'dataScope' => (string)($role['data_scope'] ?? 'SELF'),
+        ];
+    $hasActiveExport = $hasActiveAdmin && role_can_export_reports($row);
     $accessBlockedAt = safe_datetime($row['access_blocked_at'] ?? null);
     $accessBlockedReason = $row['access_blocked_reason'] ?? null;
+    $dataScope = (string)($perms['dataScope'] ?? ($role['data_scope'] ?? 'SELF'));
+    $devPreviewAvailable = function_exists('dev_bypass_enabled') && dev_bypass_enabled();
+    $isDevPreview = !empty($row['is_dev_preview']) && $devPreviewAvailable;
     return [
         'id' => $row['user_id'],
         'userId' => $row['user_id'],
@@ -665,14 +804,37 @@ function user_response(?array $row): ?array
         'role' => $role['role_code'],
         'roleName' => $role['role_name'],
         'role_name' => $role['role_name'],
+        'dataScope' => $dataScope,
+        'data_scope' => $dataScope,
         'isAdmin' => $hasActiveAdmin,
         'is_admin' => $hasActiveAdmin,
         'canExportReports' => $hasActiveExport,
         'can_export_reports' => $hasActiveExport,
+        'isDevPreview' => $isDevPreview,
+        'is_dev_preview' => $isDevPreview,
+        'devPreviewAvailable' => $devPreviewAvailable,
+        'dev_preview_available' => $devPreviewAvailable,
+        'scopeSummary' => $scopeSummary,
+        'scope_summary' => $scopeSummary,
         'permissions' => [
             'admin' => $hasActiveAdmin,
+            'manageDatabase' => $hasActiveAdmin && !empty($perms['manageDatabase']),
+            'createRoster' => $hasActiveAdmin && !empty($perms['createRoster']),
+            'editRoster' => $hasActiveAdmin && !empty($perms['editRoster']),
+            'deleteRoster' => $hasActiveAdmin && !empty($perms['deleteRoster']),
+            'viewRoster' => $hasActiveAdmin && !empty($perms['viewRoster']),
+            'createClasses' => $hasActiveAdmin && !empty($perms['createClasses']),
+            'editClasses' => $hasActiveAdmin && !empty($perms['editClasses']),
+            'deleteClasses' => $hasActiveAdmin && !empty($perms['deleteClasses']),
+            'viewClasses' => $hasActiveAdmin && !empty($perms['viewClasses']),
+            'viewDashboard' => $hasActiveAdmin && !empty($perms['viewDashboard']),
+            'viewDirectory' => $hasActiveAdmin && !empty($perms['viewDirectory']),
+            'editDirectory' => $hasActiveAdmin && !empty($perms['editDirectory']),
             'exportReports' => $hasActiveExport,
             'export_reports' => $hasActiveExport,
+            'practiceDevices' => !$isTerminated && !$isAccessBlocked && !empty($perms['practiceDevices']),
+            'viewPersonalDashboard' => !$isTerminated && !$isAccessBlocked && !empty($perms['viewPersonalDashboard']),
+            'dataScope' => $dataScope,
         ],
         'displayName' => $row['display_name'] ?? null,
         'display_name' => $row['display_name'] ?? null,
@@ -1028,7 +1190,23 @@ function handle_auth(array $segments, string $method): void
         if (!$user && dev_bypass_enabled()) {
             $user = mock_bypass_user();
         }
-        respond(['user' => user_response($user)]);
+        $scopeSummary = null;
+        if ($user) {
+            $resolvedScope = rbac_resolve_actor_scope(db(), $user);
+            $scopeSummary = [
+                'role_code' => $resolvedScope['role_code'],
+                'data_scope' => $resolvedScope['data_scope'],
+                'label' => $resolvedScope['label'],
+                'cache_key' => $resolvedScope['cache_key'],
+                'direct_region_ids' => $resolvedScope['direct_region_ids'],
+                'direct_unit_ids' => $resolvedScope['direct_unit_ids'],
+                'region_ids' => $resolvedScope['region_ids'],
+                'unit_ids' => $resolvedScope['unit_ids'],
+                'region_codes' => $resolvedScope['region_codes'],
+                'unit_codes' => $resolvedScope['unit_codes'],
+            ];
+        }
+        respond(['user' => user_response($user, $scopeSummary)]);
     }
 
     if ($action === 'logout' && $method === 'POST') {
@@ -1225,7 +1403,8 @@ function handle_users(array $segments, string $method): void
     $email = isset($segments[1]) ? normalize_email(rawurldecode($segments[1])) : null;
 
     if (!$email && $method === 'GET') {
-        require_admin();
+        $actor = require_admin();
+        require_database_admin($actor);
         $limit = query_limit();
         $cursor = decode_cursor(isset($_GET['cursor']) ? (string)$_GET['cursor'] : null);
         $where = [];
@@ -1285,7 +1464,7 @@ function handle_users(array $segments, string $method): void
     }
 
     if ($email && $method === 'GET') {
-        if (!user_has_active_admin_access($current) && $current['email'] !== $email) {
+        if ((!user_has_active_admin_access($current) || !rbac_user_can($current, 'manageDatabase')) && $current['email'] !== $email) {
             fail(403, 'permission-denied', 'You can only read your own user profile.');
         }
         $user = find_user($email);
@@ -1297,14 +1476,16 @@ function handle_users(array $segments, string $method): void
 
     if ($email && in_array($method, ['PUT', 'PATCH'], true)) {
         $actor = require_admin();
+        require_database_admin($actor);
         $input = json_body();
         $newRole = normalize_role_code($input['role'] ?? null);
         if ($newRole === null) {
-            fail(400, 'bad-request', 'Role must be KTV, ADMIN, or DEV.');
+            fail(400, 'bad-request', 'Role must be SUPER_ADMIN, ADMIN, ADMIN_FTC, ADMIN_BRANCH, or KTV.');
         }
         $newRoleDefinition = role_definition($newRole);
 
         $pdo = db();
+        $flags = rbac_schema_flags($pdo);
         $pdo->beginTransaction();
         try {
             $adminIds = $pdo
@@ -1319,9 +1500,9 @@ function handle_users(array $segments, string $method): void
                       FOR UPDATE OF u'
                 )
                 ->fetchAll(PDO::FETCH_COLUMN);
-            if (!in_array($actor['user_id'], $adminIds, true)) {
+            if (!in_array($actor['user_id'], $adminIds, true) && !rbac_user_can($actor, 'manageDatabase')) {
                 $pdo->rollBack();
-                fail(403, 'permission-denied', 'Admin permission is required.');
+                fail(403, 'permission-denied', 'SuperAdmin permission is required.');
             }
 
             $targetStatement = $pdo->prepare('SELECT ' . USER_COLUMNS . ' FROM users WHERE email = :email FOR UPDATE');
@@ -1331,7 +1512,8 @@ function handle_users(array $segments, string $method): void
                 $pdo->rollBack();
                 fail(404, 'not-found', 'User not found.');
             }
-            if ($newRole === $target['role']) {
+            $currentNormalizedRole = normalize_role_code($target['role'] ?? null) ?? 'KTV';
+            if ($newRole === $currentNormalizedRole && ($newRole !== 'SUPER_ADMIN' || !empty($flags['has_role_capabilities']))) {
                 $pdo->commit();
                 respond(['item' => user_response($target)]);
             }
@@ -1340,8 +1522,13 @@ function handle_users(array $segments, string $method): void
                 fail(409, 'last-admin', 'The last administrator cannot be demoted.');
             }
 
+            $dbTargetRole = $newRole;
+            if (empty($flags['has_role_capabilities']) && $newRole === 'SUPER_ADMIN') {
+                $dbTargetRole = 'DEV';
+            }
+
             $stmt = $pdo->prepare('UPDATE users SET role = :role, updated_at = NOW() WHERE user_id = :user_id RETURNING ' . USER_COLUMNS);
-            $stmt->execute(['user_id' => $target['user_id'], 'role' => $newRole]);
+            $stmt->execute(['user_id' => $target['user_id'], 'role' => $dbTargetRole]);
             $updated = $stmt->fetch();
             if (!$updated) {
                 $pdo->rollBack();
@@ -1363,19 +1550,25 @@ function handle_users(array $segments, string $method): void
 
 function role_response(array $row): array
 {
+    $code = rbac_normalize_role_code($row['role_code'] ?? null) ?? (string)$row['role_code'];
+    $def = rbac_role_definition($code, $row);
+    $perms = $def['permissions'];
     return [
-        'code' => (string)$row['role_code'],
-        'roleCode' => (string)$row['role_code'],
-        'role_code' => (string)$row['role_code'],
-        'name' => (string)$row['role_name'],
-        'roleName' => (string)$row['role_name'],
-        'role_name' => (string)$row['role_name'],
-        'isAdmin' => database_boolean($row['is_admin']),
-        'is_admin' => database_boolean($row['is_admin']),
-        'canExportReports' => database_boolean($row['can_export_reports']),
-        'can_export_reports' => database_boolean($row['can_export_reports']),
-        'sortOrder' => (int)$row['sort_order'],
-        'sort_order' => (int)$row['sort_order'],
+        'code' => $def['role_code'],
+        'roleCode' => $def['role_code'],
+        'role_code' => $def['role_code'],
+        'name' => $def['role_name'],
+        'roleName' => $def['role_name'],
+        'role_name' => $def['role_name'],
+        'dataScope' => $def['data_scope'],
+        'data_scope' => $def['data_scope'],
+        'isAdmin' => (bool)$def['is_admin'],
+        'is_admin' => (bool)$def['is_admin'],
+        'canExportReports' => (bool)($perms['exportReports'] ?? $def['can_export_reports']),
+        'can_export_reports' => (bool)($perms['exportReports'] ?? $def['can_export_reports']),
+        'permissions' => $perms,
+        'sortOrder' => (int)$def['sort_order'],
+        'sort_order' => (int)$def['sort_order'],
     ];
 }
 
@@ -1385,18 +1578,41 @@ function handle_roles(array $segments, string $method): void
     if (($segments[1] ?? '') !== '' || $method !== 'GET') {
         fail(404, 'not-found', 'Roles endpoint not found.');
     }
-    $rows = db()->query(
-        'SELECT role_code, role_name, is_admin, can_export_reports, sort_order
-           FROM roles
-          ORDER BY sort_order, role_code'
-    )->fetchAll();
-    respond(['items' => array_map('role_response', $rows)]);
+    $pdo = db();
+    $flags = rbac_schema_flags($pdo);
+    $selectSql = !empty($flags['has_role_capabilities'])
+        ? 'SELECT role_code, role_name, is_admin, can_export_reports, sort_order,
+                  data_scope, can_manage_database,
+                  can_create_roster, can_edit_roster, can_delete_roster, can_view_roster,
+                  can_create_classes, can_edit_classes, can_delete_classes, can_view_classes,
+                  can_view_dashboard, can_practice_devices, can_view_personal_dashboard'
+                  . (!empty($flags['has_directory_capabilities']) ? ', can_view_directory, can_edit_directory' : '') . '
+             FROM roles
+            ORDER BY sort_order, role_code'
+        : 'SELECT role_code, role_name, is_admin, can_export_reports, sort_order
+             FROM roles
+            ORDER BY sort_order, role_code';
+    $dbRows = $pdo->query($selectSql)->fetchAll();
+    $byCode = [];
+    foreach ($dbRows as $row) {
+        $norm = rbac_normalize_role_code($row['role_code'] ?? null);
+        if ($norm !== null) {
+            $byCode[$norm] = $row;
+        }
+    }
+    $items = [];
+    foreach (rbac_canonical_roles() as $code => $canonicalDef) {
+        $row = $byCode[$code] ?? ['role_code' => $code] + $canonicalDef;
+        $items[] = role_response($row);
+    }
+    respond(['items' => $items]);
 }
 
 function handle_login_logs(array $segments, string $method): void
 {
     if ($method === 'GET') {
-        require_admin();
+        $actor = require_admin();
+        require_database_admin($actor);
         $limit = query_limit();
         $cursor = decode_cursor(isset($_GET['cursor']) ? (string)$_GET['cursor'] : null);
         $where = [];
@@ -1519,11 +1735,111 @@ function handle_health(string $method): void
 function handle_dev(array $segments, string $method): void
 {
     $action = $segments[1] ?? '';
-    if ($action === 'bypass' && $method === 'GET') {
-        if (!dev_bypass_enabled()) {
-            fail(404, 'not-found', 'Dev endpoint not available.');
+    if (!dev_bypass_enabled()) {
+        fail(404, 'not-found', 'Dev endpoint not available.');
+    }
+
+    if ($action === 'preview-options' && $method === 'GET') {
+        $pdo = db();
+        $units = $pdo->query("
+            SELECT u.unit_id, u.unit_code, u.unit_name, r.region_code, r.region_name
+              FROM org_units u
+              JOIN regions r ON r.region_id = u.region_id
+             WHERE u.is_active = TRUE
+               AND r.is_active = TRUE
+             ORDER BY u.unit_code ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+
+        $currentUser = mock_bypass_user();
+        $activeScope = rbac_resolve_actor_scope($pdo, $currentUser);
+        $roles = array_values(array_map(
+            static fn(array $def): array => [
+                'role_code' => $def['role_code'],
+                'role_name' => $def['role_name'],
+                'data_scope' => $def['data_scope'],
+                'is_admin' => $def['is_admin'],
+                'permissions' => $def['permissions'],
+            ],
+            rbac_canonical_roles()
+        ));
+
+        respond(['data' => [
+            'roles' => $roles,
+            'units' => $units,
+            'current_role' => $currentUser['role'],
+            'current_scope' => [
+                'data_scope' => $activeScope['data_scope'],
+                'unit_ids' => $activeScope['unit_ids'],
+                'unit_codes' => $activeScope['unit_codes'],
+                'label' => $activeScope['label'],
+            ],
+        ]]);
+    }
+
+    if ($action === 'preview-role' && $method === 'POST') {
+        $input = json_body();
+        $requestedRole = rbac_normalize_role_code($input['role'] ?? null);
+        if ($requestedRole === null) {
+            fail(400, 'bad-request', 'Invalid preview role code.');
         }
 
+        $pdo = db();
+        $flags = rbac_schema_flags($pdo);
+        $hasBusinessDomain = !empty($flags['has_region_business_domain']);
+
+        $previewScope = null;
+        if ($requestedRole === 'ADMIN_BRANCH') {
+            $reqUnits = is_array($input['unit_ids'] ?? null) ? $input['unit_ids'] : [];
+            if (array_key_exists('unit_ids', $input) && is_array($input['unit_ids']) && count($reqUnits) > 0) {
+                $expanded = rbac_expand_branch_scope_rows($pdo, [], $reqUnits);
+                if (empty($expanded['unit_ids'])) {
+                    fail(400, 'bad-request', 'Chi nhánh đã chọn không hợp lệ.');
+                }
+            } else {
+                $existingUnits = is_array($_SESSION['dev_preview_scope']['unit_ids'] ?? null)
+                    ? $_SESSION['dev_preview_scope']['unit_ids']
+                    : [];
+                $expanded = $existingUnits
+                    ? rbac_expand_branch_scope_rows($pdo, [], $existingUnits)
+                    : ['unit_ids' => []];
+                if (empty($expanded['unit_ids'])) {
+                    $expanded = rbac_default_preview_branch_scope($pdo, $hasBusinessDomain);
+                }
+            }
+            $previewScope = [
+                'unit_ids' => $expanded['unit_ids'],
+            ];
+        }
+
+        $_SESSION['dev_preview_role'] = $requestedRole;
+        $_SESSION['dev_preview_scope'] = $previewScope;
+        $_SESSION['user_id'] = '00000000-0000-0000-0000-000000000001';
+        $_SESSION['user_email'] = 'dev-bypass@ftc.local';
+        $_SESSION['iam_subject'] = 'dev-bypass-admin';
+
+        $user = mock_bypass_user();
+        $resolvedScope = rbac_resolve_actor_scope($pdo, $user);
+        $scopeSummary = [
+            'role_code' => $resolvedScope['role_code'],
+            'data_scope' => $resolvedScope['data_scope'],
+            'label' => $resolvedScope['label'],
+            'cache_key' => $resolvedScope['cache_key'],
+            'direct_region_ids' => $resolvedScope['direct_region_ids'],
+            'direct_unit_ids' => $resolvedScope['direct_unit_ids'],
+            'region_ids' => $resolvedScope['region_ids'],
+            'unit_ids' => $resolvedScope['unit_ids'],
+            'region_codes' => $resolvedScope['region_codes'],
+            'unit_codes' => $resolvedScope['unit_codes'],
+        ];
+        respond([
+            'ok' => true,
+            'bypass' => true,
+            'user' => user_response($user, $scopeSummary),
+            'scope_summary' => $scopeSummary,
+        ]);
+    }
+
+    if ($action === 'bypass' && $method === 'GET') {
         $user = mock_bypass_user();
         session_regenerate_id(true);
         $_SESSION['user_id'] = $user['user_id'];
@@ -1546,10 +1862,6 @@ function handle_dev(array $segments, string $method): void
         redirect_to($next);
     }
     if ($action === 'bypass' && $method === 'POST') {
-        if (!dev_bypass_enabled()) {
-            fail(404, 'not-found', 'Dev endpoint not available.');
-        }
-
         $user = mock_bypass_user();
         session_regenerate_id(true);
         $_SESSION['user_id'] = $user['user_id'];
@@ -1675,7 +1987,9 @@ function roster_item_response(array $row): array
 
 function roster_assigned_class_join_sql(): string
 {
-    return <<<'SQL'
+    $flags = rbac_schema_flags(db());
+    $deletedFilter = !empty($flags['has_class_scope_columns']) ? "\n        AND training.deleted_at IS NULL" : '';
+    return <<<SQL
 LEFT JOIN (
     SELECT enrollment.user_id,
            STRING_AGG(DISTINCT training.class_code, ', ' ORDER BY training.class_code) AS assigned_class_code,
@@ -1686,7 +2000,7 @@ LEFT JOIN (
         AND enrollment.is_mock = FALSE
         AND (enrollment.valid_to IS NULL OR enrollment.valid_to >= CURRENT_DATE)
         AND training.status IN ('planned', 'active')
-        AND training.is_mock = FALSE
+        AND training.is_mock = FALSE{$deletedFilter}
      GROUP BY enrollment.user_id
  ) assigned_class ON assigned_class.user_id = ktv.user_id
 SQL;
@@ -1694,7 +2008,9 @@ SQL;
 
 function roster_assigned_class_lateral_join_sql(): string
 {
-    return <<<'SQL'
+    $flags = rbac_schema_flags(db());
+    $deletedFilter = !empty($flags['has_class_scope_columns']) ? "\n       AND training.deleted_at IS NULL" : '';
+    return <<<SQL
 LEFT JOIN LATERAL (
     SELECT STRING_AGG(DISTINCT training.class_code, ', ' ORDER BY training.class_code) AS assigned_class_code,
            STRING_AGG(DISTINCT training.class_name, ', ' ORDER BY training.class_name) AS assigned_class_name
@@ -1705,14 +2021,29 @@ LEFT JOIN LATERAL (
        AND enrollment.is_mock = FALSE
        AND (enrollment.valid_to IS NULL OR enrollment.valid_to >= CURRENT_DATE)
        AND training.status IN ('planned', 'active')
-       AND training.is_mock = FALSE
+       AND training.is_mock = FALSE{$deletedFilter}
 ) assigned_class ON TRUE
 SQL;
 }
 
-function roster_base_where(array &$params, bool $includeFilters = true, ?array $filters = null): array
-{
+function roster_base_where(
+    array &$params,
+    bool $includeFilters = true,
+    ?array $filters = null,
+    ?array $scope = null
+): array {
     $where = [];
+
+    if ($scope !== null && ($scope['data_scope'] ?? 'ALL') !== 'ALL') {
+        $flags = rbac_schema_flags(db());
+        $where[] = '(' . rbac_ktv_directory_predicate(
+            $scope,
+            $params,
+            'ktv',
+            'rst_scope',
+            !empty($flags['has_v_ktv_business_domain'])
+        ) . ')';
+    }
 
     if (!$includeFilters) {
         return $where;
@@ -1843,13 +2174,13 @@ function roster_base_where(array &$params, bool $includeFilters = true, ?array $
     return $where;
 }
 
-function roster_stats(PDO $pdo): array
+function roster_stats(PDO $pdo, ?array $scope = null): array
 {
     $params = [];
-    $where = roster_base_where($params, false);
+    $where = roster_base_where($params, false, null, $scope);
     $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
-    $summary = $pdo
+    $summaryStmt = $pdo
         ->prepare(
             "SELECT
                 COUNT(*) AS total,
@@ -1858,8 +2189,9 @@ function roster_stats(PDO $pdo): array
                FROM v_ktv_directory ktv
               $whereSql"
         );
-    $summary->execute($params);
-    $summary = $summary->fetch() ?: ['total' => 0, 'active' => 0, 'terminated' => 0];
+    api_bind_statement($summaryStmt, $params);
+    $summaryStmt->execute();
+    $summary = $summaryStmt->fetch() ?: ['total' => 0, 'active' => 0, 'terminated' => 0];
 
     $regionStmt = $pdo
         ->prepare(
@@ -1872,7 +2204,8 @@ function roster_stats(PDO $pdo): array
               GROUP BY COALESCE(NULLIF(ktv.region_name, ''), 'FTC')
               ORDER BY region"
         );
-    $regionStmt->execute($params);
+    api_bind_statement($regionStmt, $params);
+    $regionStmt->execute();
     $regionRows = $regionStmt->fetchAll();
 
     return [
@@ -1894,10 +2227,13 @@ function roster_stats(PDO $pdo): array
     ];
 }
 
-function roster_filter_facets(PDO $pdo): array
+function roster_filter_facets(PDO $pdo, ?array $scope = null): array
 {
     $classJoinSql = roster_assigned_class_join_sql();
-    $stmt = $pdo->query(
+    $params = [];
+    $where = roster_base_where($params, false, null, $scope);
+    $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+    $stmt = $pdo->prepare(
         "WITH roster_values AS (
             SELECT ktv.employee_id,
                    ktv.display_name,
@@ -1908,6 +2244,7 @@ function roster_filter_facets(PDO $pdo): array
                    assigned_class.assigned_class_name
               FROM v_ktv_directory ktv
               $classJoinSql
+              $whereSql
         )
         SELECT filter_key, filter_value
           FROM (
@@ -1937,6 +2274,8 @@ function roster_filter_facets(PDO $pdo): array
          GROUP BY filter_key, filter_value
          ORDER BY filter_key, filter_value"
     );
+    api_bind_statement($stmt, $params);
+    $stmt->execute();
 
     $facets = [
         'employeeIds' => [],
@@ -2030,6 +2369,35 @@ function handle_roster_import(array $actor): void
         );
         fail($exception->httpStatus, $exception->failureCode, $exception->getMessage());
     }
+
+    $importType = directory_detect_xlsx_type($file['path']);
+    if ($importType === 'branch_directory') {
+        require_permission('editDirectory', $actor);
+        try {
+            $parsed = parse_branch_admin_directory_xlsx($file['path'], $pdo);
+        } catch (Throwable $exception) {
+            fail(400, 'bad-workbook', $exception->getMessage());
+        }
+        $result = directory_import($pdo, $parsed, $actor, $dryRun);
+        $result['import_type'] = 'branch_directory';
+        $result['importType'] = 'branch_directory';
+        $result['batch_id'] = $batch;
+        $result['batchId'] = $batch;
+        $result['file_name'] = $file['name'];
+        $result['fileName'] = $file['name'];
+        if (!$dryRun && (($result['error_count'] ?? 0) > 0 || ($result['valid_rows'] ?? 0) === 0)) {
+            respond([
+                'error' => [
+                    'code' => 'directory-import-conflict',
+                    'message' => 'File danh bạ có lỗi dữ liệu hoặc không có dòng hợp lệ.',
+                    'requestId' => $GLOBALS['request_id'] ?? null,
+                    'details' => $result['errors'] ?? [],
+                ],
+            ], ($result['error_count'] ?? 0) > 0 ? 409 : 400);
+        }
+        respond(['data' => $result]);
+    }
+
     try {
         $parsed = parse_ktv_roster_xlsx($file['path']);
     } catch (Throwable $exception) {
@@ -2067,6 +2435,8 @@ function handle_roster_import(array $actor): void
         $preview['sheet_names'] = $parsed['sheet_names'] ?? [];
         $preview['fileName'] = $file['name'];
         $preview['file_name'] = $file['name'];
+        $preview['import_type'] = 'hr_roster';
+        $preview['importType'] = 'hr_roster';
         if ($preview['error_count'] > 0 || $validRowCount === 0) {
             $previewErrors = $preview['errors'];
             if ($validRowCount === 0 && !$previewErrors) {
@@ -2126,7 +2496,8 @@ function handle_roster_import(array $actor): void
             $parsedRows,
             $batch,
             false,
-            $confirmTermination
+            $confirmTermination,
+            $actor
         );
         if (($result['error_count'] ?? 0) > 0) {
             $pdo->rollBack();
@@ -2161,6 +2532,8 @@ function handle_roster_import(array $actor): void
             ], 409);
         }
         $result['status'] = 'success';
+        $result['import_type'] = 'hr_roster';
+        $result['importType'] = 'hr_roster';
         $importedBy = ktv_roster_existing_imported_by($pdo, $actor['user_id'] ?? null);
         ktv_roster_log_import($pdo, $result, $importedBy, $file['name']);
         $pdo->commit();
@@ -2182,7 +2555,7 @@ function handle_roster_import(array $actor): void
     }
 }
 
-function handle_roster_list(): void
+function handle_roster_list(?array $scope = null): void
 {
     $pdo = db();
     $limit = query_limit(50, 500);
@@ -2191,7 +2564,7 @@ function handle_roster_list(): void
     $offset = ($page - 1) * $limit;
 
     $params = [];
-    $where = roster_base_where($params, true);
+    $where = roster_base_where($params, true, null, $scope);
     $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
     $classJoinSql = roster_assigned_class_join_sql();
 
@@ -2205,7 +2578,8 @@ function handle_roster_list(): void
         || $filterHasValue($_GET['search'] ?? null);
     $countClassJoinSql = $countNeedsClassJoin ? $classJoinSql : '';
     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM v_ktv_directory ktv $countClassJoinSql $whereSql");
-    $countStmt->execute($params);
+    api_bind_statement($countStmt, $params);
+    $countStmt->execute();
     $total = (int)$countStmt->fetchColumn();
 
     $sortValue = $_GET['sort'] ?? '';
@@ -2259,9 +2633,7 @@ function handle_roster_list(): void
                  ORDER BY $sortSql";
     }
     $stmt = $pdo->prepare($sql);
-    foreach ($params as $key => $value) {
-        $stmt->bindValue(':' . $key, $value);
-    }
+    api_bind_statement($stmt, $params);
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
     $stmt->execute();
@@ -2275,33 +2647,67 @@ function handle_roster_list(): void
     ];
     $includeMeta = !array_key_exists('include_meta', $_GET) || roster_parse_bool_query('include_meta');
     if ($includeMeta) {
-        $response['stats'] = roster_stats($pdo);
-        $response['facets'] = roster_filter_facets($pdo);
+        $response['stats'] = roster_stats($pdo, $scope);
+        $response['facets'] = roster_filter_facets($pdo, $scope);
     }
     respond(['data' => $response]);
 }
 
-function handle_roster_meta(): void
+function handle_roster_meta(?array $scope = null): void
 {
     $pdo = db();
     respond(['data' => [
-        'stats' => roster_stats($pdo),
-        'facets' => roster_filter_facets($pdo),
+        'stats' => roster_stats($pdo, $scope),
+        'facets' => roster_filter_facets($pdo, $scope),
     ]]);
 }
 
-function handle_roster_regions(): void
+function handle_roster_regions(?array $scope = null): void
 {
+    $pdo = db();
+    $flags = rbac_schema_flags($pdo);
+    $hasBusinessDomain = !empty($flags['has_region_business_domain']);
+    $params = [];
+    $orgFilter = ($scope !== null && ($scope['data_scope'] ?? 'ALL') !== 'ALL')
+        ? (' AND (' . rbac_region_org_predicate($scope, $params, 'region', 'unit', 'rst_reg', $hasBusinessDomain) . ')')
+        : '';
+
     $summaryOnly = isset($_GET['summary']) && in_array(strtolower(trim((string)$_GET['summary'])), ['1', 'true', 'yes'], true);
     if ($summaryOnly) {
-        $stmt = db()->query(
-            'SELECT DISTINCT region.region_code, region.region_name, region.dashboard_group
+        if ($scope !== null && ($scope['data_scope'] ?? 'ALL') === 'BRANCH') {
+            $stmt = $pdo->prepare(
+                "SELECT DISTINCT unit.unit_id, unit.unit_code, unit.unit_name
+                   FROM regions region
+                   JOIN org_units unit ON unit.region_id = region.region_id
+                  WHERE unit.is_active = TRUE
+                    AND region.is_active = TRUE{$orgFilter}
+                  ORDER BY unit.unit_name, unit.unit_code"
+            );
+            api_bind_statement($stmt, $params);
+            $stmt->execute();
+            $items = array_map(static fn(array $row): array => [
+                'region_code' => $row['unit_code'],
+                'region_name' => $row['unit_name'],
+                'dashboard_group' => null,
+                'unit_id' => $row['unit_id'],
+                'unit_code' => $row['unit_code'],
+                'unit_name' => $row['unit_name'],
+            ], $stmt->fetchAll());
+            respond_private_cache(
+                ['data' => ['items' => $items, 'summary' => true, 'grouping' => 'branch']],
+                env_int('ROSTER_REGION_CACHE_SECONDS', 3600, 300, 86400)
+            );
+        }
+        $stmt = $pdo->prepare(
+            "SELECT DISTINCT region.region_code, region.region_name, region.dashboard_group
                FROM regions region
                JOIN org_units unit ON unit.region_id = region.region_id
               WHERE unit.is_active = TRUE
-                AND region.is_active = TRUE
-              ORDER BY region.region_name, region.region_code'
+                AND region.is_active = TRUE{$orgFilter}
+              ORDER BY region.region_name, region.region_code"
         );
+        api_bind_statement($stmt, $params);
+        $stmt->execute();
         $items = array_map(static fn(array $row): array => [
             'region_code' => $row['region_code'],
             'region_name' => $row['region_name'],
@@ -2313,16 +2719,18 @@ function handle_roster_regions(): void
         );
     }
 
-    $stmt = db()->query(
-        'SELECT region.region_id, region.region_code, region.region_name,
+    $stmt = $pdo->prepare(
+        "SELECT region.region_id, region.region_code, region.region_name,
                 region.dashboard_group,
                 unit.unit_id, unit.unit_code, unit.unit_name
            FROM org_units unit
            JOIN regions region ON region.region_id = unit.region_id
           WHERE unit.is_active = TRUE
-            AND region.is_active = TRUE
-          ORDER BY region.region_name, unit.unit_name, unit.unit_code'
+            AND region.is_active = TRUE{$orgFilter}
+          ORDER BY region.region_name, unit.unit_name, unit.unit_code"
     );
+    api_bind_statement($stmt, $params);
+    $stmt->execute();
     $items = array_map(static fn(array $row): array => [
         'regionId' => $row['region_id'],
         'region_id' => $row['region_id'],
@@ -2627,7 +3035,65 @@ function handle_roster_update(string $employeeId): void
     }
 }
 
-function build_roster_report_input(array $input = []): array
+function handle_roster_delete(string $employeeId, array $actor): void
+{
+    if (!preg_match('/^\d{8}$/', $employeeId)) {
+        fail(400, 'bad-request', 'Invalid employee id.');
+    }
+    $rawBody = (string)file_get_contents('php://input');
+    $reason = '';
+    if (trim($rawBody) !== '') {
+        try {
+            $decoded = json_decode($rawBody, true, 16, JSON_THROW_ON_ERROR);
+            if (is_array($decoded)) {
+                $reason = trim((string)($decoded['reason'] ?? $decoded['terminationReason'] ?? $decoded['termination_reason'] ?? ''));
+            }
+        } catch (Throwable) {
+            // Ignore empty/non-JSON DELETE bodies gracefully
+        }
+    }
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('SELECT * FROM users WHERE employee_id = :employee_id FOR UPDATE');
+        $stmt->execute(['employee_id' => $employeeId]);
+        $existing = $stmt->fetch();
+        if (!$existing || strtoupper((string)($existing['role'] ?? '')) !== 'KTV') {
+            $pdo->rollBack();
+            fail(404, 'not-found', 'KTV not found.');
+        }
+        $update = $pdo->prepare(
+            "UPDATE users
+                SET is_terminated = TRUE,
+                    termination_date = COALESCE(termination_date, CURRENT_DATE),
+                    termination_reason = COALESCE(NULLIF(BTRIM(:reason), ''), NULLIF(BTRIM(termination_reason), ''), 'Xóa mềm từ cổng quản trị'),
+                    updated_at = NOW()
+              WHERE user_id = :user_id
+              RETURNING *"
+        );
+        $update->execute([
+            'reason' => mb_substr($reason, 0, 500, 'UTF-8'),
+            'user_id' => $existing['user_id'],
+        ]);
+        $updated = $update->fetch() ?: $existing;
+        $directoryStmt = $pdo->prepare('SELECT * FROM v_ktv_directory WHERE user_id = :user_id');
+        $directoryStmt->execute(['user_id' => $updated['user_id']]);
+        $directoryRow = $directoryStmt->fetch() ?: $updated;
+        $pdo->commit();
+        respond([
+            'item' => roster_item_response($directoryRow),
+            'soft_delete' => true,
+            'deleted' => true,
+        ]);
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+}
+
+function build_roster_report_input(array $input = [], ?array $scope = null): array
 {
     $filters = $input['filters'] ?? null;
     if ($filters !== null && !is_array($filters)) {
@@ -2646,7 +3112,7 @@ function build_roster_report_input(array $input = []): array
 
     $pdo = db();
     $params = [];
-    $where = roster_base_where($params, true, $filters);
+    $where = roster_base_where($params, true, $filters, $scope);
     $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
     $classJoinSql = roster_assigned_class_join_sql();
     $stmt = $pdo->prepare(
@@ -2656,7 +3122,8 @@ function build_roster_report_input(array $input = []): array
           $whereSql
           ORDER BY ktv.region_name NULLS LAST, ktv.branch_name NULLS LAST, ktv.display_name NULLS LAST, ktv.email"
     );
-    $stmt->execute($params);
+    api_bind_statement($stmt, $params);
+    $stmt->execute();
     $rows = $stmt->fetchAll();
 
     $rawStatuses = $filters['status'] ?? 'active';
@@ -2741,9 +3208,9 @@ function stream_report_input(array $input, array $actor): void
     }
 }
 
-function handle_roster_export(array $actor): void
+function handle_roster_export(array $actor, ?array $scope = null): void
 {
-    stream_report_input(build_roster_report_input(), $actor);
+    stream_report_input(build_roster_report_input([], $scope), $actor);
 }
 
 function handle_reports(array $segments, string $method): void
@@ -2758,6 +3225,7 @@ function handle_reports(array $segments, string $method): void
 
     // Kiểm tra quyền trước khi đọc body báo cáo có thể lớn.
     $actor = require_report_export();
+    $scope = api_actor_scope($actor);
     $input = report_json_body();
     $typeValue = $input['type'] ?? '';
     if (!is_string($typeValue)) {
@@ -2765,7 +3233,7 @@ function handle_reports(array $segments, string $method): void
     }
     $type = strtolower(trim($typeValue));
     if ($type === 'roster') {
-        $input = build_roster_report_input($input);
+        $input = build_roster_report_input($input, $scope);
     }
     stream_report_input($input, $actor);
 }
@@ -2773,26 +3241,138 @@ function handle_reports(array $segments, string $method): void
 function handle_roster(array $segments, string $method): void
 {
     $actor = require_admin();
+    $scope = api_actor_scope($actor);
     $action = $segments[1] ?? '';
 
     if ($action === 'import' && $method === 'POST') {
+        require_permission('createRoster', $actor);
         handle_roster_import($actor);
     } elseif ($action === 'list' && $method === 'GET') {
-        handle_roster_list();
+        require_permission('viewRoster', $actor);
+        handle_roster_list($scope);
     } elseif ($action === 'meta' && $method === 'GET') {
-        handle_roster_meta();
+        require_permission('viewRoster', $actor);
+        handle_roster_meta($scope);
     } elseif ($action === 'regions' && $method === 'GET') {
-        handle_roster_regions();
+        require_permission('viewRoster', $actor);
+        handle_roster_regions($scope);
     } elseif ($action === 'history' && $method === 'GET') {
+        require_permission('createRoster', $actor);
         handle_roster_history();
     } elseif ($action === 'export' && $method === 'GET') {
         require_report_export($actor);
-        handle_roster_export($actor);
+        handle_roster_export($actor, $scope);
     } elseif ($action !== '' && $method === 'PATCH') {
+        require_permission('editRoster', $actor);
         handle_roster_update(rawurldecode($action));
+    } elseif ($action !== '' && $method === 'DELETE') {
+        require_permission('deleteRoster', $actor);
+        handle_roster_delete(rawurldecode($action), $actor);
     }
 
     fail(404, 'not-found', 'Roster endpoint not found.');
+}
+
+function handle_directory(array $segments, string $method): void
+{
+    $actor = require_admin();
+    $action = $segments[1] ?? '';
+    $pdo = db();
+
+    try {
+        if ($action === 'list' && $method === 'GET') {
+            require_permission('viewDirectory', $actor);
+            $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
+            $pageSize = filter_var($_GET['pageSize'] ?? $_GET['limit'] ?? 50, FILTER_VALIDATE_INT);
+            $result = directory_list($pdo, [
+                'q' => $_GET['q'] ?? $_GET['search'] ?? '',
+                'branch' => $_GET['branch'] ?? '',
+                'status' => $_GET['status'] ?? '',
+                'source' => $_GET['source'] ?? '',
+                'page' => $page === false || $page === null ? 1 : (int)$page,
+                'pageSize' => $pageSize === false || $pageSize === null ? 50 : (int)$pageSize,
+            ]);
+            $result['can_edit'] = rbac_user_can($actor, 'editDirectory');
+            $result['canEdit'] = $result['can_edit'];
+            respond(['data' => $result]);
+        }
+
+        if ($action === 'branches' && $method === 'GET') {
+            require_permission('viewDirectory', $actor);
+            respond([
+                'data' => [
+                    'items' => directory_list_valid_branches($pdo),
+                    'storage_mode' => directory_storage_mode($pdo),
+                ],
+            ]);
+        }
+
+        if ($action === 'import' && $method === 'POST') {
+            require_permission('editDirectory', $actor);
+            $dryRun = roster_parse_bool_query('dry_run') || roster_parse_bool_query('dryRun');
+            try {
+                $file = roster_uploaded_file();
+            } catch (RosterUploadException $exception) {
+                fail($exception->httpStatus, $exception->failureCode, $exception->getMessage());
+            }
+            try {
+                $parsed = parse_branch_admin_directory_xlsx($file['path'], $pdo);
+            } catch (Throwable $exception) {
+                fail(400, 'bad-workbook', $exception->getMessage());
+            }
+            $result = directory_import($pdo, $parsed, $actor, $dryRun);
+            $result['file_name'] = $file['name'];
+            $result['fileName'] = $file['name'];
+            if (!$dryRun && (($result['error_count'] ?? 0) > 0 || ($result['valid_rows'] ?? 0) === 0)) {
+                respond([
+                    'error' => [
+                        'code' => 'directory-import-conflict',
+                        'message' => 'File danh bạ có lỗi dữ liệu hoặc không có dòng hợp lệ.',
+                        'requestId' => $GLOBALS['request_id'] ?? null,
+                        'details' => $result['errors'] ?? [],
+                    ],
+                ], ($result['error_count'] ?? 0) > 0 ? 409 : 400);
+            }
+            respond(['data' => $result]);
+        }
+
+        if (($action === '' || $action === 'create') && $method === 'POST') {
+            require_permission('editDirectory', $actor);
+            $input = json_body();
+            $item = directory_create($pdo, $input, $actor);
+            respond(['data' => ['item' => $item], 'item' => $item], 201);
+        }
+
+        if ($action !== '' && $method === 'PATCH') {
+            require_permission('editDirectory', $actor);
+            $input = json_body();
+            $item = directory_update($pdo, rawurldecode($action), $input, $actor);
+            respond(['data' => ['item' => $item], 'item' => $item]);
+        }
+
+        if ($action !== '' && $method === 'DELETE') {
+            require_permission('editDirectory', $actor);
+            $res = directory_delete($pdo, rawurldecode($action), $actor);
+            respond(['data' => $res]);
+        }
+    } catch (InvalidArgumentException $exception) {
+        fail(400, 'bad-request', $exception->getMessage());
+    } catch (RuntimeException $exception) {
+        $code = (int)$exception->getCode();
+        if ($code === 404) {
+            fail(404, 'not-found', $exception->getMessage());
+        }
+        if ($code === 409) {
+            fail(409, 'conflict', $exception->getMessage());
+        }
+        if ($code === 503) {
+            fail(503, 'schema-not-ready', $exception->getMessage());
+        }
+        report_exception($exception, 'directory-api');
+        fail(500, 'directory-error', $exception->getMessage());
+    }
+
+    fail(404, 'not-found', 'Directory endpoint not found.');
 }
 
 function training_class_uploaded_file(): array
@@ -2847,7 +3427,7 @@ function training_class_uploaded_file(): array
     return ['path'=>$path, 'name'=>$name, 'size'=>(int)($file['size'] ?? 0)];
 }
 
-function handle_training_class_member_preview(): void
+function handle_training_class_member_preview(?array $actor = null, ?array $scope = null): void
 {
     $className = trim((string)($_POST['class_name'] ?? $_POST['className'] ?? ''));
     if ($className === '' || mb_strlen($className, 'UTF-8') > 200) {
@@ -2862,7 +3442,7 @@ function handle_training_class_member_preview(): void
         report_exception($exception, 'class-member-preview');
         fail(400, 'bad-workbook', 'Không thể đọc file danh sách KTV.');
     }
-    $validated = validate_training_class_member_preview(db(), $parsed);
+    $validated = validate_training_class_member_preview(db(), $parsed, $actor, $scope);
     $existingCount = count(array_filter($validated['members'], static fn(array $member): bool => ($member['action'] ?? '') === 'existing'));
     $newCount = count(array_filter($validated['members'], static fn(array $member): bool => ($member['action'] ?? '') === 'create'));
     respond(['data'=>[
@@ -2879,7 +3459,7 @@ function handle_training_class_member_preview(): void
     ]]);
 }
 
-function handle_training_class_import(array $actor): void
+function handle_training_class_import(array $actor, ?array $scope = null): void
 {
     $file = training_class_uploaded_file();
     try {
@@ -2888,7 +3468,7 @@ function handle_training_class_import(array $actor): void
         report_exception($exception, 'class-import-parse');
         fail(400, 'bad-workbook', 'Unable to read the class assignment workbook.');
     }
-    $validated = validate_training_class_import(db(), $parsed);
+    $validated = validate_training_class_import(db(), $parsed, $actor, $scope);
     $batchId = trim((string)($_POST['batch_id'] ?? ''));
     if ($batchId === '') {
         $batchId = 'class-assignment-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
@@ -2935,18 +3515,22 @@ function handle_training_class_import(array $actor): void
 function handle_training_classes(array $segments, string $method): void
 {
     $actor = require_admin();
+    $scope = api_actor_scope($actor);
     $action = $segments[1] ?? '';
     if ($action === '' && $method === 'GET') {
-        respond(['items'=>training_class_list(db())]);
+        require_permission('viewClasses', $actor);
+        respond(['items'=>training_class_list(db(), $actor, $scope)]);
     }
     if ($action === '' && $method === 'POST') {
+        require_permission('createClasses', $actor);
         $pdo = db();
         $pdo->beginTransaction();
         try {
             $class = training_class_create(
                 $pdo,
                 json_body_with_limit(env_int('CLASS_API_MAX_BODY_BYTES', 1048576, 65536, 4194304)),
-                $actor
+                $actor,
+                $scope
             );
             $pdo->commit();
             respond(['item'=>$class], 201);
@@ -2958,34 +3542,60 @@ function handle_training_classes(array $segments, string $method): void
         }
     }
     if ($action === 'catalog' && $method === 'GET') {
-        respond(['data'=>training_class_catalog(db())]);
+        require_permission('viewClasses', $actor);
+        respond(['data'=>training_class_catalog(db(), $scope)]);
     }
     if ($action === 'members' && ($segments[2] ?? '') === 'template' && $method === 'GET') {
+        require_permission('createClasses', $actor);
         stream_training_class_member_template();
     }
     if ($action === 'members' && ($segments[2] ?? '') === 'preview' && $method === 'POST') {
-        handle_training_class_member_preview();
+        if (!rbac_user_can($actor, 'createClasses') && !rbac_user_can($actor, 'editClasses')) {
+            fail(403, 'permission-denied', 'Bạn không có quyền thêm thành viên lớp học.');
+        }
+        handle_training_class_member_preview($actor, $scope);
     }
     if ($action === 'template' && $method === 'GET') {
+        require_permission('createClasses', $actor);
         stream_training_class_import_template();
     }
     if ($action === 'import' && $method === 'POST') {
-        handle_training_class_import($actor);
+        require_permission('editClasses', $actor);
+        handle_training_class_import($actor, $scope);
     }
     if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $action) && $method === 'GET') {
-        respond(['item'=>training_class_detail(db(), $action)]);
+        require_permission('viewClasses', $actor);
+        respond(['item'=>training_class_detail(db(), $action, $actor, $scope)]);
     }
     if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $action) && $method === 'PATCH') {
+        require_permission('editClasses', $actor);
         $pdo = db();
         $pdo->beginTransaction();
         try {
             $class = training_class_update(
                 $pdo,
                 $action,
-                json_body_with_limit(env_int('CLASS_API_MAX_BODY_BYTES', 1048576, 65536, 4194304))
+                json_body_with_limit(env_int('CLASS_API_MAX_BODY_BYTES', 1048576, 65536, 4194304)),
+                $actor,
+                $scope
             );
             $pdo->commit();
             respond(['item' => $class]);
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+    if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $action) && $method === 'DELETE') {
+        require_permission('deleteClasses', $actor);
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $deleted = training_class_soft_delete($pdo, $action, $actor, $scope);
+            $pdo->commit();
+            respond(['item' => $deleted]);
         } catch (Throwable $exception) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -3012,26 +3622,108 @@ function handle_learning(array $segments, string $method): void
     fail(404, 'not-found', 'Learning endpoint not found.');
 }
 
+/**
+ * Thrown by respond() while a batch is running so a sub-request's payload can
+ * be collected instead of being echoed. Handlers that wrap respond() in a
+ * generic catch must rethrow it.
+ */
+final class DashboardCapturedResponse extends RuntimeException
+{
+    public function __construct(public readonly int $statusCode, public readonly array $payload)
+    {
+        parent::__construct('captured dashboard response');
+    }
+}
+
+/**
+ * GET /dashboard/refresh?requests=[{"key","action","query"}...]
+ * Runs several read-only dashboard actions in one HTTP request so a refresh
+ * pays authentication and the database connection once. Each sub-request goes
+ * through the normal handler, so scope and permission checks are unchanged.
+ */
+function dashboard_batch_refresh(): void
+{
+    $requests = json_decode((string)($_GET['requests'] ?? ''), true);
+    if (!is_array($requests) || $requests === [] || count($requests) > 8) {
+        $GLOBALS['dashboard_skip_etag'] = true;
+        fail(400, 'invalid-batch', 'Batch requires between 1 and 8 requests.');
+    }
+    $allowedActions = ['version', 'report', 'all', 'technicians', 'technician-sessions'];
+    $GLOBALS['dashboard_batch_size'] = count($requests);
+    $originalGet = $_GET;
+    $results = [];
+    foreach ($requests as $item) {
+        $key = is_array($item) ? (string)($item['key'] ?? '') : '';
+        $action = is_array($item) ? (string)($item['action'] ?? '') : '';
+        if ($key === '' || isset($results[$key]) || !in_array($action, $allowedActions, true)) {
+            $_GET = $originalGet;
+            $GLOBALS['dashboard_skip_etag'] = true;
+            fail(400, 'invalid-batch-item', 'Batch item is invalid.');
+        }
+        $query = is_array($item['query'] ?? null) ? $item['query'] : [];
+        $_GET = array_map(
+            static fn ($value): string => is_scalar($value) ? (string)$value : '',
+            $query
+        );
+        $GLOBALS['respond_capture'] = true;
+        try {
+            handle_dashboard(['dashboard', $action], 'GET');
+            $results[$key] = ['status' => 500, 'body' => null];
+        } catch (DashboardCapturedResponse $captured) {
+            $results[$key] = ['status' => $captured->statusCode, 'body' => $captured->payload];
+        } catch (Throwable $exception) {
+            report_exception($exception, 'dashboard-batch');
+            $results[$key] = ['status' => 500, 'body' => null];
+        } finally {
+            $GLOBALS['respond_capture'] = false;
+        }
+        $subStatus = $results[$key]['status'];
+        $subBody = $results[$key]['body'];
+        if ($subStatus !== 200 || ($subBody['data']['assignments_available'] ?? true) === false) {
+            $GLOBALS['dashboard_skip_etag'] = true;
+        }
+    }
+    $_GET = $originalGet;
+    respond(['data' => ['results' => $results]]);
+}
+
 function handle_dashboard(array $segments, string $method): void
 {
     if ($method !== 'GET') {
         fail(405, 'method-not-allowed', 'Dashboard endpoint only supports GET.');
     }
 
-    require_admin();
+    if (!empty($GLOBALS['dashboard_batch_ctx'])) {
+        [$actor, $scope, $pdo, $flags] = $GLOBALS['dashboard_batch_ctx'];
+    } else {
+        $actor = require_admin();
+        require_permission('viewDashboard', $actor);
+        $scope = api_actor_scope($actor);
+        $pdo = db();
+        $flags = rbac_schema_flags($pdo);
+    }
+    $hasVktvDomain = !empty($flags['has_v_ktv_business_domain']);
+    $hasBusinessDomain = !empty($flags['has_region_business_domain']);
+    $hasClassScope = !empty($flags['has_class_scope_columns']);
+    $isScoped = ($scope['data_scope'] ?? 'ALL') !== 'ALL';
+    $includeFirebase = !empty($scope['include_unassigned_ftc']);
 
     $action = $segments[1] ?? '';
+    if (in_array($action, ['report', 'version', 'all', 'technicians', 'technician-sessions', 'refresh'], true)) {
+        dashboard_prepare_revision_etag($pdo, $actor, $scope);
+    }
 
     if ($action === 'report') {
         try {
             $reportStartedAt = microtime(true);
-            $pdo = db();
             $statementTimeoutMs = env_int('DASHBOARD_REPORT_STATEMENT_TIMEOUT_MS', 20000, 1000, 120000);
-            $report = dashboard_report_cached_payload($pdo, $_GET, $statementTimeoutMs);
+            $report = dashboard_report_cached_payload($pdo, $_GET, $statementTimeoutMs, $scope);
             $reportDurationMs = (int)round((microtime(true) - $reportStartedAt) * 1000);
             header('X-Dashboard-Cache: ' . ($GLOBALS['dashboard_report_cache_status'] ?? 'unknown'));
             header('Server-Timing: dashboard;dur=' . $reportDurationMs);
             respond(['data' => $report]);
+        } catch (DashboardCapturedResponse $captured) {
+            throw $captured;
         } catch (InvalidArgumentException $exception) {
             fail(400, 'invalid-report-period', $exception->getMessage());
         } catch (Throwable $exception) {
@@ -3040,10 +3732,20 @@ function handle_dashboard(array $segments, string $method): void
         }
     }
 
+    if ($action === 'refresh') {
+        $GLOBALS['dashboard_batch_ctx'] = [$actor, $scope, $pdo, $flags];
+        try {
+            dashboard_batch_refresh();
+        } finally {
+            unset($GLOBALS['dashboard_batch_ctx'], $GLOBALS['dashboard_batch_size']);
+        }
+    }
+
     if ($action === 'version') {
-        $pdo = db();
         try {
             respond(['data' => ['data_version' => dashboard_report_data_version($pdo)]]);
+        } catch (DashboardCapturedResponse $captured) {
+            throw $captured;
         } catch (Throwable $exception) {
             report_exception($exception, 'dashboard-version');
             fail(500, 'dashboard-version-failed', 'Unable to load dashboard version.');
@@ -3051,20 +3753,29 @@ function handle_dashboard(array $segments, string $method): void
     }
 
     if ($action === 'catalog') {
-        $pdo = db();
         $includeTechnicians = !array_key_exists('include_technicians', $_GET)
             || filter_var($_GET['include_technicians'], FILTER_VALIDATE_BOOLEAN);
-        $technicians = $includeTechnicians ? $pdo->query(
-            <<<'SQL'
-            SELECT user_id, employee_id, email, display_name, class_code, job_title,
-                   unit_id, unit_code, unit_name, region_id, region_code, region_name,
-                   dashboard_region, dashboard_group, branch_name, location_assigned,
-                   is_terminated, last_login_at, updated_at
-              FROM v_ktv_directory
-             WHERE is_terminated = FALSE
-             ORDER BY display_name NULLS LAST, email
-            SQL
-        )->fetchAll() : [];
+        $technicians = [];
+        if ($includeTechnicians) {
+            $techParams = [];
+            $techScopeClause = $isScoped
+                ? (' AND (' . rbac_ktv_directory_predicate($scope, $techParams, 'ktv_dir', 'dash_cat', $hasVktvDomain) . ')')
+                : '';
+            $techStmt = $pdo->prepare(
+                <<<SQL
+                SELECT ktv_dir.user_id, ktv_dir.employee_id, ktv_dir.email, ktv_dir.display_name, ktv_dir.class_code, ktv_dir.job_title,
+                       ktv_dir.unit_id, ktv_dir.unit_code, ktv_dir.unit_name, ktv_dir.region_id, ktv_dir.region_code, ktv_dir.region_name,
+                       ktv_dir.dashboard_region, ktv_dir.dashboard_group, ktv_dir.branch_name, ktv_dir.location_assigned,
+                       ktv_dir.is_terminated, ktv_dir.last_login_at, ktv_dir.updated_at
+                  FROM v_ktv_directory ktv_dir
+                 WHERE ktv_dir.is_terminated = FALSE{$techScopeClause}
+                 ORDER BY ktv_dir.display_name NULLS LAST, ktv_dir.email
+                SQL
+            );
+            api_bind_statement($techStmt, $techParams);
+            $techStmt->execute();
+            $technicians = $techStmt->fetchAll();
+        }
         $catalogRows = $pdo->query(
             <<<'SQL'
             SELECT device.device_id, device.model, device.device_name,
@@ -3098,20 +3809,28 @@ function handle_dashboard(array $segments, string $method): void
             'technicians_included' => $includeTechnicians,
             'devices' => array_values($devices),
             'labs' => array_values($labs),
+            'data_version' => dashboard_report_data_version($pdo),
         ]], env_int('DASHBOARD_CATALOG_CACHE_SECONDS', 21600, 300, 86400));
     }
 
     if ($action === 'technician-filter-options') {
-        $items = db()->query(
-            <<<'SQL'
+        $optParams = [];
+        $optScopeClause = $isScoped
+            ? (' AND (' . rbac_ktv_directory_predicate($scope, $optParams, 'ktv_opt', 'dash_opt', $hasVktvDomain) . ')')
+            : '';
+        $optStmt = $pdo->prepare(
+            <<<SQL
             SELECT LOWER(email) AS email,
                    COALESCE(NULLIF(display_name, ''), LOWER(email)) AS display_name
-              FROM v_ktv_directory
-             WHERE is_terminated = FALSE
-               AND NULLIF(email, '') IS NOT NULL
-             ORDER BY display_name NULLS LAST, email
+              FROM v_ktv_directory ktv_opt
+             WHERE ktv_opt.is_terminated = FALSE
+               AND NULLIF(ktv_opt.email, '') IS NOT NULL{$optScopeClause}
+             ORDER BY ktv_opt.display_name NULLS LAST, ktv_opt.email
             SQL
-        )->fetchAll();
+        );
+        api_bind_statement($optStmt, $optParams);
+        $optStmt->execute();
+        $items = $optStmt->fetchAll();
         respond_private_cache(['data' => ['items' => array_values($items)]],
             env_int('DASHBOARD_CATALOG_CACHE_SECONDS', 21600, 300, 86400));
     }
@@ -3172,7 +3891,7 @@ function handle_dashboard(array $segments, string $method): void
             100
         );
         $payload = dashboard_technician_summary_page(
-            db(),
+            $pdo,
             $dateFrom,
             $dateTo,
             [
@@ -3185,7 +3904,8 @@ function handle_dashboard(array $segments, string $method): void
             $limit,
             ($page - 1) * $limit,
             trim((string)($_GET['sort'] ?? 'lastDateTimeMs')),
-            trim((string)($_GET['direction'] ?? 'desc'))
+            trim((string)($_GET['direction'] ?? 'desc')),
+            $scope
         );
         $payload['page']['number'] = (int)$page;
         respond(['data' => $payload]);
@@ -3196,18 +3916,24 @@ function handle_dashboard(array $segments, string $method): void
         if ($personId === '' || strlen($personId) > 400) {
             fail(400, 'invalid-technician-identity', 'Technician identity is invalid.');
         }
+        if ($isScoped && dashboard_technician_resolve_person($pdo, $personId, $scope) === null) {
+            if (dashboard_technician_resolve_person($pdo, $personId, null) !== null) {
+                fail(403, 'permission-denied', 'KTV này nằm ngoài phạm vi đơn vị bạn được phân quyền.');
+            }
+        }
         $limit = query_limit(
             env_int('DASHBOARD_TECHNICIAN_HISTORY_PAGE_SIZE', 50, 12, 200),
             200
         );
         $cursor = decode_cursor(isset($_GET['cursor']) ? (string)$_GET['cursor'] : null);
         $result = dashboard_technician_session_page(
-            db(),
+            $pdo,
             $personId,
             $dateFrom,
             $dateTo,
             $limit,
-            $cursor
+            $cursor,
+            $scope
         );
         $rows = $result['rows'];
         $sessions = array_map(static fn(array $row): array => [
@@ -3263,10 +3989,13 @@ function handle_dashboard(array $segments, string $method): void
     $includeSessions = !array_key_exists('include_sessions', $_GET)
         || filter_var($_GET['include_sessions'], FILTER_VALIDATE_BOOLEAN);
 
-    $pdo = db();
     try {
         $userLookupRows = [];
         if ($includeSessions) {
+            $lookupParams = ['lookup_from' => $dateFrom, 'lookup_to' => $dateTo];
+            $lookupScopeSql = $isScoped
+                ? (' AND (' . rbac_ktv_directory_predicate($scope, $lookupParams, 'directory', 'dash_lkp', $hasVktvDomain) . ')')
+                : '';
             $userLookupStatement = $pdo->prepare(
             'SELECT directory.user_id, directory.employee_id, directory.email, directory.display_name,
                     directory.class_code, directory.job_title, directory.unit_code, directory.unit_name,
@@ -3274,7 +4003,8 @@ function handle_dashboard(array $segments, string $method): void
                     directory.dashboard_region, directory.dashboard_group, directory.branch_name,
                     directory.is_terminated
                FROM v_ktv_directory directory
-              WHERE EXISTS (
+              WHERE directory.is_terminated = FALSE' . $lookupScopeSql . '
+                AND EXISTS (
                     SELECT 1
                       FROM timer_sessions timer
                      WHERE COALESCE(timer.started_at, timer.finished_at, timer.created_at) >= :lookup_from
@@ -3286,7 +4016,8 @@ function handle_dashboard(array $segments, string $method): void
                        )
               )'
         );
-            $userLookupStatement->execute(['lookup_from' => $dateFrom, 'lookup_to' => $dateTo]);
+            api_bind_statement($userLookupStatement, $lookupParams);
+            $userLookupStatement->execute();
             $userLookupRows = $userLookupStatement->fetchAll();
         }
 
@@ -3307,6 +4038,27 @@ function handle_dashboard(array $segments, string $method): void
         $hasMoreSessions = false;
         $nextSessionCursor = null;
         if ($includeSessions) {
+            $timerParams = [
+                'bypass_anon'        => 'ANONYMOUS',
+                'bypass_uuid'        => '00000000-0000-0000-0000-000000000001',
+                'bypass_empty'       => '',
+                'bypass_email_empty' => '',
+                'bypass_email_dev'   => 'dev-bypass@ftc.local',
+            ];
+            $timerDirScopeSql = $isScoped
+                ? ("\n                              AND (" . rbac_ktv_directory_predicate($scope, $timerParams, 'directory', 'dash_tdir', $hasVktvDomain) . ')')
+                : '';
+            $timerLegacyClause = $includeFirebase ? <<<'SQL'
+
+                       OR EXISTS (
+                           SELECT 1
+                             FROM firebase_legacy_import_events legacy
+                            WHERE legacy.timer_session_id = timer.id
+                              AND legacy.account_group = 'KTV'
+                              AND legacy.resolution_status = 'imported'
+                       )
+SQL : '';
+            $classDeletedAttrFilter = $hasClassScope ? "\n                         AND training.deleted_at IS NULL" : '';
             $timerSql = 'SELECT
                     timer.id AS session_id,
                     timer.user_id,
@@ -3329,14 +4081,14 @@ function handle_dashboard(array $segments, string $method): void
                     timer.seed_batch,
                     COALESCE(attribution.class_codes, \'[]\'::jsonb) AS assignment_class_codes
                  FROM timer_sessions timer
-                 JOIN lab_catalog active_lab ON active_lab.lab_id = timer.lab_id
-                 JOIN device_catalog active_device ON active_device.device_id = active_lab.device_id
+                 JOIN lab_catalog active_lab ON active_lab.lab_id = timer.lab_id AND active_lab.is_active = TRUE
+                 JOIN device_catalog active_device ON active_device.device_id = active_lab.device_id AND active_device.is_active = TRUE
                   LEFT JOIN LATERAL (
                       SELECT TO_JSONB(ARRAY_AGG(DISTINCT training.class_code ORDER BY training.class_code)) AS class_codes
                         FROM timer_session_assignment_links link
                         JOIN lab_assignments assignment ON assignment.assignment_id = link.assignment_id
                         JOIN training_classes training ON training.class_id = assignment.class_id_snapshot
-                       WHERE link.timer_session_id = timer.id
+                       WHERE link.timer_session_id = timer.id' . $classDeletedAttrFilter . '
                   ) attribution ON TRUE
                  WHERE (
                      timer.user_id IS NOT NULL
@@ -3349,20 +4101,13 @@ function handle_dashboard(array $segments, string $method): void
                        EXISTS (
                            SELECT 1
                              FROM v_ktv_directory directory
-                            WHERE directory.is_terminated = FALSE
+                            WHERE directory.is_terminated = FALSE' . $timerDirScopeSql . '
                               AND (
                                   (timer.user_id IS NOT NULL AND directory.user_id = timer.user_id)
                                   OR (NULLIF(timer.email, \'\') IS NOT NULL AND LOWER(directory.email) = LOWER(timer.email))
                                   OR (NULLIF(timer.technician_id, \'\') IS NOT NULL AND directory.employee_id = timer.technician_id)
                               )
-                       )
-                       OR EXISTS (
-                           SELECT 1
-                             FROM firebase_legacy_import_events legacy
-                            WHERE legacy.timer_session_id = timer.id
-                              AND legacy.account_group = \'KTV\'
-                              AND legacy.resolution_status = \'imported\'
-                       )
+                       )' . $timerLegacyClause . '
                    )
                    AND NOT (
                      timer.user_id IS NULL
@@ -3374,13 +4119,6 @@ function handle_dashboard(array $segments, string $method): void
                          OR timer.email = :bypass_email_dev
                      )
                  )';
-        $timerParams = [
-            'bypass_anon'        => 'ANONYMOUS',
-            'bypass_uuid'        => '00000000-0000-0000-0000-000000000001',
-            'bypass_empty'       => '',
-            'bypass_email_empty' => '',
-            'bypass_email_dev'   => 'dev-bypass@ftc.local',
-        ];
 
         $timerSql .= ' AND COALESCE(timer.started_at, timer.finished_at, timer.created_at) >= :date_from';
         $timerSql .= ' AND COALESCE(timer.started_at, timer.finished_at, timer.created_at) < (:date_to::date + INTERVAL \'1 day\')';
@@ -3394,9 +4132,7 @@ function handle_dashboard(array $segments, string $method): void
         $timerSql .= ' ORDER BY COALESCE(timer.started_at, timer.finished_at, timer.created_at) DESC, timer.id DESC LIMIT ' . ($sessionLimit + 1);
 
         $timerStmt = $pdo->prepare($timerSql);
-        foreach ($timerParams as $k => $v) {
-            $timerStmt->bindValue(':' . $k, $v);
-        }
+        api_bind_statement($timerStmt, $timerParams);
         $timerStmt->execute();
         $rows = $timerStmt->fetchAll();
         $hasMoreSessions = count($rows) > $sessionLimit;
@@ -3425,8 +4161,14 @@ function handle_dashboard(array $segments, string $method): void
         $includeCatalog = array_key_exists('include_catalog', $_GET)
             && filter_var($_GET['include_catalog'], FILTER_VALIDATE_BOOLEAN);
         $directoryColumns = prefixed_column_list(KTV_DIRECTORY_COLUMNS, 'directory');
-        $technicianRows = $includeCatalog ? $pdo
-            ->query(
+        $technicianRows = [];
+        if ($includeCatalog) {
+            $techRowsParams = [];
+            $techRowsScope = $isScoped
+                ? (' AND (' . rbac_ktv_directory_predicate($scope, $techRowsParams, 'directory', 'dash_cat_all', $hasVktvDomain) . ')')
+                : '';
+            $classDeletedSubFilter = $hasClassScope ? "\n                          AND training.deleted_at IS NULL" : '';
+            $techRowsStmt = $pdo->prepare(
                 <<<SQL
                 SELECT $directoryColumns,
                         assigned_class.class_code AS active_class_code,
@@ -3442,17 +4184,20 @@ function handle_dashboard(array $segments, string $method): void
                           AND enrollment.is_mock = FALSE
                           AND (enrollment.valid_to IS NULL OR enrollment.valid_to >= CURRENT_DATE)
                           AND training.status IN ('planned', 'active')
-                          AND training.is_mock = FALSE
+                          AND training.is_mock = FALSE{$classDeletedSubFilter}
                    ) assigned_class ON TRUE
-                  WHERE directory.is_terminated = FALSE
+                  WHERE directory.is_terminated = FALSE{$techRowsScope}
                   ORDER BY assigned_class.class_code NULLS LAST,
                            directory.class_code NULLS LAST,
                            directory.display_name NULLS LAST, directory.email
                 SQL
-            )
-            ->fetchAll() : [];
+            );
+            api_bind_statement($techRowsStmt, $techRowsParams);
+            $techRowsStmt->execute();
+            $technicianRows = $techRowsStmt->fetchAll();
+        }
 
-        $firebaseFtcRows = $includeCatalog ? $pdo->query(
+        $firebaseFtcRows = ($includeCatalog && $includeFirebase) ? $pdo->query(
             <<<'SQL'
             SELECT LOWER(event.normalized_email) AS email,
                    MAX(NULLIF(timer.name, '')) AS display_name
@@ -3594,18 +4339,32 @@ function handle_dashboard(array $segments, string $method): void
         && filter_var($_GET['include_assignments'], FILTER_VALIDATE_BOOLEAN);
     if ($includeAssignments) {
         try {
-            $membershipRows = $pdo->query(
-                <<<'SQL'
+            $classDeletedFilterA = $hasClassScope ? "\n                   AND training.deleted_at IS NULL" : '';
+            $memParams = [];
+            $memScopeJoin = $isScoped
+                ? "\n                  LEFT JOIN org_units rbac_ou_m ON rbac_ou_m.unit_id = roster.unit_id AND rbac_ou_m.is_active = TRUE\n                  LEFT JOIN regions rbac_r_m ON rbac_r_m.region_id = rbac_ou_m.region_id AND rbac_r_m.is_active = TRUE"
+                : '';
+            $memScopeWhere = $isScoped
+                ? ("\n                   AND (" . rbac_users_predicate($scope, $memParams, 'roster', 'rbac_r_m', 'dash_mem', $hasBusinessDomain) . ')')
+                : '';
+            $memClassVisWhere = $isScoped && function_exists('rbac_training_class_visibility_sql')
+                ? ("\n                   AND (" . rbac_training_class_visibility_sql($scope, $memParams, 'training', 'dash_mem_cls', $flags) . ')')
+                : '';
+            $membershipStmt = $pdo->prepare(
+                <<<SQL
                 SELECT training.class_code, training.class_name, roster.email
                   FROM class_enrollments enrollment
                   JOIN training_classes training ON training.class_id = enrollment.class_id
-                  JOIN users roster ON roster.user_id = enrollment.user_id
+                  JOIN users roster ON roster.user_id = enrollment.user_id{$memScopeJoin}
                  WHERE enrollment.status = 'active'
-                   AND training.is_mock = FALSE
+                   AND training.is_mock = FALSE{$classDeletedFilterA}{$memScopeWhere}{$memClassVisWhere}
                    AND roster.is_terminated = FALSE
                  ORDER BY training.class_code, roster.email
                 SQL
-            )->fetchAll();
+            );
+            api_bind_statement($membershipStmt, $memParams);
+            $membershipStmt->execute();
+            $membershipRows = $membershipStmt->fetchAll();
             foreach ($membershipRows as $row) {
                 $classMemberships[] = [
                     'class_code' => (string)$row['class_code'],
@@ -3613,8 +4372,18 @@ function handle_dashboard(array $segments, string $method): void
                     'email' => strtolower(trim((string)($row['email'] ?? ''))),
                 ];
             }
+            $assignParams = [];
+            $assignScopeJoin = $isScoped
+                ? "\n                      LEFT JOIN org_units rbac_ou_as ON rbac_ou_as.unit_id = roster.unit_id AND rbac_ou_as.is_active = TRUE\n                      LEFT JOIN regions rbac_r_as ON rbac_r_as.region_id = rbac_ou_as.region_id AND rbac_r_as.is_active = TRUE"
+                : '';
+            $assignScopeWhere = $isScoped
+                ? ("\n                       AND (" . rbac_users_predicate($scope, $assignParams, 'roster', 'rbac_r_as', 'dash_asgn', $hasBusinessDomain) . ')')
+                : '';
+            $assignClassVisWhere = $isScoped && function_exists('rbac_training_class_visibility_sql')
+                ? ("\n                       AND (" . rbac_training_class_visibility_sql($scope, $assignParams, 'training', 'dash_asgn_cls', $flags) . ')')
+                : '';
             $assignmentStatement = $pdo->prepare(
-                <<<'SQL'
+                <<<SQL
                 WITH progress AS (
                     SELECT assignment.assignment_id,
                            roster.user_id,
@@ -3630,7 +4399,7 @@ function handle_dashboard(array $segments, string $method): void
                            assignment.completed_at
                       FROM lab_assignments assignment
                       JOIN class_enrollments enrollment ON enrollment.enrollment_id = assignment.enrollment_id
-                      JOIN users roster ON roster.user_id = enrollment.user_id
+                      JOIN users roster ON roster.user_id = enrollment.user_id{$assignScopeJoin}
                       JOIN training_classes training ON training.class_id = assignment.class_id_snapshot
                       JOIN curriculum_labs curriculum_lab ON curriculum_lab.curriculum_lab_id = assignment.curriculum_lab_id
                       JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
@@ -3639,8 +4408,10 @@ function handle_dashboard(array $segments, string $method): void
                         ON class_assignment.class_lab_assignment_id = assignment.class_lab_assignment_id
                      WHERE roster.is_terminated = FALSE
                        AND enrollment.status = 'active'
-                       AND training.is_mock = FALSE
+                       AND training.is_mock = FALSE{$classDeletedFilterA}{$assignScopeWhere}{$assignClassVisWhere}
                        AND assignment.status <> 'waived'
+                       AND lab.is_active = TRUE
+                       AND device.is_active = TRUE
                        AND (
                            class_assignment.class_lab_assignment_id IS NULL
                            OR class_assignment.status IN ('assigned', 'active')
@@ -3794,6 +4565,7 @@ function handle_dashboard(array $segments, string $method): void
                           progress.device_name, progress.lab_name
                 SQL
             );
+            api_bind_statement($assignmentStatement, $assignParams);
             $assignmentStatement->execute();
             $assignmentRows = $assignmentStatement->fetchAll();
             foreach ($assignmentRows as $row) {
@@ -3820,6 +4592,7 @@ function handle_dashboard(array $segments, string $method): void
             }
         } catch (Throwable $e) {
             $assignmentsAvailable = false;
+            $GLOBALS['dashboard_skip_etag'] = true;
             report_exception($e, 'dashboard-assignments');
         }
     }
@@ -3866,7 +4639,8 @@ function handle_dashboard(array $segments, string $method): void
 
 function handle_system(array $segments, string $method): void
 {
-    require_admin();
+    $actor = require_admin();
+    require_database_admin($actor);
     $action = $segments[1] ?? '';
 
     if ($action === 'usage') {
@@ -4079,10 +4853,101 @@ function handle_system(array $segments, string $method): void
     fail(404, 'not-found', 'System endpoint not found.');
 }
 
+/**
+ * Check whether an ETag matches any candidate in an If-None-Match header.
+ */
+function etag_matches_if_none_match(string $etag, string $ifNoneMatchHeader): bool
+{
+    if (trim($ifNoneMatchHeader) === '') {
+        return false;
+    }
+    $normalize = static fn (string $value): string => preg_replace(
+        '/^W\//',
+        '',
+        preg_replace('/-gzip"$/', '"', trim($value))
+    );
+    $target = $normalize($etag);
+    foreach (explode(',', $ifNoneMatchHeader) as $candidate) {
+        $normalized = $normalize($candidate);
+        if ($normalized === '*' || ($normalized !== '' && $normalized === $target)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Let the browser keep a private copy of a dashboard GET response but force it
+ * to revalidate every time. respond() then answers 304 when the ETag matches.
+ */
+function enable_response_etag(?string $preparedEtag = null): void
+{
+    if (!empty($GLOBALS['respond_capture'])) {
+        return;
+    }
+    header_remove('Cache-Control');
+    header('Cache-Control: private, no-cache');
+    header('Vary: Cookie', false);
+    $GLOBALS['response_etag_enabled'] = true;
+    $GLOBALS['dashboard_skip_etag'] = false;
+    $GLOBALS['dashboard_prepared_etag'] = $preparedEtag;
+}
+
+/**
+ * Compute a deterministic ETag from dashboard_revision_seq + actor/scope + URI
+ * before executing heavy queries so unchanged refreshes return 304 immediately.
+ */
+function dashboard_prepare_revision_etag(PDO $pdo, ?array $actor = null, ?array $scope = null): void
+{
+    if (!empty($GLOBALS['respond_capture'])) {
+        return;
+    }
+    $version = '';
+    try {
+        $version = dashboard_report_data_version($pdo);
+    } catch (Throwable) {
+        $version = '';
+    }
+    if ($version === '') {
+        enable_response_etag(null);
+        return;
+    }
+    $tzName = function_exists('normalize_app_timezone') && function_exists('env_value')
+        ? normalize_app_timezone(env_value('APP_TIMEZONE'))
+        : 'Asia/Ho_Chi_Minh';
+    $today = (new DateTimeImmutable('today', new DateTimeZone($tzName)))->format('Y-m-d');
+    $seed = [
+        'v' => 1,
+        'dv' => $version,
+        'uid' => (string)($actor['user_id'] ?? ''),
+        'role' => (string)($actor['role'] ?? ''),
+        'scope' => $scope,
+        'day' => $today,
+        'uri' => (string)($_SERVER['REQUEST_URI'] ?? ''),
+        'code' => [
+            @filemtime(__FILE__) ?: 0,
+            @filemtime(__DIR__ . '/lib/dashboard_report.php') ?: 0,
+            @filemtime(__DIR__ . '/lib/dashboard_technicians.php') ?: 0,
+        ],
+    ];
+    $etag = '"dv-' . substr(hash('sha256', json_encode($seed, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)), 0, 32) . '"';
+    enable_response_etag($etag);
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+        && etag_matches_if_none_match($etag, (string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''))) {
+        header('ETag: ' . $etag);
+        http_response_code(304);
+        exit;
+    }
+}
+
 function respond_private_cache(array $payload, int $maxAge = 21600): void
 {
     header_remove('Cache-Control');
-    header('Cache-Control: private, max-age=' . $maxAge . ', stale-while-revalidate=86400');
+    if (dev_bypass_enabled()) {
+        header('Cache-Control: no-store, private');
+    } else {
+        header('Cache-Control: private, max-age=' . $maxAge . ', stale-while-revalidate=86400');
+    }
     header('Vary: Cookie', false);
     respond($payload);
 }
@@ -4104,6 +4969,8 @@ try {
         handle_dev($segments, $method);
     } elseif ($resource === 'roster') {
         handle_roster($segments, $method);
+    } elseif ($resource === 'directory') {
+        handle_directory($segments, $method);
     } elseif ($resource === 'classes') {
         handle_training_classes($segments, $method);
     } elseif ($resource === 'learning') {

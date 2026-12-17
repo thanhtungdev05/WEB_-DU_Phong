@@ -27,8 +27,8 @@
             document.documentElement.style.colorScheme = resolved;
         })();
     </script>
-<link rel="stylesheet" href="css/styles.css?v=a20b539c026749fc">
-    <link rel="stylesheet" href="css/dashboard-professional.css?v=01d6bbe6abe40ea2">
+<link rel="stylesheet" href="css/styles.css?v=96f0c88911b3129f">
+    <link rel="stylesheet" href="css/dashboard-professional.css?v=637b92109e1c6a78">
 </head>
 
 <body>
@@ -95,12 +95,18 @@
                     </svg>
                     <span>Quản lý lớp</span>
                 </a>
-                <a class="sidebar-link" href="?view=roster" data-dashboard-view="roster" aria-label="Quản lý KTV">
+                <a class="sidebar-link" href="?view=roster" data-dashboard-view="roster" aria-label="Quản lý nhân sự">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path
                             d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
                     </svg>
-                    <span>Quản lý KTV</span>
+                    <span>Quản lý nhân sự</span>
+                </a>
+                <a class="sidebar-link" href="?view=directory" data-dashboard-view="directory" id="sidebarDirectoryLink" aria-label="Danh bạ Admin CN" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20M9 10h6M9 14h4"/>
+                    </svg>
+                    <span>Danh bạ Admin CN</span>
                 </a>
             </nav>
 
@@ -150,6 +156,10 @@
                             </svg>
                             <span class="theme-btn-label">Tự động</span>
                         </button>
+                    </div>
+                    <div class="rbac-scope-pill" id="rbacScopeBadge" hidden aria-live="polite">
+                        <strong id="rbacRoleLabel"></strong>
+                        <span id="rbacScopeLabel"></span>
                     </div>
                     <div class="system-usage-widget" id="systemUsageWidget" role="region" aria-label="Giám sát tài nguyên hệ thống">
                         <button type="button" class="system-usage-trigger" id="systemUsageTrigger" aria-expanded="false" title="Nhấn để xem chi tiết tài nguyên Neon & Render">
@@ -1290,7 +1300,7 @@
                                         stroke-linejoin="round" />
                                 </svg>
                                 <p>Kéo thả file Excel (.xlsx) vào đây</p>
-                                <p class="upload-hint">File phải chứa đầy đủ KTV đang công tác. KTV có trong hệ thống nhưng không có trong file sẽ được đánh dấu đã nghỉ việc.</p>
+                                <p class="upload-hint">Hỗ trợ tự động nhận diện 2 loại file: (1) File danh sách nhân sự HR đầy đủ (cập nhật KTV &amp; tự động cấp quyền/đồng bộ Danh bạ Admin Chi nhánh theo chức danh; nhân sự KTV/HR vắng mặt sẽ được đánh dấu nghỉ việc) hoặc (2) File Danh bạ Admin Chi nhánh.</p>
                                 <div class="roster-template-actions">
                                     <button type="button" class="button" id="rosterFileBtn">Chọn file Excel</button>
                                     <a class="button secondary roster-template-download"
@@ -1408,6 +1418,126 @@
                                         <button type="submit" class="button">Lưu</button>
                                         <button type="button" class="button secondary"
                                             id="rosterEditCancelBtn">Hủy</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Danh bạ Admin Chi nhánh -->
+                <section class="section dashboard-page-view" id="directory" data-page-view="directory" hidden>
+                    <div class="directory-storage-notice" id="directoryStorageNotice" role="status" hidden></div>
+
+                    <div class="roster-panel" id="directoryListPanel" tabindex="0">
+                        <div class="directory-summary-strip" id="directorySummaryStrip">
+                            <div class="directory-stat-card">
+                                <span>Tổng nhân sự</span>
+                                <strong id="directoryStatTotal">0</strong>
+                            </div>
+                            <div class="directory-stat-card">
+                                <span>Đang hoạt động</span>
+                                <strong id="directoryStatActive" class="roster-value-success">0</strong>
+                            </div>
+                            <div class="directory-stat-card">
+                                <span>Ngừng hoạt động</span>
+                                <strong id="directoryStatInactive" class="roster-value-danger">0</strong>
+                            </div>
+                            <div class="directory-stat-card">
+                                <span>Chi nhánh có nhân sự</span>
+                                <strong id="directoryStatBranches">0</strong>
+                            </div>
+                        </div>
+
+                        <div class="directory-toolbar">
+                            <input type="search" id="directorySearchInput" class="directory-search-input"
+                                placeholder="Tìm theo tên, email, chức vụ, mã..." aria-label="Tìm nhân sự danh bạ">
+                            <select id="directoryBranchFilter" aria-label="Lọc theo chi nhánh">
+                                <option value="">Tất cả chi nhánh</option>
+                            </select>
+                            <select id="directoryStatusFilter" aria-label="Lọc theo trạng thái">
+                                <option value="">Tất cả trạng thái</option>
+                                <option value="active">Đang hoạt động</option>
+                                <option value="inactive">Ngừng hoạt động</option>
+                            </select>
+                            <select id="directorySourceFilter" aria-label="Lọc theo nguồn đồng bộ">
+                                <option value="">Tất cả nguồn</option>
+                                <option value="directory_import">Import Danh bạ</option>
+                                <option value="roster_import">Đồng bộ HR</option>
+                                <option value="manual">Thêm/Sửa tay</option>
+                            </select>
+                            <button type="button" class="button secondary" id="directoryGoImportBtn" hidden>Nhập nhân sự từ Excel</button>
+                            <button type="button" class="button" id="directoryAddBtn" hidden>+ Thêm nhân sự</button>
+                        </div>
+
+                        <div class="roster-table-wrapper" tabindex="0" aria-label="Danh bạ Admin Chi nhánh, có thể cuộn ngang">
+                            <table class="roster-table" id="directoryTable">
+                                <caption class="sr-only">Danh bạ Admin Chi nhánh / SOC</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Mã</th>
+                                        <th scope="col">Chi nhánh</th>
+                                        <th scope="col">Họ tên</th>
+                                        <th scope="col">Chức vụ</th>
+                                        <th scope="col">Email</th>
+                                        <th scope="col">Nguồn</th>
+                                        <th scope="col">Trạng thái</th>
+                                        <th scope="col" id="directoryActionsHeader">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="directoryTableBody"></tbody>
+                            </table>
+                        </div>
+                        <div id="directoryEmpty" class="roster-empty" hidden>Chưa có dữ liệu danh bạ.</div>
+                        <div class="roster-pagination" id="directoryPagination"></div>
+                    </div>
+
+                    <!-- Modal Thêm / Sửa nhân sự Danh bạ -->
+                    <div class="sub-modal-backdrop" id="directoryEditBackdrop" aria-hidden="true">
+                        <div class="sub-modal-card roster-edit-card" id="directoryEditDialog" role="dialog" aria-modal="true"
+                            aria-labelledby="directoryEditTitle" aria-describedby="directoryEditSubtitle" tabindex="-1">
+                            <div class="sub-modal-header">
+                                <div>
+                                    <h3 id="directoryEditTitle">Thêm nhân sự Admin Chi nhánh</h3>
+                                    <div class="sub-modal-subtitle" id="directoryEditSubtitle"></div>
+                                </div>
+                                <button type="button" class="detail-close" id="directoryEditClose" aria-label="Đóng">×</button>
+                            </div>
+                            <div class="sub-modal-body">
+                                <form id="directoryEditForm" class="roster-edit-form">
+                                    <input type="hidden" id="directoryEditId">
+                                    <div class="roster-form-row">
+                                        <label for="directoryEditBranchCode">Chi nhánh / Đơn vị SOC</label>
+                                        <select id="directoryEditBranchCode" required>
+                                            <option value="">-- Chọn chi nhánh --</option>
+                                        </select>
+                                    </div>
+                                    <div class="roster-form-row">
+                                        <label for="directoryEditFullName">Họ tên</label>
+                                        <input type="text" id="directoryEditFullName" maxlength="255" required>
+                                    </div>
+                                    <div class="roster-form-row">
+                                        <label for="directoryEditEmail">Email</label>
+                                        <input type="email" id="directoryEditEmail" maxlength="255" required>
+                                    </div>
+                                    <div class="roster-form-row">
+                                        <label for="directoryEditJobTitle">Chức vụ</label>
+                                        <input type="text" id="directoryEditJobTitle" maxlength="255" placeholder="VD: Giám Đốc, Trưởng Phòng KT, Đội trưởng TKBT">
+                                    </div>
+                                    <div class="roster-form-row">
+                                        <label for="directoryEditExternalId">Mã nhân sự (tuỳ chọn)</label>
+                                        <input type="text" id="directoryEditExternalId" maxlength="64">
+                                    </div>
+                                    <div class="roster-form-row">
+                                        <label for="directoryEditIsActive">Trạng thái</label>
+                                        <select id="directoryEditIsActive">
+                                            <option value="1">Đang hoạt động (cấp quyền Admin CN)</option>
+                                            <option value="0">Ngừng hoạt động (thu hồi quyền Admin CN)</option>
+                                        </select>
+                                    </div>
+                                    <div class="roster-form-actions">
+                                        <button type="submit" class="button" id="directoryEditSaveBtn">Lưu</button>
+                                        <button type="button" class="button secondary" id="directoryEditCancelBtn">Hủy</button>
                                     </div>
                                 </form>
                             </div>
@@ -1795,8 +1925,9 @@
 
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-    <script src="js/app.js?v=d180096d832a04ce"></script>
-    <script src="js/system_monitor.js?v=b15df4992c23d122"></script>
+    <script src="js/app.js?v=c4c9016551514230"></script>
+    <script src="js/system_monitor.js?v=5dbb150309298ee0"></script>
+    <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 </body>
 
 </html>

@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/rbac.php';
+require_once __DIR__ . '/branch_admin_directory.php';
+
 const KTV_ROSTER_IMPORT_SOURCE = 'ktv_roster_import';
 
 const KTV_ROSTER_REQUIRED_HEADERS = [
@@ -580,10 +583,13 @@ function ktv_roster_comparable_value(string $field, mixed $value): mixed
     if ($text === '') {
         return null;
     }
+    if ($field === 'role') {
+        return rbac_normalize_role_code($text) ?? strtoupper($text);
+    }
     return $field === 'email' ? strtolower($text) : $text;
 }
 
-function ktv_roster_field_changes(array $existing, array $row, array $unit): array
+function ktv_roster_field_changes(array $existing, array $row, array $unit, ?string $targetRole = null): array
 {
     $desired = [
         'email' => $row['email'],
@@ -599,6 +605,9 @@ function ktv_roster_field_changes(array $existing, array $row, array $unit): arr
         'region_id' => $unit['region_id'],
         'employee_source' => KTV_ROSTER_IMPORT_SOURCE,
     ];
+    if ($targetRole !== null) {
+        $desired['role'] = $targetRole;
+    }
     $changes = [];
     foreach ($desired as $field => $newValue) {
         $oldComparable = ktv_roster_comparable_value($field, $existing[$field] ?? null);
@@ -768,7 +777,8 @@ function sync_ktv_roster(
     array $rows,
     string $batch,
     bool $dryRun = false,
-    bool $allowTermination = true
+    bool $allowTermination = true,
+    array $actor = []
 ): array
 {
     $totalRows = count($rows);
@@ -791,12 +801,23 @@ function sync_ktv_roster(
         'unchanged' => 0,
         'terminated' => 0,
         'reactivated' => 0,
+        'promoted_to_branch_admin' => 0,
+        'promotedToBranchAdmin' => 0,
+        'demoted_to_ktv' => 0,
+        'demotedToKtv' => 0,
+        'directory_synced' => 0,
+        'directorySynced' => 0,
+        'protected_privileged' => 0,
+        'protectedPrivileged' => 0,
         'errors' => [],
         'changes' => [
             'inserted' => [],
             'updated' => [],
             'terminated' => [],
             'reactivated' => [],
+            'promoted_to_branch_admin' => [],
+            'demoted_to_ktv' => [],
+            'protected_privileged' => [],
         ],
     ];
 
@@ -811,6 +832,7 @@ function sync_ktv_roster(
 
     $rowsToInsert = [];
     $rowsToUpdate = [];
+    $directorySyncEntries = [];
 
     foreach ($rows as $row) {
         $activeEmployeeIds[$row['employee_id']] = true;
@@ -837,15 +859,6 @@ function sync_ktv_roster(
             }
 
             $existing = $matches[0] ?? null;
-            if ($existing && strtoupper(trim((string)($existing['role'] ?? ''))) !== 'KTV') {
-                $result['errors'][] = [
-                    'row' => $row['source_row'] ?? null,
-                    'employee_id' => $row['employee_id'],
-                    'email' => $row['email'],
-                    'message' => 'Empl ID or Email belongs to a user who is not a KTV.',
-                ];
-                continue;
-            }
             if ($existing && !empty($existing['employee_id']) && (string)$existing['employee_id'] !== (string)$row['employee_id']) {
                 $result['errors'][] = [
                     'row' => $row['source_row'] ?? null,
@@ -856,9 +869,88 @@ function sync_ktv_roster(
                 continue;
             }
 
+            $branchCode = directory_extract_branch_code_from_unit($row['unit_code'], $row['region_code']);
+            $desiredRole = (
+                directory_is_branch_admin_title($row['job_title'] ?? null, $row['display_name'] ?? null)
+                && $branchCode !== ''
+                && !in_array($branchCode, DIRECTORY_EXCLUDED_BRANCH_CODES, true)
+            ) ? 'ADMIN_BRANCH' : 'KTV';
+
+            $existingRole = null;
+            if ($existing) {
+                $existingRole = rbac_normalize_role_code($existing['role'] ?? null);
+                if ($existingRole === null) {
+                    $result['errors'][] = [
+                        'row' => $row['source_row'] ?? null,
+                        'employee_id' => $row['employee_id'],
+                        'email' => $row['email'],
+                        'message' => 'Empl ID or Email belongs to a user with an unsupported role.',
+                    ];
+                    continue;
+                }
+            }
+
+            if ($existing && in_array($existingRole, DIRECTORY_PROTECTED_ROLES, true)) {
+                $targetRole = $existingRole;
+                $result['protected_privileged']++;
+                $result['protectedPrivileged']++;
+                if (count($result['changes']['protected_privileged']) < 100) {
+                    $result['changes']['protected_privileged'][] = ktv_roster_change_with_fields($row, [
+                        'role' => ['from' => $existingRole, 'to' => $existingRole . ' (giữ nguyên quyền cao)'],
+                    ]);
+                }
+            } else {
+                $targetRole = $desiredRole;
+                if ($targetRole === 'ADMIN_BRANCH' && (!$existing || $existingRole !== 'ADMIN_BRANCH')) {
+                    $result['promoted_to_branch_admin']++;
+                    $result['promotedToBranchAdmin']++;
+                    if (count($result['changes']['promoted_to_branch_admin']) < 200) {
+                        $result['changes']['promoted_to_branch_admin'][] = ktv_roster_change_with_fields($row, [
+                            'role' => ['from' => $existingRole ?? 'Mới', 'to' => 'ADMIN_BRANCH'],
+                            'branch' => ['from' => $existing['unit_code'] ?? null, 'to' => $branchCode],
+                        ]);
+                    }
+                } elseif ($existing && $existingRole === 'ADMIN_BRANCH' && $targetRole === 'KTV') {
+                    $result['demoted_to_ktv']++;
+                    $result['demotedToKtv']++;
+                    if (count($result['changes']['demoted_to_ktv']) < 200) {
+                        $result['changes']['demoted_to_ktv'][] = ktv_roster_change_with_fields($row, [
+                            'role' => ['from' => 'ADMIN_BRANCH', 'to' => 'KTV'],
+                        ]);
+                    }
+                }
+            }
+
+            if ($targetRole === 'ADMIN_BRANCH') {
+                $result['directory_synced']++;
+                $result['directorySynced']++;
+                $directorySyncEntries[] = [
+                    'external_id' => $row['employee_id'],
+                    'branch_code' => $branchCode,
+                    'full_name' => $row['display_name'],
+                    'job_title' => $row['job_title'],
+                    'email' => $row['email'],
+                    'is_active' => true,
+                    'user_id' => $existing['user_id'] ?? null,
+                ];
+            } elseif ($existing && $existingRole === 'ADMIN_BRANCH' && $targetRole === 'KTV') {
+                $result['directory_synced']++;
+                $result['directorySynced']++;
+                $directorySyncEntries[] = [
+                    'external_id' => $row['employee_id'],
+                    'branch_code' => $branchCode,
+                    'full_name' => $row['display_name'],
+                    'job_title' => $row['job_title'],
+                    'email' => $row['email'],
+                    'is_active' => false,
+                    'user_id' => $existing['user_id'] ?? null,
+                ];
+            }
+
             $parameters = [
                 'email' => $row['email'],
                 'display_name' => $row['display_name'],
+                'role' => $targetRole,
                 'employee_id' => $row['employee_id'],
                 'job_title' => $row['job_title'],
                 'class_code' => $row['class_code'],
@@ -882,7 +974,7 @@ function sync_ktv_roster(
             }
 
             $wasTerminated = ktv_roster_database_boolean($existing['is_terminated'] ?? false);
-            $fieldChanges = ktv_roster_field_changes($existing, $row, $unit);
+            $fieldChanges = ktv_roster_field_changes($existing, $row, $unit, $targetRole);
             if ($wasTerminated) {
                 $fieldChanges['is_terminated'] = ['from' => true, 'to' => false];
                 if (($existing['termination_date'] ?? null) !== null) {
@@ -926,15 +1018,18 @@ function sync_ktv_roster(
     $terminationCandidates = [];
     $sql = 'SELECT user_id, employee_id, email, display_name, dashboard_region, class_code,
                    role, is_terminated, termination_date, termination_reason,
-                   employee_source, employee_seed_batch
+                   employee_source, employee_seed_batch, unit_code, region_code, job_title
               FROM users
-             WHERE UPPER(BTRIM(role)) = :role
+             WHERE (
+                   UPPER(BTRIM(role)) IN (\'KTV\', \'USER\')
+                   OR (UPPER(BTRIM(role)) IN (\'ADMIN_BRANCH\', \'ADMIN_SOC\') AND employee_source = :import_source)
+             )
                AND is_terminated = FALSE';
     if (!$dryRun) {
         $sql .= ' FOR UPDATE';
     }
     $stmt = $pdo->prepare($sql);
-    $stmt->execute(['role' => 'KTV']);
+    $stmt->execute(['import_source' => KTV_ROSTER_IMPORT_SOURCE]);
     foreach ($stmt->fetchAll() as $managed) {
         $employeeId = (string)($managed['employee_id'] ?? '');
         $email = strtolower((string)($managed['email'] ?? ''));
@@ -948,6 +1043,18 @@ function sync_ktv_roster(
     $userIdsToTerminate = [];
     foreach ($terminationCandidates as $managed) {
         $employeeId = (string)($managed['employee_id'] ?? '');
+        $managedRole = rbac_normalize_role_code($managed['role'] ?? null);
+        if ($managedRole === 'ADMIN_BRANCH' && !empty($managed['email'])) {
+            $directorySyncEntries[] = [
+                'external_id' => $employeeId !== '' ? $employeeId : null,
+                'branch_code' => directory_extract_branch_code_from_unit($managed['unit_code'] ?? '', $managed['region_code'] ?? ''),
+                'full_name' => (string)($managed['display_name'] ?? ''),
+                'job_title' => $managed['job_title'] ?? null,
+                'email' => (string)$managed['email'],
+                'is_active' => false,
+                'user_id' => (string)($managed['user_id'] ?? ''),
+            ];
+        }
         $result['terminated']++;
         $result['changes']['terminated'][] = [
             'employee_id' => $employeeId,
@@ -994,7 +1101,7 @@ function sync_ktv_roster(
                     employee_source, employee_seed_batch, employee_synced_at,
                     created_at, updated_at
                 )
-                SELECT r.email, r.display_name, 'KTV', '{}'::jsonb,
+                SELECT r.email, r.display_name, r.role, '{}'::jsonb,
                        r.employee_id, r.job_title,
                        r.class_code, FALSE, NULL, NULL,
                        r.unit_id, r.unit_code, r.unit_name, r.region_code, r.dashboard_region, r.region_id,
@@ -1003,6 +1110,7 @@ function sync_ktv_roster(
                   FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS r(
                       email text,
                       display_name text,
+                      role text,
                       employee_id text,
                       job_title text,
                       class_code text,
@@ -1030,6 +1138,7 @@ function sync_ktv_roster(
                 UPDATE users u
                    SET email = r.email,
                        display_name = r.display_name,
+                       role = r.role,
                        employee_id = r.employee_id,
                        job_title = r.job_title,
                        class_code = r.class_code,
@@ -1050,6 +1159,7 @@ function sync_ktv_roster(
                       user_id uuid,
                       email text,
                       display_name text,
+                      role text,
                       employee_id text,
                       job_title text,
                       class_code text,
@@ -1096,6 +1206,10 @@ function sync_ktv_roster(
                     'user_ids' => json_encode($chunk, JSON_THROW_ON_ERROR),
                 ]);
             }
+        }
+
+        if ($directorySyncEntries) {
+            directory_upsert_from_roster_entries($pdo, $directorySyncEntries, $actor);
         }
 
         $syncSnapshots = $pdo->prepare(

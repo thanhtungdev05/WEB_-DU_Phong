@@ -3254,7 +3254,9 @@ Type 'help' or click the buttons above to test connectivity.
         }
         _currentUserSession = user;
         const role = String(user.role || '').toUpperCase();
-        const isAuthorized = role === 'DEV';
+        const isAuthorized = Boolean(
+          user.permissions?.manageDatabase || role === 'SUPER_ADMIN' || role === 'DEV'
+        );
 
         if (!isAuthorized) {
           showAccessRestrictedScreen(user);

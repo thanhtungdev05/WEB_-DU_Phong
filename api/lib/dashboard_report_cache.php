@@ -21,13 +21,16 @@ function dashboard_report_cache_directory(): ?string
     return $directory;
 }
 
-function dashboard_report_cache_key(string $version, array $query): string
+function dashboard_report_cache_key(string $version, array $query, string $scopeKey = 'ALL'): string
 {
     $allowed = [
         'section', 'scope', 'from', 'to', 'compare_from', 'compare_to',
         'cohort', 'include_branch_drilldown', 'week_monday', 'period_mode', 'trend_year',
     ];
-    $normalized = ['data_version' => $version];
+    $normalized = [
+        'data_version' => $version,
+        'data_scope' => trim($scopeKey) !== '' ? trim($scopeKey) : 'ALL',
+    ];
     foreach ($allowed as $key) {
         if (array_key_exists($key, $query)) {
             $normalized[$key] = trim((string)$query[$key]);
@@ -169,16 +172,17 @@ function dashboard_report_apply_statement_timeout(PDO $pdo, ?int $statementTimeo
     }
 }
 
-function dashboard_report_cached_payload(PDO $pdo, array $query, ?int $statementTimeoutMs = null): array
+function dashboard_report_cached_payload(PDO $pdo, array $query, ?int $statementTimeoutMs = null, ?array $scope = null): array
 {
     $startedAt = microtime(true);
+    $scopeKey = trim((string)($scope['cache_key'] ?? 'ALL'));
     $includeBranchDrilldown = !array_key_exists('include_branch_drilldown', $query)
         || filter_var($query['include_branch_drilldown'], FILTER_VALIDATE_BOOLEAN);
     $cacheable = env_bool('DASHBOARD_REPORT_CACHE_ENABLED', true) && !$includeBranchDrilldown;
     if (!$cacheable) {
         dashboard_report_apply_statement_timeout($pdo, $statementTimeoutMs);
         return dashboard_report_cache_annotate(
-            dashboard_report_payload($pdo, $query),
+            dashboard_report_payload($pdo, $query, $scope),
             'bypass',
             dashboard_report_data_version($pdo),
             $startedAt
@@ -190,7 +194,7 @@ function dashboard_report_cached_payload(PDO $pdo, array $query, ?int $statement
     if ($directory === null) {
         dashboard_report_apply_statement_timeout($pdo, $statementTimeoutMs);
         return dashboard_report_cache_annotate(
-            dashboard_report_payload($pdo, $query),
+            dashboard_report_payload($pdo, $query, $scope),
             'bypass',
             $version,
             $startedAt
@@ -198,7 +202,7 @@ function dashboard_report_cached_payload(PDO $pdo, array $query, ?int $statement
     }
 
     $maximumAge = env_int('DASHBOARD_REPORT_CACHE_SECONDS', 21600, 30, 86400);
-    $key = dashboard_report_cache_key($version, $query);
+    $key = dashboard_report_cache_key($version, $query, $scopeKey);
     $path = $directory . DIRECTORY_SEPARATOR . 'report-' . $key . '.json';
     $cached = dashboard_report_cache_read($path, $maximumAge);
     if ($cached !== null) {
@@ -218,7 +222,7 @@ function dashboard_report_cached_payload(PDO $pdo, array $query, ?int $statement
 
     try {
         dashboard_report_apply_statement_timeout($pdo, $statementTimeoutMs);
-        $payload = dashboard_report_payload($pdo, $query);
+        $payload = dashboard_report_payload($pdo, $query, $scope);
         dashboard_report_cache_write($path, $payload);
         dashboard_report_cache_prune(
             $directory,

@@ -248,19 +248,21 @@ class TestMeshZteDispatcherApi(unittest.TestCase):
         self.assertEqual(data.get("code"), "mesh_lab_beta_restricted")
         self.assertIn("thử nghiệm", data.get("message", ""))
 
-        # 2. Tài khoản ADMIN cũng bị chặn với 403 Forbidden (chỉ mở cho DEV)
-        conn.request('GET', '/api/mesh-lab/status', headers={'X-Mock-User-Role': 'ADMIN'})
-        res_admin = conn.getresponse()
-        data_admin = self.json.loads(res_admin.read().decode('utf-8'))
-        self.assertEqual(res_admin.status, 403)
-        self.assertEqual(data_admin.get("code"), "mesh_lab_beta_restricted")
+        # 2. Các role quản trị khác (ADMIN, ADMIN_FTC, ADMIN_BRANCH, và alias cũ ADMIN_SOC) cũng bị chặn với 403 Forbidden (chỉ mở cho SUPER_ADMIN)
+        for blocked_role in ('ADMIN', 'ADMIN_FTC', 'ADMIN_BRANCH', 'ADMIN_SOC'):
+            conn.request('GET', '/api/mesh-lab/status', headers={'X-Mock-User-Role': blocked_role})
+            res_admin = conn.getresponse()
+            data_admin = self.json.loads(res_admin.read().decode('utf-8'))
+            self.assertEqual(res_admin.status, 403, f"{blocked_role} must not access Mesh Lab")
+            self.assertEqual(data_admin.get("code"), "mesh_lab_beta_restricted")
 
-        # 3. Chỉ tài khoản DEV được phép truy cập
-        conn.request('GET', '/api/mesh-lab/status', headers={'X-Mock-User-Role': 'DEV'})
-        res_dev = conn.getresponse()
-        data_dev = self.json.loads(res_dev.read().decode('utf-8'))
-        self.assertEqual(res_dev.status, 200)
-        self.assertIn("mesh_status", data_dev)
+        # 3. Chỉ tài khoản SUPER_ADMIN (hoặc DEV legacy) được phép truy cập
+        for allowed_role in ('SUPER_ADMIN', 'DEV'):
+            conn.request('GET', '/api/mesh-lab/status', headers={'X-Mock-User-Role': allowed_role})
+            res_dev = conn.getresponse()
+            data_dev = self.json.loads(res_dev.read().decode('utf-8'))
+            self.assertEqual(res_dev.status, 200)
+            self.assertIn("mesh_status", data_dev)
 
         conn.close()
 
@@ -276,15 +278,15 @@ class TestMeshZteDispatcherApi(unittest.TestCase):
         self.assertIn('id="btn-mesh-lab"', portal_html)
         self.assertIn('style="display: none;"', portal_html)
 
-        # 2. app.js chỉ mở nút cho DEV
-        self.assertIn("role === 'DEV'", app_js)
+        # 2. app.js chỉ mở nút cho SUPER_ADMIN (manageDatabase)
+        self.assertIn("role === 'SUPER_ADMIN'", app_js)
         self.assertIn("btnMeshLab.style.display", app_js)
 
-        # 3. mesh-lab.html có màn hình hạn chế quyền truy cập cho tài khoản không phải DEV
+        # 3. mesh-lab.html có màn hình hạn chế quyền truy cập cho tài khoản không phải SUPER_ADMIN
         self.assertIn('id="access-restricted-screen"', mesh_lab_html)
         self.assertIn('Giới Hạn Quyền Truy Cập Phòng Lab', mesh_lab_html)
         self.assertIn('/api/index.php/auth/session', mesh_lab_html)
-        self.assertIn("role === 'DEV'", mesh_lab_html)
+        self.assertIn("role === 'SUPER_ADMIN'", mesh_lab_html)
 
 
 if __name__ == "__main__":

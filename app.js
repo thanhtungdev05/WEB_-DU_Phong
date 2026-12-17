@@ -3012,7 +3012,10 @@
           _catalogPrefetchPromise = null;
           return enterGuestModeOrRedirect();
         }
-        if (user.is_admin) {
+        const canViewAdminDashboard = Boolean(
+          user && (user.is_admin || user.permissions?.admin || user.permissions?.viewDashboard)
+        );
+        if (canViewAdminDashboard) {
           const btnDashboard = document.getElementById('btn-dashboard');
           if (btnDashboard) {
             btnDashboard.style.display = '';
@@ -3024,7 +3027,9 @@
         const btnMeshLab = document.getElementById('btn-mesh-lab');
         if (btnMeshLab) {
           const role = String(user.role || '').toUpperCase();
-          const canAccessMeshLab = Boolean(user && role === 'DEV');
+          const canAccessMeshLab = Boolean(
+            user && (user.permissions?.manageDatabase || role === 'SUPER_ADMIN' || role === 'DEV')
+          );
           btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
         }
         startSessionHeartbeat();

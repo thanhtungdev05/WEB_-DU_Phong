@@ -201,12 +201,17 @@
     }
 
     function initSystemUsageMonitor() {
+        const widget = document.getElementById('systemUsageWidget');
         const trigger = document.getElementById('systemUsageTrigger');
         const popover = document.getElementById('systemUsagePopover');
         const refreshBtn = document.getElementById('systemRefreshUsageBtn');
         const cleanupBtn = document.getElementById('systemCleanupBtn');
 
         if (!trigger || !popover) return;
+        if (window.__ftcCanManageDatabase === false) {
+            if (widget) widget.hidden = true;
+            return;
+        }
 
         let dataLoaded = false;
         let autoRefreshTimer = null;
@@ -214,6 +219,7 @@
         let initialLoadScheduled = false;
 
         async function loadData(force = false) {
+            if (window.__ftcCanManageDatabase === false) return null;
             if (inFlightLoad) return inFlightLoad;
             inFlightLoad = (async () => {
                 const data = await fetchSystemUsageData();
@@ -243,6 +249,11 @@
         // the header resource badge so single-worker local servers and slow
         // upstream provider checks never block critical dashboard data.
         const triggerInitialUsageLoad = () => {
+            if (window.__ftcCanManageDatabase === false) {
+                if (widget) widget.hidden = true;
+                return;
+            }
+            if (widget) widget.hidden = false;
             if (initialLoadScheduled || dataLoaded || inFlightLoad) return;
             initialLoadScheduled = true;
             void loadData();
@@ -256,6 +267,20 @@
                 triggerInitialUsageLoad();
             }, { once: true });
         }
+        window.addEventListener('ftc:rbac-ready', (ev) => {
+            const allowed = Boolean(ev?.detail?.manageDatabase);
+            window.__ftcCanManageDatabase = allowed;
+            if (widget) widget.hidden = !allowed;
+            if (allowed) {
+                triggerInitialUsageLoad();
+            } else {
+                popover.setAttribute('hidden', '');
+                if (autoRefreshTimer) {
+                    clearInterval(autoRefreshTimer);
+                    autoRefreshTimer = null;
+                }
+            }
+        });
 
         trigger.addEventListener('click', (e) => {
             e.stopPropagation();

@@ -32,6 +32,21 @@ let technicianFilterCatalog = [];
 let technicianFilterCatalogRequest = null;
 const dashboardReportCache = new Map();
 const dashboardReportRequests = new Map();
+// One-shot payloads delivered by the batched /dashboard/refresh request.
+let primedRefreshPayloads = {
+    assignments: null,
+    technicians: null,
+    technicianHistory: null,
+    sessions: null
+};
+function clearPrimedRefreshPayloads() {
+    primedRefreshPayloads = {
+        assignments: null,
+        technicians: null,
+        technicianHistory: null,
+        sessions: null
+    };
+}
 let dashboardReportLoadingView = '';
 let classEditorOpenInFlight = false;
 
@@ -62,6 +77,22 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 25_000) {
     }
 }
 
+async function readResponseJson(response, timeoutMs = 20_000) {
+    let timerId = 0;
+    const timeoutPromise = new Promise((_, reject) => {
+        timerId = window.setTimeout(() => {
+            const err = new Error('Hết thời gian đọc phản hồi từ máy chủ.');
+            err.name = 'AbortError';
+            reject(err);
+        }, timeoutMs);
+    });
+    try {
+        return await Promise.race([response.json(), timeoutPromise]);
+    } finally {
+        window.clearTimeout(timerId);
+    }
+}
+
 function isOverviewTrendsLoading() {
     return state.dashboardReportDetailsLoading
         || (state.dashboardReportStatus === 'loading'
@@ -88,6 +119,8 @@ const state = {
     isAdmin: false,
     isDeveloper: false,
     canExportReports: false,
+    permissions: {},
+    scopeSummary: null,
     startDate: fmtDate(currentMonthFirst),
     endDate: fmtDate(now),
     overviewStartDate: fmtDate(currentMonthFirst),
@@ -278,6 +311,28 @@ const state = {
     classCodeFilter: null,
     classNameFilter: null,
     classStatusFilter: null,
+
+    // Danh bạ Admin Chi nhánh (SuperAdmin / Admin / Admin FTC)
+    directoryTab: 'list',
+    directoryItems: [],
+    directoryBranches: [],
+    directoryStats: { total: 0, active: 0, inactive: 0, branch_count: 0 },
+    directoryTotal: 0,
+    directoryPage: 1,
+    directoryPageSize: 50,
+    directorySearch: '',
+    directoryBranchFilter: '',
+    directoryStatusFilter: '',
+    directorySourceFilter: '',
+    directoryStorageMode: 'postgres',
+    directoryCanEdit: false,
+    directoryLoaded: false,
+    directoryInitialized: false,
+    directoryImportFile: null,
+    directoryPreviewData: null,
+    directoryImportBusy: false,
+    directoryRequestSequence: 0,
+    directoryEditId: '',
 };
 
 const els = {
@@ -1361,7 +1416,8 @@ function renderOverviewMonthlyTrend(rows) {
     const availableRegions = new Set(getActiveOverviewRegionSeries().map(item => item.region));
     if (selectedRegion && !availableRegions.has(selectedRegion)) state.overviewSelectedRegion = '';
     const effectiveRegion = state.overviewSelectedRegion;
-    if (scope) scope.textContent = effectiveRegion || 'Tất cả khu vực';
+    const defaultScopeText = isBranchScopedRole() ? 'Tất cả chi nhánh' : 'Tất cả khu vực';
+    if (scope) scope.textContent = effectiveRegion || defaultScopeText;
 
     if (activeMode === 'week' || activeMode === 'day') {
         const startDateObj = parseDate(activeStart);
@@ -2191,6 +2247,13 @@ let REGION_FILTER_OPTIONS = [];
 
 const REGION_SUMMARY_CACHE_KEY = 'ftc_dashboard_region_summary_v1';
 
+function dashboardCacheSuffix() {
+    const uid = String(state.currentUser?.user_id || state.currentUser?.userId || 'anon');
+    const role = String(state.currentUser?.role || 'NONE').toUpperCase();
+    const scopeKey = String(state.scopeSummary?.cache_key || state.currentUser?.data_scope || 'ALL');
+    return `${uid}|${role}|${scopeKey}`;
+}
+
 async function fetchAndBuildRegionCatalog(versionHint = lastDashboardVersion) {
     const applyItems = items => {
         const groupMap = new Map();
@@ -2229,9 +2292,10 @@ async function fetchAndBuildRegionCatalog(versionHint = lastDashboardVersion) {
 
     try {
         const cacheVersion = String(versionHint || '');
+        const scopedRegionCacheKey = `${REGION_SUMMARY_CACHE_KEY}:${dashboardCacheSuffix()}`;
         if (cacheVersion) {
             try {
-                const cachedRaw = sessionStorage.getItem(REGION_SUMMARY_CACHE_KEY);
+                const cachedRaw = sessionStorage.getItem(scopedRegionCacheKey);
                 if (cachedRaw) {
                     const cached = JSON.parse(cachedRaw);
                     if (cached && cached.version === cacheVersion && Array.isArray(cached.items) && cached.items.length > 0) {
@@ -2241,7 +2305,7 @@ async function fetchAndBuildRegionCatalog(versionHint = lastDashboardVersion) {
                 }
             } catch (_) {}
         }
-        const params = new URLSearchParams({ summary: '1' });
+        const params = new URLSearchParams({ summary: '1', scope: dashboardCacheSuffix() });
         if (cacheVersion) params.set('v', cacheVersion);
         const response = await fetchWithTimeout(`${API_BASE_URL}/roster/regions?${params.toString()}`, { cache: 'force-cache' }, 25_000);
         if (!response.ok) return;
@@ -2250,7 +2314,7 @@ async function fetchAndBuildRegionCatalog(versionHint = lastDashboardVersion) {
         applyItems(items);
         if (cacheVersion && items.length > 0) {
             try {
-                sessionStorage.setItem(REGION_SUMMARY_CACHE_KEY, JSON.stringify({ version: cacheVersion, items }));
+                sessionStorage.setItem(scopedRegionCacheKey, JSON.stringify({ version: cacheVersion, items }));
             } catch (_) {}
         }
     } catch (error) {
@@ -2258,9 +2322,17 @@ async function fetchAndBuildRegionCatalog(versionHint = lastDashboardVersion) {
     }
 }
 
+function getTechnicianOverviewGroup(technician) {
+    if (!technician) return isBranchScopedRole() ? 'Chi nhánh' : 'FTC';
+    if (isBranchScopedRole()) {
+        return String(technician.branchName || technician.unitName || technician.unitCode || 'Chi nhánh').trim() || 'Chi nhánh';
+    }
+    return normalizeRegionName(technician.dashboardRegion || 'FTC');
+}
+
 function getLearnerRegion(learner) {
     const key = String(learner || '').trim().toLowerCase();
-    return technicianByIdentity.get(key)?.dashboardRegion || 'FTC';
+    return getTechnicianOverviewGroup(technicianByIdentity.get(key));
 }
 
 function normalizeRegionName(region, learner) {
@@ -2333,6 +2405,12 @@ function aggregateAuthoritativeRows(rows = [], columns = []) {
 }
 
 function buildAuthoritativeRegionRows(reportRows = [], columns = []) {
+    if (isBranchScopedRole()) {
+        return [...reportRows].sort((a, b) => String(a.region?.name || a.region?.code || '').localeCompare(
+            String(b.region?.name || b.region?.code || ''),
+            'vi'
+        ));
+    }
     const remaining = new Set(reportRows);
     const normalized = value => String(value || '').trim().toLocaleLowerCase('vi');
     const matchesRegion = (row, values) => {
@@ -2404,8 +2482,17 @@ function reportMatrixHeader(groups, columns, firstLabel, lastLabel) {
 }
 
 function renderBranchReportDrilldown(reportMatrix, groups, columns, completionCell) {
+    const branchScoped = isBranchScopedRole();
     const drilldownRegions = reportMatrix.branch_drilldown?.regions || [];
-    const selectedRegion = drilldownRegions.find(item => String(item.region?.code || '') === state.branchMatrixRegionCode);
+    let selectedRegion = drilldownRegions.find(item => String(item.region?.code || '') === state.branchMatrixRegionCode);
+    if (branchScoped && !selectedRegion && state.branchMatrixUnitCode) {
+        selectedRegion = drilldownRegions.find(item => (item.branches || []).some(
+            b => String(b.unit_code || '') === state.branchMatrixUnitCode
+        ));
+        if (selectedRegion) {
+            state.branchMatrixRegionCode = String(selectedRegion.region?.code || '');
+        }
+    }
     if (!selectedRegion) {
         state.branchMatrixRegionCode = '';
         state.branchMatrixUnitCode = '';
@@ -2415,7 +2502,11 @@ function renderBranchReportDrilldown(reportMatrix, groups, columns, completionCe
     }
 
     const branches = selectedRegion.branches || [];
-    els.branchMatrixCard.hidden = false;
+    if (branchScoped) {
+        if (els.branchMatrixCard) els.branchMatrixCard.hidden = true;
+    } else {
+        els.branchMatrixCard.hidden = false;
+    }
     els.branchMatrixTitle.textContent = `Chi nhánh thuộc ${selectedRegion.region?.name || selectedRegion.region?.code || ''}`;
     els.branchMatrixHead.innerHTML = reportMatrixHeader(groups, columns, 'Chi nhánh', 'Tổng');
     els.branchMatrixBody.innerHTML = branches.map(branch => `
@@ -2537,7 +2628,8 @@ function renderAuthoritativeDetailedReport(reportMatrix) {
         const unit = aggregate ? 'cặp KTV–bài' : 'KTV';
         return `<td class="report-metric-cell ${cssClass} ${extraClass}" title="${escapeHTML(`${completed}/${population} ${unit} đã đạt • ${attempted} ${unit} đã thực hành • ${recordedPractices} lượt ghi nhận${historicalPasses ? `, gồm ${historicalPasses} lượt đạt lịch sử` : ''}`)}"><strong>${completed}/${population}</strong><span>${rate}%</span></td>`;
     };
-    els.detailReportHead.innerHTML = reportMatrixHeader(groups, columns, 'Khu vực / CN', 'Tổng');
+    const branchScoped = isBranchScopedRole();
+    els.detailReportHead.innerHTML = reportMatrixHeader(groups, columns, branchScoped ? 'Chi nhánh' : 'Khu vực / CN', 'Tổng');
     const visibleRows = buildAuthoritativeRegionRows(reportMatrix.rows || [], columns);
     const drilldownRegions = reportMatrix.branch_drilldown?.regions || [];
     const normalizeRegionLabel = value => String(value || '').trim().toLocaleLowerCase('vi');
@@ -2548,6 +2640,26 @@ function renderAuthoritativeDetailedReport(reportMatrix) {
         const locationLabel = regionName;
         const rowClass = row.isParent ? 'report-region-parent' : (row.isChild ? 'report-region-child' : '');
         const regionCode = String(region.code || region.region_code || '');
+        if (branchScoped) {
+            let directRegionCode = '';
+            let matchedBranch = null;
+            for (const candidateReg of drilldownRegions) {
+                const found = (candidateReg.branches || []).find(item => (
+                    String(item.unit_code || '') === regionCode
+                    || normalizeRegionLabel(item.name || item.unit_code) === normalizeRegionLabel(regionName)
+                ));
+                if (found) {
+                    directRegionCode = String(candidateReg.region?.code || '');
+                    matchedBranch = found;
+                    break;
+                }
+            }
+            const directUnitCode = String(matchedBranch?.unit_code || regionCode);
+            const branchButton = matchedBranch
+                ? `<button type="button" class="report-region-label report-region-open" data-direct-branch-unit="${escapeHTML(directUnitCode)}" data-direct-branch-region="${escapeHTML(directRegionCode)}"><span class="report-region-spacer"></span>${escapeHTML(locationLabel)}</button>`
+                : `<div class="report-region-label"><span class="report-region-spacer"></span>${escapeHTML(locationLabel)}</div>`;
+            return `<tr class="${directUnitCode && directUnitCode === state.branchMatrixUnitCode ? 'is-selected' : ''}"><th class="report-region-cell" scope="row">${branchButton}</th>${columns.map(column => metricCell(row.cells?.[column.labId], column.isFirst ? 'group-start' : '')).join('')}${metricCell(row.total, 'report-row-total', true)}</tr>`;
+        }
         const drilldownRegion = row.isParent ? null : drilldownRegions.find(item => {
             const candidate = item.region || {};
             return String(candidate.code || '') === regionCode
@@ -2560,9 +2672,9 @@ function renderAuthoritativeDetailedReport(reportMatrix) {
                 ? `<button type="button" class="report-region-label report-region-open" data-branch-region-code="${escapeHTML(drilldownRegionCode)}">${row.isChild ? '<span class="report-region-bullet">•</span>' : '<span class="report-region-spacer"></span>'}${escapeHTML(locationLabel)}</button>`
                 : `<div class="report-region-label">${row.isChild ? '<span class="report-region-bullet">•</span>' : '<span class="report-region-spacer"></span>'}${escapeHTML(locationLabel)}</div>`);
         return `<tr class="${rowClass} ${drilldownRegionCode === state.branchMatrixRegionCode ? 'is-selected' : ''}"><th class="report-region-cell" scope="row">${regionLabel}</th>${columns.map(column => metricCell(row.cells?.[column.labId], column.isFirst ? 'group-start' : '')).join('')}${metricCell(row.total, 'report-row-total', true)}</tr>`;
-    }).join('') || `<tr><td colspan="${columns.length + 2}" class="empty">Không có KTV đang hoạt động trong danh mục khu vực.</td></tr>`;
+    }).join('') || `<tr><td colspan="${columns.length + 2}" class="empty">Không có KTV đang hoạt động trong danh mục ${branchScoped ? 'chi nhánh' : 'khu vực'}.</td></tr>`;
     const grand = reportMatrix.grand_total || {};
-    els.detailReportFoot.innerHTML = `<tr><th class="report-region-cell report-grand-label" scope="row">Tổng hệ thống</th>${columns.map(column => metricCell(grand.cells?.[column.labId], column.isFirst ? 'group-start' : '')).join('')}${metricCell(grand.total || grand, 'report-row-total report-grand-total', true)}</tr>`;
+    els.detailReportFoot.innerHTML = `<tr><th class="report-region-cell report-grand-label" scope="row">${branchScoped ? 'Tổng các chi nhánh' : 'Tổng hệ thống'}</th>${columns.map(column => metricCell(grand.cells?.[column.labId], column.isFirst ? 'group-start' : '')).join('')}${metricCell(grand.total || grand, 'report-row-total report-grand-total', true)}</tr>`;
     const summaryValues = {
         detailReportPeriod: dashboardReport?.meta?.period?.label || getRangeLabel(),
         detailReportSessions: formatNumber.format(Number(grand.total?.recorded_practice_count ?? grand.recorded_practice_count ?? grand.total?.rate_eligible_attempt_count ?? grand.rate_eligible_attempt_count) || 0),
@@ -2591,6 +2703,15 @@ function renderAuthoritativeDetailedReport(reportMatrix) {
             renderAuthoritativeDetailedReport(reportMatrix);
             els.branchMatrixTitle?.focus({ preventScroll: true });
             els.branchMatrixCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
+    els.detailReportBody.querySelectorAll('[data-direct-branch-unit]').forEach(button => {
+        button.addEventListener('click', () => {
+            state.branchMatrixRegionCode = button.dataset.directBranchRegion || '';
+            state.branchMatrixUnitCode = button.dataset.directBranchUnit || '';
+            renderAuthoritativeDetailedReport(reportMatrix);
+            els.branchKtvMatrixTitle?.focus({ preventScroll: true });
+            els.branchKtvMatrixCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     });
     renderBranchReportDrilldown(reportMatrix, groups, columns, metricCell);
@@ -2724,8 +2845,9 @@ function renderDetailedReport(rows) {
     els.detailReportHead.innerHTML = '';
     els.detailReportFoot.innerHTML = '';
     const isLoadingReport = state.dashboardReportStatus === 'loading' || state.dashboardReportDetailsLoading;
+    const loadingScopeNoun = isBranchScopedRole() ? 'chi nhánh' : 'khu vực';
     if (isLoadingReport) {
-        els.detailReportBody.innerHTML = `<tr class="table-loading-row"><td colspan="${columns + 2}"><div class="table-state"><span class="table-state-spinner" aria-hidden="true"></span><span>Đang tải báo cáo KTV theo khu vực…</span></div></td></tr>`;
+        els.detailReportBody.innerHTML = `<tr class="table-loading-row"><td colspan="${columns + 2}"><div class="table-state"><span class="table-state-spinner" aria-hidden="true"></span><span>Đang tải báo cáo KTV theo ${loadingScopeNoun}…</span></div></td></tr>`;
         const qualityNote = document.getElementById('detailReportDataQuality');
         setDeveloperDiagnosticNotice(qualityNote, '');
         ['detailReportSessions', 'detailReportRegions', 'detailReportLabs', 'detailReportCompletion'].forEach(id => {
@@ -2734,7 +2856,7 @@ function renderDetailedReport(rows) {
         });
         return;
     }
-    els.detailReportBody.innerHTML = `<tr><td colspan="${columns + 2}" class="empty">Không tải được báo cáo KTV theo khu vực cho kỳ đã chọn.</td></tr>`;
+    els.detailReportBody.innerHTML = `<tr><td colspan="${columns + 2}" class="empty">Không tải được báo cáo KTV theo ${loadingScopeNoun} cho kỳ đã chọn.</td></tr>`;
     const qualityNote = document.getElementById('detailReportDataQuality');
     setDeveloperDiagnosticNotice(
         qualityNote,
@@ -2856,7 +2978,7 @@ function getRegionUsageSeries(year) {
     technicianCatalog
         .filter(technician => !technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId))
         .forEach(technician => {
-            const region = normalizeRegionName(technician.dashboardRegion || 'FTC');
+            const region = getTechnicianOverviewGroup(technician);
             catalogHeadcountByRegion.set(region, (catalogHeadcountByRegion.get(region) || 0) + 1);
         });
     const headcountByRegion = new Map(dbHeadcountByRegion);
@@ -2954,7 +3076,7 @@ function getRegionUsageSeries(year) {
     technicianCatalog
         .filter(technician => !technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId))
         .forEach(technician => {
-            const region = normalizeRegionName(technician.dashboardRegion || 'FTC');
+            const region = getTechnicianOverviewGroup(technician);
             fallbackHeadcountByRegion.set(region, (fallbackHeadcountByRegion.get(region) || 0) + 1);
         });
     dbHeadcountByRegion.forEach((count, region) => {
@@ -3159,7 +3281,7 @@ function getRegionUsageWeekSeries(mondayDateStr) {
     technicianCatalog
         .filter(technician => !technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId))
         .forEach(technician => {
-            const region = technician.dashboardRegion || 'FTC';
+            const region = getTechnicianOverviewGroup(technician);
             headcountByRegion.set(region, (headcountByRegion.get(region) || 0) + 1);
         });
 
@@ -3380,7 +3502,7 @@ function getRegionUsageDaySeries(fromDateStr, toDateStr) {
     const headcountByRegion = new Map();
     technicianCatalog.forEach(item => {
         if (item.isTerminated || isExcludedFromKtvReportDenominator(item) || !(item.email || item.employeeId)) return;
-        const region = item.dashboardRegion || 'FTC';
+        const region = getTechnicianOverviewGroup(item);
         headcountByRegion.set(region, (headcountByRegion.get(region) || 0) + 1);
     });
 
@@ -3486,27 +3608,35 @@ function renderRegionRaceChart(series) {
     const raceDesc = document.getElementById('regionRaceDescription');
     if (!container || !reset) return;
 
+    const branchScoped = isBranchScopedRole();
+    const unitNoun = branchScoped ? 'chi nhánh' : 'khu vực';
     if (raceDesc) {
         const { start: activeStart, end: activeEnd, mode: activeMode } = getOverviewActiveRange();
         if (activeMode === 'week') {
-            raceDesc.textContent = 'Số lượt thực hành trong tuần của khu vực.';
+            raceDesc.textContent = branchScoped
+                ? 'Số lượt thực hành trong tuần của chi nhánh.'
+                : 'Số lượt thực hành trong tuần của khu vực.';
         } else if (activeMode === 'day') {
             raceDesc.textContent = activeStart && activeStart === activeEnd
-                ? `Số lượt thực hành ngày ${formatDayFull(activeStart)} của khu vực.`
-                : 'Số lượt thực hành trong khoảng thời gian đã chọn của khu vực.';
+                ? `Số lượt thực hành ngày ${formatDayFull(activeStart)} của ${unitNoun}.`
+                : `Số lượt thực hành trong khoảng thời gian đã chọn của ${unitNoun}.`;
         } else {
             const usesYearScope = series.some(item => item.practiceScope === 'year');
             if (usesYearScope) {
-                raceDesc.textContent = 'Số lượt thực hành trong năm của khu vực.';
+                raceDesc.textContent = branchScoped
+                    ? 'Số lượt thực hành trong năm của chi nhánh.'
+                    : 'Số lượt thực hành trong năm của khu vực.';
             } else if (activeStart && activeEnd && isFullCalendarMonth(activeStart, activeEnd)) {
                 const startDateObj = parseDate(activeStart);
-                raceDesc.textContent = `Số lượt thực hành trong tháng ${String(startDateObj.getMonth() + 1).padStart(2, '0')}/${startDateObj.getFullYear()} của khu vực.`;
+                raceDesc.textContent = `Số lượt thực hành trong tháng ${String(startDateObj.getMonth() + 1).padStart(2, '0')}/${startDateObj.getFullYear()} của ${unitNoun}.`;
             } else if (activeStart && activeEnd && isFullCalendarMonthRange(activeStart, activeEnd)) {
                 const sObj = parseDate(activeStart);
                 const eObj = parseDate(activeEnd);
-                raceDesc.textContent = `Số lượt thực hành giai đoạn ${String(sObj.getMonth() + 1).padStart(2, '0')}/${sObj.getFullYear()} – ${String(eObj.getMonth() + 1).padStart(2, '0')}/${eObj.getFullYear()} của khu vực.`;
+                raceDesc.textContent = `Số lượt thực hành giai đoạn ${String(sObj.getMonth() + 1).padStart(2, '0')}/${sObj.getFullYear()} – ${String(eObj.getMonth() + 1).padStart(2, '0')}/${eObj.getFullYear()} của ${unitNoun}.`;
             } else {
-                raceDesc.textContent = 'Số lượt thực hành trong năm của khu vực.';
+                raceDesc.textContent = branchScoped
+                    ? 'Số lượt thực hành trong năm của chi nhánh.'
+                    : 'Số lượt thực hành trong năm của khu vực.';
             }
         }
     }
@@ -3549,8 +3679,8 @@ function renderRegionRaceChart(series) {
 
     if (!ranked.length) {
         container.innerHTML = isOverviewTrendsLoading()
-            ? '<div class="region-race-empty">Đang tải bảng xếp hạng khu vực…</div>'
-            : '<div class="region-race-empty">Chưa có dữ liệu khu vực.</div>';
+            ? `<div class="region-race-empty">Đang tải bảng xếp hạng ${unitNoun}…</div>`
+            : `<div class="region-race-empty">Chưa có dữ liệu ${unitNoun}.</div>`;
         return;
     }
 
@@ -3589,6 +3719,9 @@ function renderRegionUsageChart() {
     const periodNote = document.getElementById('regionUsagePeriodNote');
     if (!container || !legend || !insights || !yearSelect || !tooltip) return;
 
+    const branchScoped = isBranchScopedRole();
+    const unitNoun = branchScoped ? 'chi nhánh' : 'khu vực';
+    const unitNounCap = branchScoped ? 'Chi nhánh' : 'Khu vực';
     const { start: activeStart, end: activeEnd, mode: activeMode } = getOverviewActiveRange();
     const isWeekView = activeMode === 'week';
     const isDayView = activeMode === 'day';
@@ -3616,7 +3749,7 @@ function renderRegionUsageChart() {
         const sStr = `${String(sunday.getDate()).padStart(2, '0')}/${String(sunday.getMonth() + 1).padStart(2, '0')}`;
         weekScopeLabel = `Tuần ${wNum} (${mStr}–${sStr})`;
         if (periodNote) {
-            periodNote.textContent = `Tuần ${wNum} (${mStr} – ${sStr}); tính trên toàn bộ KTV của từng khu vực có trong database.`;
+            periodNote.textContent = `Tuần ${wNum} (${mStr} – ${sStr}); tính trên toàn bộ KTV của từng ${unitNoun} có trong database.`;
         }
     } else if (isDayView) {
         const startObj = parseDate(activeStart);
@@ -3626,12 +3759,12 @@ function renderRegionUsageChart() {
         if (activeStart === activeEnd) {
             dayScopeLabel = activeStart === todayIso ? `Hôm nay (${formatDayFull(activeStart)})` : formatDayFull(activeStart);
             if (periodNote) {
-                periodNote.textContent = `Ngày ${formatDayFull(activeStart)}; tính trên toàn bộ KTV của từng khu vực có trong database.`;
+                periodNote.textContent = `Ngày ${formatDayFull(activeStart)}; tính trên toàn bộ KTV của từng ${unitNoun} có trong database.`;
             }
         } else {
             dayScopeLabel = `${formatDayMonthShort(activeStart)}–${formatDayMonthShort(activeEnd)} (${dayCount} ngày)`;
             if (periodNote) {
-                periodNote.textContent = `Từ ${formatDayFull(activeStart)} đến ${formatDayFull(activeEnd)} (${dayCount} ngày); tính trên toàn bộ KTV của từng khu vực có trong database.`;
+                periodNote.textContent = `Từ ${formatDayFull(activeStart)} đến ${formatDayFull(activeEnd)} (${dayCount} ngày); tính trên toàn bộ KTV của từng ${unitNoun} có trong database.`;
             }
         }
     } else if (periodNote) {
@@ -3643,7 +3776,7 @@ function renderRegionUsageChart() {
         const mismatch = !inSelectedRange
             ? ` Khác kỳ báo cáo đang chọn (${selectedYearsLabel}).`
             : '';
-        periodNote.textContent = `Toàn năm ${state.regionUsageYear}; tính trên toàn bộ KTV của từng khu vực có trong database.${mismatch}`;
+        periodNote.textContent = `Toàn năm ${state.regionUsageYear}; tính trên toàn bộ KTV của từng ${unitNoun} có trong database.${mismatch}`;
     }
 
     const series = isDayView
@@ -3654,10 +3787,10 @@ function renderRegionUsageChart() {
 
     if (!series.length) {
         const emptyMessage = isOverviewTrendsLoading()
-            ? 'Đang tải dữ liệu biểu đồ theo khu vực…'
+            ? `Đang tải dữ liệu biểu đồ theo ${unitNoun}…`
             : (isDayView
                 ? 'Chưa có dữ liệu thống kê cho khoảng ngày đã chọn.'
-                : (isWeekView ? 'Chưa có dữ liệu thống kê cho tuần này.' : 'Chưa có danh mục nhân sự theo khu vực để tính tỷ lệ.'));
+                : (isWeekView ? 'Chưa có dữ liệu thống kê cho tuần này.' : `Chưa có danh mục nhân sự theo ${unitNoun} để tính tỷ lệ.`));
         container.innerHTML = `<div class="region-usage-empty">${emptyMessage}</div>`;
         legend.innerHTML = '';
         insights.innerHTML = '';
@@ -3819,15 +3952,15 @@ function renderRegionUsageChart() {
     }).join('');
 
     const svgTitle = isDayView
-        ? `Tỷ lệ KTV thực hành đạt theo khu vực (${dayScopeLabel})`
+        ? `Tỷ lệ KTV thực hành đạt theo ${unitNoun} (${dayScopeLabel})`
         : (isWeekView
-            ? 'Tỷ lệ KTV thực hành đạt theo khu vực theo tuần'
-            : `Tỷ lệ KTV thực hành đạt theo khu vực năm ${state.regionUsageYear}`);
+            ? `Tỷ lệ KTV thực hành đạt theo ${unitNoun} theo tuần`
+            : `Tỷ lệ KTV thực hành đạt theo ${unitNoun} năm ${state.regionUsageYear}`);
     const svgDesc = isDayView
-        ? `Biểu đồ đường gồm ${series.length} khu vực theo từng ngày trong khoảng thời gian đã chọn và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV khu vực có trong database.`
+        ? `Biểu đồ đường gồm ${series.length} ${unitNoun} theo từng ngày trong khoảng thời gian đã chọn và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV ${unitNoun} có trong database.`
         : (isWeekView
-            ? `Biểu đồ đường gồm ${series.length} khu vực, trục ngang là các thứ trong tuần từ Thứ 2 đến Chủ nhật và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV khu vực có trong database.`
-            : `Biểu đồ đường gồm ${series.length} khu vực, trục ngang là 12 tháng và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV khu vực.`);
+            ? `Biểu đồ đường gồm ${series.length} ${unitNoun}, trục ngang là các thứ trong tuần từ Thứ 2 đến Chủ nhật và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV ${unitNoun} có trong database.`
+            : `Biểu đồ đường gồm ${series.length} ${unitNoun}, trục ngang là 12 tháng và trục dọc là tỷ lệ KTV có ít nhất một lượt thực hành đạt trên tổng số KTV ${unitNoun}.`);
 
     container.innerHTML = `
         <svg class="region-usage-svg" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="regionUsageSvgTitle regionUsageSvgDesc">
@@ -3840,6 +3973,7 @@ function renderRegionUsageChart() {
         </svg>
     `;
 
+    const summaryScopeText = branchScoped ? 'Tổng các chi nhánh' : 'Toàn hệ thống';
     if (isWeekView || isDayView) {
         const periodLabel = isDayView ? dayScopeLabel : weekScopeLabel;
         const rankedForPeriod = [...series].sort((left, right) => (
@@ -3851,8 +3985,8 @@ function renderRegionUsageChart() {
         const totalPassedLearners = series.reduce((sum, item) => sum + (item.periodPassedLearners || 0), 0);
         const systemRate = totalHeadcount ? Math.round((totalPassedLearners / totalHeadcount) * 1000) / 10 : 0;
         insights.innerHTML = `
-            <article><span>Cao nhất · ${escapeHTML(periodLabel)}</span><strong>${highest ? escapeHTML(highest.region) : '—'}</strong><small>${highest ? `${(highest.periodRate || 0).toFixed(1)}% KTV thực hành đạt` : 'Chưa có khu vực hợp lệ'}</small></article>
-            <article><span>Toàn hệ thống · ${escapeHTML(periodLabel)}</span><strong>${systemRate.toFixed(1)}%</strong><small>${totalPassedLearners}/${totalHeadcount} KTV đạt</small></article>
+            <article><span>Cao nhất · ${escapeHTML(periodLabel)}</span><strong>${highest ? escapeHTML(highest.region) : '—'}</strong><small>${highest ? `${(highest.periodRate || 0).toFixed(1)}% KTV thực hành đạt` : `Chưa có ${unitNoun} hợp lệ`}</small></article>
+            <article><span>${summaryScopeText} · ${escapeHTML(periodLabel)}</span><strong>${systemRate.toFixed(1)}%</strong><small>${totalPassedLearners}/${totalHeadcount} KTV đạt</small></article>
         `;
         legend.innerHTML = series.map(item => `
             <button type="button" class="region-usage-legend-item ${state.overviewSelectedRegion === item.region ? 'is-selected' : ''}"
@@ -3875,8 +4009,8 @@ function renderRegionUsageChart() {
         const totalPassedLearners = series.reduce((sum, item) => sum + (item.months[focusMonthIndex]?.passedLearners || 0), 0);
         const systemRate = totalHeadcount ? Math.round((totalPassedLearners / totalHeadcount) * 1000) / 10 : 0;
         insights.innerHTML = `
-            <article><span>Cao nhất · Tháng ${focusMonthIndex + 1}</span><strong>${highest ? escapeHTML(highest.region) : '—'}</strong><small>${highest ? `${(highest.months[focusMonthIndex]?.rate || 0).toFixed(1)}% KTV thực hành đạt` : 'Chưa có khu vực hợp lệ'}</small></article>
-            <article><span>Toàn hệ thống · Tháng ${focusMonthIndex + 1}</span><strong>${systemRate.toFixed(1)}%</strong><small>${totalPassedLearners}/${totalHeadcount} KTV đạt</small></article>
+            <article><span>Cao nhất · Tháng ${focusMonthIndex + 1}</span><strong>${highest ? escapeHTML(highest.region) : '—'}</strong><small>${highest ? `${(highest.months[focusMonthIndex]?.rate || 0).toFixed(1)}% KTV thực hành đạt` : `Chưa có ${unitNoun} hợp lệ`}</small></article>
+            <article><span>${summaryScopeText} · Tháng ${focusMonthIndex + 1}</span><strong>${systemRate.toFixed(1)}%</strong><small>${totalPassedLearners}/${totalHeadcount} KTV đạt</small></article>
         `;
         legend.innerHTML = series.map(item => `
             <button type="button" class="region-usage-legend-item ${state.overviewSelectedRegion === item.region ? 'is-selected' : ''}"
@@ -4260,7 +4394,11 @@ function rebuildTechnicianIndex() {
             technicianByIdentity.set(String(identity).trim().toLowerCase(), item);
         });
     });
-    const dynamicRegions = [...new Set(technicianCatalog.map(item => item.dashboardRegion).filter(Boolean))]
+    const dynamicRegions = [...new Set(technicianCatalog.map(item => (
+        isBranchScopedRole()
+            ? (item.branchName || item.unitName || item.unitCode)
+            : item.dashboardRegion
+    )).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, 'vi'));
     dynamicRegions.forEach(region => {
         if (REGION_FILTER_OPTIONS.includes(region)) return;
@@ -4566,7 +4704,7 @@ async function fetchDashboardReport(query = dashboardReportQuery()) {
                 signal: controller.signal
             });
             if (!response.ok) throw new Error(`API báo cáo trả về HTTP ${response.status}`);
-            const payload = await response.json();
+            const payload = await readResponseJson(response);
             const report = payload.data || null;
             dashboardReportCache.set(key, report);
             return report;
@@ -4578,71 +4716,258 @@ async function fetchDashboardReport(query = dashboardReportQuery()) {
     return request;
 }
 
+// One request that carries the version check plus the data the active tab
+// needs. Returns a pure bundle object without mutating caches so callers can
+// decide cache invalidation before applying it.
+async function fetchViewRefreshBundle(view = activeDashboardView) {
+    const items = [{ key: 'version', action: 'version', query: {} }];
+    const reportQueries = [];
+    let technicianHistoryPersonId = '';
+    if (view === 'overview' || view === 'analytics') {
+        const sections = view === 'analytics'
+            ? ['matrix']
+            : ['summary', ...dashboardReportDetailSections(view)];
+        sections.forEach(section => {
+            const query = dashboardReportQuery(section, view);
+            reportQueries.push({ key: `report:${section}`, cacheKey: query.toString() });
+            items.push({ key: `report:${section}`, action: 'report', query: Object.fromEntries(query) });
+        });
+    } else if (view === 'class_matrix') {
+        const requestDate = toDateKey(new Date());
+        items.push({
+            key: 'assignments',
+            action: 'all',
+            query: { from: requestDate, to: requestDate, limit: '50', include_sessions: '0', include_assignments: '1' }
+        });
+    } else if (view === 'instructors') {
+        const requestDate = toDateKey(new Date());
+        const periods = getKpiComparisonPeriods();
+        items.push({
+            key: 'assignments',
+            action: 'all',
+            query: { from: requestDate, to: requestDate, limit: '50', include_sessions: '0', include_assignments: '1' }
+        });
+        items.push({
+            key: 'sessions',
+            action: 'all',
+            query: { from: periods.currentStart, to: periods.currentEnd, limit: '500', include_assignments: '0' }
+        });
+    } else if (view === 'technicians') {
+        items.push({
+            key: 'technicians',
+            action: 'technicians',
+            query: Object.fromEntries(buildTechnicianSummaryQuery())
+        });
+        if (state.selectedLearnerPersonId) {
+            const periods = getKpiComparisonPeriods();
+            technicianHistoryPersonId = state.selectedLearnerPersonId;
+            items.push({
+                key: 'technicianHistory',
+                action: 'technician-sessions',
+                query: {
+                    from: periods.currentStart,
+                    to: periods.currentEnd,
+                    person_id: technicianHistoryPersonId
+                }
+            });
+        }
+    } else {
+        return null;
+    }
+    const response = await fetchWithTimeout(
+        `${API_BASE_URL}/dashboard/refresh?${new URLSearchParams({ requests: JSON.stringify(items) })}`,
+        {},
+        30_000
+    );
+    if (!response.ok) throw new Error(`API làm mới gộp trả về HTTP ${response.status}`);
+    const payload = await readResponseJson(response);
+    const results = payload.data?.results || {};
+    const bodyOf = key => (results[key]?.status === 200 ? results[key].body?.data : undefined);
+    const reports = [];
+    reportQueries.forEach(({ key, cacheKey }) => {
+        const report = bodyOf(key);
+        if (report) reports.push({ cacheKey, report });
+    });
+    const rawAssignments = bodyOf('assignments');
+    const assignments = (rawAssignments && rawAssignments.assignments_available === true) ? rawAssignments : null;
+    const technicians = bodyOf('technicians') || null;
+    const rawHistory = bodyOf('technicianHistory');
+    const technicianHistory = (technicianHistoryPersonId && rawHistory)
+        ? { personId: technicianHistoryPersonId, payload: rawHistory }
+        : null;
+    const sessionsPayload = bodyOf('sessions') || null;
+    return {
+        view,
+        version: String(bodyOf('version')?.data_version || ''),
+        reports,
+        assignments,
+        technicians,
+        technicianHistory,
+        sessions: sessionsPayload
+    };
+}
+
+function applyViewRefreshBundle(bundle) {
+    if (!bundle) return;
+    (bundle.reports || []).forEach(({ cacheKey, report }) => {
+        dashboardReportCache.set(cacheKey, report);
+    });
+    primedRefreshPayloads = {
+        assignments: bundle.assignments || null,
+        technicians: bundle.technicians || null,
+        technicianHistory: bundle.technicianHistory || null,
+        sessions: bundle.sessions || null
+    };
+}
+
+function invalidateActiveViewReportCache(view = activeDashboardView) {
+    if (view === 'analytics') {
+        dashboardReportCache.delete(dashboardReportQuery('matrix', 'analytics').toString());
+        return;
+    }
+    if (view === 'overview') {
+        ['summary', ...dashboardReportDetailSections('overview')].forEach(section => {
+            dashboardReportCache.delete(dashboardReportQuery(section, 'overview').toString());
+        });
+    }
+}
+
 async function fetchDashboardVersion() {
-    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/version`, {}, 15_000);
+    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/version`, {}, 10_000);
     if (!response.ok) throw new Error(`API phiên bản dashboard trả về HTTP ${response.status}`);
-    const payload = await response.json();
+    const payload = await readResponseJson(response);
     return String(payload.data?.data_version || '');
 }
 
-async function fetchDashboardCatalog({ includeTechnicians = false, versionHint = lastDashboardVersion } = {}) {
-    const cacheKey = includeTechnicians
-        ? 'ftc-dashboard-catalog-full-v2'
-        : 'ftc-dashboard-catalog-core-v2';
-    const maxAgeMs = 6 * 60 * 60 * 1000;
+function dashboardCatalogCacheKey(includeTechnicians = false, suffix = dashboardCacheSuffix()) {
+    return (includeTechnicians
+        ? 'ftc-dashboard-catalog-full-v3:'
+        : 'ftc-dashboard-catalog-core-v3:') + suffix;
+}
+
+function readDashboardCatalogCacheEntry(includeTechnicians = false, suffix = dashboardCacheSuffix(), maxAgeMs = 6 * 60 * 60 * 1000) {
+    const cacheKey = dashboardCatalogCacheKey(includeTechnicians, suffix);
     try {
         const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        const versionMatches = !versionHint || cached?.version === versionHint;
-        if (cached?.savedAt && versionMatches && Date.now() - cached.savedAt < maxAgeMs && cached.data) return cached.data;
+        if (cached?.savedAt && Date.now() - cached.savedAt < maxAgeMs && cached.data) {
+            return {
+                version: String(cached.version || ''),
+                savedAt: cached.savedAt,
+                data: cached.data
+            };
+        }
     } catch (_error) {
-        // HTTP caching remains available when localStorage is disabled.
+        // Storage unavailable or malformed JSON.
     }
-    const query = new URLSearchParams({ include_technicians: includeTechnicians ? '1' : '0' });
-    if (versionHint) query.set('v', versionHint);
-    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/catalog?${query}`, { cache: 'force-cache' }, 25_000);
-    if (!response.ok) throw new Error(`API danh mục dashboard trả về HTTP ${response.status}`);
-    const data = (await response.json()).data || {};
+    return null;
+}
+
+function writeDashboardCatalogCacheEntry(includeTechnicians, version, data, suffix = dashboardCacheSuffix()) {
+    const normalizedVersion = String(version || '');
+    if (!normalizedVersion || !data) return;
+    const cacheKey = dashboardCatalogCacheKey(includeTechnicians, suffix);
     try {
-        localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), version: versionHint, data }));
+        localStorage.setItem(cacheKey, JSON.stringify({
+            savedAt: Date.now(),
+            version: normalizedVersion,
+            data
+        }));
     } catch (_error) {
         // Catalog loading must not fail because browser storage is unavailable.
     }
+}
+
+function clearDashboardCatalogCache() {
+    try {
+        const suffix = dashboardCacheSuffix();
+        localStorage.removeItem(dashboardCatalogCacheKey(false, suffix));
+        localStorage.removeItem(dashboardCatalogCacheKey(true, suffix));
+        localStorage.removeItem(`ftc-dashboard-technician-filter-catalog-v2:${suffix}`);
+        localStorage.removeItem('ftc-dashboard-technician-filter-catalog-v1');
+        if (typeof localStorage.length === 'number' && typeof localStorage.key === 'function') {
+            const keysToRemove = [];
+            for (let index = 0; index < localStorage.length; index += 1) {
+                const key = localStorage.key(index);
+                if (key && (
+                    key.startsWith('ftc-dashboard-catalog-core-v3:')
+                    || key.startsWith('ftc-dashboard-catalog-full-v3:')
+                    || key.startsWith('ftc-dashboard-technician-filter-catalog-v2:')
+                )) {
+                    keysToRemove.push(key);
+                }
+            }
+            keysToRemove.forEach(key => localStorage.removeItem(key));
+        }
+    } catch (_error) {
+        // In-memory state invalidation still proceeds when localStorage is blocked.
+    }
+}
+
+async function fetchDashboardCatalog({ includeTechnicians = false, versionHint = lastDashboardVersion } = {}) {
+    const suffix = dashboardCacheSuffix();
+    const effectiveVersion = String(versionHint || '');
+    const maxAgeMs = 6 * 60 * 60 * 1000;
+    const cachedEntry = readDashboardCatalogCacheEntry(includeTechnicians, suffix, maxAgeMs);
+    if (cachedEntry) {
+        if (effectiveVersion && cachedEntry.version === effectiveVersion) {
+            return cachedEntry.data;
+        }
+        if (effectiveVersion && cachedEntry.version && cachedEntry.version !== effectiveVersion) {
+            clearDashboardCatalogCache();
+        }
+    }
+    const query = new URLSearchParams({ include_technicians: includeTechnicians ? '1' : '0', scope: suffix });
+    if (effectiveVersion) query.set('v', effectiveVersion);
+    const response = await fetchWithTimeout(
+        `${API_BASE_URL}/dashboard/catalog?${query}`,
+        { cache: effectiveVersion ? 'force-cache' : 'no-cache' },
+        25_000
+    );
+    if (!response.ok) throw new Error(`API danh mục dashboard trả về HTTP ${response.status}`);
+    const data = (await response.json()).data || {};
+    writeDashboardCatalogCacheEntry(includeTechnicians, data.data_version || effectiveVersion, data, suffix);
     return data;
 }
 
 async function fetchDashboardTechnicianFilterCatalog() {
-    const cacheKey = 'ftc-dashboard-technician-filter-catalog-v1';
+    const suffix = dashboardCacheSuffix();
+    const cacheKey = `ftc-dashboard-technician-filter-catalog-v2:${suffix}`;
+    const effectiveVersion = String(lastDashboardVersion || '');
     const maxAgeMs = 6 * 60 * 60 * 1000;
     try {
         const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        const versionMatches = !lastDashboardVersion || cached?.version === lastDashboardVersion;
-        if (cached?.savedAt
-            && versionMatches
+        const cachedVersion = String(cached?.version || '');
+        if (effectiveVersion && cachedVersion && cachedVersion !== effectiveVersion) {
+            localStorage.removeItem(cacheKey);
+        } else if (cached?.savedAt
+            && effectiveVersion
+            && cachedVersion === effectiveVersion
             && Date.now() - cached.savedAt < maxAgeMs
             && Array.isArray(cached.data)) {
             return cached.data;
         }
     } catch (_error) {
-        // HTTP caching remains available when localStorage is disabled.
+        // HTTP caching remains available when localStorage is unavailable.
     }
-    const versionQuery = lastDashboardVersion
-        ? `?v=${encodeURIComponent(lastDashboardVersion)}`
-        : '';
+    const query = new URLSearchParams({ scope: suffix });
+    if (effectiveVersion) query.set('v', effectiveVersion);
     const response = await fetchWithTimeout(
-        `${API_BASE_URL}/dashboard/technician-filter-options${versionQuery}`,
-        { cache: 'force-cache' },
+        `${API_BASE_URL}/dashboard/technician-filter-options?${query.toString()}`,
+        { cache: effectiveVersion ? 'force-cache' : 'no-cache' },
         25_000
     );
     if (!response.ok) throw new Error(`API danh mục lọc KTV trả về HTTP ${response.status}`);
     const data = (await response.json()).data?.items || [];
-    try {
-        localStorage.setItem(cacheKey, JSON.stringify({
-            savedAt: Date.now(),
-            version: lastDashboardVersion,
-            data
-        }));
-    } catch (_error) {
-        // Filter loading must not fail because browser storage is unavailable.
+    if (effectiveVersion) {
+        try {
+            localStorage.setItem(cacheKey, JSON.stringify({
+                savedAt: Date.now(),
+                version: effectiveVersion,
+                data
+            }));
+        } catch (_error) {
+            // Filter loading must not fail because browser storage is unavailable.
+        }
     }
     return data;
 }
@@ -4700,16 +5025,22 @@ async function ensureDashboardTechnicianCatalogLoaded() {
 
 async function reloadDashboardSessionsForRange() {
     if (!state.dashboardDataLoaded) return;
-    const periods = getKpiComparisonPeriods();
-    const query = new URLSearchParams({
-        from: periods.currentStart,
-        to: periods.currentEnd,
-        limit: '500',
-        include_assignments: '0'
-    });
-    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 25_000);
-    if (!response.ok) throw new Error(`API dữ liệu chi tiết trả về HTTP ${response.status}`);
-    const data = (await response.json()).data || {};
+    let data;
+    if (primedRefreshPayloads.sessions) {
+        data = primedRefreshPayloads.sessions;
+        primedRefreshPayloads.sessions = null;
+    } else {
+        const periods = getKpiComparisonPeriods();
+        const query = new URLSearchParams({
+            from: periods.currentStart,
+            to: periods.currentEnd,
+            limit: '500',
+            include_assignments: '0'
+        });
+        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 25_000);
+        if (!response.ok) throw new Error(`API dữ liệu chi tiết trả về HTTP ${response.status}`);
+        data = (await readResponseJson(response)).data || {};
+    }
     const activeLabNames = new Set(deviceCatalog.flatMap(device => device.labs || []).filter(Boolean));
     sessions = mapApiSessions(data.sessions || []).filter(item => (
         (!activeLabNames.size || activeLabNames.has(item.lab))
@@ -4811,11 +5142,17 @@ async function reloadTechnicianSummaries({ resetPage = false } = {}) {
     state.technicianSummaryLoading = true;
     renderAll();
     try {
-        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technicians?${buildTechnicianSummaryQuery()}`, {
-            signal: controller.signal
-        }, 25_000);
-        if (!response.ok) throw new Error(`API tổng hợp KTV trả về HTTP ${response.status}`);
-        const payload = (await response.json()).data || {};
+        let payload;
+        if (!resetPage && primedRefreshPayloads.technicians) {
+            payload = primedRefreshPayloads.technicians;
+            primedRefreshPayloads.technicians = null;
+        } else {
+            const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technicians?${buildTechnicianSummaryQuery()}`, {
+                signal: controller.signal
+            }, 25_000);
+            if (!response.ok) throw new Error(`API tổng hợp KTV trả về HTTP ${response.status}`);
+            payload = (await readResponseJson(response)).data || {};
+        }
         if (technicianSummaryRequest !== controller) return false;
         technicianSummaries = mapTechnicianSummaries(payload.items || []);
         state.technicianSummaryTotal = Number(payload.page?.total) || 0;
@@ -4837,6 +5174,7 @@ async function reloadTechnicianSummaries({ resetPage = false } = {}) {
         );
         refreshFilterOptionLists();
         renderAll();
+        markViewLoaded('technicians');
         return true;
     } catch (error) {
         if (error?.name !== 'AbortError') {
@@ -4883,23 +5221,34 @@ async function loadSelectedTechnicianHistory({ append = false } = {}) {
         query.set('cursor', state.selectedLearnerHistoryCursor);
     }
     try {
-        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technician-sessions?${query}`, {
-            signal: controller.signal
-        }, 25_000);
-        if (!response.ok) throw new Error(`API lịch sử KTV trả về HTTP ${response.status}`);
-        const payload = (await response.json()).data || {};
+        let payload;
+        if (!append
+            && primedRefreshPayloads.technicianHistory?.personId === personId
+            && primedRefreshPayloads.technicianHistory.payload) {
+            payload = primedRefreshPayloads.technicianHistory.payload;
+            primedRefreshPayloads.technicianHistory = null;
+        } else {
+            const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/technician-sessions?${query}`, {
+                signal: controller.signal
+            }, 25_000);
+            if (!response.ok) throw new Error(`API lịch sử KTV trả về HTTP ${response.status}`);
+            payload = (await readResponseJson(response)).data || {};
+        }
         const mapped = mapApiSessions(payload.sessions || []);
-        if (state.selectedLearnerPersonId !== personId) return;
+        if (state.selectedLearnerPersonId !== personId) return false;
         state.currentLearnerRows = append
             ? [...(state.currentLearnerRows || []), ...mapped]
             : mapped;
         state.selectedLearnerHistoryHasMore = payload.session_page?.has_more === true;
         state.selectedLearnerHistoryCursor = String(payload.session_page?.next_cursor || '');
+        return true;
     } catch (error) {
         if (error?.name !== 'AbortError') {
             console.warn('Không tải được lịch sử KTV.', error);
             showToast('Chưa thể tải lịch sử KTV.', 'error');
+            return false;
         }
+        return true;
     } finally {
         if (technicianDetailRequest === controller) technicianDetailRequest = null;
         if (state.selectedLearnerPersonId === personId) {
@@ -4997,7 +5346,9 @@ async function reloadDashboardReport(targetView = activeDashboardView) {
                 state.dashboardReportStatus = 'ready';
                 renderAll();
             }
-            return Boolean(report?.matrix);
+            const ready = Boolean(report?.matrix);
+            if (ready) markViewLoaded(targetView);
+            return ready;
         }
         const summaryPromise = fetchDashboardReport(dashboardReportQuery('summary', targetView));
         const detailsPromise = reloadDashboardReportDetails(requestSequence, targetView, { skipRender: true });
@@ -5016,6 +5367,7 @@ async function reloadDashboardReport(targetView = activeDashboardView) {
             state.dashboardReportStatus = detailsReady ? 'ready' : 'stale';
             renderAll();
         }
+        if (detailsReady) markViewLoaded(targetView);
         return detailsReady;
     } catch (error) {
         console.warn('Không tải được báo cáo dashboard theo kỳ.', error);
@@ -5041,6 +5393,9 @@ async function refreshActiveDashboardView() {
     const requests = [];
     if (activeDashboardView === 'technicians') {
         requests.push(reloadTechnicianSummaries());
+        if (state.selectedLearnerPersonId) {
+            requests.push(loadSelectedTechnicianHistory());
+        }
     } else if (dashboardViewNeedsSessions()) {
         requests.push(reloadDashboardSessionsForRange());
     }
@@ -5081,7 +5436,8 @@ function buildDashboardSignature(data) {
         first?.started_at || '',
         last?.session_id || '',
         last?.started_at || '',
-        (data.devices || []).length,
+        (data.catalog_device_count ?? (data.devices || []).length),
+        data.catalog_signature || '',
         technicians.length,
         latestTechnicianUpdate,
         completedCount,
@@ -5120,16 +5476,22 @@ async function fetchDashboardData(versionHint = '') {
             ? reportRequest.then(report => String(report?.meta?.data_version || ''))
             : fetchDashboardVersion());
     const technicianCatalogRequested = dashboardViewNeedsTechnicianCatalog();
-    const dashboardCatalogRequest = fetchDashboardCatalog({
-        includeTechnicians: technicianCatalogRequested,
-        versionHint: versionHint || lastDashboardVersion
-    });
-    const regionCatalogPromise = fetchAndBuildRegionCatalog(versionHint || lastDashboardVersion);
+    const knownVersion = String(versionHint || lastDashboardVersion || '');
+    const speculativeCatalog = !knownVersion
+        ? readDashboardCatalogCacheEntry(technicianCatalogRequested)
+        : null;
+    const dashboardCatalogRequest = (speculativeCatalog && speculativeCatalog.version)
+        ? Promise.resolve(speculativeCatalog.data)
+        : fetchDashboardCatalog({
+            includeTechnicians: technicianCatalogRequested,
+            versionHint: knownVersion
+        });
+    const regionCatalogPromise = fetchAndBuildRegionCatalog(knownVersion);
     const optionalRequests = Promise.allSettled([reportRequest, versionRequest]);
     const detailRequest = sessionsRequested
         ? fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${allParams}`, {}, 25_000).then(async response => {
             if (!response.ok) throw new Error(`API dữ liệu chi tiết trả về HTTP ${response.status}`);
-            return response.json();
+            return readResponseJson(response);
         })
         : Promise.resolve({
             data: {
@@ -5141,7 +5503,7 @@ async function fetchDashboardData(versionHint = '') {
                 }
             }
         });
-    const [payload, catalogData, [reportResult, versionResult]] = await Promise.all([
+    const [payload, initialCatalogData, [reportResult, versionResult]] = await Promise.all([
         detailRequest, dashboardCatalogRequest, optionalRequests
     ]);
     const data = payload.data || {};
@@ -5154,9 +5516,25 @@ async function fetchDashboardData(versionHint = '') {
     const reportStatus = !reportRequested
         ? (report ? 'ready' : 'idle')
         : (reportResult.status === 'fulfilled' ? 'ready' : (report ? 'stale' : 'unavailable'));
-    const version = versionResult.status === 'fulfilled' ? String(versionResult.value || '') : String(versionHint || lastDashboardVersion || '');
+    const version = versionResult.status === 'fulfilled' ? String(versionResult.value || '') : String(knownVersion);
     if (reportRequested && reportResult.status === 'rejected') console.warn('Không đồng bộ được báo cáo tổng hợp; giữ dữ liệu gần nhất.', reportResult.reason);
     if (versionResult.status === 'rejected') console.warn('Không đọc được phiên bản dữ liệu dashboard.', versionResult.reason);
+    let catalogData = initialCatalogData || {};
+    if (speculativeCatalog && speculativeCatalog.version) {
+        if (version && speculativeCatalog.version !== version) {
+            clearDashboardCatalogCache();
+            catalogData = await fetchDashboardCatalog({
+                includeTechnicians: technicianCatalogRequested,
+                versionHint: version
+            });
+        }
+    } else if (!knownVersion && version) {
+        writeDashboardCatalogCacheEntry(
+            technicianCatalogRequested,
+            catalogData.data_version || version,
+            catalogData
+        );
+    }
     await regionCatalogPromise;
     const techniciansAuthoritative = catalogData.technicians_included === true
         && Array.isArray(catalogData.technicians);
@@ -5191,7 +5569,13 @@ async function fetchDashboardData(versionHint = '') {
         sessionHistoryTo: String(data.session_page?.to || ''),
         sessionHistoryHasMore: data.session_page?.has_more === true,
         sessionHistoryLoaded: sessionsRequested,
-        raw: { ...data, data_version: version, report_meta: report?.meta || null }
+        raw: {
+            ...data,
+            data_version: version,
+            report_meta: report?.meta || null,
+            catalog_device_count: (catalogData.devices || []).length,
+            catalog_signature: (catalogData.labs || []).map(item => `${item.lab_id || ''}:${item.lab_name || ''}`).join(',')
+        }
     };
 }
 
@@ -5379,21 +5763,160 @@ function refreshFilterOptionLists() {
     });
 }
 
-async function refreshDashboardData({ force = false, announce = false } = {}) {
+const DASHBOARD_REFRESH_DEADLINE_MS = 60_000;
+let dashboardRefreshRunId = 0;
+
+// Per-tab freshness: switching to a tab whose data is stale (>5 min old, or
+// loaded under an older server data_version) shows existing data immediately
+// and revalidates only that tab in the background.
+const DASHBOARD_VIEW_STALE_MS = 5 * 60 * 1000;
+const dashboardViewFreshness = new Map();
+
+function markViewLoaded(viewName = activeDashboardView, version = lastDashboardVersion) {
+    dashboardViewFreshness.set(viewName, {
+        loadedAt: Date.now(),
+        version: String(version || lastDashboardVersion || '')
+    });
+}
+
+function isDashboardViewStale(viewName = activeDashboardView) {
+    const entry = dashboardViewFreshness.get(viewName);
+    if (!entry || !entry.loadedAt) return false;
+    if (Date.now() - entry.loadedAt > DASHBOARD_VIEW_STALE_MS) return true;
+    if (viewName !== 'roster' && viewName !== 'classes') {
+        return Boolean(lastDashboardVersion && entry.version && entry.version !== lastDashboardVersion);
+    }
+    return false;
+}
+
+function isDashboardViewBusy(viewName = activeDashboardView) {
+    if (viewName === 'classes') return Boolean(trainingClassesRequest);
+    if (viewName === 'roster') return !state.rosterLoaded;
+    if (dashboardRefreshInFlight || dashboardLoadRequest) return true;
+    if (viewName === 'overview' || viewName === 'analytics') {
+        return state.dashboardReportStatus === 'loading' && dashboardReportLoadingView === viewName;
+    }
+    if (viewName === 'class_matrix' || viewName === 'instructors') {
+        return Boolean(trainingAssignmentsRequest)
+            || Boolean(technicianCatalogRequest)
+            || Boolean(dashboardSessionsRequest)
+            || Boolean(state.assignmentsLoading)
+            || Boolean(state.technicianCatalogLoading);
+    }
+    if (viewName === 'technicians') {
+        return Boolean(technicianSummaryRequest) || Boolean(state.technicianSummaryLoading);
+    }
+    return false;
+}
+
+function revalidateStaleDashboardView(viewName = activeDashboardView) {
+    if (!state.isAdmin) return;
+    const isManagementView = viewName === 'roster' || viewName === 'classes';
+    if (!isManagementView && !state.dashboardDataLoaded) return;
+    if (!isDashboardViewStale(viewName) || isDashboardViewBusy(viewName)) return;
+    const entry = dashboardViewFreshness.get(viewName);
+    // Stamp immediately so rapid tab toggling does not re-queue duplicate requests;
+    // reset on failure so the next visit can retry.
+    if (entry) entry.loadedAt = Date.now();
+    const run = viewName === 'classes'
+        ? loadTrainingClasses()
+        : (viewName === 'roster'
+            ? loadRosterList()
+            : refreshDashboardData({ force: false, announce: false, tabRevalidate: true }));
+    void Promise.resolve(run)
+        .then(succeeded => {
+            if (succeeded === false && entry) entry.loadedAt = 0;
+        })
+        .catch(error => {
+            if (entry) entry.loadedAt = 0;
+            console.warn('Không tự làm mới được tab.', error);
+        });
+}
+
+// Watchdog wrapper: a refresh that exceeds the deadline releases the button
+// and in-flight lock so the dashboard never stays stuck on "Đang làm mới".
+async function refreshDashboardData(options = {}) {
+    if (activeDashboardView === 'roster' && !options.force) return false;
+    if (dashboardRefreshInFlight || (document.hidden && !options.force)) return false;
+    const runId = ++dashboardRefreshRunId;
+    let timerId = 0;
+    const deadline = new Promise(resolve => {
+        timerId = window.setTimeout(() => resolve('timeout'), DASHBOARD_REFRESH_DEADLINE_MS);
+    });
+    try {
+        const result = await Promise.race([refreshDashboardDataCore(options, runId), deadline]);
+        if (result !== 'timeout') return result;
+        dashboardRefreshRunId += 1; // invalidate the abandoned run's cleanup
+        dashboardRefreshInFlight = false;
+        refreshButtonBusyCount = 0;
+        setRefreshButtonBusy(false);
+        console.warn('Làm mới dashboard quá thời gian; giải phóng nút và giữ dữ liệu gần nhất.');
+        setDashboardSyncState('stale', state.lastSuccessfulRefreshAt
+            ? formatDashboardSyncDetail(state.lastSuccessfulRefreshAt)
+            : 'Máy chủ phản hồi chậm');
+        if (options.announce) showToast('Làm mới quá lâu. Dashboard vẫn giữ bản gần nhất, vui lòng thử lại.', 'error');
+        return false;
+    } finally {
+        window.clearTimeout(timerId);
+    }
+}
+
+async function refreshDashboardDataCore({ force = false, announce = false, tabRevalidate = false } = {}, runId = 0) {
     if (activeDashboardView === 'roster' && !force) return false;
     if (dashboardRefreshInFlight || (document.hidden && !force)) return false;
     dashboardRefreshInFlight = true;
     setRefreshButtonBusy(true);
     setDashboardSyncState('syncing', 'Đang kiểm tra dữ liệu mới nhất');
     try {
-        let version = '';
-        try {
-            version = await fetchDashboardVersion();
-        } catch (error) {
-            console.warn('Không đọc được phiên bản dashboard; tiếp tục đồng bộ dữ liệu chính.', error);
+        // Manual refresh and stale tab revalidation ask for the version plus the
+        // active tab's data in one batch, applying caches only after checking
+        // whether the server version changed.
+        const useViewBundle = (announce || tabRevalidate) && !force;
+        let bundle = null;
+        if (useViewBundle) {
+            try {
+                bundle = await fetchViewRefreshBundle(activeDashboardView);
+            } catch (error) {
+                console.warn('Làm mới gộp không khả dụng; dùng từng yêu cầu riêng.', error);
+            }
         }
-        if (!force && version !== '' && version === lastDashboardVersion) {
+        let version = bundle ? bundle.version : '';
+        if (!bundle) {
+            try {
+                version = await fetchDashboardVersion();
+            } catch (error) {
+                console.warn('Không đọc được phiên bản dashboard; tiếp tục đồng bộ dữ liệu chính.', error);
+            }
+        }
+        const versionChanged = version !== '' && version !== lastDashboardVersion;
+        // A manual refresh or tab revalidation refreshes only the tab being viewed.
+        // Shared data (catalog, regions, sessions) reloads only when the server
+        // reports a newer data version; an unreachable version endpoint must not
+        // trigger the expensive full sync.
+        const versionUnchanged = version !== '' && version === lastDashboardVersion;
+        const viewOnlyRefresh = !force && (versionUnchanged || (useViewBundle && version === ''));
+        if (force || versionChanged) {
+            dashboardReportCache.clear();
+            // Views that reload assignments right after this keep the previous
+            // data on screen; clearing the flag would blank the class matrix
+            // (and leave it empty permanently if the reload fails).
+            if (!['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
+                state.assignmentsLoaded = false;
+            }
+        } else if (useViewBundle && !bundle) {
+            invalidateActiveViewReportCache(activeDashboardView);
+        }
+        if (force || versionChanged) {
+            clearDashboardCatalogCache();
+            technicianFilterCatalog = [];
+            state.technicianFilterCatalogLoaded = false;
+            state.technicianCatalogLoaded = false;
+            state.classCatalogLoaded = false;
+        }
+        if (bundle) applyViewRefreshBundle(bundle);
+        if (viewOnlyRefresh) {
             const activeViewRefresh = await refreshActiveDashboardView();
+            if (activeViewRefresh.succeeded) markViewLoaded(activeDashboardView, version || lastDashboardVersion);
             state.lastSuccessfulRefreshAt = new Date();
             setDashboardSyncState(activeViewRefresh.succeeded ? 'ready' : 'stale');
             if (announce) {
@@ -5406,40 +5929,21 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
                     activeViewRefresh.succeeded ? 'success' : 'error'
                 );
             }
-            return activeViewRefresh.succeeded && activeViewRefresh.attempted;
-        }
-        if (force || (version !== '' && version !== lastDashboardVersion)) {
-            dashboardReportCache.clear();
-            dashboardReportsByView.overview = null;
-            dashboardReportsByView.analytics = null;
-            // Views that reload assignments right after this keep the previous
-            // data on screen; clearing the flag would blank the class matrix
-            // (and leave it empty permanently if the reload fails).
-            if (!['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
-                state.assignmentsLoaded = false;
-            }
-        }
-        if (version !== '' && version !== lastDashboardVersion) {
-            technicianFilterCatalog = [];
-            state.technicianFilterCatalogLoaded = false;
-            state.technicianCatalogLoaded = false;
-            try {
-                localStorage.removeItem('ftc-dashboard-technician-filter-catalog-v1');
-            } catch (_error) {
-                // In-memory invalidation is sufficient when browser storage is unavailable.
-            }
+            return activeViewRefresh.succeeded;
         }
         const data = await fetchDashboardData(version);
         const previousReportStatus = state.dashboardReportStatus;
         state.dashboardReportStatus = data.reportStatus || (data.report ? 'ready' : 'unavailable');
         const signature = buildDashboardSignature(data.raw);
         if (!force && signature === lastDashboardSignature) {
+            const effectiveVersion = data.version || version;
+            if (effectiveVersion) lastDashboardVersion = effectiveVersion;
             // Version endpoint was unavailable or unchanged-signature: a manual
-            // refresh must still reload the active view instead of reporting
-            // "latest" without refetching its data.
-            const activeViewRefresh = announce
+            // refresh or tab revalidation must still reload the active view.
+            const activeViewRefresh = (announce || tabRevalidate)
                 ? await refreshActiveDashboardView()
                 : { attempted: false, succeeded: true };
+            if (activeViewRefresh.succeeded) markViewLoaded(activeDashboardView, lastDashboardVersion);
             state.lastSuccessfulRefreshAt = new Date();
             setDashboardSyncState(activeViewRefresh.succeeded ? 'ready' : 'stale');
             if (previousReportStatus !== state.dashboardReportStatus) renderAll();
@@ -5451,13 +5955,18 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
                     activeViewRefresh.succeeded ? 'success' : 'error'
                 );
             }
-            return false;
+            return activeViewRefresh.succeeded;
         }
         lastDashboardSignature = signature;
         lastDashboardVersion = data.version || version;
         applyDashboardData(data);
+        let techniciansRefreshed = true;
         if (activeDashboardView === 'technicians') {
-            await reloadTechnicianSummaries();
+            const summaryOk = await reloadTechnicianSummaries();
+            const historyOk = state.selectedLearnerPersonId
+                ? await loadSelectedTechnicianHistory()
+                : true;
+            techniciansRefreshed = summaryOk !== false && historyOk !== false;
         }
         let assignmentsRefreshed = true;
         if (['instructors', 'class_matrix', 'analytics'].includes(activeDashboardView)) {
@@ -5479,7 +5988,8 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         const reportDetailsReady = activeDashboardView === 'overview'
             ? await reloadDashboardReportDetails(dashboardReportRequestSequence, 'overview')
             : true;
-        const allReady = reportDetailsReady && assignmentsRefreshed;
+        const allReady = reportDetailsReady && assignmentsRefreshed && techniciansRefreshed;
+        if (allReady) markViewLoaded(activeDashboardView, lastDashboardVersion);
         state.lastSuccessfulRefreshAt = new Date();
         if (!reportDetailsReady) state.dashboardReportStatus = 'stale';
         setDashboardSyncState(allReady ? 'ready' : 'stale');
@@ -5500,8 +6010,11 @@ async function refreshDashboardData({ force = false, announce = false } = {}) {
         if (announce) showToast('Không thể làm mới dữ liệu. Dashboard vẫn giữ bản gần nhất.', 'error');
         return false;
     } finally {
-        dashboardRefreshInFlight = false;
-        setRefreshButtonBusy(false);
+        clearPrimedRefreshPayloads();
+        if (runId === dashboardRefreshRunId) {
+            dashboardRefreshInFlight = false;
+            setRefreshButtonBusy(false);
+        }
     }
 }
 
@@ -5525,6 +6038,7 @@ async function loadDashboardFromApi() {
             state.lastSuccessfulRefreshAt = new Date();
             setDataSourceLabel('Dữ liệu vận hành đã đồng bộ');
             setDashboardSyncState('ready');
+            if (activeDashboardView === 'overview') markViewLoaded('overview');
             mergeUntouchedFilterSets(
                 [...new Set(sessions.map(item => item.learner))].sort(),
                 getCanonicalDeviceList(),
@@ -5707,25 +6221,206 @@ async function guardDashboardAdmin() {
         return false;
     }
     const role = String(user?.role || '').toUpperCase();
-    const isAdmin = Boolean(user && (user.isAdmin ?? user.is_admin ?? user.permissions?.admin ?? ['ADMIN', 'DEV'].includes(role)));
+    const perms = user?.permissions || {};
+    const isAdmin = Boolean(user && (user.isAdmin ?? user.is_admin ?? perms.admin));
     if (!isAdmin) {
         redirectAfterDashboardSessionExpiry();
         return false;
     }
     state.currentUser = user;
     state.isAdmin = true;
-    state.isDeveloper = role === 'DEV';
+    state.permissions = perms;
+    state.scopeSummary = user.scope_summary || user.scopeSummary || null;
+    state.isDeveloper = Boolean(perms.manageDatabase || role === 'SUPER_ADMIN' || role === 'DEV');
+    window.__ftcCanManageDatabase = state.isDeveloper;
     state.canExportReports = Boolean(
         user.canExportReports
         ?? user.can_export_reports
-        ?? user.permissions?.exportReports
-        ?? user.permissions?.export_reports
-        ?? role === 'DEV'
+        ?? perms.exportReports
+        ?? perms.export_reports
     );
+    window.dispatchEvent(new CustomEvent('ftc:rbac-ready', {
+        detail: {
+            manageDatabase: state.isDeveloper,
+            role,
+            permissions: state.permissions,
+            scopeSummary: state.scopeSummary,
+        },
+    }));
     applyReportExportPermission();
     applyDeveloperNoticeVisibility();
+    applyRolePermissionsUI();
     startDashboardSessionHeartbeat();
     return true;
+}
+
+function isBranchScopedRole() {
+    const scope = String(state.scopeSummary?.data_scope || state.currentUser?.data_scope || '').trim().toUpperCase();
+    return scope === 'BRANCH';
+}
+
+function applyBranchScopeViewCopy() {
+    const branchScoped = isBranchScopedRole();
+    const overviewUsageEyebrow = document.querySelector('#overview .region-usage-header .detail-report-eyebrow');
+    if (overviewUsageEyebrow) {
+        overviewUsageEyebrow.textContent = branchScoped ? 'Kết quả theo chi nhánh' : 'Kết quả theo khu vực';
+    }
+    const usageFormula = document.getElementById('regionUsageFormula');
+    if (usageFormula) {
+        usageFormula.textContent = branchScoped
+            ? 'Số KTV có ít nhất 1 lượt thực hành đạt / tổng số KTV của chi nhánh đó có trong database.'
+            : 'Số KTV có ít nhất 1 lượt thực hành đạt / tổng số KTV của khu vực đó có trong database.';
+    }
+    const usageYear = document.getElementById('regionUsageYear');
+    if (usageYear) {
+        usageYear.setAttribute('aria-label', branchScoped ? 'Chọn năm cho biểu đồ tỷ lệ theo chi nhánh' : 'Chọn năm cho biểu đồ tỷ lệ theo khu vực');
+    }
+    const usageWrap = document.querySelector('#overview .region-usage-chart-wrap');
+    if (usageWrap) {
+        usageWrap.setAttribute('aria-label', branchScoped
+            ? 'Biểu đồ đường tỷ lệ KTV thực hành đạt theo chi nhánh, có thể cuộn ngang'
+            : 'Biểu đồ đường tỷ lệ KTV thực hành đạt theo khu vực, có thể cuộn ngang');
+    }
+    const usageLegend = document.getElementById('regionUsageLegend');
+    if (usageLegend) {
+        usageLegend.setAttribute('aria-label', branchScoped ? 'Chú thích chi nhánh' : 'Chú thích khu vực');
+    }
+    const usageNote = document.getElementById('regionUsageNote');
+    if (usageNote) {
+        usageNote.textContent = branchScoped
+            ? 'Chọn tên chi nhánh để mở xu hướng lượt thực hành theo tháng tương ứng.'
+            : 'Chọn tên khu vực để mở xu hướng lượt thực hành theo tháng tương ứng.';
+    }
+    const raceTitle = document.getElementById('regionRaceTitle');
+    if (raceTitle) {
+        raceTitle.textContent = branchScoped ? 'Biểu đồ thi đua giữa các chi nhánh' : 'Biểu đồ thi đua giữa các khu vực';
+    }
+    const raceReset = document.getElementById('overviewRegionReset');
+    if (raceReset) {
+        raceReset.textContent = branchScoped ? 'Tất cả chi nhánh' : 'Tất cả khu vực';
+    }
+    const raceSort = document.getElementById('regionRaceSort');
+    if (raceSort) {
+        raceSort.setAttribute('aria-label', branchScoped ? 'Sắp xếp chi nhánh' : 'Sắp xếp khu vực');
+        const optAsc = raceSort.querySelector('option[value="name_asc"]');
+        const optDesc = raceSort.querySelector('option[value="name_desc"]');
+        if (optAsc) optAsc.textContent = branchScoped ? 'Chi nhánh: A → Z' : 'Khu vực: A → Z';
+        if (optDesc) optDesc.textContent = branchScoped ? 'Chi nhánh: Z → A' : 'Khu vực: Z → A';
+    }
+    const raceNote = document.getElementById('regionRaceNote');
+    if (raceNote) {
+        raceNote.textContent = branchScoped
+            ? 'Bấm một chi nhánh để xem chi tiết theo tháng.'
+            : 'Bấm một khu vực để xem chi tiết theo tháng.';
+    }
+    const analyticsTabText = document.querySelector('#analytics [data-matrix-tab-target="analytics"] span');
+    if (analyticsTabText) {
+        analyticsTabText.textContent = branchScoped ? 'Theo chi nhánh' : 'Theo khu vực';
+    }
+    const analyticsHeaderTitle = document.querySelector('#analytics .detail-report-header h2');
+    if (analyticsHeaderTitle) {
+        analyticsHeaderTitle.textContent = branchScoped ? 'Kết quả thực hành theo chi nhánh' : 'Kết quả thực hành theo khu vực';
+    }
+    const regionsStatLabel = document.getElementById('detailReportRegions')?.previousElementSibling;
+    if (regionsStatLabel) {
+        regionsStatLabel.textContent = branchScoped ? 'Chi nhánh' : 'Khu vực';
+    }
+    const detailReportSummary = document.querySelector('#analytics .detail-report-summary');
+    if (detailReportSummary) {
+        detailReportSummary.hidden = branchScoped;
+    }
+    const matrixHeader = document.querySelector('#analytics .detail-report-table-card:first-of-type .detail-report-table-header > div');
+    if (matrixHeader) {
+        const h3 = matrixHeader.querySelector('h3');
+        const sub = matrixHeader.querySelector('span');
+        if (h3) h3.textContent = branchScoped ? 'Tiến độ theo chi nhánh' : 'Tiến độ theo khu vực / chi nhánh';
+        if (sub) {
+            sub.textContent = branchScoped
+                ? 'Mỗi ô hiển thị số KTV hoàn thành / tổng số KTV đang hoạt động của chi nhánh theo từng bài lab.'
+                : 'Mỗi ô hiển thị số KTV hoàn thành / tổng số KTV đang hoạt động của khu vực theo từng bài lab.';
+        }
+    }
+    const learnerRegionBtn = document.querySelector('#learnerRegionPopoverWrapper .popover-trigger-btn');
+    if (learnerRegionBtn) {
+        learnerRegionBtn.textContent = branchScoped ? 'Chi nhánh' : 'Khu vực / CN';
+        learnerRegionBtn.setAttribute('aria-label', branchScoped ? 'Lọc theo chi nhánh' : 'Lọc theo khu vực');
+    }
+    const exportRegionOpt = document.querySelector('#reportExportOptions [data-report-option="region"]');
+    if (exportRegionOpt) {
+        const strong = exportRegionOpt.querySelector('strong');
+        const small = exportRegionOpt.querySelector('small');
+        if (strong) strong.textContent = branchScoped ? 'Kết quả theo chi nhánh' : 'Kết quả theo khu vực';
+        if (small) {
+            small.textContent = branchScoped
+                ? 'Tiến độ theo chi nhánh, thiết bị và bài lab.'
+                : 'Tiến độ theo khu vực, thiết bị và bài lab.';
+        }
+    }
+    if (activeDashboardView === 'analytics') {
+        const pageTitle = document.getElementById('pageTitle');
+        const nextTitle = branchScoped ? 'Báo cáo theo chi nhánh' : 'Báo cáo theo khu vực';
+        if (pageTitle) pageTitle.textContent = nextTitle;
+        document.title = `${nextTitle} | FTC`;
+    }
+}
+
+function applyRolePermissionsUI() {
+    const perms = state.permissions || {};
+    const user = state.currentUser || {};
+    const roleLabelEl = document.getElementById('rbacRoleLabel');
+    const scopeLabelEl = document.getElementById('rbacScopeLabel');
+    const badgeEl = document.getElementById('rbacScopeBadge');
+    if (badgeEl && roleLabelEl && scopeLabelEl) {
+        roleLabelEl.textContent = user.roleName || user.role_name || user.role || 'Admin';
+        scopeLabelEl.textContent = state.scopeSummary?.label || user.data_scope || 'Phạm vi quản trị';
+        badgeEl.title = `${roleLabelEl.textContent} · ${scopeLabelEl.textContent}`;
+        badgeEl.hidden = false;
+    }
+
+    const systemWidget = document.getElementById('systemUsageWidget');
+    if (systemWidget) {
+        systemWidget.hidden = !state.isDeveloper;
+    }
+
+    const canCreateRoster = Boolean(perms.createRoster);
+    const rosterImportTab = document.getElementById('rosterImportTab');
+    const rosterHistoryTab = document.getElementById('rosterHistoryTab');
+    const rosterImportPanel = document.getElementById('rosterImportPanel');
+    const rosterHistoryPanel = document.getElementById('rosterHistoryPanel');
+    if (rosterImportTab) rosterImportTab.hidden = !canCreateRoster;
+    if (rosterHistoryTab) rosterHistoryTab.hidden = !canCreateRoster;
+    if (!canCreateRoster) {
+        if (rosterImportPanel) rosterImportPanel.hidden = true;
+        if (rosterHistoryPanel) rosterHistoryPanel.hidden = true;
+        if (state.rosterTab && state.rosterTab !== 'list' && typeof activateRosterTab === 'function') {
+            activateRosterTab('list');
+        }
+    }
+
+    const canCreateClasses = Boolean(perms.createClasses);
+    const classCreateTab = document.querySelector('[data-class-tab="create"]');
+    if (classCreateTab && !state.classEditingId) {
+        classCreateTab.hidden = !canCreateClasses;
+    }
+
+    const canViewDirectory = Boolean(perms.viewDirectory);
+    const canEditDirectory = Boolean(perms.editDirectory);
+    const dirNavLink = document.getElementById('sidebarDirectoryLink');
+    if (dirNavLink) dirNavLink.hidden = !canViewDirectory;
+    const dirGoImportBtn = document.getElementById('directoryGoImportBtn');
+    const dirAddBtn = document.getElementById('directoryAddBtn');
+    const dirActionsHeader = document.getElementById('directoryActionsHeader');
+    if (dirGoImportBtn) dirGoImportBtn.hidden = !(canEditDirectory && canCreateRoster);
+    if (dirAddBtn) dirAddBtn.hidden = !canEditDirectory;
+    if (dirActionsHeader) dirActionsHeader.hidden = !canEditDirectory;
+    state.directoryCanEdit = canEditDirectory;
+    if (!canViewDirectory && activeDashboardView === 'directory') {
+        switchDashboardView('overview', { updateHistory: true, focusHeading: false });
+    } else if (activeDashboardView === 'directory' && typeof renderDirectoryTable === 'function') {
+        renderDirectoryTable();
+    }
+
+    applyBranchScopeViewCopy();
 }
 
 function setDeveloperDiagnosticNotice(element, message = '') {
@@ -5754,7 +6449,7 @@ function applyReportExportPermission() {
 
 function ensureReportExportAllowed() {
     if (state.canExportReports) return true;
-    showToast('Chỉ tài khoản có role DEV mới được xuất báo cáo.', 'error');
+    showToast('Tài khoản hiện tại không có quyền xuất báo cáo Excel.', 'error');
     return false;
 }
 
@@ -5778,6 +6473,16 @@ async function loadInitialDashboardData() {
             await loadTrainingClasses();
             setDashboardLoading(false);
             return;
+        }
+        if (activeDashboardView === 'directory') {
+            if (!state.permissions?.viewDirectory) {
+                switchDashboardView('overview', { updateHistory: true, focusHeading: false });
+            } else {
+                setDataSourceLabel('Danh bạ Admin Chi nhánh / SOC');
+                await loadDirectoryList();
+                setDashboardLoading(false);
+                return;
+            }
         }
         await loadDashboardFromApi();
 
@@ -6689,6 +7394,7 @@ function saveInstructorClasses() {
 const searchableFilterSelectIds = [
     'instructorClassSelect',
     'instructorDeviceSelect',
+    'instructorCompletionFilter',
     'rosterEmployeeIdFilter',
     'rosterNameFilter',
     'rosterEmailFilter',
@@ -6697,9 +7403,27 @@ const searchableFilterSelectIds = [
     'rosterBranchFilter',
     'rosterClassFilter',
     'rosterStatusFilter',
+    'rosterEditRegionId',
+    'rosterEditTerminated',
     'classCodeFilter',
     'classNameFilter',
-    'classStatusFilter'
+    'classStatusFilter',
+    'directoryBranchFilter',
+    'directoryStatusFilter',
+    'directorySourceFilter',
+    'directoryEditBranchCode',
+    'directoryEditIsActive',
+    'branchReportPeriodType',
+    'branchReportPeriodValue',
+    'branchReportYear',
+    'regionUsageYear',
+    'regionRaceSort',
+    'overviewYearSelect',
+    'overviewWeekSelect',
+    'dateRangeMonthSelect',
+    'dateRangeYearSelect',
+    'hourlyMonthSelect',
+    'hourlyYearSelect',
 ];
 
 const multiSelectFilterIds = new Set([
@@ -7097,17 +7821,22 @@ function enhanceSearchableFilterSelect(select) {
     select.dataset.searchableEnhanced = 'true';
     select.classList.add('searchable-select-source');
     const isMultiple = multiSelectFilterIds.has(select.id);
+    const isHeaderFilter = Boolean(select.closest('.admin-header-filter'));
+    const isCompactSelect = Boolean(
+        select.closest('.branch-report-period-controls, .overview-month-panel, .date-range-header, .hourly-date-header, .region-usage-year-field, .region-race-controls')
+        || ['branchReportPeriodType', 'branchReportPeriodValue', 'branchReportYear', 'regionUsageYear', 'overviewYearSelect', 'dateRangeMonthSelect', 'dateRangeYearSelect', 'hourlyMonthSelect', 'hourlyYearSelect'].includes(select.id)
+    );
 
     const wrapper = document.createElement('div');
-    wrapper.className = `searchable-select${isMultiple ? ' searchable-select-multiple' : ''}`;
-    const isHeaderFilter = Boolean(select.closest('.admin-header-filter'));
+    wrapper.className = `searchable-select${isMultiple ? ' searchable-select-multiple' : ''}${isCompactSelect ? ' searchable-select-compact' : ''}`;
     if (isHeaderFilter) wrapper.classList.add('admin-header-searchable-select');
+    if (select.id) wrapper.dataset.forSelect = select.id;
     wrapper.innerHTML = `
         <button type="button" class="searchable-select-trigger" aria-haspopup="listbox" aria-expanded="false">
             <span class="searchable-select-value"></span>
             <span class="searchable-select-chevron" aria-hidden="true"></span>
         </button>
-        <div class="searchable-select-popover" role="dialog" hidden>
+        <div class="searchable-select-popover unified-searchable-popover" role="dialog" hidden>
             ${isMultiple ? `
                 <div class="searchable-select-command-row">
                     <button type="button" data-select-command="all">Chọn tất cả</button>
@@ -7133,30 +7862,42 @@ function enhanceSearchableFilterSelect(select) {
     const trigger = wrapper.querySelector('.searchable-select-trigger');
     const valueNode = wrapper.querySelector('.searchable-select-value');
     const popover = wrapper.querySelector('.searchable-select-popover');
+    const searchWrap = wrapper.querySelector('.searchable-select-search-wrap');
     const search = wrapper.querySelector('.searchable-select-search');
     const optionsNode = wrapper.querySelector('.searchable-select-options');
     const emptyNode = wrapper.querySelector('.searchable-select-empty');
     const label = select.getAttribute('aria-label') || 'Chọn giá trị';
     let draftValues = new Set();
     wrapper._searchablePopover = popover;
+    if (select.id) popover.dataset.forSelect = select.id;
     trigger.setAttribute('aria-label', label);
 
     if (isHeaderFilter) {
         popover.classList.add('admin-header-searchable-popover');
-        document.body.appendChild(popover);
     }
+    popover.classList.toggle('is-compact-popover', isCompactSelect && !isMultiple);
+    document.body.appendChild(popover);
 
     const positionPopover = () => {
-        if (!isHeaderFilter || popover.hidden) return;
+        if (popover.hidden) return;
         const rect = trigger.getBoundingClientRect();
-        const width = Math.min(330, window.innerWidth - 24);
+        if (rect.width === 0 && rect.height === 0) {
+            close();
+            return;
+        }
+        const minWidth = isHeaderFilter ? 280 : (isCompactSelect ? Math.max(136, rect.width) : Math.max(210, rect.width));
+        const width = Math.min(340, Math.max(minWidth, rect.width), window.innerWidth - 24);
         popover.style.width = `${width}px`;
-        const measuredHeight = popover.getBoundingClientRect().height || 420;
-        const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left));
-        const openAbove = window.innerHeight - rect.bottom < measuredHeight + 12 && rect.top > measuredHeight + 12;
-        const top = openAbove ? rect.top - measuredHeight - 7 : rect.bottom + 7;
+        const measuredHeight = Math.min(380, popover.getBoundingClientRect().height || 260);
+        const alignRight = rect.right > window.innerWidth - 160 && rect.right - width >= 12;
+        const rawLeft = alignRight ? (rect.right - width) : rect.left;
+        const left = Math.max(12, Math.min(window.innerWidth - width - 12, rawLeft));
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const spaceAbove = rect.top - 12;
+        const openAbove = spaceBelow < measuredHeight && spaceAbove > spaceBelow;
+        const top = openAbove ? Math.max(12, rect.top - measuredHeight - 6) : Math.min(window.innerHeight - measuredHeight - 12, rect.bottom + 6);
         popover.style.left = `${left}px`;
-        popover.style.top = `${Math.max(12, Math.min(window.innerHeight - measuredHeight - 12, top))}px`;
+        popover.style.top = `${top}px`;
     };
 
     const close = ({ restoreFocus = false } = {}) => {
@@ -7232,18 +7973,22 @@ function enhanceSearchableFilterSelect(select) {
 
         const selected = select.options[select.selectedIndex];
         valueNode.textContent = selected?.textContent?.trim() || label;
+        const showSearch = !isCompactSelect && select.options.length > 7;
+        if (searchWrap) searchWrap.hidden = !showSearch;
         optionsNode.innerHTML = '';
         [...select.options].forEach(option => {
             const optionButton = document.createElement('button');
             optionButton.type = 'button';
             optionButton.className = 'searchable-select-option';
             optionButton.dataset.value = option.value;
-            optionButton.textContent = option.textContent;
+            optionButton.dataset.searchText = option.textContent.toLocaleLowerCase('vi');
+            optionButton.innerHTML = `<span class="searchable-select-option-label">${escapeHTML(option.textContent)}</span><span class="searchable-select-option-check" aria-hidden="true">✓</span>`;
             optionButton.disabled = option.disabled;
             optionButton.setAttribute('role', 'option');
             optionButton.setAttribute('aria-selected', String(option.selected));
             if (option.selected) optionButton.classList.add('selected');
-            optionButton.addEventListener('click', () => {
+            optionButton.addEventListener('click', event => {
+                event.stopPropagation();
                 select.value = option.value;
                 select.dispatchEvent(new Event('change', { bubbles: true }));
                 sync();
@@ -7251,7 +7996,7 @@ function enhanceSearchableFilterSelect(select) {
             });
             optionsNode.appendChild(optionButton);
         });
-        search.dispatchEvent(new Event('input'));
+        if (showSearch) search.dispatchEvent(new Event('input'));
     };
 
     const selectAllVisible = checked => {
@@ -7302,10 +8047,24 @@ function enhanceSearchableFilterSelect(select) {
         wrapper.classList.add('open');
         trigger.setAttribute('aria-expanded', 'true');
         popover.hidden = false;
-        positionPopover();
         search.value = '';
-        search.dispatchEvent(new Event('input'));
-        window.requestAnimationFrame(() => search.focus());
+        if (searchWrap && !searchWrap.hidden) {
+            search.dispatchEvent(new Event('input'));
+        } else {
+            optionsNode.querySelectorAll('.searchable-select-option').forEach(opt => { opt.hidden = false; });
+            emptyNode.hidden = optionsNode.children.length > 0;
+        }
+        positionPopover();
+        window.requestAnimationFrame(() => {
+            positionPopover();
+            if (searchWrap && !searchWrap.hidden) {
+                search.focus({ preventScroll: true });
+            } else {
+                const targetOpt = optionsNode.querySelector('.searchable-select-option.selected')
+                    || optionsNode.querySelector('.searchable-select-option:not([disabled])');
+                targetOpt?.focus({ preventScroll: true });
+            }
+        });
     });
 
     search.addEventListener('input', () => {
@@ -7324,29 +8083,66 @@ function enhanceSearchableFilterSelect(select) {
         if (event.key === 'Escape') {
             event.preventDefault();
             close({ restoreFocus: true });
+            return;
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const items = [...optionsNode.querySelectorAll('.searchable-select-option:not([hidden]):not([disabled])')];
+            if (!items.length) return;
+            const currentIdx = items.indexOf(document.activeElement);
+            const nextIdx = event.key === 'ArrowDown'
+                ? (currentIdx + 1) % items.length
+                : (currentIdx - 1 + items.length) % items.length;
+            items[nextIdx]?.focus();
         }
     });
+    const valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    if (valueDesc?.get && valueDesc?.set) {
+        Object.defineProperty(select, 'value', {
+            configurable: true,
+            get() {
+                return valueDesc.get.call(this);
+            },
+            set(nextValue) {
+                valueDesc.set.call(this, nextValue);
+                sync();
+            },
+        });
+    }
+    const idxDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+    if (idxDesc?.get && idxDesc?.set) {
+        Object.defineProperty(select, 'selectedIndex', {
+            configurable: true,
+            get() {
+                return idxDesc.get.call(this);
+            },
+            set(nextIdx) {
+                idxDesc.set.call(this, nextIdx);
+                sync();
+            },
+        });
+    }
     select.addEventListener('change', sync);
     select.addEventListener('searchable-sync', sync);
     new MutationObserver(sync).observe(select, { childList: true, subtree: true, attributes: true });
-    if (isHeaderFilter) {
-        let headerPopoverRaf = 0;
-        const schedulePosition = () => {
-            if (popover.hidden || headerPopoverRaf) return;
-            headerPopoverRaf = requestAnimationFrame(() => {
-                headerPopoverRaf = 0;
-                positionPopover();
-            });
-        };
-        window.addEventListener('resize', schedulePosition, { passive: true });
-        window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
-    }
+    let popoverPositionRaf = 0;
+    const schedulePosition = () => {
+        if (popover.hidden || popoverPositionRaf) return;
+        popoverPositionRaf = requestAnimationFrame(() => {
+            popoverPositionRaf = 0;
+            positionPopover();
+        });
+    };
+    window.addEventListener('resize', schedulePosition, { passive: true });
+    window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
     sync();
 }
 
 function initUnifiedDashboardControls() {
     enhanceDashboardTables();
     searchableFilterSelectIds.forEach(id => enhanceSearchableFilterSelect(document.getElementById(id)));
+    document.querySelectorAll('#appPage select:not(.searchable-select-source), .sub-modal-backdrop select:not(.searchable-select-source)')
+        .forEach(select => enhanceSearchableFilterSelect(select));
     document.getElementById('learnerColumnWidthReset')?.addEventListener('click', () => {
         resetDashboardTableColumnWidths(document.getElementById('technicianSessionsTable'));
         showToast('Đã đặt lại độ rộng các cột.', 'success');
@@ -7367,14 +8163,17 @@ function initUnifiedDashboardControls() {
     });
     observer.observe(document.querySelector('.main-content') || document.body, { childList: true, subtree: true });
 
-    document.addEventListener('click', () => {
+    document.addEventListener('click', event => {
+        if (event.target?.closest?.('.searchable-select-popover')) return;
+        const activeTriggerWrapper = event.target?.closest?.('.searchable-select');
         document.querySelectorAll('.searchable-select.open').forEach(wrapper => {
+            if (wrapper === activeTriggerWrapper) return;
             wrapper.classList.remove('open');
             wrapper.querySelector('.searchable-select-trigger')?.setAttribute('aria-expanded', 'false');
             const popover = wrapper._searchablePopover || wrapper.querySelector('.searchable-select-popover');
             if (popover) popover.hidden = true;
         });
-    });
+    }, true);
 }
 
 function initializeInstructorClasses() {
@@ -9857,7 +10656,9 @@ function initDateRangePicker() {
     });
 
     document.addEventListener('click', (event) => {
-        if (picker && !picker.contains(event.target)) picker.classList.remove('open');
+        if (picker && !picker.contains(event.target) && !event.target.closest?.('.searchable-select-popover')) {
+            picker.classList.remove('open');
+        }
     });
 }
 
@@ -10114,6 +10915,8 @@ function formatAuthoritativeRegionMetric(cell = {}) {
 }
 
 function buildAuthoritativeRegionReportDescriptor(matrix) {
+    const branchScoped = isBranchScopedRole();
+    const unitNoun = branchScoped ? 'chi nhánh' : 'khu vực';
     const groups = matrix.device_groups || [];
     const columns = groups.flatMap(group => (group.labs || []).map(lab => ({
         device: group.device?.name || group.device?.device_name || group.device_name || '',
@@ -10135,15 +10938,15 @@ function buildAuthoritativeRegionReportDescriptor(matrix) {
         type: 'region',
         title: 'FTC - BÁO CÁO TIẾN ĐỘ THỰC HÀNH THEO CHI NHÁNH',
         period: dashboardReport?.meta?.period?.label || getRangeLabel(),
-        scope: 'Kết quả theo khu vực, thiết bị và bài lab',
+        scope: `Kết quả theo ${unitNoun}, thiết bị và bài lab`,
         filename: buildReportFilename('FTC_Tien_do_theo_chi_nhanh'),
-        countLabel: `${formatNumber.format(rows.length)} khu vực · ${formatNumber.format(columns.length)} bài lab`,
+        countLabel: `${formatNumber.format(rows.length)} ${unitNoun} · ${formatNumber.format(columns.length)} bài lab`,
         available: rows.length > 0 && columns.length > 0,
         metadata: [
-            ['Phạm vi', 'Toàn bộ KTV đang hoạt động theo khu vực hiện tại; không yêu cầu assignment'],
+            ['Phạm vi', `Toàn bộ KTV đang hoạt động theo ${unitNoun} hiện tại; không yêu cầu assignment`],
             ['Quy ước ô dữ liệu', 'KTV đạt/tổng KTV (tỷ lệ) · lượt ghi nhận; lịch sử không tính vào tỷ lệ đạt']
         ],
-        headers: ['STT', 'Khu vực / Chi nhánh', ...columns.map(column => `${column.device} - ${column.lab}`), 'Tổng khu vực'],
+        headers: ['STT', branchScoped ? 'Chi nhánh' : 'Khu vực / Chi nhánh', ...columns.map(column => `${column.device} - ${column.lab}`), branchScoped ? 'Tổng chi nhánh' : 'Tổng khu vực'],
         columnTypes: ['integer', 'text', ...columns.map(() => 'text'), 'text'],
         rows
     };
@@ -10153,11 +10956,12 @@ function buildRegionReportDescriptor() {
     if (dashboardReport?.matrix && dashboardReportMatchesSelectedPeriod()) {
         return buildAuthoritativeRegionReportDescriptor(dashboardReport.matrix);
     }
+    const unitNoun = isBranchScopedRole() ? 'chi nhánh' : 'khu vực';
     return {
         type: 'region',
         title: 'FTC - BÁO CÁO TIẾN ĐỘ THỰC HÀNH THEO CHI NHÁNH',
         period: getRangeLabel(),
-        scope: 'Không tải được dữ liệu KTV và phiên thực hành theo khu vực',
+        scope: `Không tải được dữ liệu KTV và phiên thực hành theo ${unitNoun}`,
         filename: buildReportFilename('FTC_Tien_do_theo_chi_nhanh'),
         countLabel: 'Chưa thể lập báo cáo chính xác',
         available: false,
@@ -10336,23 +11140,32 @@ async function ensureTrainingAssignmentsLoaded({ force = false } = {}) {
     // The shared endpoint still requires a valid range, but assignment progress
     // and compact counters are cumulative and intentionally ignore overview dates.
     const requestDate = toDateKey(new Date());
-    const query = new URLSearchParams({
-        from: requestDate,
-        to: requestDate,
-        limit: '50',
-        include_sessions: '0',
-        include_assignments: '1'
-    });
-    const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 30_000);
-    if (!response.ok) throw new Error(`API tiến độ lớp trả về HTTP ${response.status}`);
-    const payload = await response.json();
-    const data = payload.data || {};
+    let data;
+    if (primedRefreshPayloads.assignments) {
+        data = primedRefreshPayloads.assignments;
+        primedRefreshPayloads.assignments = null;
+    } else {
+        const query = new URLSearchParams({
+            from: requestDate,
+            to: requestDate,
+            limit: '50',
+            include_sessions: '0',
+            include_assignments: '1'
+        });
+        const response = await fetchWithTimeout(`${API_BASE_URL}/dashboard/all?${query}`, {}, 30_000);
+        if (!response.ok) throw new Error(`API tiến độ lớp trả về HTTP ${response.status}`);
+        const payload = await readResponseJson(response);
+        data = payload.data || {};
+    }
     if (data.assignments_available !== true) {
         throw new Error('Dữ liệu phân lớp hiện không khả dụng.');
     }
     trainingAssignments = normalizeTrainingAssignments(data.assignments || []);
     classMemberships = normalizeClassMemberships(data.class_memberships || []);
     state.assignmentsLoaded = true;
+    if (activeDashboardView === 'class_matrix' || activeDashboardView === 'instructors') {
+        markViewLoaded(activeDashboardView);
+    }
     initializeInstructorClasses();
     if (['instructors', 'class_matrix', 'analytics', 'technicians'].includes(activeDashboardView)) renderAll();
         return trainingAssignments;
@@ -10486,10 +11299,11 @@ async function handleReportExportDownload() {
     if (reportExportBusy || !ensureReportExportAllowed()) return;
     const type = getSelectedReportExportType();
     setReportExportBusy(true);
+    const exportNoun = isBranchScopedRole() ? 'chi nhánh' : 'khu vực';
     setReportExportStatus(
         type === 'class_matrix'
             ? 'Đang đồng bộ dữ liệu lớp mới nhất…'
-            : (type === 'region' ? 'Đang đồng bộ báo cáo khu vực…' : 'Đang chuẩn bị file báo cáo…'),
+            : (type === 'region' ? `Đang đồng bộ báo cáo ${exportNoun}…` : 'Đang chuẩn bị file báo cáo…'),
         'info'
     );
     try {
@@ -10522,7 +11336,8 @@ function initReportExport() {
             setReportExportStatus();
             updateReportExportDialog();
             if (input.checked && input.value === 'region' && (!dashboardReport?.matrix || !dashboardReportMatchesSelectedPeriod())) {
-                setReportExportStatus('Đang tải bảng tổng hợp theo khu vực…', 'info');
+                const regionNoun = isBranchScopedRole() ? 'chi nhánh' : 'khu vực';
+                setReportExportStatus(`Đang tải bảng tổng hợp theo ${regionNoun}…`, 'info');
                 ensureRegionMatrixForExport()
                     .then(() => {
                         if (getSelectedReportExportType() === 'region') {
@@ -10531,9 +11346,9 @@ function initReportExport() {
                         }
                     })
                     .catch(error => {
-                        console.warn('Không tải được bảng tổng hợp khu vực để xem trước xuất báo cáo.', error);
+                        console.warn(`Không tải được bảng tổng hợp ${regionNoun} để xem trước xuất báo cáo.`, error);
                         if (getSelectedReportExportType() === 'region') {
-                            setReportExportStatus('Không tải được dữ liệu theo khu vực cho kỳ đã chọn.', 'error');
+                            setReportExportStatus(`Không tải được dữ liệu theo ${regionNoun} cho kỳ đã chọn.`, 'error');
                         }
                     });
             }
@@ -11060,7 +11875,7 @@ const DASHBOARD_VIEWS = {
     },
     roster: {
         eyebrow: 'Quản trị nhân sự',
-        title: 'Quản lý KTV',
+        title: 'Quản lý nhân sự',
         subtitle: 'Dữ liệu hồ sơ hiện tại; cập nhật danh sách từ Excel'
     },
     classes: {
@@ -11068,12 +11883,20 @@ const DASHBOARD_VIEWS = {
         title: 'Quản lý lớp',
         subtitle: 'Dữ liệu lớp hiện tại; chọn KTV và giao thiết bị'
     },
+    directory: {
+        eyebrow: 'Quản trị phân quyền',
+        title: 'Danh bạ Admin Chi nhánh',
+        subtitle: 'Quản lý danh sách nhân sự phân quyền Admin Chi nhánh / SOC và đồng bộ từ Excel'
+    },
 };
 
 let activeDashboardView = 'overview';
 
 function switchDashboardView(viewName, { updateHistory = true, focusHeading = true } = {}) {
     if (!Object.hasOwn(DASHBOARD_VIEWS, viewName)) return;
+    if (viewName === 'directory' && state.currentUser && !state.permissions?.viewDirectory) {
+        viewName = 'overview';
+    }
     document.querySelectorAll('.header-filter-popover.open').forEach(wrapper => closeHeaderFilterPopover(wrapper));
     activeDashboardView = viewName;
     document.body.dataset.dashboardView = activeDashboardView;
@@ -11094,13 +11917,16 @@ function switchDashboardView(viewName, { updateHistory = true, focusHeading = tr
     });
 
     const viewCopy = DASHBOARD_VIEWS[activeDashboardView];
+    const effectiveTitle = activeDashboardView === 'analytics' && isBranchScopedRole()
+        ? 'Báo cáo theo chi nhánh'
+        : viewCopy.title;
     const eyebrow = document.getElementById('pageEyebrow');
     const title = document.getElementById('pageTitle');
     const subtitle = document.getElementById('pageSubtitle');
     if (eyebrow) eyebrow.textContent = viewCopy.eyebrow;
-    if (title) title.textContent = viewCopy.title;
+    if (title) title.textContent = effectiveTitle;
     if (subtitle) subtitle.textContent = viewCopy.subtitle;
-    document.title = `${viewCopy.title} | FTC`;
+    document.title = `${effectiveTitle} | FTC`;
 
     document.querySelectorAll('.sidebar-link[data-dashboard-view]').forEach(link => {
         const isActive = link.dataset.dashboardView === activeDashboardView;
@@ -11145,6 +11971,15 @@ function switchDashboardView(viewName, { updateHistory = true, focusHeading = tr
         setDataSourceLabel('Lớp học và bài giao từ cơ sở dữ liệu');
         if (state.classLoaded) renderTrainingClasses();
         else loadTrainingClasses();
+    } else if (activeDashboardView === 'directory') {
+        setDataSourceLabel('Danh bạ Admin Chi nhánh / SOC');
+        if (state.directoryLoaded) {
+            renderDirectorySummary();
+            renderDirectoryTable();
+            renderDirectoryPagination();
+        } else {
+            loadDirectoryList();
+        }
     } else if (state.isAdmin) {
         setDataSourceLabel(state.dashboardDataLoaded ? 'Dữ liệu vận hành đã đồng bộ' : 'Đang đồng bộ dữ liệu vận hành');
         if (!state.dashboardDataLoaded) {
@@ -11198,6 +12033,7 @@ function switchDashboardView(viewName, { updateHistory = true, focusHeading = tr
         if (activeView) enhanceDashboardTables(activeView);
         if (focusHeading) document.getElementById('pageTitle')?.focus({ preventScroll: true });
     });
+    revalidateStaleDashboardView(activeDashboardView);
 }
 
 function initDashboardViewRouting() {
@@ -11215,13 +12051,16 @@ function initDashboardViewRouting() {
     });
 
     const viewCopy = DASHBOARD_VIEWS[activeDashboardView];
+    const effectiveTitle = activeDashboardView === 'analytics' && isBranchScopedRole()
+        ? 'Báo cáo theo chi nhánh'
+        : viewCopy.title;
     const eyebrow = document.getElementById('pageEyebrow');
     const title = document.getElementById('pageTitle');
     const subtitle = document.getElementById('pageSubtitle');
     if (eyebrow) eyebrow.textContent = viewCopy.eyebrow;
-    if (title) title.textContent = viewCopy.title;
+    if (title) title.textContent = effectiveTitle;
     if (subtitle) subtitle.textContent = viewCopy.subtitle;
-    document.title = `${viewCopy.title} | FTC`;
+    document.title = `${effectiveTitle} | FTC`;
 
     document.querySelectorAll('.sidebar-link[data-dashboard-view]').forEach(link => {
         const isActive = link.dataset.dashboardView === activeDashboardView;
@@ -11271,25 +12110,60 @@ function initSidebarNavigation() {
 
 async function refreshManagementDashboardView(viewName) {
     setRefreshButtonBusy(true);
-    try {
+    let timerId = 0;
+    let timedOut = false;
+    const deadline = new Promise(resolve => {
+        timerId = window.setTimeout(() => {
+            timedOut = true;
+            resolve('timeout');
+        }, DASHBOARD_REFRESH_DEADLINE_MS);
+    });
+    const run = (async () => {
         if (viewName === 'classes') {
             setDashboardSyncState('syncing', 'Đang làm mới danh sách lớp');
             const succeeded = await loadTrainingClasses();
+            if (timedOut) return false;
+            if (succeeded) state.lastSuccessfulRefreshAt = new Date();
             setDashboardSyncState(succeeded ? 'ready' : 'stale');
             showToast(succeeded ? 'Danh sách lớp đã được cập nhật.' : 'Không thể làm mới danh sách lớp.', succeeded ? 'success' : 'error');
             return succeeded;
         }
         if (viewName === 'roster') {
+            setDashboardSyncState('syncing', 'Đang làm mới danh sách KTV');
             const requests = [loadRosterList()];
             if (state.rosterTab === 'history') requests.push(loadRosterHistory());
             const results = await Promise.all(requests);
+            if (timedOut) return false;
             const succeeded = results.every(Boolean);
+            if (succeeded) state.lastSuccessfulRefreshAt = new Date();
+            setDashboardSyncState(succeeded ? 'ready' : 'stale');
             showToast(succeeded ? 'Danh sách KTV đã được cập nhật.' : 'Không thể làm mới toàn bộ dữ liệu KTV.', succeeded ? 'success' : 'error');
             return succeeded;
         }
+        if (viewName === 'directory') {
+            setDashboardSyncState('syncing', 'Đang làm mới Danh bạ Admin Chi nhánh');
+            const succeeded = await loadDirectoryList();
+            if (timedOut) return false;
+            if (succeeded) state.lastSuccessfulRefreshAt = new Date();
+            setDashboardSyncState(succeeded ? 'ready' : 'stale');
+            showToast(succeeded ? 'Danh bạ Admin Chi nhánh đã được cập nhật.' : 'Không thể làm mới Danh bạ Admin Chi nhánh.', succeeded ? 'success' : 'error');
+            return succeeded;
+        }
+        return false;
+    })();
+    try {
+        const result = await Promise.race([run, deadline]);
+        if (result !== 'timeout') return result;
+        refreshButtonBusyCount = 0;
+        setRefreshButtonBusy(false);
+        setDashboardSyncState('stale', state.lastSuccessfulRefreshAt
+            ? formatDashboardSyncDetail(state.lastSuccessfulRefreshAt)
+            : 'Máy chủ phản hồi chậm');
+        showToast('Làm mới quá lâu. Dashboard vẫn giữ bản gần nhất, vui lòng thử lại.', 'error');
         return false;
     } finally {
-        setRefreshButtonBusy(false);
+        window.clearTimeout(timerId);
+        if (!timedOut) setRefreshButtonBusy(false);
     }
 }
 
@@ -11298,7 +12172,7 @@ function initDashboardExperience() {
     refreshButton?.addEventListener('click', async () => {
         if (refreshButton.disabled || refreshButton.getAttribute('aria-busy') === 'true') return;
         try {
-            if (activeDashboardView === 'classes' || activeDashboardView === 'roster') {
+            if (activeDashboardView === 'classes' || activeDashboardView === 'roster' || activeDashboardView === 'directory') {
                 await refreshManagementDashboardView(activeDashboardView);
                 return;
             }
@@ -11550,6 +12424,11 @@ function initRoster() {
             loadRosterList();
             return;
         }
+        const delBtn = e.target.closest('[data-delete-employee-id]');
+        if (delBtn?.dataset.deleteEmployeeId) {
+            deleteRosterMember(delBtn.dataset.deleteEmployeeId, delBtn);
+            return;
+        }
         const btn = e.target.closest('.roster-edit-btn');
         if (btn?.dataset.employeeId) openRosterEdit(btn.dataset.employeeId);
     });
@@ -11594,7 +12473,7 @@ async function loadRosterList() {
             err.serverMessage = detail;
             throw err;
         }
-        const json = await resp.json();
+        const json = await readResponseJson(resp);
         if (requestSequence !== state.rosterRequestSequence) return false;
         const data = json.data || {};
         state.rosterItems = data.items || [];
@@ -11602,6 +12481,7 @@ async function loadRosterList() {
         state.rosterLoaded = true;
         renderRosterList();
         void loadRosterMeta();
+        markViewLoaded('roster');
         if (activeDashboardView === 'roster') {
             state.lastSuccessfulRefreshAt = new Date();
             setDashboardSyncState('ready');
@@ -11703,6 +12583,8 @@ function renderRosterTableBody() {
         tbody.innerHTML = '<tr><td colspan="9"><div class="table-state"><strong>Không tìm thấy hồ sơ KTV</strong><span>Hãy thử thay đổi các bộ lọc ở tiêu đề cột.</span></div></td></tr>';
         return;
     }
+    const canEdit = Boolean(state.permissions?.editRoster);
+    const canDelete = Boolean(state.permissions?.deleteRoster);
     tbody.innerHTML = state.rosterItems.map(item => {
         const terminated = item.is_terminated || item.isTerminated;
         const badge = terminated ? '<span class="badge-terminated">Đã nghỉ</span>' : '<span class="badge-active">Đang công tác</span>';
@@ -11711,9 +12593,19 @@ function renderRosterTableBody() {
         const employeeCell = eid || '<span title="Có thể bổ sung qua lần import hồ sơ nhân sự sau">Chưa cập nhật</span>';
         const region = escapeHTML(item.region_name || item.regionName || item.dashboard_region || item.dashboardRegion || 'FTC');
         const branch = escapeHTML(item.branch_name || item.branchName || '—');
-        const editButton = rawEmployeeId
-            ? `<button type="button" class="button secondary roster-edit-btn" data-employee-id="${eid}" aria-label="Sửa hồ sơ ${escapeHTML(item.display_name || item.displayName || rawEmployeeId)}">Sửa</button>`
-            : '<button type="button" class="button secondary roster-edit-btn" title="Bổ sung mã nhân viên bằng chức năng import hồ sơ" disabled>Chờ MNV</button>';
+        let actionHtml = '<span class="rbac-readonly-badge" title="Role hiện tại chỉ được xem danh sách KTV">Chỉ xem</span>';
+        if (canEdit || canDelete) {
+            const buttons = [];
+            if (canEdit) {
+                buttons.push(rawEmployeeId
+                    ? `<button type="button" class="button secondary roster-edit-btn" data-employee-id="${eid}" aria-label="Sửa hồ sơ ${escapeHTML(item.display_name || item.displayName || rawEmployeeId)}">Sửa</button>`
+                    : '<button type="button" class="button secondary roster-edit-btn" title="Bổ sung mã nhân viên bằng chức năng import hồ sơ" disabled>Chờ MNV</button>');
+            }
+            if (canDelete && rawEmployeeId && !terminated) {
+                buttons.push(`<button type="button" class="button secondary danger-ghost roster-delete-btn" data-delete-employee-id="${eid}" aria-label="Xóa KTV ${escapeHTML(item.display_name || item.displayName || rawEmployeeId)}">Xóa</button>`);
+            }
+            actionHtml = buttons.length ? `<div class="table-action-group">${buttons.join('')}</div>` : '<span class="rbac-readonly-badge">Chỉ xem</span>';
+        }
         return `<tr>
             <td>${employeeCell}</td>
             <td>${escapeHTML(item.display_name || item.displayName || '')}</td>
@@ -11723,9 +12615,44 @@ function renderRosterTableBody() {
             <td>${branch}</td>
             <td>${escapeHTML(item.class_name || item.className || 'Chưa xếp lớp')}</td>
             <td>${badge}</td>
-            <td>${editButton}</td>
+            <td>${actionHtml}</td>
         </tr>`;
     }).join('');
+}
+
+async function deleteRosterMember(employeeId, triggerBtn = null) {
+    if (!state.permissions?.deleteRoster) {
+        showToast('Tài khoản hiện tại không có quyền xóa KTV.', 'error');
+        return;
+    }
+    const item = state.rosterItems.find(i => (i.employee_id || i.employeeId) === employeeId);
+    const nameLabel = item?.display_name || item?.displayName || employeeId;
+    if (!confirm(`Xác nhận đánh dấu đã nghỉ (xóa mềm) KTV "${nameLabel}" (${employeeId})?\n\nLịch sử phiên thực hành cũ của KTV vẫn được giữ nguyên.`)) {
+        return;
+    }
+    if (triggerBtn) triggerBtn.disabled = true;
+    try {
+        const resp = await fetch(`${API_BASE_URL}/roster/${encodeURIComponent(employeeId)}`, {
+            method: 'DELETE',
+            headers: { 'Accept': 'application/json' },
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            showToast(err.error?.message || 'Xóa KTV thất bại.', 'error');
+            return;
+        }
+        state.rosterLoaded = false;
+        state.rosterMetaLoaded = false;
+        await Promise.allSettled([
+            loadRosterList(),
+            refreshDashboardData({ force: true }),
+        ]);
+        showToast(`Đã đánh dấu nghỉ (xóa mềm) KTV ${nameLabel}.`, 'success');
+    } catch (err) {
+        showToast(`Không thể xóa KTV: ${err.message}`, 'error');
+    } finally {
+        if (triggerBtn) triggerBtn.disabled = false;
+    }
 }
 
 function renderRosterPagination() {
@@ -11751,6 +12678,7 @@ function rosterGoPage(page) {
 const rosterAuditFieldLabels = {
     email: 'Email',
     display_name: 'Họ tên',
+    role: 'Vai trò',
     employee_id: 'Mã NV',
     job_title: 'Vị trí',
     class_code: 'Mã lớp',
@@ -11823,12 +12751,18 @@ async function doRosterPreview(file) {
         renderRosterPreview(data);
         const importButton = document.getElementById('rosterConfirmImportBtn');
         if (importButton) {
+            const importType = String(data.import_type || data.importType || 'hr_roster');
+            const rowCount = importType === 'branch_directory'
+                ? Number(data.valid_rows || data.validRows || 0)
+                : Number(data.totalRows || data.total_rows || 0);
             const canImport = data.canImport !== false
                 && data.can_import !== false
-                && Number(data.totalRows || data.total_rows || 0) > 0
+                && rowCount > 0
                 && Number(data.error_count || data.errorCount || 0) === 0;
             importButton.disabled = !canImport;
-            importButton.textContent = canImport ? 'Nhập danh sách KTV' : 'File chưa hợp lệ';
+            importButton.textContent = !canImport
+                ? 'File chưa hợp lệ'
+                : (importType === 'branch_directory' ? 'Nhập Danh bạ Admin CN' : 'Nhập danh sách KTV');
         }
     } catch (err) {
         if (state.rosterImportFile !== file) return;
@@ -11864,19 +12798,44 @@ function renderRosterPreview(data) {
     if (!container) return;
     container.hidden = false;
 
+    const importType = String(data.import_type || data.importType || 'hr_roster');
+    const isDirectoryFile = importType === 'branch_directory';
+
     const statsEl = document.getElementById('rosterPreviewStats');
     if (statsEl) {
-        const activeRows = Number(data.activeRows || data.active_rows || 0);
-        const modeLabel = `Đồng bộ toàn bộ danh sách: ${activeRows} KTV`;
-        statsEl.innerHTML = `
-            <span class="roster-preview-stat">${escapeHTML(modeLabel)}</span>
-            <span class="roster-preview-stat stat-insert">Thêm mới: ${data.inserted || 0}</span>
-            <span class="roster-preview-stat stat-update">Cập nhật: ${data.updated || 0}</span>
-            <span class="roster-preview-stat">Không đổi: ${data.unchanged || 0}</span>
-            <span class="roster-preview-stat stat-terminate">Nghỉ việc: ${data.terminated || 0}</span>
-            <span class="roster-preview-stat stat-reactivate">Khôi phục: ${data.reactivated || 0}</span>
-            <span class="roster-preview-stat stat-error">Lỗi: ${data.error_count || data.errorCount || 0}</span>
-        `;
+        if (isDirectoryFile) {
+            statsEl.innerHTML = `
+                <span class="roster-preview-stat stat-update">Nhận diện: File Danh bạ Admin CN</span>
+                <span class="roster-preview-stat">Hợp lệ: ${data.valid_rows || 0} / ${data.total_rows || 0}</span>
+                <span class="roster-preview-stat stat-insert">Thêm mới: ${data.inserted || 0}</span>
+                <span class="roster-preview-stat stat-update">Cập nhật: ${data.updated || 0}</span>
+                <span class="roster-preview-stat">Không đổi: ${data.unchanged || 0}</span>
+                <span class="roster-preview-stat stat-terminate">Ngừng hoạt động: ${data.inactive_rows || 0}</span>
+                <span class="roster-preview-stat stat-reactivate">Bỏ qua (HO/TINPNC/Test): ${data.skipped_excluded || 0}</span>
+                <span class="roster-preview-stat">Gộp trùng: ${data.deduplicated || 0}</span>
+                <span class="roster-preview-stat stat-error">Lỗi: ${data.error_count || 0}</span>
+            `;
+        } else {
+            const activeRows = Number(data.activeRows || data.active_rows || 0);
+            const promotedCount = Number(data.promoted_to_branch_admin || data.promotedToBranchAdmin || 0);
+            const demotedCount = Number(data.demoted_to_ktv || data.demotedToKtv || 0);
+            const dirSyncedCount = Number(data.directory_synced || data.directorySynced || 0);
+            const protectedCount = Number(data.protected_privileged || data.protectedPrivileged || 0);
+            const modeLabel = `Đồng bộ toàn bộ danh sách HR: ${activeRows} nhân sự`;
+            statsEl.innerHTML = `
+                <span class="roster-preview-stat">${escapeHTML(modeLabel)}</span>
+                <span class="roster-preview-stat stat-insert">Thêm mới: ${data.inserted || 0}</span>
+                <span class="roster-preview-stat stat-update">Cập nhật: ${data.updated || 0}</span>
+                <span class="roster-preview-stat">Không đổi: ${data.unchanged || 0}</span>
+                <span class="roster-preview-stat stat-terminate">Nghỉ việc: ${data.terminated || 0}</span>
+                <span class="roster-preview-stat stat-reactivate">Khôi phục: ${data.reactivated || 0}</span>
+                ${promotedCount > 0 ? `<span class="roster-preview-stat stat-insert">Cấp Admin CN: ${promotedCount}</span>` : ''}
+                ${demotedCount > 0 ? `<span class="roster-preview-stat stat-reactivate">Hạ về KTV: ${demotedCount}</span>` : ''}
+                ${dirSyncedCount > 0 ? `<span class="roster-preview-stat stat-update">Đồng bộ Danh bạ: ${dirSyncedCount}</span>` : ''}
+                ${protectedCount > 0 ? `<span class="roster-preview-stat">Giữ quyền cao: ${protectedCount}</span>` : ''}
+                <span class="roster-preview-stat stat-error">Lỗi: ${data.error_count || data.errorCount || 0}</span>
+            `;
+        }
     }
 
     const errorsEl = document.getElementById('rosterPreviewErrors');
@@ -11900,11 +12859,23 @@ function renderRosterPreview(data) {
     if (changesEl) {
         let html = '';
         const changes = data.changes || {};
-        [['inserted', 'Thêm mới', 'stat-insert'], ['updated', 'Cập nhật', 'stat-update'], ['terminated', 'Nghỉ việc', 'stat-terminate'], ['reactivated', 'Khôi phục', 'stat-reactivate']].forEach(([key, label, cls]) => {
-            const items = changes[key] || [];
-            if (!items.length) return;
-            html += `<div class="roster-change-group"><h4 class="roster-preview-stat ${cls}">${label} (${items.length})</h4><table><thead><tr><th>Mã NV</th><th>Tên</th><th>Email</th><th>Khu vực</th><th>Chi nhánh</th><th>Thông tin thay đổi</th></tr></thead><tbody>${items.map(i => `<tr><td>${escapeHTML(i.employee_id || '')}</td><td>${escapeHTML(i.display_name || '')}</td><td>${escapeHTML(i.email || '')}</td><td>${escapeHTML(i.region || '')}</td><td>${escapeHTML(i.branch || '')}</td><td>${renderRosterFieldChanges(i.fields)}</td></tr>`).join('')}</tbody></table></div>`;
-        });
+        if (isDirectoryFile) {
+            [['inserted', 'Thêm mới vào Danh bạ', 'stat-insert'], ['updated', 'Cập nhật Danh bạ', 'stat-update'], ['deactivated', 'Tắt hoạt động', 'stat-terminate']].forEach(([key, label, cls]) => {
+                const items = changes[key] || [];
+                if (!items.length) return;
+                html += `<div class="roster-change-group"><h4 class="roster-preview-stat ${cls}">${label} (${items.length})</h4><table><thead><tr><th>Mã</th><th>Chi nhánh</th><th>Họ tên</th><th>Chức vụ</th><th>Email</th><th>Trạng thái</th></tr></thead><tbody>${items.map(i => `<tr><td>${escapeHTML(i.external_id || '—')}</td><td>${escapeHTML(i.branch_code || '')}</td><td>${escapeHTML(i.full_name || '')}</td><td>${escapeHTML(i.job_title || '')}</td><td>${escapeHTML(i.email || '')}</td><td>${i.is_active ? 'Đang hoạt động' : 'Ngừng hoạt động'}</td></tr>`).join('')}</tbody></table></div>`;
+            });
+            const skipped = data.skipped_details || [];
+            if (skipped.length) {
+                html += `<div class="roster-change-group"><h4 class="roster-preview-stat stat-reactivate">Bỏ qua tự động (${data.skipped_excluded || skipped.length})</h4><table><thead><tr><th>Dòng</th><th>Mã vùng</th><th>Họ tên</th><th>Email</th><th>Lý do</th></tr></thead><tbody>${skipped.map(s => `<tr><td>${escapeHTML(s.row || '')}</td><td>${escapeHTML(s.branch_code || '')}</td><td>${escapeHTML(s.full_name || '')}</td><td>${escapeHTML(s.email || '')}</td><td>${escapeHTML(s.reason || '')}</td></tr>`).join('')}</tbody></table></div>`;
+            }
+        } else {
+            [['inserted', 'Thêm mới', 'stat-insert'], ['updated', 'Cập nhật', 'stat-update'], ['terminated', 'Nghỉ việc', 'stat-terminate'], ['reactivated', 'Khôi phục', 'stat-reactivate'], ['promoted_to_branch_admin', 'Cấp quyền Admin Chi nhánh', 'stat-insert'], ['demoted_to_ktv', 'Hạ về KTV', 'stat-reactivate'], ['protected_privileged', 'Giữ nguyên quyền cao', '']].forEach(([key, label, cls]) => {
+                const items = changes[key] || [];
+                if (!items.length) return;
+                html += `<div class="roster-change-group"><h4 class="roster-preview-stat ${cls}">${label} (${items.length})</h4><table><thead><tr><th>Mã NV</th><th>Tên</th><th>Email</th><th>Khu vực</th><th>Chi nhánh</th><th>Thông tin thay đổi</th></tr></thead><tbody>${items.map(i => `<tr><td>${escapeHTML(i.employee_id || '')}</td><td>${escapeHTML(i.display_name || '')}</td><td>${escapeHTML(i.email || '')}</td><td>${escapeHTML(i.region || '')}</td><td>${escapeHTML(i.branch || '')}</td><td>${renderRosterFieldChanges(i.fields)}</td></tr>`).join('')}</tbody></table></div>`;
+            });
+        }
         changesEl.innerHTML = html || '<p class="roster-preview-empty">Không có thay đổi nào.</p>';
     }
 }
@@ -11920,11 +12891,16 @@ async function confirmRosterImport() {
         showToast('File còn lỗi dữ liệu. Vui lòng sửa các dòng được đánh dấu trước khi nhập.', 'error');
         return;
     }
-    if (data.canImport === false || data.can_import === false || Number(data.totalRows || data.total_rows || 0) <= 0) {
-        showToast('File không có dòng KTV hợp lệ để nhập.', 'error');
+    const importType = String(data.import_type || data.importType || 'hr_roster');
+    const isDirectoryFile = importType === 'branch_directory';
+    const validCount = isDirectoryFile
+        ? Number(data.valid_rows || data.validRows || 0)
+        : Number(data.totalRows || data.total_rows || 0);
+    if (data.canImport === false || data.can_import === false || validCount <= 0) {
+        showToast('File không có dòng hợp lệ để nhập.', 'error');
         return;
     }
-    const terminationCount = Number(data.terminated || 0);
+    const terminationCount = isDirectoryFile ? 0 : Number(data.terminated || 0);
     if (terminationCount > 0) {
         const warning = `${terminationCount} KTV không còn trong danh sách đầy đủ sẽ được đánh dấu Đã nghỉ.`;
         const confirmed = window.confirm(
@@ -11950,22 +12926,35 @@ async function confirmRosterImport() {
         } else {
             const result = json.data || {};
             importSucceeded = true;
-            const batchId = result.batch_id || result.batchId || '';
-            showRosterResult(
-                `Đã thêm ${result.inserted || 0}, cập nhật ${result.updated || 0}, giữ nguyên ${result.unchanged || 0}, đánh dấu nghỉ ${result.terminated || 0} và khôi phục ${result.reactivated || 0} KTV.${batchId ? ` Mã đợt: ${batchId}.` : ''}`,
-                true
-            );
-            state.rosterLoaded = false;
-            state.rosterMetaLoaded = false;
-            state.rosterHistoryLoaded = false;
-            // Import happens while the roster tab is active. A normal refresh is
-            // intentionally skipped on that tab, so force it to keep every
-            // dashboard view in sync with the newly committed KTV locations.
-            await Promise.allSettled([
-                loadRosterList(),
-                loadRosterHistory(),
-                refreshDashboardData({ force: true })
-            ]);
+            const resType = String(result.import_type || result.importType || importType);
+            if (resType === 'branch_directory') {
+                showRosterResult(
+                    `Đã đồng bộ Danh bạ Admin Chi nhánh: thêm mới ${result.inserted || 0}, cập nhật ${result.updated || 0}, giữ nguyên ${result.unchanged || 0}, bỏ qua ${result.skipped_excluded || 0} dòng HO/TINPNC/Test.`,
+                    true
+                );
+                state.directoryLoaded = false;
+                await loadDirectoryList().catch(() => {});
+            } else {
+                const batchId = result.batch_id || result.batchId || '';
+                const promotedSummary = Number(result.promoted_to_branch_admin || result.promotedToBranchAdmin || 0);
+                const demotedSummary = Number(result.demoted_to_ktv || result.demotedToKtv || 0);
+                const roleSyncNote = (promotedSummary > 0 || demotedSummary > 0)
+                    ? ` Phân quyền Admin CN: +${promotedSummary} / hạ KTV: ${demotedSummary}.`
+                    : '';
+                showRosterResult(
+                    `Đã thêm ${result.inserted || 0}, cập nhật ${result.updated || 0}, giữ nguyên ${result.unchanged || 0}, đánh dấu nghỉ ${result.terminated || 0} và khôi phục ${result.reactivated || 0} nhân sự.${roleSyncNote}${batchId ? ` Mã đợt: ${batchId}.` : ''}`,
+                    true
+                );
+                state.rosterLoaded = false;
+                state.rosterMetaLoaded = false;
+                state.rosterHistoryLoaded = false;
+                state.directoryLoaded = false;
+                await Promise.allSettled([
+                    loadRosterList(),
+                    loadRosterHistory(),
+                    refreshDashboardData({ force: true })
+                ]);
+            }
         }
     } catch (err) {
         showRosterResult('Lỗi khi nhập dữ liệu: ' + err.message, false);
@@ -11973,7 +12962,7 @@ async function confirmRosterImport() {
         state.rosterImportBusy = false;
         if (btn) {
             btn.disabled = importSucceeded;
-            btn.textContent = importSucceeded ? 'Đã nhập' : 'Nhập danh sách KTV';
+            btn.textContent = importSucceeded ? 'Đã nhập' : (isDirectoryFile ? 'Nhập Danh bạ Admin CN' : 'Nhập danh sách KTV');
         }
         if (importSucceeded) {
             state.rosterImportFile = null;
@@ -12204,6 +13193,387 @@ async function submitRosterEdit(e) {
 }
 
 /* ============================================================
+   Danh bạ Admin Chi nhánh / SOC — SuperAdmin / Admin / Admin FTC (read-only)
+   ============================================================ */
+
+let directoryEditReturnFocus = null;
+let directorySearchTimer = 0;
+
+function initDirectory() {
+    if (state.directoryInitialized) return;
+    state.directoryInitialized = true;
+
+    const searchEl = document.getElementById('directorySearchInput');
+    searchEl?.addEventListener('input', () => {
+        window.clearTimeout(directorySearchTimer);
+        directorySearchTimer = window.setTimeout(() => {
+            state.directorySearch = searchEl.value.trim();
+            state.directoryPage = 1;
+            loadDirectoryList();
+        }, 250);
+    });
+
+    document.getElementById('directoryBranchFilter')?.addEventListener('change', e => {
+        state.directoryBranchFilter = e.target.value || '';
+        state.directoryPage = 1;
+        loadDirectoryList();
+    });
+    document.getElementById('directoryStatusFilter')?.addEventListener('change', e => {
+        state.directoryStatusFilter = e.target.value || '';
+        state.directoryPage = 1;
+        loadDirectoryList();
+    });
+    document.getElementById('directorySourceFilter')?.addEventListener('change', e => {
+        state.directorySourceFilter = e.target.value || '';
+        state.directoryPage = 1;
+        loadDirectoryList();
+    });
+
+    document.getElementById('directoryGoImportBtn')?.addEventListener('click', () => {
+        switchDashboardView('roster');
+        if (typeof activateRosterTab === 'function') {
+            activateRosterTab('import');
+        }
+    });
+    document.getElementById('directoryAddBtn')?.addEventListener('click', () => openDirectoryModal(null));
+    document.getElementById('directoryEditClose')?.addEventListener('click', closeDirectoryModal);
+    document.getElementById('directoryEditCancelBtn')?.addEventListener('click', closeDirectoryModal);
+    document.getElementById('directoryEditBackdrop')?.addEventListener('click', e => {
+        if (e.target === e.currentTarget) closeDirectoryModal();
+    });
+    document.getElementById('directoryEditForm')?.addEventListener('submit', submitDirectoryForm);
+
+    document.getElementById('directoryTableBody')?.addEventListener('click', e => {
+        const editBtn = e.target.closest('.directory-edit-btn');
+        if (editBtn) {
+            const id = editBtn.dataset.directoryId || '';
+            const item = state.directoryItems.find(x => x.directory_id === id);
+            if (item) openDirectoryModal(item);
+            return;
+        }
+        const toggleBtn = e.target.closest('.directory-toggle-btn');
+        if (toggleBtn) {
+            const id = toggleBtn.dataset.directoryId || '';
+            const item = state.directoryItems.find(x => x.directory_id === id);
+            if (item) toggleDirectoryEntryActive(item, toggleBtn);
+            return;
+        }
+        const delBtn = e.target.closest('.directory-delete-btn');
+        if (delBtn) {
+            const id = delBtn.dataset.directoryId || '';
+            const item = state.directoryItems.find(x => x.directory_id === id);
+            if (item) deleteDirectoryEntry(item, delBtn);
+        }
+    });
+
+    document.getElementById('directoryPagination')?.addEventListener('click', e => {
+        const btn = e.target.closest('.directory-page-btn');
+        if (!btn || btn.disabled) return;
+        const page = Number(btn.dataset.page || 1);
+        if (page >= 1) {
+            state.directoryPage = page;
+            loadDirectoryList();
+        }
+    });
+}
+
+async function loadDirectoryList() {
+    if (!state.permissions?.viewDirectory) return false;
+    const seq = ++state.directoryRequestSequence;
+    const tbody = document.getElementById('directoryTableBody');
+    const emptyEl = document.getElementById('directoryEmpty');
+    if (tbody && !state.directoryLoaded) {
+        tbody.innerHTML = '<tr><td colspan="8">Đang tải Danh bạ Admin Chi nhánh...</td></tr>';
+    }
+    const params = new URLSearchParams({
+        page: String(state.directoryPage || 1),
+        pageSize: String(state.directoryPageSize || 50),
+    });
+    if (state.directorySearch) params.set('q', state.directorySearch);
+    if (state.directoryBranchFilter) params.set('branch', state.directoryBranchFilter);
+    if (state.directoryStatusFilter) params.set('status', state.directoryStatusFilter);
+    if (state.directorySourceFilter) params.set('source', state.directorySourceFilter);
+
+    try {
+        const resp = await fetchWithTimeout(`${API_BASE_URL}/directory/list?${params.toString()}`, { credentials: 'include' }, 25_000);
+        const json = await resp.json().catch(() => ({}));
+        if (seq !== state.directoryRequestSequence) return false;
+        if (!resp.ok) {
+            throw new Error(json.error?.message || `HTTP ${resp.status}`);
+        }
+        const data = json.data || {};
+        state.directoryItems = data.items || [];
+        state.directoryTotal = Number(data.total || 0);
+        state.directoryStats = data.stats || { total: 0, active: 0, inactive: 0, branch_count: 0 };
+        state.directoryBranches = data.branches || [];
+        state.directoryStorageMode = data.storage_mode || 'postgres';
+        state.directoryCanEdit = Boolean(data.can_edit ?? state.permissions?.editDirectory);
+        state.directoryLoaded = true;
+
+        renderDirectoryStorageNotice();
+        renderDirectorySummary();
+        renderDirectoryBranchOptions();
+        renderDirectoryTable();
+        renderDirectoryPagination();
+        markViewLoaded('directory');
+        return true;
+    } catch (err) {
+        if (seq !== state.directoryRequestSequence) return false;
+        console.error('loadDirectoryList error:', err);
+        if (tbody) tbody.innerHTML = '';
+        if (emptyEl) {
+            emptyEl.hidden = false;
+            emptyEl.textContent = err.message || 'Không tải được Danh bạ Admin Chi nhánh.';
+        }
+        return false;
+    }
+}
+
+function renderDirectoryStorageNotice() {
+    const notice = document.getElementById('directoryStorageNotice');
+    if (!notice) return;
+    if (state.directoryStorageMode === 'local_preview') {
+        notice.hidden = false;
+        notice.textContent = 'Chế độ xem trước local: dữ liệu Danh bạ đang được lưu tạm tại file local (temp/local_branch_admin_directory.json) để không ảnh hưởng CSDL Neon cho đến khi chạy migration 073.';
+    } else {
+        notice.hidden = true;
+        notice.textContent = '';
+    }
+}
+
+function renderDirectorySummary() {
+    const stats = state.directoryStats || {};
+    const set = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = formatNumber.format(Number(val || 0));
+    };
+    set('directoryStatTotal', stats.total);
+    set('directoryStatActive', stats.active);
+    set('directoryStatInactive', stats.inactive);
+    set('directoryStatBranches', stats.branch_count);
+}
+
+function renderDirectoryBranchOptions() {
+    const filterSel = document.getElementById('directoryBranchFilter');
+    if (filterSel) {
+        const prev = state.directoryBranchFilter || '';
+        const opts = (state.directoryBranches || []).map(b =>
+            `<option value="${escapeHTML(b.branch_code)}">${escapeHTML(b.branch_code)} — ${escapeHTML(b.region_name || '')}</option>`
+        ).join('');
+        filterSel.innerHTML = '<option value="">Tất cả chi nhánh</option>' + opts;
+        filterSel.value = prev;
+    }
+    const modalSel = document.getElementById('directoryEditBranchCode');
+    if (modalSel) {
+        const prev = modalSel.value || '';
+        const opts = (state.directoryBranches || []).map(b =>
+            `<option value="${escapeHTML(b.branch_code)}">${escapeHTML(b.label || b.branch_code)}</option>`
+        ).join('');
+        modalSel.innerHTML = '<option value="">-- Chọn chi nhánh --</option>' + opts;
+        if (prev) modalSel.value = prev;
+    }
+}
+
+function directorySourceBadge(source) {
+    if (source === 'roster_import') return '<span class="directory-source-badge is-roster">Đồng bộ HR</span>';
+    if (source === 'manual') return '<span class="directory-source-badge is-manual">Thêm/Sửa tay</span>';
+    return '<span class="directory-source-badge">Import Danh bạ</span>';
+}
+
+function renderDirectoryTable() {
+    const tbody = document.getElementById('directoryTableBody');
+    const emptyEl = document.getElementById('directoryEmpty');
+    if (!tbody) return;
+    const canEdit = Boolean(state.permissions?.editDirectory);
+    const colSpan = canEdit ? 8 : 7;
+    if (!state.directoryItems.length) {
+        tbody.innerHTML = '';
+        if (emptyEl) {
+            emptyEl.hidden = false;
+            emptyEl.textContent = state.directorySearch || state.directoryBranchFilter || state.directoryStatusFilter || state.directorySourceFilter
+                ? 'Không có nhân sự nào khớp bộ lọc đã chọn.'
+                : 'Chưa có dữ liệu Danh bạ Admin Chi nhánh.';
+        }
+        return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+    tbody.innerHTML = state.directoryItems.map(item => {
+        const id = escapeHTML(item.directory_id || '');
+        const active = Boolean(item.is_active);
+        const statusBadge = active
+            ? '<span class="badge-active">Đang hoạt động</span>'
+            : '<span class="badge-terminated">Ngừng hoạt động</span>';
+        const toggleLabel = active ? 'Tắt' : 'Bật';
+        const actionsCell = canEdit
+            ? `<td><div class="table-action-group">
+                    <button type="button" class="button secondary directory-edit-btn" data-directory-id="${id}">Sửa</button>
+                    <button type="button" class="button secondary directory-toggle-btn" data-directory-id="${id}">${toggleLabel}</button>
+                    <button type="button" class="button secondary danger-ghost directory-delete-btn" data-directory-id="${id}">Xóa</button>
+               </div></td>`
+            : '';
+        const emailEsc = escapeHTML(item.email || '');
+        return `<tr>
+            <td>${escapeHTML(item.external_id || '—')}</td>
+            <td><strong>${escapeHTML(item.branch_code || '')}</strong></td>
+            <td>${escapeHTML(item.full_name || '')}</td>
+            <td>${escapeHTML(item.job_title || '—')}</td>
+            <td title="${emailEsc}">${emailEsc}</td>
+            <td>${directorySourceBadge(item.source)}</td>
+            <td>${statusBadge}</td>
+            ${actionsCell}
+        </tr>`;
+    }).join('');
+    const headerActions = document.getElementById('directoryActionsHeader');
+    if (headerActions) headerActions.hidden = !canEdit;
+    const tableEl = document.getElementById('directoryTable');
+    if (tableEl) tableEl.dataset.colSpan = String(colSpan);
+}
+
+function renderDirectoryPagination() {
+    const el = document.getElementById('directoryPagination');
+    if (!el) return;
+    const pageSize = state.directoryPageSize || 50;
+    const totalPages = Math.max(1, Math.ceil((state.directoryTotal || 0) / pageSize));
+    el.innerHTML = `
+        <span>Trang ${state.directoryPage} / ${totalPages} — ${formatNumber.format(state.directoryTotal || 0)} nhân sự</span>
+        <div class="roster-pagination-btns">
+            <button type="button" class="roster-page-btn directory-page-btn" data-page="${state.directoryPage - 1}" ${state.directoryPage <= 1 ? 'disabled' : ''}>Trước</button>
+            <button type="button" class="roster-page-btn directory-page-btn" data-page="${state.directoryPage + 1}" ${state.directoryPage >= totalPages ? 'disabled' : ''}>Sau</button>
+        </div>
+    `;
+}
+
+function openDirectoryModal(item = null) {
+    if (!state.permissions?.editDirectory) {
+        showToast('Role hiện tại chỉ được xem Danh bạ Admin Chi nhánh.', 'error');
+        return;
+    }
+    directoryEditReturnFocus = document.activeElement;
+    renderDirectoryBranchOptions();
+    state.directoryEditId = item?.directory_id || '';
+    document.getElementById('directoryEditId').value = state.directoryEditId;
+    document.getElementById('directoryEditTitle').textContent = item ? 'Sửa nhân sự Admin Chi nhánh' : 'Thêm nhân sự Admin Chi nhánh';
+    document.getElementById('directoryEditSubtitle').textContent = item ? `${item.full_name} · ${item.branch_code}` : 'Nhân sự sẽ tự động được đồng bộ phạm vi chi nhánh';
+    document.getElementById('directoryEditBranchCode').value = item?.branch_code || '';
+    document.getElementById('directoryEditFullName').value = item?.full_name || '';
+    document.getElementById('directoryEditEmail').value = item?.email || '';
+    document.getElementById('directoryEditJobTitle').value = item?.job_title || '';
+    document.getElementById('directoryEditExternalId').value = item?.external_id || '';
+    document.getElementById('directoryEditIsActive').value = (item ? item.is_active : true) ? '1' : '0';
+
+    const backdrop = document.getElementById('directoryEditBackdrop');
+    if (backdrop) {
+        backdrop.hidden = false;
+        backdrop.classList.add('visible');
+        backdrop.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-open');
+        window.setTimeout(() => document.getElementById('directoryEditBranchCode')?.focus(), 0);
+    }
+}
+
+function closeDirectoryModal() {
+    const backdrop = document.getElementById('directoryEditBackdrop');
+    if (backdrop) {
+        backdrop.hidden = true;
+        backdrop.classList.remove('visible');
+        backdrop.setAttribute('aria-hidden', 'true');
+    }
+    document.body.classList.remove('modal-open');
+    state.directoryEditId = '';
+    if (directoryEditReturnFocus instanceof HTMLElement) directoryEditReturnFocus.focus();
+    directoryEditReturnFocus = null;
+}
+
+async function submitDirectoryForm(e) {
+    e.preventDefault();
+    if (!state.permissions?.editDirectory) return;
+    const id = state.directoryEditId;
+    const payload = {
+        branch_code: document.getElementById('directoryEditBranchCode').value.trim(),
+        full_name: document.getElementById('directoryEditFullName').value.trim(),
+        email: document.getElementById('directoryEditEmail').value.trim(),
+        job_title: document.getElementById('directoryEditJobTitle').value.trim() || null,
+        external_id: document.getElementById('directoryEditExternalId').value.trim() || null,
+        is_active: document.getElementById('directoryEditIsActive').value === '1',
+    };
+    const saveBtn = document.getElementById('directoryEditSaveBtn');
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+        const url = id ? `${API_BASE_URL}/directory/${encodeURIComponent(id)}` : `${API_BASE_URL}/directory`;
+        const method = id ? 'PATCH' : 'POST';
+        const resp = await fetchWithTimeout(url, {
+            method,
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        }, 25_000);
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            showToast(json.error?.message || 'Lưu danh bạ thất bại.', 'error');
+            return;
+        }
+        closeDirectoryModal();
+        await loadDirectoryList();
+        showToast(id ? 'Đã cập nhật nhân sự trong Danh bạ.' : 'Đã thêm nhân sự vào Danh bạ.', 'success');
+    } catch (err) {
+        showToast(`Lỗi lưu danh bạ: ${err.message}`, 'error');
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+}
+
+async function toggleDirectoryEntryActive(item, btn = null) {
+    if (!state.permissions?.editDirectory) return;
+    const nextActive = !item.is_active;
+    if (btn) btn.disabled = true;
+    try {
+        const resp = await fetchWithTimeout(`${API_BASE_URL}/directory/${encodeURIComponent(item.directory_id)}`, {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_active: nextActive }),
+        }, 25_000);
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            showToast(json.error?.message || 'Không thể cập nhật trạng thái.', 'error');
+            return;
+        }
+        await loadDirectoryList();
+        showToast(`${nextActive ? 'Đã bật' : 'Đã tắt'} quyền Admin CN cho ${item.full_name}.`, 'success');
+    } catch (err) {
+        showToast(`Lỗi cập nhật trạng thái: ${err.message}`, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function deleteDirectoryEntry(item, btn = null) {
+    if (!state.permissions?.editDirectory) return;
+    if (!confirm(`Xác nhận xóa "${item.full_name}" (${item.email} · ${item.branch_code}) khỏi Danh bạ Admin Chi nhánh?`)) {
+        return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+        const resp = await fetchWithTimeout(`${API_BASE_URL}/directory/${encodeURIComponent(item.directory_id)}`, {
+            method: 'DELETE',
+            credentials: 'include',
+            headers: { 'Accept': 'application/json' },
+        }, 25_000);
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            showToast(json.error?.message || 'Xóa nhân sự thất bại.', 'error');
+            return;
+        }
+        await loadDirectoryList();
+        showToast(`Đã xóa ${item.full_name} khỏi Danh bạ.`, 'success');
+    } catch (err) {
+        showToast(`Lỗi xóa nhân sự: ${err.message}`, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+/* ============================================================
    Training classes and assignments — Admin
    ============================================================ */
 
@@ -12272,15 +13642,18 @@ async function loadTrainingClasses() {
     trainingClassesRequest = (async () => {
     try {
         const response = await fetchWithTimeout(`${API_BASE_URL}/classes`, { credentials: 'include' }, 25_000);
-        const json = await response.json().catch(() => ({}));
+        const json = await readResponseJson(response).catch(() => ({}));
         if (!response.ok) throw new Error(json.error?.message || `HTTP ${response.status}`);
         state.classItems = json.items || [];
         state.classLoaded = true;
         renderTrainingClasses();
+        markViewLoaded('classes');
         return true;
     } catch (error) {
         console.error('Class list error:', error);
-        if (body) body.innerHTML = `<tr><td colspan="7">${escapeHTML(error.message || 'Không thể tải danh sách lớp.')}</td></tr>`;
+        if (body && !state.classLoaded) {
+            body.innerHTML = `<tr><td colspan="7">${escapeHTML(error.message || 'Không thể tải danh sách lớp.')}</td></tr>`;
+        }
         return false;
     } finally {
         trainingClassesRequest = null;
@@ -12309,7 +13682,27 @@ function renderTrainingClasses() {
     const items = sortedTrainingClasses(allItems);
     updateManagementSortIndicators('[data-class-sort]', state.classSortKey, state.classSortDirection, 'classSort');
     syncStaticAdminFilterSelect('classStatusFilter', state.classStatusFilter);
-    body.innerHTML = items.map(item => `
+    body.innerHTML = items.map(item => {
+        const canManage = item.can_manage !== false && Boolean(state.permissions?.editClasses);
+        const canDelete = Boolean(item.can_delete && state.permissions?.deleteClasses);
+        const readonlyReason = escapeHTML(
+            item.readonly_reason || 'Lớp cấp toàn quốc / FTC hoặc ngoài phạm vi đơn vị — chỉ được xem tiến độ.'
+        );
+        let actionHtml;
+        if (canManage) {
+            const buttons = [
+                `<button type="button" class="button secondary class-edit-btn" data-edit-class-id="${escapeHTML(item.class_id || '')}" aria-label="Chỉnh sửa lớp ${escapeHTML(item.class_code || '')}">Sửa</button>`,
+            ];
+            if (canDelete) {
+                buttons.push(
+                    `<button type="button" class="button secondary danger-ghost class-delete-btn" data-delete-class-id="${escapeHTML(item.class_id || '')}" data-delete-class-code="${escapeHTML(item.class_code || '')}" aria-label="Xóa lớp ${escapeHTML(item.class_code || '')}">Xóa</button>`
+                );
+            }
+            actionHtml = `<div class="table-action-group">${buttons.join('')}</div>`;
+        } else {
+            actionHtml = `<span class="rbac-readonly-badge" title="${readonlyReason}">Chỉ xem</span>`;
+        }
+        return `
         <tr>
             <td><strong>${escapeHTML(item.class_code || '')}</strong></td>
             <td>${escapeHTML(item.class_name || '')}</td>
@@ -12317,9 +13710,10 @@ function renderTrainingClasses() {
             <td>${escapeHTML(classStatusLabel(item.status || ''))}</td>
             <td>${Number(item.member_count || 0)}</td>
             <td>${Number(item.device_count || 0)}</td>
-            <td><button type="button" class="button secondary class-edit-btn" data-edit-class-id="${escapeHTML(item.class_id || '')}" aria-label="Chỉnh sửa lớp ${escapeHTML(item.class_code || '')}">Sửa</button></td>
+            <td>${actionHtml}</td>
         </tr>
-    `).join('');
+    `;
+    }).join('');
     if (empty) {
         empty.textContent = !Array.isArray(state.classStatusFilter)
             && !Array.isArray(state.classCodeFilter)
@@ -12327,6 +13721,40 @@ function renderTrainingClasses() {
             ? 'Chưa có lớp học nào.'
             : 'Không có lớp học phù hợp với bộ lọc đã chọn.';
         empty.hidden = items.length > 0;
+    }
+}
+
+async function deleteTrainingClass(classId, classCode = '', triggerBtn = null) {
+    if (!state.permissions?.deleteClasses) {
+        showToast('Tài khoản hiện tại không có quyền xóa lớp đào tạo.', 'error');
+        return;
+    }
+    const label = classCode ? `${classCode}` : classId;
+    if (!confirm(`Bạn có chắc chắn muốn xóa mềm lớp ${label}?\n\nLớp sẽ ẩn khỏi danh sách & báo cáo, phân công bài học đang mở sẽ được đóng lại, lịch sử phiên thực hành cũ của KTV vẫn được giữ nguyên.`)) {
+        return;
+    }
+    if (triggerBtn) triggerBtn.disabled = true;
+    try {
+        const resp = await fetchWithTimeout(`${API_BASE_URL}/classes/${encodeURIComponent(classId)}`, {
+            method: 'DELETE',
+            credentials: 'include',
+            headers: { 'Accept': 'application/json' },
+        }, 25_000);
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            throw new Error(json.error?.message || `HTTP ${resp.status}`);
+        }
+        state.classLoaded = false;
+        state.rosterLoaded = false;
+        await Promise.allSettled([
+            loadTrainingClasses(),
+            loadRosterList(),
+            refreshDashboardData({ force: true }),
+            ensureTrainingAssignmentsLoaded({ force: true }),
+        ]);
+        showToast(`Đã xóa mềm lớp ${label}.`, 'success');
+    } finally {
+        if (triggerBtn) triggerBtn.disabled = false;
     }
 }
 
@@ -12844,6 +14272,13 @@ function initTrainingClasses() {
     });
 
     document.getElementById('classTableBody')?.addEventListener('click', event => {
+        const delBtn = event.target.closest('[data-delete-class-id]');
+        if (delBtn?.dataset.deleteClassId) {
+            deleteTrainingClass(delBtn.dataset.deleteClassId, delBtn.dataset.deleteClassCode || '', delBtn).catch(error => {
+                showToast(`Không thể xóa lớp: ${error.message}`, 'error');
+            });
+            return;
+        }
         const button = event.target.closest('[data-edit-class-id]');
         if (!button) return;
         openTrainingClassEditor(button.dataset.editClassId, button).catch(error => {
@@ -13059,6 +14494,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initClassMatrix();
     initRegionUsageChart();
     initRoster();
+    initDirectory();
     initTrainingClasses();
     initUnifiedDashboardControls();
     initEvents();

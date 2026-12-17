@@ -105,6 +105,135 @@ activity AS (
 SQL;
 }
 
+function dashboard_technician_scoped_activity_cte(
+    array $scope,
+    array &$params,
+    bool $hasBusinessDomain = false
+): string {
+    $rosterScopeSql = rbac_ktv_directory_predicate(
+        $scope,
+        $params,
+        'roster',
+        'tech_roster',
+        $hasBusinessDomain
+    );
+    $includeFirebaseLegacy = !empty($scope['include_unassigned_ftc']);
+
+    $firebaseUnion = '';
+    if ($includeFirebaseLegacy) {
+        $firebaseUnion = <<<'SQL'
+    UNION ALL
+    SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
+           NULL::uuid AS user_id,
+           NULL::varchar AS employee_id,
+           LOWER(event.normalized_email) AS email,
+           COALESCE(MAX(NULLIF(timer.name, '')), LOWER(event.normalized_email)) AS display_name,
+           'FTC' AS region,
+           'KTV lịch sử chưa đối chiếu khu vực' AS job_title,
+           'FTC' AS unit_code,
+           'FTC' AS unit_name,
+           'FTC' AS branch_name,
+           NULL::varchar AS class_code
+      FROM firebase_legacy_import_events event
+      JOIN timer_sessions timer ON timer.id = event.timer_session_id
+     WHERE event.account_group = 'KTV'
+       AND event.resolution_status = 'imported'
+       AND NULLIF(event.normalized_email, '') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1
+             FROM v_ktv_directory roster
+            WHERE roster.is_terminated = FALSE
+              AND LOWER(roster.email) = LOWER(event.normalized_email)
+       )
+     GROUP BY LOWER(event.normalized_email)
+SQL;
+    }
+
+    $isBranchScope = strtoupper((string)($scope['data_scope'] ?? 'ALL')) === 'BRANCH';
+    $regionSelectExpr = $isBranchScope
+        ? "COALESCE(
+               NULLIF(roster.branch_name, ''),
+               NULLIF(roster.unit_name, ''),
+               NULLIF(roster.unit_code, ''),
+               'Chi nhánh'
+           )"
+        : "COALESCE(
+               NULLIF(roster.dashboard_region, ''),
+               NULLIF(roster.region_name, ''),
+               NULLIF(roster.region_code, ''),
+               'FTC'
+           )";
+
+    return <<<SQL
+WITH people AS (
+    SELECT roster.user_id::text AS person_id,
+           roster.user_id,
+           roster.employee_id,
+           LOWER(roster.email) AS email,
+           roster.display_name,
+           {$regionSelectExpr} AS region,
+           roster.job_title,
+           roster.unit_code,
+           roster.unit_name,
+           roster.branch_name,
+           roster.class_code
+      FROM v_ktv_directory roster
+     WHERE roster.is_terminated = FALSE
+       AND ($rosterScopeSql)
+$firebaseUnion
+),
+identities AS (
+    SELECT person_id, 'user:' || user_id::text AS identity_key
+      FROM people WHERE user_id IS NOT NULL
+    UNION
+    SELECT person_id, 'email:' || email
+      FROM people WHERE NULLIF(email, '') IS NOT NULL
+    UNION
+    SELECT person_id, 'employee:' || employee_id
+      FROM people WHERE NULLIF(employee_id, '') IS NOT NULL
+),
+activity AS (
+    SELECT timer.id AS session_id,
+           identity.person_id,
+           person.employee_id,
+           person.email,
+           person.display_name,
+           person.region,
+           person.job_title,
+           person.unit_code,
+           person.unit_name,
+           person.branch_name,
+           person.class_code,
+           COALESCE(timer.started_at, timer.finished_at, timer.created_at) AS occurred_at,
+           timer.duration_sec,
+           timer.mode,
+           timer.status,
+           timer.is_passed,
+           timer.completed_first_try,
+           timer.practice_attempt_no,
+           timer.attempt_sequence_complete,
+           timer.seed_batch,
+           timer.last_action,
+           device.device_id,
+           device.device_name,
+           lab.lab_id,
+           lab.lab_name
+      FROM timer_sessions timer
+      JOIN identities identity
+        ON identity.identity_key = CASE
+            WHEN timer.user_id IS NOT NULL THEN 'user:' || timer.user_id::text
+            WHEN NULLIF(timer.email, '') IS NOT NULL THEN 'email:' || LOWER(timer.email)
+            ELSE 'employee:' || COALESCE(timer.technician_id, '')
+        END
+      JOIN people person ON person.person_id = identity.person_id
+      JOIN lab_catalog lab ON lab.lab_id = timer.lab_id AND lab.is_active = TRUE
+      JOIN device_catalog device ON device.device_id = lab.device_id AND device.is_active = TRUE
+     WHERE NOT COALESCE(timer.is_mock, FALSE)
+       AND timer.status IN ('completed', 'failed')
+)
+SQL;
+}
+
 function dashboard_decode_json_list(mixed $value): array
 {
     if (is_array($value)) return array_values($value);
@@ -130,7 +259,8 @@ function dashboard_technician_summary_page(
     int $limit,
     int $offset,
     string $sort,
-    string $direction
+    string $direction,
+    ?array $scope = null
 ): array {
     $activityWhere = [
         'activity.occurred_at >= CAST(:date_from AS date)',
@@ -185,7 +315,18 @@ function dashboard_technician_summary_page(
     $activityPredicate = implode("\n       AND ", $activityWhere);
     $summaryPredicate = $summaryWhere ? 'WHERE ' . implode(' AND ', $summaryWhere) : '';
 
-    $sql = dashboard_technician_activity_cte() . ",\n" . <<<SQL
+    if ($scope !== null && function_exists('rbac_schema_flags')) {
+        $flags = rbac_schema_flags($pdo);
+        $cteSql = dashboard_technician_scoped_activity_cte(
+            $scope,
+            $params,
+            !empty($flags['has_region_business_domain'])
+        );
+    } else {
+        $cteSql = dashboard_technician_activity_cte();
+    }
+
+    $sql = $cteSql . ",\n" . <<<SQL
 scoped AS (
     SELECT activity.*
       FROM activity
@@ -230,7 +371,8 @@ SQL;
 
     $statement = $pdo->prepare($sql);
     foreach ($params as $key => $value) {
-        $statement->bindValue(':' . $key, $value);
+        $bindKey = str_starts_with((string)$key, ':') ? (string)$key : ':' . (string)$key;
+        $statement->bindValue($bindKey, $value);
     }
     $statement->bindValue(':page_limit', $limit, PDO::PARAM_INT);
     $statement->bindValue(':page_offset', $offset, PDO::PARAM_INT);
@@ -266,9 +408,12 @@ SQL;
     ];
 }
 
-function dashboard_technician_resolve_person(PDO $pdo, string $personId): ?array
+function dashboard_technician_resolve_person(PDO $pdo, string $personId, ?array $scope = null): ?array
 {
     if (str_starts_with($personId, 'firebase:')) {
+        if ($scope !== null && empty($scope['include_unassigned_ftc'])) {
+            return null;
+        }
         $legacyEmail = strtolower(trim(substr($personId, strlen('firebase:'))));
         if ($legacyEmail === '') {
             return null;
@@ -310,8 +455,21 @@ function dashboard_technician_resolve_person(PDO $pdo, string $personId): ?array
         return null;
     }
 
+    $scopeParams = ['user_id' => $personId];
+    $scopeClause = '1 = 1';
+    if ($scope !== null && function_exists('rbac_ktv_directory_predicate')) {
+        $flags = rbac_schema_flags($pdo);
+        $scopeClause = rbac_ktv_directory_predicate(
+            $scope,
+            $scopeParams,
+            'roster',
+            'person_scope',
+            !empty($flags['has_region_business_domain'])
+        );
+    }
+
     $stmt = $pdo->prepare(
-        <<<'SQL'
+        <<<SQL
         SELECT roster.user_id::text AS person_id,
                roster.user_id,
                roster.employee_id,
@@ -331,10 +489,15 @@ function dashboard_technician_resolve_person(PDO $pdo, string $personId): ?array
           FROM v_ktv_directory roster
          WHERE roster.user_id = CAST(:user_id AS uuid)
            AND roster.is_terminated = FALSE
+           AND ($scopeClause)
          LIMIT 1
         SQL
     );
-    $stmt->execute(['user_id' => $personId]);
+    foreach ($scopeParams as $key => $value) {
+        $bindKey = str_starts_with((string)$key, ':') ? (string)$key : ':' . (string)$key;
+        $stmt->bindValue($bindKey, $value);
+    }
+    $stmt->execute();
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     return $row ?: null;
 }
@@ -345,9 +508,10 @@ function dashboard_technician_session_page(
     string $from,
     string $to,
     int $limit,
-    array $cursor
+    array $cursor,
+    ?array $scope = null
 ): array {
-    $person = dashboard_technician_resolve_person($pdo, $personId);
+    $person = dashboard_technician_resolve_person($pdo, $personId, $scope);
     if ($person === null) {
         return ['rows' => [], 'has_more' => false];
     }
@@ -414,7 +578,8 @@ function dashboard_technician_session_page(
 
     $statement = $pdo->prepare($sql);
     foreach ($params as $key => $value) {
-        $statement->bindValue(':' . $key, $value);
+        $bindKey = str_starts_with((string)$key, ':') ? (string)$key : ':' . (string)$key;
+        $statement->bindValue($bindKey, $value);
     }
     $statement->bindValue(':page_limit', $limit + 1, PDO::PARAM_INT);
     $statement->execute();

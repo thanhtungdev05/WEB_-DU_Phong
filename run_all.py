@@ -1339,13 +1339,13 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 pass
 
     def _is_mesh_lab_authorized(self):
-        """Check if request is authorized for Mesh Lab (DEV only)."""
+        """Check if request is authorized for Mesh Lab (SuperAdmin only)."""
         is_prod = os.environ.get('APP_ENV', '') == 'production'
 
         # Test hook for automated test suites in non-production environments
         if not is_prod and 'X-Mock-User-Role' in self.headers:
             mock_role = self.headers.get('X-Mock-User-Role', '').strip().upper()
-            return mock_role == 'DEV'
+            return mock_role in ('SUPER_ADMIN', 'DEV')
 
         cookie = self.headers.get('Cookie', '')
         client_ip = self._trusted_client_ip()
@@ -1372,7 +1372,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     user = data.get('user')
                     if user:
                         role = str(user.get('role') or '').upper()
-                        return role == 'DEV'
+                        perms = user.get('permissions') if isinstance(user.get('permissions'), dict) else {}
+                        return bool(perms.get('manageDatabase')) or role in ('SUPER_ADMIN', 'DEV')
             except Exception:
                 pass
             finally:
@@ -1394,7 +1395,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             payload = json.dumps({
                 "error": "forbidden",
                 "code": "mesh_lab_beta_restricted",
-                "message": "Tính năng Lab Đấu Nối (Mesh) hiện đang thử nghiệm, chỉ dành riêng cho tài khoản DEV."
+                "message": "Tính năng Lab Đấu Nối (Mesh) hiện đang thử nghiệm, chỉ dành riêng cho tài khoản SuperAdmin."
             }, ensure_ascii=False).encode('utf-8')
             self.close_connection = True
             self.send_response(403)
