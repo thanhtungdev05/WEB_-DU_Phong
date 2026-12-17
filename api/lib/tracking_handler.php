@@ -66,7 +66,23 @@ function tracking_timer_response(array $timer): array
 function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
 {
     static $memoryCache = null;
-    if ($memoryCache !== null) {
+    static $memoryCacheVersion = null;
+
+    $dataVersion = '';
+    try {
+        $canReadSeq = !$pdo->inTransaction()
+            || (bool)$pdo->query("SELECT to_regclass('public.dashboard_revision_seq') IS NOT NULL")->fetchColumn();
+        if ($canReadSeq) {
+            $ver = $pdo->query('SELECT last_value::text FROM dashboard_revision_seq')->fetchColumn();
+            if (is_string($ver) || is_int($ver)) {
+                $dataVersion = (string)$ver;
+            }
+        }
+    } catch (Throwable) {
+        $dataVersion = '';
+    }
+
+    if ($memoryCache !== null && ($dataVersion === '' || $memoryCacheVersion === $dataVersion)) {
         return $memoryCache[$labId] ?? null;
     }
 
@@ -79,8 +95,12 @@ function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
         $raw = @file_get_contents($cacheFile);
         if ($raw) {
             $decoded = json_decode($raw, true);
-            if (is_array($decoded)) {
-                $memoryCache = $decoded;
+            if (is_array($decoded)
+                && isset($decoded['labs'])
+                && is_array($decoded['labs'])
+                && ($dataVersion === '' || (string)($decoded['version'] ?? '') === $dataVersion)) {
+                $memoryCache = $decoded['labs'];
+                $memoryCacheVersion = $dataVersion;
                 return $memoryCache[$labId] ?? null;
             }
         }
@@ -98,16 +118,23 @@ function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
     foreach ($rows as $row) {
         $memoryCache[(string)$row['lab_id']] = $row;
     }
+    $memoryCacheVersion = $dataVersion;
     if (!is_dir($cacheDir)) {
         @mkdir($cacheDir, 0700, true);
     }
     if (is_dir($cacheDir)) {
-        $tmpFile = $cacheFile . '.tmp.' . getmypid();
-        if (@file_put_contents($tmpFile, json_encode($memoryCache, JSON_UNESCAPED_UNICODE), LOCK_EX) !== false) {
-            @chmod($tmpFile, 0600);
-            @rename($tmpFile, $cacheFile);
-        } else {
-            @unlink($tmpFile);
+        $payload = json_encode(['version' => $dataVersion, 'labs' => $memoryCache], JSON_UNESCAPED_UNICODE);
+        if ($payload !== false) {
+            $tmpFile = $cacheFile . '.tmp.' . getmypid();
+            if (@file_put_contents($tmpFile, $payload, LOCK_EX) !== false) {
+                @chmod($tmpFile, 0600);
+                if (!@rename($tmpFile, $cacheFile)) {
+                    @file_put_contents($cacheFile, $payload, LOCK_EX);
+                    @unlink($tmpFile);
+                }
+            } else {
+                @unlink($tmpFile);
+            }
         }
     }
 
