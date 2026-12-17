@@ -32,7 +32,7 @@ _SESSION_CTX = threading.local()
 _USER_CACHES = {}
 _USER_LAST_SEEN = {}
 _USER_TTL_SECONDS = 1800
-_MAX_USER_CACHES = 60
+_MAX_USER_CACHES = max(60, int(os.environ.get("FTC_BE6500C_MAX_USER_CACHES", "500") or 500))
 _cache = None
 
 

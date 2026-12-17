@@ -4857,7 +4857,7 @@ function readDashboardCatalogCacheEntry(includeTechnicians = false, suffix = das
             };
         }
     } catch (_error) {
-        // Storage unavailable or malformed JSON.
+        // HTTP caching remains available when localStorage is disabled.
     }
     return null;
 }
@@ -4905,7 +4905,7 @@ function clearDashboardCatalogCache() {
 
 async function fetchDashboardCatalog({ includeTechnicians = false, versionHint = lastDashboardVersion } = {}) {
     const suffix = dashboardCacheSuffix();
-    const effectiveVersion = String(versionHint || '');
+    const effectiveVersion = String(versionHint || '').trim();
     const maxAgeMs = 6 * 60 * 60 * 1000;
     const cachedEntry = readDashboardCatalogCacheEntry(includeTechnicians, suffix, maxAgeMs);
     if (cachedEntry) {
@@ -4920,7 +4920,7 @@ async function fetchDashboardCatalog({ includeTechnicians = false, versionHint =
     if (effectiveVersion) query.set('v', effectiveVersion);
     const response = await fetchWithTimeout(
         `${API_BASE_URL}/dashboard/catalog?${query}`,
-        { cache: effectiveVersion ? 'force-cache' : 'no-cache' },
+        { cache: effectiveVersion ? 'force-cache' : 'no-store' },
         25_000
     );
     if (!response.ok) throw new Error(`API danh mục dashboard trả về HTTP ${response.status}`);
@@ -4929,10 +4929,10 @@ async function fetchDashboardCatalog({ includeTechnicians = false, versionHint =
     return data;
 }
 
-async function fetchDashboardTechnicianFilterCatalog() {
+async function fetchDashboardTechnicianFilterCatalog(versionHint = lastDashboardVersion) {
     const suffix = dashboardCacheSuffix();
     const cacheKey = `ftc-dashboard-technician-filter-catalog-v2:${suffix}`;
-    const effectiveVersion = String(lastDashboardVersion || '');
+    const effectiveVersion = String(versionHint || '').trim();
     const maxAgeMs = 6 * 60 * 60 * 1000;
     try {
         const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
@@ -4953,7 +4953,7 @@ async function fetchDashboardTechnicianFilterCatalog() {
     if (effectiveVersion) query.set('v', effectiveVersion);
     const response = await fetchWithTimeout(
         `${API_BASE_URL}/dashboard/technician-filter-options?${query.toString()}`,
-        { cache: effectiveVersion ? 'force-cache' : 'no-cache' },
+        { cache: effectiveVersion ? 'force-cache' : 'no-store' },
         25_000
     );
     if (!response.ok) throw new Error(`API danh mục lọc KTV trả về HTTP ${response.status}`);

@@ -45,7 +45,7 @@ from urllib.parse import unquote  # noqa: E402
 _HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(_HERE, "www")
 DU_LIEU = os.path.join(_HERE, "du_lieu_goc")
-CONG = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+CONG = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8080
 
 # The he thong trong khung M2 (xac nhan tu ma goc + 46 khung that)
 T_PHIEN = 0xFF0001     # mang u32 — [id phien]  (trong YEU CAU: duong dan)
@@ -1003,6 +1003,53 @@ def _dinh_dang_mang(ip_u32, mask_u32):
     return f"{ip}/{cidr}" if cidr is not None else ip
 
 
+def _u32_ntohl(num):
+    n = num & 0xFFFFFFFF
+    return (
+        ((n & 0xFF) << 24)
+        | (((n >> 8) & 0xFF) << 16)
+        | (((n >> 16) & 0xFF) << 8)
+        | ((n >> 24) & 0xFF)
+    )
+
+
+_VALID_LE_NETMASKS = {
+    _u32_ntohl((0xFFFFFFFF << (32 - _c)) & 0xFFFFFFFF): _c
+    for _c in range(33)
+}
+
+
+def _dinh_dang_khoang_mang(ip_u32, mask_or_end_u32):
+    """Giai ma truong `type:'network', range:1` trong Mangle [20,7] va NAT [20,5].
+
+    WebFig gui [start_u32, end_u32] (host-single => start == end; CIDR => [addr&mask, addr|~mask]).
+    Van giu tuong thich nguoc neu test/caller truyen (ip_u32, subnet_mask_u32).
+    """
+    ip = _u32_sang_ip(ip_u32)
+    if not ip:
+        return ""
+    if not isinstance(mask_or_end_u32, int):
+        return ip
+    start_le = ip_u32 & 0xFFFFFFFF
+    end_le = mask_or_end_u32 & 0xFFFFFFFF
+    if start_le == end_le:
+        return "0.0.0.0/0" if start_le == 0 else ip
+    start_be = _u32_ntohl(start_le)
+    end_be = _u32_ntohl(end_le)
+    if start_be < end_be:
+        for i in range(31, -1, -1):
+            host_mask = (1 << (32 - i)) - 1
+            if (start_be & host_mask) == 0 and (start_be | host_mask) == end_be:
+                return f"{ip}/{i}"
+    if end_le in _VALID_LE_NETMASKS and (end_le != 0 or start_le == 0):
+        cidr = _VALID_LE_NETMASKS[end_le]
+        if (start_le & (~end_le & 0xFFFFFFFF)) == 0:
+            return f"{ip}/{cidr}"
+    if start_be < end_be:
+        return f"{ip}-{_u32_sang_ip(end_le)}"
+    return _dinh_dang_mang(ip_u32, mask_or_end_u32)
+
+
 def _giai_ma_nrl_m2(arr):
     if not isinstance(arr, (list, tuple)) or not arr:
         return ""
@@ -1052,8 +1099,12 @@ def _ten_interface_map():
     return iface_map
 
 
-def _ten_bang_dinh_tuyen_map():
+def _ten_bang_dinh_tuyen_map(bao_gom_bang_cho=False):
     rt_map = {}
+    if bao_gom_bang_cho:
+        kho_cur = KHO._current()
+        with kho_cur.khoa:
+            rt_map.update(getattr(kho_cur, "bang_cho", {}))
     for row in _lay_cac_dong_da_ap(DD_BANG_DT):
         ma = row.get(T_ID)
         ten = _b_str(row.get(0xFE0010)).strip()
@@ -1110,7 +1161,7 @@ _PROTO_MAP = {1: "icmp", 6: "tcp", 17: "udp"}
 def _trang_thai_kho_bai(bai=""):
     """Doc trang thai NVRAM that trong KHO (da ap lop phu KTV) cho cac bai nhieu trang."""
     iface_map = _ten_interface_map()
-    rt_map = _ten_bang_dinh_tuyen_map()
+    rt_map = _ten_bang_dinh_tuyen_map(bao_gom_bang_cho=True)
     want = str(bai or "").strip()
     out = {"ok": True}
 
@@ -1173,7 +1224,7 @@ def _trang_thai_kho_bai(bai=""):
             act_code = r.get(0x28)
             src_addr = ""
             if r.get(0x1A2, True) is not False and r.get(0x32) is not None:
-                src_addr = _dinh_dang_mang(r.get(0x32), r.get(0x33))
+                src_addr = _dinh_dang_khoang_mang(r.get(0x32), r.get(0x33))
             mark_id = r.get(0x3F0)
             mangles.append({
                 "id": r.get(T_ID),
@@ -1181,6 +1232,7 @@ def _trang_thai_kho_bai(bai=""):
                 "src_address": src_addr,
                 "action": _MANGLE_ACTION_MAP.get(act_code, str(act_code) if act_code is not None else ""),
                 "new_routing_mark": rt_map.get(mark_id, _b_str(mark_id)),
+                "new_routing_mark_id": mark_id,
                 "passthrough": bool(r.get(0x3F1, True)),
                 "dynamic": bool(r.get(0xFE0007, False)),
                 "disabled": bool(r.get(0xFE0008, False)),
@@ -1194,12 +1246,21 @@ def _trang_thai_kho_bai(bai=""):
                 "dst_address": _giai_ma_addr_m2(r.get(0x105), iface_map, mac_dinh="0.0.0.0/0"),
                 "gateway": _giai_ma_addr_m2(r.get(0x10D), iface_map, mac_dinh=""),
                 "routing_table": rt_map.get(rt_id, _b_str(rt_id)),
+                "routing_table_id": rt_id,
                 "distance": r.get(0x107),
                 "dynamic": bool(r.get(0xFE0007, False)),
                 "disabled": bool(r.get(0xFE0008, False)),
                 "comment": _b_str(r.get(0xFE0009)),
             })
-        out["bai5"] = {"routing_tables": tables, "mangle_rules": mangles, "routes": routes}
+        kho_cur = KHO._current()
+        with kho_cur.khoa:
+            bang_cho_snapshot = {str(k): v for k, v in getattr(kho_cur, "bang_cho", {}).items()}
+        out["bai5"] = {
+            "routing_tables": tables,
+            "mangle_rules": mangles,
+            "routes": routes,
+            "pending_tables": bang_cho_snapshot,
+        }
 
     if want in ("", "all", "6"):
         nats = []
@@ -1209,8 +1270,8 @@ def _trang_thai_kho_bai(bai=""):
             proto = ""
             if r.get(0x194, True) is not False and proto_code is not None:
                 proto = _PROTO_MAP.get(proto_code, str(proto_code))
-            src_addr = _dinh_dang_mang(r.get(0x32), r.get(0x33)) if (r.get(0x1A2, True) is not False and r.get(0x32) is not None) else ""
-            dst_addr = _dinh_dang_mang(r.get(0x34), r.get(0x35)) if (r.get(0x1A3, True) is not False and r.get(0x34) is not None) else ""
+            src_addr = _dinh_dang_khoang_mang(r.get(0x32), r.get(0x33)) if (r.get(0x1A2, True) is not False and r.get(0x32) is not None) else ""
+            dst_addr = _dinh_dang_khoang_mang(r.get(0x34), r.get(0x35)) if (r.get(0x1A3, True) is not False and r.get(0x34) is not None) else ""
             dst_port = _giai_ma_nrl_m2(r.get(0x63)) if r.get(0x1B8, True) is not False else ""
             in_iface = iface_map.get(r.get(0x01), "") if (r.get(0x190, True) is not False and r.get(0x01) is not None) else ""
             to_addr = ""
@@ -1611,6 +1672,35 @@ def _arp_hoa_tinh(ma_moi, truong):
          f"bo dong dong cu {[m for m in _arp_dong_theo_ip(ip_so) if m != ma_moi]}")
 
 
+def _dong_bo_bang_cho_sau_khi_luu_bang(ma_bang, truong):
+    """Chuyen Mangle/Route dang tro toi pending_id cung ten ve `ma_bang` trong [44,20]."""
+    if ma_bang is None or 0xFE0010 not in truong:
+        return
+    ten_moi = _b_str(truong[0xFE0010][1]).strip()
+    if not ten_moi:
+        return
+    kho_cur = KHO._current()
+    with kho_cur.khoa:
+        matched_ids = [
+            pid for pid, pname in list(getattr(kho_cur, "bang_cho", {}).items())
+            if pname == ten_moi
+        ]
+    if not matched_ids:
+        return
+    matched_set = set(matched_ids)
+    for dd_target, tag_target in (((20, 7), 0x3F0), ((44, 21), 0x4F)):
+        for row in _lay_cac_dong_da_ap(dd_target):
+            row_id = row.get(T_ID)
+            if row_id is not None and row.get(tag_target) in matched_set:
+                patch = {tag_target: (0x08, ma_bang)}
+                KHO.sua_dong(dd_target, row_id, patch)
+                push_fields = dict(patch)
+                push_fields[T_ID] = (_kieu_id(row_id), row_id)
+                _day_cho_cac_phien(dd_target, push_fields, tru_phien=None)
+    for pid in matched_ids:
+        kho_cur.xoa_bang_cho(pid)
+
+
 def _xu_ly_ghi(duong_dan, lenh, cac_the, so_hieu, ma_phien):
     """
     Thi hanh mot lenh ghi len kho. Tra ve (the_tra_loi, truong_da_doi).
@@ -1629,6 +1719,8 @@ def _xu_ly_ghi(duong_dan, lenh, cac_the, so_hieu, ma_phien):
         if not _co_dong(duong_dan, ma_dong):
             return _khung_loi(duong_dan, so_hieu, ma_phien, LOI_KHONG_CO), None
         KHO.sua_dong(duong_dan, ma_dong, truong)
+        if tuple(duong_dan) == DD_BANG_DT:
+            _dong_bo_bang_cho_sau_khi_luu_bang(ma_dong, truong)
         day = dict(truong)
         day[T_ID] = (_kieu_id(ma_dong), ma_dong)
         tl = _ack(duong_dan, so_hieu, ma_phien)
@@ -1636,6 +1728,8 @@ def _xu_ly_ghi(duong_dan, lenh, cac_the, so_hieu, ma_phien):
         ma_moi = KHO.them_dong(duong_dan, truong, _id_lon_nhat_goc(duong_dan))
         if tuple(duong_dan) == DD_ARP:
             _arp_hoa_tinh(ma_moi, truong)
+        elif tuple(duong_dan) == DD_BANG_DT:
+            _dong_bo_bang_cho_sau_khi_luu_bang(ma_moi, truong)
         day = dict(truong)
         day[T_ID] = (_kieu_id(ma_moi), ma_moi)
         tl = _ack(duong_dan, so_hieu, ma_phien, ma_moi)
@@ -1865,6 +1959,7 @@ class H(BaseHTTPRequestHandler):
                         KHO.bang.pop(dd, None)
                         KHO.thu_tu.pop(dd, None)
                         KHO.da_xoa.pop(dd, None)
+                    KHO._current().xoa_bang_cho()
                 KHO.luu()
                 return self._tra(200, b'{"ok":true,"bai":5}', "application/json")
             if bai == "6":
@@ -2077,6 +2172,31 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?", 1)[0]
         if p in ("/api/reset", "/ftc_dat_lai"):
             return self.do_GET()
+        if p == "/ftc_bang_cho":
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            if n <= 0 or n > 4096:
+                return self._tra(400, b'{"ok":false,"error":"invalid_length"}', "application/json")
+            try:
+                raw_body = self.rfile.read(n)
+                data = json.loads(raw_body.decode("utf-8"))
+                name = str((data or {}).get("name") or "").strip()
+            except Exception:
+                return self._tra(400, b'{"ok":false,"error":"invalid_json"}', "application/json")
+            if not name or len(name) > 64:
+                return self._tra(400, b'{"ok":false,"error":"invalid_name"}', "application/json")
+            for r in _lay_cac_dong_da_ap(DD_BANG_DT):
+                if _b_str(r.get(0xFE0010)).strip() == name and r.get(T_ID) is not None:
+                    payload = json.dumps(
+                        {"ok": True, "id": r.get(T_ID), "name": name, "pending": False},
+                        ensure_ascii=False,
+                    ).encode("utf-8")
+                    return self._tra(200, payload, "application/json")
+            pending_id = KHO._current().dang_ky_bang_cho(name)
+            payload = json.dumps(
+                {"ok": True, "id": pending_id, "name": name, "pending": True},
+                ensure_ascii=False,
+            ).encode("utf-8")
+            return self._tra(200, payload, "application/json")
         if p != "/jsproxy":
             return self._tra(404, b"404 Not Found", "text/plain")
 
