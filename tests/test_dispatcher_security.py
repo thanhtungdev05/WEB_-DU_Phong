@@ -185,6 +185,20 @@ class DispatcherSecurityTests(unittest.TestCase):
         self.assertTrue(normalized_headers.get('content-disposition', '').startswith('attachment;'))
         self.assertEqual(body, b'')
 
+    def test_directory_template_download_is_an_attachment(self):
+        template_path = '/templates/Mau_Import_DanhBa_AdminCN.xlsx'
+        status, headers, body = self.request(template_path)
+        normalized_headers = {key.lower(): value for key, value in headers.items()}
+
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            normalized_headers.get('content-type'),
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        self.assertTrue(normalized_headers.get('content-disposition', '').startswith('attachment;'))
+        self.assertIn('filename="Mau_Import_DanhBa_AdminCN.xlsx"', normalized_headers['content-disposition'])
+        self.assertTrue(body.startswith(b'PK\x03\x04'))
+
     def test_login_dispatch_redirects_to_login_index_html(self):
         for request_path, expected_location in (
             ('/login', '/login/index.html'),

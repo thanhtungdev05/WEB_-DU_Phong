@@ -248,6 +248,10 @@ function directory_header_field(string $headerText): ?string
         'id' => 'external_id',
         'ma' => 'external_id',
         'ma id' => 'external_id',
+        'ma nv' => 'external_id',
+        'ma nhan vien' => 'external_id',
+        'empl id' => 'external_id',
+        'employee id' => 'external_id',
         'external id' => 'external_id',
         'khu vuc' => 'branch_code',
         'chi nhanh' => 'branch_code',
@@ -322,16 +326,10 @@ function directory_detect_xlsx_type(string $path): string
             }
         }
         if (
-            isset($rawHeaders['empl id'])
-            || isset($rawHeaders['employee id'])
-            || isset($rawHeaders['emp id'])
-            || isset($rawHeaders['ma nv'])
-            || isset($rawHeaders['ma nhan vien'])
-            || isset($rawHeaders['parent department'])
+            isset($rawHeaders['parent department'])
             || isset($rawHeaders['parent dept'])
             || isset($rawHeaders['child department 1'])
             || isset($rawHeaders['child department 2'])
-            || isset($rawHeaders['job title vn'])
             || isset($rawHeaders['ghi chu xep lop'])
         ) {
             return 'hr_roster';

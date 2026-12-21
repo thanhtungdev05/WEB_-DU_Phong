@@ -137,6 +137,20 @@ class DashboardUiUxContractTests(unittest.TestCase):
         self.assertNotIn("Import Danh bạ", self.js)
         self.assertNotIn("tuỳ chọn", self.html)
 
+    def test_directory_import_uses_dedicated_modal_outside_main(self):
+        main_end = self.html.index("</main>")
+        modal_pos = self.html.index('id="directoryImportBackdrop"')
+        self.assertGreater(modal_pos, main_end)
+        self.assertIn('/templates/Mau_Import_DanhBa_AdminCN.xlsx', self.html[modal_pos:])
+        roster_start = self.html.index('id="rosterImportPanel"')
+        roster_end = self.html.index('id="rosterHistoryPanel"')
+        roster_panel = self.html[roster_start:roster_end]
+        self.assertIn('/templates/Mau_Import_KTV.xlsx', roster_panel)
+        self.assertIn('id="rosterOpenDirImportBtn"', roster_panel)
+        self.assertIn('ktv_termination_skipped', self.js)
+        self.assertIn('function openDirectoryImportModal()', self.js)
+        self.assertIn('${API_BASE_URL}/directory/import', self.js)
+
 
 if __name__ == "__main__":
     unittest.main()

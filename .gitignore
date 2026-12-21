@@ -59,6 +59,7 @@ Desktop.ini
 *.docx
 *.xlsx
 !templates/Mau_Import_KTV.xlsx
+!templates/Mau_Import_DanhBa_AdminCN.xlsx
 *.pptx
 
 # ── Reverse-Engineer & Raw Crawl Data ─────────────────────────

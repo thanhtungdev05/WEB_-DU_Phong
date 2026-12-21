@@ -309,16 +309,19 @@ PORTAL_PATHS = {'/', '/index.html', '/styles.css', '/app.js', '/data.js', '/port
                 '/personal-dashboard.html', '/mesh-lab.html',
                 '/favicon.ico', '/login', '/login/index.html', '/api',
                 '/dashboard', '/dashboard/', '/dashboard-authen', '/dashboard-authen/',
-                '/admin', '/admin/', '/templates/Mau_Import_KTV.xlsx'}
+                '/admin', '/admin/', '/templates/Mau_Import_KTV.xlsx',
+                '/templates/Mau_Import_DanhBa_AdminCN.xlsx'}
 PORTAL_PREFIXES = ('/devices/', '/assets/', '/login/', '/api/',
                    '/dashboard/', '/dashboard-authen/', '/admin/', '/admin-static/', '/js/mesh-lab/')
 
 PUBLIC_ROOT_FILES = {
     '/index.html', '/portal.html', '/personal-dashboard.html', '/mesh-lab.html', '/styles.css', '/app.js', '/data.js', '/favicon.ico',
-    '/templates/Mau_Import_KTV.xlsx'
+    '/templates/Mau_Import_KTV.xlsx',
+    '/templates/Mau_Import_DanhBa_AdminCN.xlsx'
 }
 DOWNLOADABLE_ROOT_FILES = {
     '/templates/Mau_Import_KTV.xlsx': 'Mau_Import_KTV.xlsx',
+    '/templates/Mau_Import_DanhBa_AdminCN.xlsx': 'Mau_Import_DanhBa_AdminCN.xlsx',
 }
 PUBLIC_ROOT_PREFIXES = ('/devices/', '/assets/', '/login/', '/js/mesh-lab/')
 DASHBOARD_PUBLIC_PATHS = {

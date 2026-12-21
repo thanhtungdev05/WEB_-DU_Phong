@@ -1284,6 +1284,8 @@ function sync_ktv_roster(
     $rowsToInsert = [];
     $rowsToUpdate = [];
     $directorySyncEntries = [];
+    $incomingKtvCount = 0;
+    $incomingAdminCount = 0;
 
     foreach ($rows as $row) {
         $activeEmployeeIds[$row['employee_id']] = true;
@@ -1336,6 +1338,11 @@ function sync_ktv_roster(
                     $branchCode
                 );
                 $desiredRole = ($classified['role'] === 'ADMIN_BRANCH') ? 'ADMIN_BRANCH' : 'KTV';
+            }
+            if ($desiredRole === 'ADMIN_BRANCH') {
+                $incomingAdminCount++;
+            } else {
+                $incomingKtvCount++;
             }
 
             $existingRole = null;
@@ -1478,28 +1485,37 @@ function sync_ktv_roster(
     $terminationReason = 'Không có trong danh sách import ngày ' . $terminationDate;
 
     $terminationCandidates = [];
-    $sql = 'SELECT user_id, employee_id, email, display_name, dashboard_region, class_code,
-                   role, is_terminated, termination_date, termination_reason,
-                   employee_source, employee_seed_batch, unit_code, region_code, job_title
-              FROM users
-             WHERE (
-                   UPPER(BTRIM(role)) IN (\'KTV\', \'USER\')
-                   OR (UPPER(BTRIM(role)) IN (\'ADMIN_BRANCH\', \'ADMIN_SOC\') AND employee_source = :import_source)
-             )
-               AND is_terminated = FALSE';
-    if (!$dryRun) {
-        $sql .= ' FOR UPDATE';
-    }
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute(['import_source' => KTV_ROSTER_IMPORT_SOURCE]);
-    foreach ($stmt->fetchAll() as $managed) {
-        $employeeId = (string)($managed['employee_id'] ?? '');
-        $email = strtolower((string)($managed['email'] ?? ''));
-        if (($employeeId !== '' && isset($activeEmployeeIds[$employeeId]))
-            || ($email !== '' && isset($activeEmails[$email]))) {
-            continue;
+    if ($incomingKtvCount === 0 && $incomingAdminCount > 0) {
+        $result['terminationMode'] = 'admin_only_preserve_ktv';
+        $result['termination_mode'] = 'admin_only_preserve_ktv';
+        $result['ktv_termination_skipped'] = true;
+        $result['ktvTerminationSkipped'] = true;
+    } else {
+        $result['ktv_termination_skipped'] = false;
+        $result['ktvTerminationSkipped'] = false;
+        $sql = 'SELECT user_id, employee_id, email, display_name, dashboard_region, class_code,
+                       role, is_terminated, termination_date, termination_reason,
+                       employee_source, employee_seed_batch, unit_code, region_code, job_title
+                  FROM users
+                 WHERE (
+                       UPPER(BTRIM(role)) IN (\'KTV\', \'USER\')
+                       OR (UPPER(BTRIM(role)) IN (\'ADMIN_BRANCH\', \'ADMIN_SOC\') AND employee_source = :import_source)
+                 )
+                   AND is_terminated = FALSE';
+        if (!$dryRun) {
+            $sql .= ' FOR UPDATE';
         }
-        $terminationCandidates[] = $managed;
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(['import_source' => KTV_ROSTER_IMPORT_SOURCE]);
+        foreach ($stmt->fetchAll() as $managed) {
+            $employeeId = (string)($managed['employee_id'] ?? '');
+            $email = strtolower((string)($managed['email'] ?? ''));
+            if (($employeeId !== '' && isset($activeEmployeeIds[$employeeId]))
+                || ($email !== '' && isset($activeEmails[$email]))) {
+                continue;
+            }
+            $terminationCandidates[] = $managed;
+        }
     }
 
     $userIdsToTerminate = [];

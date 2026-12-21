@@ -28,7 +28,7 @@
         })();
     </script>
 <link rel="stylesheet" href="css/styles.css?v=96f0c88911b3129f">
-    <link rel="stylesheet" href="css/dashboard-professional.css?v=1fd2b630ec137bc2">
+    <link rel="stylesheet" href="css/dashboard-professional.css?v=dd718c4e22f0ec05">
 </head>
 
 <body>
@@ -1304,14 +1304,18 @@
                                         stroke-linejoin="round" />
                                 </svg>
                                 <p>Kéo thả file Excel (.xlsx) vào đây</p>
-                                <p class="upload-hint">Hỗ trợ tự động nhận diện và lọc từ 3 nguồn: (1) <strong>File tổng nhân sự FPT Telecom</strong> (tự động lọc giữ KTV &amp; Admin Chi nhánh thuộc TIN/PNC/SOC, bỏ qua khối HO/Kinh doanh/Văn phòng), (2) File danh sách KTV đã lọc, hoặc (3) File Danh bạ Admin Chi nhánh.</p>
+                                <p class="upload-hint">Cập nhật toàn bộ nhân sự đang công tác: (1) <strong>File tổng nhân sự FPT Telecom</strong> (tự động lọc giữ KTV &amp; Admin Chi nhánh thuộc TIN/PNC/SOC), hoặc (2) File danh sách KTV đã lọc (10 cột). KTV vắng mặt trong file sẽ được đánh dấu nghỉ việc.</p>
                                 <div class="roster-template-actions">
                                     <button type="button" class="button" id="rosterFileBtn">Chọn file Excel</button>
                                     <a class="button secondary roster-template-download"
                                         href="/templates/Mau_Import_KTV.xlsx" download="Mau_Import_KTV.xlsx">
-                                        Tải file mẫu
+                                        Tải mẫu Nhân sự tổng (KTV + Admin CN)
                                     </a>
                                 </div>
+                                <p class="roster-dir-import-shortcut" id="rosterDirImportShortcut">
+                                    Chỉ muốn cập nhật Admin Chi nhánh (không đụng tới KTV)?
+                                    <button type="button" class="button-link" id="rosterOpenDirImportBtn">Mở hộp nhập Danh bạ Admin CN</button>
+                                </p>
                                 <input type="file" id="rosterFileInput" accept=".xlsx" hidden>
                                 <div class="upload-file-info" id="rosterFileInfo" hidden></div>
                             </div>
@@ -1408,7 +1412,7 @@
                                 </select>
                             </div>
                             <div class="directory-toolbar-actions">
-                                <button type="button" class="button secondary" id="directoryGoImportBtn" hidden>Nhập nhân sự từ Excel</button>
+                                <button type="button" class="button secondary" id="directoryGoImportBtn" hidden>Nhập Danh bạ từ Excel</button>
                                 <button type="button" class="button" id="directoryAddBtn" hidden>+ Thêm nhân sự</button>
                             </div>
                         </div>
@@ -1795,6 +1799,51 @@
         </div>
     </div>
 
+    <!-- Modal nhập Danh bạ Admin Chi nhánh từ Excel -->
+    <div class="sub-modal-backdrop" id="directoryImportBackdrop" aria-hidden="true" hidden>
+        <div class="sub-modal-card directory-import-card" id="directoryImportDialog" role="dialog" aria-modal="true"
+            aria-labelledby="directoryImportTitle" aria-describedby="directoryImportSubtitle" tabindex="-1">
+            <div class="sub-modal-header">
+                <div>
+                    <h3 id="directoryImportTitle">Nhập Danh bạ Admin Chi nhánh từ Excel</h3>
+                    <div class="sub-modal-subtitle" id="directoryImportSubtitle">Chỉ cập nhật danh sách &amp; quyền Admin Chi nhánh / SOC — giữ nguyên toàn bộ KTV hiện có.</div>
+                </div>
+                <button type="button" class="detail-close" id="directoryImportClose" aria-label="Đóng">×</button>
+            </div>
+            <div class="sub-modal-body directory-import-body">
+                <div class="upload-zone directory-upload-zone" id="directoryUploadZone">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" class="upload-icon">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round" />
+                    </svg>
+                    <p>Kéo thả file Danh bạ Admin CN (.xlsx) vào đây</p>
+                    <p class="upload-hint">Định dạng 6 cột: <strong>ID / Mã NV, Khu vực, Họ tên, Chức vụ, Email, isActive</strong>. Tự động bỏ qua HO, TINPNC và tài khoản test.</p>
+                    <div class="roster-template-actions">
+                        <button type="button" class="button" id="directoryFileBtn">Chọn file Excel</button>
+                        <a class="button secondary roster-template-download"
+                            href="/templates/Mau_Import_DanhBa_AdminCN.xlsx" download="Mau_Import_DanhBa_AdminCN.xlsx">
+                            Tải mẫu Danh bạ Admin CN
+                        </a>
+                    </div>
+                    <input type="file" id="directoryFileInput" accept=".xlsx" hidden>
+                    <div class="upload-file-info" id="directoryFileInfo" hidden></div>
+                </div>
+                <div class="roster-import-result" id="directoryImportResult" role="status" aria-live="polite" hidden></div>
+                <div class="roster-preview" id="directoryPreview" hidden>
+                    <h4 class="roster-preview-title">Kết quả kiểm tra file Danh bạ</h4>
+                    <div class="roster-preview-stats" id="directoryPreviewStats"></div>
+                    <div class="roster-preview-errors" id="directoryPreviewErrors" hidden></div>
+                    <div class="roster-preview-changes" id="directoryPreviewChanges"></div>
+                </div>
+            </div>
+            <div class="sub-modal-footer directory-import-footer">
+                <button type="button" class="button secondary" id="directoryImportCancelBtn">Đóng</button>
+                <button type="button" class="button" id="directoryConfirmImportBtn" disabled>Xác nhận nhập Danh bạ</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal xác nhận thao tác dùng chung -->
     <div class="sub-modal-backdrop confirm-modal-backdrop" id="confirmActionBackdrop" aria-hidden="true" hidden>
         <div class="sub-modal-card confirm-modal-card" id="confirmActionDialog" role="alertdialog" aria-modal="true"
@@ -1953,7 +2002,7 @@
 
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-    <script src="js/app.js?v=3de57715dfe0c22e"></script>
+    <script src="js/app.js?v=9342d843cfe7c853"></script>
     <script src="js/system_monitor.js?v=5dbb150309298ee0"></script>
     <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 </body>

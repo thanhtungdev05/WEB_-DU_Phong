@@ -6412,9 +6412,11 @@ function applyRolePermissionsUI() {
     const dirGoImportBtn = document.getElementById('directoryGoImportBtn');
     const dirAddBtn = document.getElementById('directoryAddBtn');
     const dirActionsHeader = document.getElementById('directoryActionsHeader');
-    if (dirGoImportBtn) dirGoImportBtn.hidden = !(canEditDirectory && canCreateRoster);
+    if (dirGoImportBtn) dirGoImportBtn.hidden = !canEditDirectory;
     if (dirAddBtn) dirAddBtn.hidden = !canEditDirectory;
     if (dirActionsHeader) dirActionsHeader.hidden = !canEditDirectory;
+    const rosterDirShortcut = document.getElementById('rosterDirImportShortcut');
+    if (rosterDirShortcut) rosterDirShortcut.hidden = !canEditDirectory;
     state.directoryCanEdit = canEditDirectory;
     if (!canViewDirectory && activeDashboardView === 'directory') {
         switchDashboardView('overview', { updateHistory: true, focusHeading: false });
@@ -12967,6 +12969,7 @@ function renderRosterPreview(data) {
             const demotedCount = Number(data.demoted_to_ktv || data.demotedToKtv || 0);
             const dirSyncedCount = Number(data.directory_synced || data.directorySynced || 0);
             const protectedCount = Number(data.protected_privileged || data.protectedPrivileged || 0);
+            const ktvTerminationSkipped = Boolean(data.ktv_termination_skipped || data.ktvTerminationSkipped);
             const modeLabel = skippedRows > 0
                 ? `Quét file tổng: ${scannedRows} dòng → Giữ lại: ${activeRows} (KTV: ${ktvRows}, Admin CN: ${branchAdminRows})`
                 : (branchAdminRows > 0
@@ -12974,12 +12977,13 @@ function renderRosterPreview(data) {
                     : `Đồng bộ toàn bộ danh sách HR: ${activeRows} nhân sự`);
             statsEl.innerHTML = `
                 <span class="roster-preview-stat">${escapeHTML(modeLabel)}</span>
+                ${ktvTerminationSkipped ? '<span class="roster-preview-stat stat-insert">Chế độ chỉ cập nhật Admin CN — giữ nguyên toàn bộ KTV hiện có</span>' : ''}
                 ${skippedRows > 0 ? `<span class="roster-preview-stat stat-reactivate">Tự động lọc bỏ: ${skippedRows}</span>` : ''}
                 ${!hasClassCodeColumn ? '<span class="roster-preview-stat">Giữ nguyên lớp hiện tại (file không có cột Ghi chú xếp lớp)</span>' : ''}
                 <span class="roster-preview-stat stat-insert">Thêm mới: ${data.inserted || 0}</span>
                 <span class="roster-preview-stat stat-update">Cập nhật: ${data.updated || 0}</span>
                 <span class="roster-preview-stat">Không đổi: ${data.unchanged || 0}</span>
-                <span class="roster-preview-stat stat-terminate">Nghỉ việc: ${data.terminated || 0}</span>
+                ${ktvTerminationSkipped ? '' : `<span class="roster-preview-stat stat-terminate">Nghỉ việc: ${data.terminated || 0}</span>`}
                 <span class="roster-preview-stat stat-reactivate">Khôi phục: ${data.reactivated || 0}</span>
                 ${promotedCount > 0 ? `<span class="roster-preview-stat stat-insert">Cấp Admin CN: ${promotedCount}</span>` : ''}
                 ${demotedCount > 0 ? `<span class="roster-preview-stat stat-reactivate">Hạ về KTV: ${demotedCount}</span>` : ''}
@@ -13412,12 +13416,41 @@ function initDirectory() {
         loadDirectoryList();
     });
 
-    document.getElementById('directoryGoImportBtn')?.addEventListener('click', () => {
-        switchDashboardView('roster');
-        if (typeof activateRosterTab === 'function') {
-            activateRosterTab('import');
-        }
+    document.getElementById('directoryGoImportBtn')?.addEventListener('click', openDirectoryImportModal);
+    document.getElementById('rosterOpenDirImportBtn')?.addEventListener('click', openDirectoryImportModal);
+    document.getElementById('directoryImportClose')?.addEventListener('click', closeDirectoryImportModal);
+    document.getElementById('directoryImportCancelBtn')?.addEventListener('click', closeDirectoryImportModal);
+    document.getElementById('directoryImportBackdrop')?.addEventListener('click', e => {
+        if (e.target === e.currentTarget) closeDirectoryImportModal();
     });
+    document.getElementById('directoryImportBackdrop')?.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeDirectoryImportModal();
+            return;
+        }
+        trapDialogFocus(event, document.getElementById('directoryImportDialog'));
+    });
+    const dirUploadZone = document.getElementById('directoryUploadZone');
+    const dirFileInput = document.getElementById('directoryFileInput');
+    if (dirUploadZone && dirFileInput) {
+        dirUploadZone.addEventListener('dragover', e => {
+            e.preventDefault();
+            dirUploadZone.classList.add('dragover');
+        });
+        dirUploadZone.addEventListener('dragleave', () => dirUploadZone.classList.remove('dragover'));
+        dirUploadZone.addEventListener('drop', e => {
+            e.preventDefault();
+            dirUploadZone.classList.remove('dragover');
+            const file = e.dataTransfer?.files?.[0];
+            if (file) handleDirectoryImportFile(file);
+        });
+        document.getElementById('directoryFileBtn')?.addEventListener('click', () => dirFileInput.click());
+        dirFileInput.addEventListener('change', () => {
+            if (dirFileInput.files?.[0]) handleDirectoryImportFile(dirFileInput.files[0]);
+        });
+    }
+    document.getElementById('directoryConfirmImportBtn')?.addEventListener('click', confirmDirectoryImport);
     document.getElementById('directoryAddBtn')?.addEventListener('click', () => openDirectoryModal(null));
     document.getElementById('directoryEditClose')?.addEventListener('click', closeDirectoryModal);
     document.getElementById('directoryEditCancelBtn')?.addEventListener('click', closeDirectoryModal);
@@ -13685,10 +13718,255 @@ function closeDirectoryModal() {
         backdrop.classList.remove('visible');
         backdrop.setAttribute('aria-hidden', 'true');
     }
-    document.body.classList.remove('modal-open');
+    if (!document.querySelector('.sub-modal-backdrop.visible')) {
+        document.body.classList.remove('modal-open');
+    }
     state.directoryEditId = '';
     if (directoryEditReturnFocus instanceof HTMLElement) directoryEditReturnFocus.focus();
     directoryEditReturnFocus = null;
+}
+
+let directoryImportReturnFocus = null;
+
+function resetDirectoryImportModal() {
+    state.directoryImportFile = null;
+    state.directoryPreviewData = null;
+    state.directoryImportBusy = false;
+    const fileInput = document.getElementById('directoryFileInput');
+    if (fileInput) fileInput.value = '';
+    const infoEl = document.getElementById('directoryFileInfo');
+    if (infoEl) {
+        infoEl.hidden = true;
+        infoEl.textContent = '';
+    }
+    const resultEl = document.getElementById('directoryImportResult');
+    if (resultEl) {
+        resultEl.hidden = true;
+        resultEl.textContent = '';
+        resultEl.classList.remove('is-success', 'is-error');
+    }
+    const previewEl = document.getElementById('directoryPreview');
+    if (previewEl) previewEl.hidden = true;
+    document.getElementById('directoryPreviewStats')?.replaceChildren();
+    document.getElementById('directoryPreviewChanges')?.replaceChildren();
+    const errEl = document.getElementById('directoryPreviewErrors');
+    if (errEl) {
+        errEl.hidden = true;
+        errEl.classList.remove('is-visible');
+        errEl.replaceChildren();
+    }
+    const confirmBtn = document.getElementById('directoryConfirmImportBtn');
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Xác nhận nhập Danh bạ';
+    }
+}
+
+function openDirectoryImportModal() {
+    if (!state.permissions?.editDirectory) {
+        showToast('Role hiện tại chỉ được xem Danh bạ Admin Chi nhánh.', 'error');
+        return;
+    }
+    directoryImportReturnFocus = document.activeElement;
+    resetDirectoryImportModal();
+    const backdrop = document.getElementById('directoryImportBackdrop');
+    if (backdrop) {
+        backdrop.hidden = false;
+        backdrop.classList.add('visible');
+        backdrop.setAttribute('aria-hidden', 'false');
+        const bodyEl = backdrop.querySelector('.directory-import-body');
+        if (bodyEl) bodyEl.scrollTop = 0;
+        document.body.classList.add('modal-open');
+        window.setTimeout(() => document.getElementById('directoryFileBtn')?.focus(), 0);
+    }
+}
+
+function closeDirectoryImportModal() {
+    if (state.directoryImportBusy) return;
+    const backdrop = document.getElementById('directoryImportBackdrop');
+    if (backdrop) {
+        backdrop.hidden = true;
+        backdrop.classList.remove('visible');
+        backdrop.setAttribute('aria-hidden', 'true');
+    }
+    if (!document.querySelector('.sub-modal-backdrop.visible')) {
+        document.body.classList.remove('modal-open');
+    }
+    resetDirectoryImportModal();
+    if (directoryImportReturnFocus instanceof HTMLElement) directoryImportReturnFocus.focus();
+    directoryImportReturnFocus = null;
+}
+
+function renderDirectoryImportPreview(data) {
+    const previewEl = document.getElementById('directoryPreview');
+    if (!previewEl) return;
+    previewEl.hidden = false;
+
+    const statsEl = document.getElementById('directoryPreviewStats');
+    if (statsEl) {
+        statsEl.innerHTML = `
+            <span class="roster-preview-stat stat-insert">An toàn · Không đụng tới KTV</span>
+            <span class="roster-preview-stat">Hợp lệ: ${data.valid_rows || 0} / ${data.total_rows || 0}</span>
+            <span class="roster-preview-stat stat-insert">Thêm mới: ${data.inserted || 0}</span>
+            <span class="roster-preview-stat stat-update">Cập nhật: ${data.updated || 0}</span>
+            <span class="roster-preview-stat">Không đổi: ${data.unchanged || 0}</span>
+            <span class="roster-preview-stat stat-terminate">Ngừng hoạt động: ${data.inactive_rows || 0}</span>
+            <span class="roster-preview-stat stat-reactivate">Bỏ qua (HO/TINPNC/Test): ${data.skipped_excluded || 0}</span>
+            <span class="roster-preview-stat">Gộp trùng: ${data.deduplicated || 0}</span>
+            <span class="roster-preview-stat stat-error">Lỗi: ${data.error_count || 0}</span>
+        `;
+    }
+
+    const errors = data.errors || [];
+    const errorsEl = document.getElementById('directoryPreviewErrors');
+    if (errorsEl) {
+        errorsEl.classList.toggle('is-visible', errors.length > 0);
+        if (errors.length) {
+            errorsEl.hidden = false;
+            errorsEl.innerHTML = `<h4>Lỗi (${errors.length})</h4><ul>${errors.map(e => `<li>Dòng ${escapeHTML(e.row || '?')}: ${escapeHTML(e.message || '')}</li>`).join('')}</ul>`;
+        } else {
+            errorsEl.hidden = true;
+            errorsEl.replaceChildren();
+        }
+    }
+
+    const changesEl = document.getElementById('directoryPreviewChanges');
+    if (changesEl) {
+        let html = '';
+        const changes = data.changes || {};
+        [['inserted', 'Thêm mới vào Danh bạ', 'stat-insert'], ['updated', 'Cập nhật Danh bạ', 'stat-update'], ['deactivated', 'Tắt hoạt động', 'stat-terminate']].forEach(([key, label, cls]) => {
+            const items = changes[key] || [];
+            if (!items.length) return;
+            html += `<div class="roster-change-group"><h4 class="roster-preview-stat ${cls}">${label} (${items.length})</h4><table><thead><tr><th>Mã</th><th>Chi nhánh</th><th>Họ tên</th><th>Chức vụ</th><th>Email</th><th>Trạng thái</th></tr></thead><tbody>${items.map(i => `<tr><td>${escapeHTML(i.external_id || '—')}</td><td>${escapeHTML(i.branch_code || '')}</td><td>${escapeHTML(i.full_name || '')}</td><td>${escapeHTML(i.job_title || '')}</td><td>${escapeHTML(i.email || '')}</td><td>${i.is_active ? 'Đang hoạt động' : 'Ngừng hoạt động'}</td></tr>`).join('')}</tbody></table></div>`;
+        });
+        const skipped = data.skipped_details || [];
+        if (skipped.length) {
+            html += `<div class="roster-change-group"><h4 class="roster-preview-stat stat-reactivate">Bỏ qua tự động (${data.skipped_excluded || skipped.length})</h4><table><thead><tr><th>Dòng</th><th>Mã vùng</th><th>Họ tên</th><th>Email</th><th>Lý do</th></tr></thead><tbody>${skipped.map(s => `<tr><td>${escapeHTML(s.row || '')}</td><td>${escapeHTML(s.branch_code || '')}</td><td>${escapeHTML(s.full_name || '')}</td><td>${escapeHTML(s.email || '')}</td><td>${escapeHTML(s.reason || '')}</td></tr>`).join('')}</tbody></table></div>`;
+        }
+        changesEl.innerHTML = html || '<p class="roster-preview-empty">Không có thay đổi mới nào so với Danh bạ hiện tại.</p>';
+    }
+}
+
+async function handleDirectoryImportFile(file) {
+    if (!file.name.toLowerCase().endsWith('.xlsx')) {
+        showToast('Vui lòng chọn đúng file Excel định dạng .xlsx.', 'error');
+        return;
+    }
+    state.directoryImportFile = file;
+    state.directoryPreviewData = null;
+    const infoEl = document.getElementById('directoryFileInfo');
+    if (infoEl) {
+        infoEl.hidden = false;
+        infoEl.textContent = `Đã chọn: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+    }
+    const resultEl = document.getElementById('directoryImportResult');
+    if (resultEl) {
+        resultEl.hidden = true;
+        resultEl.textContent = '';
+    }
+    const confirmBtn = document.getElementById('directoryConfirmImportBtn');
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Đang kiểm tra file...';
+    }
+
+    try {
+        const formData = new FormData();
+        formData.append('file', file);
+        const resp = await fetchWithTimeout(`${API_BASE_URL}/directory/import?dry_run=1`, {
+            method: 'POST',
+            credentials: 'include',
+            body: formData,
+        }, 60_000);
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            throw new Error(json.error?.message || `HTTP ${resp.status}`);
+        }
+        const data = json.data || {};
+        state.directoryPreviewData = data;
+        renderDirectoryImportPreview(data);
+        const canImport = Boolean(data.can_import ?? data.canImport ?? ((data.error_count || 0) === 0 && (data.valid_rows || 0) > 0));
+        if (confirmBtn) {
+            confirmBtn.disabled = !canImport;
+            confirmBtn.textContent = canImport ? 'Xác nhận nhập Danh bạ' : 'Không thể nhập (có lỗi)';
+        }
+    } catch (err) {
+        state.directoryPreviewData = null;
+        const previewEl = document.getElementById('directoryPreview');
+        if (previewEl) previewEl.hidden = false;
+        document.getElementById('directoryPreviewStats')?.replaceChildren();
+        document.getElementById('directoryPreviewChanges')?.replaceChildren();
+        const errEl = document.getElementById('directoryPreviewErrors');
+        if (errEl) {
+            errEl.hidden = false;
+            errEl.classList.add('is-visible');
+            errEl.innerHTML = `<h4>Không thể đọc file Danh bạ</h4><p>${escapeHTML(err.message || String(err))}</p>`;
+        }
+        if (confirmBtn) {
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = 'Không thể nhập';
+        }
+    }
+}
+
+async function confirmDirectoryImport() {
+    if (state.directoryImportBusy || !state.directoryImportFile || !state.directoryPreviewData) return;
+    const data = state.directoryPreviewData;
+    if ((data.error_count || 0) > 0 || (data.valid_rows || 0) === 0) {
+        showToast('File Danh bạ có lỗi dữ liệu hoặc không có dòng hợp lệ.', 'error');
+        return;
+    }
+    state.directoryImportBusy = true;
+    const confirmBtn = document.getElementById('directoryConfirmImportBtn');
+    const resultEl = document.getElementById('directoryImportResult');
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Đang nhập...';
+    }
+    try {
+        const formData = new FormData();
+        formData.append('file', state.directoryImportFile);
+        const resp = await fetchWithTimeout(`${API_BASE_URL}/directory/import`, {
+            method: 'POST',
+            credentials: 'include',
+            body: formData,
+        }, 90_000);
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            throw new Error(json.error?.message || `HTTP ${resp.status}`);
+        }
+        const res = json.data || {};
+        const summary = `Đã cập nhật Danh bạ Admin Chi nhánh: thêm mới ${res.inserted || 0}, cập nhật ${res.updated || 0}, giữ nguyên ${res.unchanged || 0}.`;
+        if (resultEl) {
+            resultEl.hidden = false;
+            resultEl.classList.remove('is-error');
+            resultEl.classList.add('is-success');
+            resultEl.textContent = summary;
+        }
+        showToast(summary, 'success');
+        if (confirmBtn) confirmBtn.textContent = 'Đã nhập xong';
+        state.directoryLoaded = false;
+        state.directoryPage = 1;
+        await Promise.allSettled([
+            loadDirectoryList(),
+            refreshDashboardData({ force: true }),
+        ]);
+    } catch (err) {
+        const msg = err.message || 'Nhập Danh bạ thất bại.';
+        if (resultEl) {
+            resultEl.hidden = false;
+            resultEl.classList.remove('is-success');
+            resultEl.classList.add('is-error');
+            resultEl.textContent = msg;
+        }
+        showToast(msg, 'error');
+        if (confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = 'Xác nhận nhập Danh bạ';
+        }
+    } finally {
+        state.directoryImportBusy = false;
+    }
 }
 
 async function submitDirectoryForm(e) {

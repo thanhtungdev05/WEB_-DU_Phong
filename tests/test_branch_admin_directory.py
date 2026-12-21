@@ -276,6 +276,8 @@ class BranchAdminDirectoryTests(unittest.TestCase):
             'id="directoryGoImportBtn"',
             'id="directoryAddBtn"',
             'id="directoryEditBackdrop"',
+            'id="directoryImportBackdrop"',
+            'id="rosterOpenDirImportBtn"',
         ):
             self.assertIn(token, html)
 
@@ -302,6 +304,42 @@ class BranchAdminDirectoryTests(unittest.TestCase):
         self.assertIn("'directory'", runtime)
         self.assertIn("DIRECTORY_PROTECTED_ROLES", roster)
         self.assertIn("directory_upsert_from_roster_entries", roster)
+        self.assertIn("admin_only_preserve_ktv", roster)
+        self.assertIn("$incomingKtvCount === 0 && $incomingAdminCount > 0", roster)
+
+    def test_directory_template_and_ma_nv_header_detection(self):
+        template_path = ROOT / "templates" / "Mau_Import_DanhBa_AdminCN.xlsx"
+        self.assertTrue(template_path.is_file())
+        rbac_path = (ROOT / "api" / "lib" / "rbac.php").as_posix()
+        dir_path = (ROOT / "api" / "lib" / "branch_admin_directory.php").as_posix()
+        roster_path = (ROOT / "api" / "lib" / "ktv_roster_import.php").as_posix()
+        with TemporaryDirectory() as tmp:
+            dir_ma_nv = pathlib.Path(tmp) / "dir_ma_nv.xlsx"
+            write_minimal_xlsx(
+                dir_ma_nv,
+                [
+                    ["Mã NV", "Chi nhánh", "Họ tên", "Job Title (VN)", "Email", "isActive"],
+                    ["00123456", "HNI", "Nguyen Van A", "Giám đốc", "a@example.com", "1"],
+                ],
+            )
+            detected = run_php(
+                f"""
+                require_once '{rbac_path}';
+                require_once '{dir_path}';
+                require_once '{roster_path}';
+                $parsed = parse_branch_admin_directory_xlsx('{dir_ma_nv.as_posix()}', null);
+                echo json_encode([
+                    'template_type' => directory_detect_xlsx_type('{template_path.as_posix()}'),
+                    'ma_nv_type' => directory_detect_xlsx_type('{dir_ma_nv.as_posix()}'),
+                    'ma_nv_errors' => count($parsed['errors']),
+                    'ma_nv_external_id' => $parsed['rows'][0]['external_id'] ?? null,
+                ]);
+                """
+            )
+        self.assertEqual(detected["template_type"], "branch_directory")
+        self.assertEqual(detected["ma_nv_type"], "branch_directory")
+        self.assertEqual(detected["ma_nv_errors"], 0)
+        self.assertEqual(detected["ma_nv_external_id"], "00123456")
 
 
 if __name__ == "__main__":
