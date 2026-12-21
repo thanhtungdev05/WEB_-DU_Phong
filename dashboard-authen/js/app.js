@@ -6371,9 +6371,11 @@ function applyRolePermissionsUI() {
     const scopeLabelEl = document.getElementById('rbacScopeLabel');
     const badgeEl = document.getElementById('rbacScopeBadge');
     if (badgeEl && roleLabelEl && scopeLabelEl) {
-        roleLabelEl.textContent = user.roleName || user.role_name || user.role || 'Admin';
-        scopeLabelEl.textContent = state.scopeSummary?.label || user.data_scope || 'Phạm vi quản trị';
-        badgeEl.title = `${roleLabelEl.textContent} · ${scopeLabelEl.textContent}`;
+        const roleText = user.roleName || user.role_name || user.role || 'Admin';
+        const fullScopeText = state.scopeSummary?.label || user.data_scope || 'Phạm vi quản trị';
+        roleLabelEl.textContent = roleText;
+        scopeLabelEl.textContent = fullScopeText.startsWith('Toàn quốc (') ? 'Toàn quốc' : fullScopeText;
+        badgeEl.title = `${roleText} · ${fullScopeText}`;
         badgeEl.hidden = false;
     }
 
@@ -8582,9 +8584,16 @@ function initInstructorWorkspace() {
         renderInstructorClassProgress();
         document.getElementById('instructorKtvSearch')?.focus();
     });
-    document.getElementById('instructorClassDelete')?.addEventListener('click', () => {
+    document.getElementById('instructorClassDelete')?.addEventListener('click', async () => {
         const selectedClass = state.instructorClasses.find(item => item.id === state.instructorActiveClassId);
-        if (!selectedClass || !window.confirm(`Xóa lớp “${selectedClass.name}”?`)) return;
+        if (!selectedClass) return;
+        const confirmed = await showConfirmDialog({
+            title: 'Xóa lớp thực hành',
+            message: `Bạn có chắc muốn xóa lớp “${selectedClass.name}”?`,
+            confirmText: 'Xóa lớp',
+            tone: 'danger',
+        });
+        if (!confirmed) return;
         state.instructorClasses = state.instructorClasses.filter(item => item.id !== selectedClass.id);
         state.instructorActiveClassId = state.instructorClasses[0]?.id || '';
         saveInstructorClasses();
@@ -12620,6 +12629,134 @@ function renderRosterTableBody() {
     }).join('');
 }
 
+let activeConfirmResolver = null;
+let confirmDialogReturnFocus = null;
+
+function showConfirmDialog({
+    title = 'Xác nhận thao tác',
+    message = '',
+    detail = '',
+    confirmText = 'Xác nhận',
+    cancelText = 'Hủy',
+    tone = 'primary',
+} = {}) {
+    const backdrop = document.getElementById('confirmActionBackdrop');
+    const dialog = document.getElementById('confirmActionDialog');
+    const iconEl = document.getElementById('confirmActionIcon');
+    const titleEl = document.getElementById('confirmActionTitle');
+    const msgEl = document.getElementById('confirmActionMessage');
+    const detailEl = document.getElementById('confirmActionDetail');
+    const cancelBtn = document.getElementById('confirmActionCancelBtn');
+    const confirmBtn = document.getElementById('confirmActionConfirmBtn');
+    if (!backdrop || !dialog || !cancelBtn || !confirmBtn) {
+        return Promise.resolve(false);
+    }
+
+    if (typeof activeConfirmResolver === 'function') {
+        activeConfirmResolver(false);
+        activeConfirmResolver = null;
+    }
+
+    const safeTone = (tone === 'danger' || tone === 'warning') ? tone : 'primary';
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    if (detailEl) {
+        detailEl.textContent = detail;
+        detailEl.hidden = !detail;
+    }
+    cancelBtn.textContent = cancelText;
+    confirmBtn.textContent = confirmText;
+    confirmBtn.classList.remove('is-danger', 'is-warning');
+    if (safeTone === 'danger' || safeTone === 'warning') {
+        confirmBtn.classList.add(`is-${safeTone}`);
+    }
+    if (iconEl) {
+        iconEl.className = `confirm-modal-icon is-${safeTone}`;
+        iconEl.innerHTML = safeTone === 'danger'
+            ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>'
+            : safeTone === 'warning'
+                ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+                : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+    }
+
+    confirmDialogReturnFocus = document.activeElement;
+    backdrop.hidden = false;
+    backdrop.classList.add('visible');
+    backdrop.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+
+    return new Promise(resolve => {
+        const finish = result => {
+            backdrop.removeEventListener('click', onBackdropClick);
+            backdrop.removeEventListener('keydown', onKeyDown);
+            cancelBtn.removeEventListener('click', onCancel);
+            confirmBtn.removeEventListener('click', onConfirm);
+            backdrop.hidden = true;
+            backdrop.classList.remove('visible');
+            backdrop.setAttribute('aria-hidden', 'true');
+            if (!document.querySelector('.sub-modal-backdrop.visible')) {
+                document.body.classList.remove('modal-open');
+            }
+            activeConfirmResolver = null;
+            if (confirmDialogReturnFocus instanceof HTMLElement) {
+                confirmDialogReturnFocus.focus();
+            }
+            confirmDialogReturnFocus = null;
+            resolve(Boolean(result));
+        };
+        const onCancel = () => finish(false);
+        const onConfirm = () => finish(true);
+        const onBackdropClick = event => {
+            if (event.target === backdrop) finish(false);
+        };
+        const onKeyDown = event => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                finish(false);
+                return;
+            }
+            trapDialogFocus(event, dialog);
+        };
+        activeConfirmResolver = finish;
+        backdrop.addEventListener('click', onBackdropClick);
+        backdrop.addEventListener('keydown', onKeyDown);
+        cancelBtn.addEventListener('click', onCancel);
+        confirmBtn.addEventListener('click', onConfirm);
+        window.setTimeout(() => (safeTone === 'danger' ? cancelBtn : confirmBtn).focus(), 0);
+    });
+}
+
+function buildPaginationButtonsHtml(currentPage, totalPages, extraBtnClass = '') {
+    const cls = ['roster-page-btn', extraBtnClass].filter(Boolean).join(' ');
+    const safeTotal = Math.max(1, Number(totalPages) || 1);
+    const safeCurrent = Math.min(safeTotal, Math.max(1, Number(currentPage) || 1));
+
+    const pages = [];
+    if (safeTotal <= 7) {
+        for (let i = 1; i <= safeTotal; i++) pages.push(i);
+    } else {
+        pages.push(1);
+        const start = Math.max(2, safeCurrent - 1);
+        const end = Math.min(safeTotal - 1, safeCurrent + 1);
+        if (start > 2) pages.push('...');
+        for (let i = start; i <= end; i++) pages.push(i);
+        if (end < safeTotal - 1) pages.push('...');
+        pages.push(safeTotal);
+    }
+
+    const numButtons = pages.map(p => {
+        if (p === '...') return '<span class="roster-page-ellipsis" aria-hidden="true">…</span>';
+        const isCurrent = p === safeCurrent;
+        return `<button type="button" class="${cls}${isCurrent ? ' is-current' : ''}" data-page="${p}" aria-label="Trang ${p}"${isCurrent ? ' aria-current="page" disabled' : ''}>${p}</button>`;
+    }).join('');
+
+    return `
+        <button type="button" class="${cls}" data-page="${safeCurrent - 1}" aria-label="Trang trước"${safeCurrent <= 1 ? ' disabled' : ''}>Trước</button>
+        ${numButtons}
+        <button type="button" class="${cls}" data-page="${safeCurrent + 1}" aria-label="Trang sau"${safeCurrent >= safeTotal ? ' disabled' : ''}>Sau</button>
+    `;
+}
+
 async function deleteRosterMember(employeeId, triggerBtn = null) {
     if (!state.permissions?.deleteRoster) {
         showToast('Tài khoản hiện tại không có quyền xóa KTV.', 'error');
@@ -12627,7 +12764,14 @@ async function deleteRosterMember(employeeId, triggerBtn = null) {
     }
     const item = state.rosterItems.find(i => (i.employee_id || i.employeeId) === employeeId);
     const nameLabel = item?.display_name || item?.displayName || employeeId;
-    if (!confirm(`Xác nhận đánh dấu đã nghỉ (xóa mềm) KTV "${nameLabel}" (${employeeId})?\n\nLịch sử phiên thực hành cũ của KTV vẫn được giữ nguyên.`)) {
+    const confirmed = await showConfirmDialog({
+        title: 'Đánh dấu KTV đã nghỉ',
+        message: `Xác nhận đánh dấu đã nghỉ (xóa mềm) KTV “${nameLabel}” (${employeeId})?`,
+        detail: 'Lịch sử phiên thực hành cũ của KTV vẫn được giữ nguyên.',
+        confirmText: 'Xác nhận nghỉ',
+        tone: 'danger',
+    });
+    if (!confirmed) {
         return;
     }
     if (triggerBtn) triggerBtn.disabled = true;
@@ -12661,10 +12805,7 @@ function renderRosterPagination() {
     const totalPages = Math.max(1, Math.ceil(state.rosterTotal / 50));
     el.innerHTML = `
         <span>Trang ${state.rosterPage} / ${totalPages} — ${formatNumber.format(state.rosterTotal)} kết quả</span>
-        <div class="roster-pagination-btns">
-            <button type="button" class="roster-page-btn" data-page="${state.rosterPage - 1}" aria-label="Trang trước" ${state.rosterPage <= 1 ? 'disabled' : ''}>Trước</button>
-            <button type="button" class="roster-page-btn" data-page="${state.rosterPage + 1}" aria-label="Trang sau" ${state.rosterPage >= totalPages ? 'disabled' : ''}>Sau</button>
-        </div>
+        <div class="roster-pagination-btns">${buildPaginationButtonsHtml(state.rosterPage, totalPages)}</div>
     `;
 }
 
@@ -12935,10 +13076,13 @@ async function confirmRosterImport() {
     }
     const terminationCount = isDirectoryFile ? 0 : Number(data.terminated || 0);
     if (terminationCount > 0) {
-        const warning = `${terminationCount} KTV không còn trong danh sách đầy đủ sẽ được đánh dấu Đã nghỉ.`;
-        const confirmed = window.confirm(
-            `Cảnh báo: ${warning} Bạn có chắc muốn tiếp tục?`
-        );
+        const confirmed = await showConfirmDialog({
+            title: 'Xác nhận cập nhật trạng thái nghỉ việc',
+            message: `${terminationCount} KTV không còn trong danh sách đầy đủ sẽ được đánh dấu Đã nghỉ.`,
+            detail: 'Các nhân sự này sẽ được đánh dấu Đã nghỉ nhưng lịch sử thực hành cũ vẫn được bảo toàn.',
+            confirmText: 'Tiếp tục nhập',
+            tone: 'warning',
+        });
         if (!confirmed) return;
     }
     state.rosterImportBusy = true;
@@ -13330,7 +13474,8 @@ async function loadDirectoryList() {
     const tbody = document.getElementById('directoryTableBody');
     const emptyEl = document.getElementById('directoryEmpty');
     if (tbody && !state.directoryLoaded) {
-        tbody.innerHTML = '<tr><td colspan="8">Đang tải Danh bạ Admin Chi nhánh...</td></tr>';
+        const colSpan = state.permissions?.editDirectory ? 8 : 7;
+        tbody.innerHTML = `<tr><td colspan="${colSpan}"><div class="table-state"><div class="table-state-spinner" aria-hidden="true"></div><strong>Đang tải Danh bạ Admin Chi nhánh...</strong></div></td></tr>`;
     }
     const params = new URLSearchParams({
         page: String(state.directoryPage || 1),
@@ -13424,7 +13569,7 @@ function renderDirectoryBranchOptions() {
 function directorySourceBadge(source) {
     if (source === 'roster_import') return '<span class="directory-source-badge is-roster">Đồng bộ HR</span>';
     if (source === 'manual') return '<span class="directory-source-badge is-manual">Thêm/Sửa tay</span>';
-    return '<span class="directory-source-badge">Import Danh bạ</span>';
+    return '<span class="directory-source-badge">Nhập từ Danh bạ</span>';
 }
 
 function renderDirectoryTable() {
@@ -13484,10 +13629,7 @@ function renderDirectoryPagination() {
     const totalPages = Math.max(1, Math.ceil((state.directoryTotal || 0) / pageSize));
     el.innerHTML = `
         <span>Trang ${state.directoryPage} / ${totalPages} — ${formatNumber.format(state.directoryTotal || 0)} nhân sự</span>
-        <div class="roster-pagination-btns">
-            <button type="button" class="roster-page-btn directory-page-btn" data-page="${state.directoryPage - 1}" ${state.directoryPage <= 1 ? 'disabled' : ''}>Trước</button>
-            <button type="button" class="roster-page-btn directory-page-btn" data-page="${state.directoryPage + 1}" ${state.directoryPage >= totalPages ? 'disabled' : ''}>Sau</button>
-        </div>
+        <div class="roster-pagination-btns">${buildPaginationButtonsHtml(state.directoryPage, totalPages, 'directory-page-btn')}</div>
     `;
 }
 
@@ -13614,7 +13756,14 @@ async function toggleDirectoryEntryActive(item, btn = null) {
 
 async function deleteDirectoryEntry(item, btn = null) {
     if (!state.permissions?.editDirectory) return;
-    if (!confirm(`Xác nhận xóa "${item.full_name}" (${item.email} · ${item.branch_code}) khỏi Danh bạ Admin Chi nhánh?`)) {
+    const confirmed = await showConfirmDialog({
+        title: 'Xóa nhân sự khỏi Danh bạ',
+        message: `Xác nhận xóa “${item.full_name}” (${item.email} · ${item.branch_code}) khỏi Danh bạ Admin Chi nhánh?`,
+        detail: 'Quyền Admin Chi nhánh của tài khoản này sẽ được đồng bộ lại sau khi xóa.',
+        confirmText: 'Xóa nhân sự',
+        tone: 'danger',
+    });
+    if (!confirmed) {
         return;
     }
     if (btn) btn.disabled = true;
@@ -13795,7 +13944,14 @@ async function deleteTrainingClass(classId, classCode = '', triggerBtn = null) {
         return;
     }
     const label = classCode ? `${classCode}` : classId;
-    if (!confirm(`Bạn có chắc chắn muốn xóa mềm lớp ${label}?\n\nLớp sẽ ẩn khỏi danh sách & báo cáo, phân công bài học đang mở sẽ được đóng lại, lịch sử phiên thực hành cũ của KTV vẫn được giữ nguyên.`)) {
+    const confirmed = await showConfirmDialog({
+        title: 'Xóa mềm lớp đào tạo',
+        message: `Bạn có chắc chắn muốn xóa mềm lớp ${label}?`,
+        detail: 'Lớp sẽ ẩn khỏi danh sách & báo cáo, phân công bài học đang mở sẽ được đóng lại, lịch sử phiên thực hành cũ của KTV vẫn được giữ nguyên.',
+        confirmText: 'Xóa lớp',
+        tone: 'danger',
+    });
+    if (!confirmed) {
         return;
     }
     if (triggerBtn) triggerBtn.disabled = true;

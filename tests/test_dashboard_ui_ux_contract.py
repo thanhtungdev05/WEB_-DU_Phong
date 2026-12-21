@@ -102,6 +102,41 @@ class DashboardUiUxContractTests(unittest.TestCase):
         self.assertIsNotNone(hide_match)
         self.assertGreater(hide_match.start(), base_pos)
 
+    def test_no_native_confirm_dialogs_remain_in_app_js(self):
+        self.assertIsNone(re.search(r"\b(?:window\.)?confirm\s*\(", self.js))
+        self.assertIn("function showConfirmDialog(", self.js)
+        self.assertGreater(self.html.index('id="confirmActionBackdrop"'), self.html.index("</main>"))
+
+    def test_no_raw_summary_emojis_remain_in_index_html(self):
+        self.assertNotIn("👥", self.html)
+        self.assertNotIn("💻", self.html)
+
+    def test_dark_mode_covers_all_modals_forms_and_toolbars(self):
+        for selector in (
+            ':root[data-theme="dark"] .report-export-option',
+            ':root[data-theme="dark"] .report-export-summary',
+            ':root[data-theme="dark"] .report-export-file-preview',
+            ':root[data-theme="dark"] .report-export-footer',
+            ':root[data-theme="dark"] .upload-zone',
+            ':root[data-theme="dark"] .class-summary-card',
+            ':root[data-theme="dark"] .class-summary-chip',
+            ':root[data-theme="dark"] .learner-table-toolbar',
+            ':root[data-theme="dark"] .class-personnel-summary',
+            ':root[data-theme="dark"] .sub-modal-item',
+        ):
+            self.assertIn(selector, self.pro_css)
+
+    def test_numbered_pagination_helper_used_by_roster_and_directory(self):
+        self.assertIn("function buildPaginationButtonsHtml(", self.js)
+        self.assertIn("buildPaginationButtonsHtml(state.rosterPage, totalPages)", self.js)
+        self.assertIn("buildPaginationButtonsHtml(state.directoryPage, totalPages, 'directory-page-btn')", self.js)
+
+    def test_directory_uses_spinner_loading_state_and_consistent_copy(self):
+        self.assertIn("table-state-spinner", self.js[self.js.index("async function loadDirectoryList"):self.js.index("fetchWithTimeout", self.js.index("async function loadDirectoryList"))])
+        self.assertNotIn("Import Danh bạ", self.html)
+        self.assertNotIn("Import Danh bạ", self.js)
+        self.assertNotIn("tuỳ chọn", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,7 @@
         })();
     </script>
 <link rel="stylesheet" href="css/styles.css?v=96f0c88911b3129f">
-    <link rel="stylesheet" href="css/dashboard-professional.css?v=994bb5bd505accd4">
+    <link rel="stylesheet" href="css/dashboard-professional.css?v=1fd2b630ec137bc2">
 </head>
 
 <body>
@@ -1214,14 +1214,18 @@
                                 </div>
                                 <div class="class-summary-chips">
                                     <div class="class-summary-chip" id="classSummaryMemberChip">
-                                        <span class="chip-icon">👥</span>
+                                        <span class="chip-icon chip-icon-blue" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                        </span>
                                         <div class="chip-content">
                                             <strong id="classSummaryMemberCount">0 KTV</strong>
                                             <small id="classSummaryMemberSub">Chưa chọn KTV nào</small>
                                         </div>
                                     </div>
                                     <div class="class-summary-chip" id="classSummaryDeviceChip">
-                                        <span class="chip-icon">💻</span>
+                                        <span class="chip-icon chip-icon-purple" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+                                        </span>
                                         <div class="chip-content">
                                             <strong id="classSummaryDeviceCount">0 thiết bị</strong>
                                             <small id="classSummaryDeviceSub">Chưa chọn thiết bị nào</small>
@@ -1398,7 +1402,7 @@
                                 </select>
                                 <select id="directorySourceFilter" aria-label="Lọc theo nguồn đồng bộ">
                                     <option value="">Tất cả nguồn</option>
-                                    <option value="directory_import">Import Danh bạ</option>
+                                    <option value="directory_import">Nhập từ Danh bạ</option>
                                     <option value="roster_import">Đồng bộ HR</option>
                                     <option value="manual">Thêm/Sửa tay</option>
                                 </select>
@@ -1769,10 +1773,10 @@
                     </div>
                     <div class="roster-form-row">
                         <label for="directoryEditJobTitle">Chức vụ</label>
-                        <input type="text" id="directoryEditJobTitle" maxlength="255" placeholder="VD: Giám Đốc, Trưởng Phòng KT, Đội trưởng TKBT">
+                        <input type="text" id="directoryEditJobTitle" maxlength="255" placeholder="VD: Giám đốc, Trưởng phòng KT, Đội trưởng TKBT">
                     </div>
                     <div class="roster-form-row">
-                        <label for="directoryEditExternalId">Mã nhân sự (tuỳ chọn)</label>
+                        <label for="directoryEditExternalId">Mã nhân sự (tùy chọn)</label>
                         <input type="text" id="directoryEditExternalId" maxlength="64">
                     </div>
                     <div class="roster-form-row">
@@ -1787,6 +1791,25 @@
                         <button type="button" class="button secondary" id="directoryEditCancelBtn">Hủy</button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal xác nhận thao tác dùng chung -->
+    <div class="sub-modal-backdrop confirm-modal-backdrop" id="confirmActionBackdrop" aria-hidden="true" hidden>
+        <div class="sub-modal-card confirm-modal-card" id="confirmActionDialog" role="alertdialog" aria-modal="true"
+            aria-labelledby="confirmActionTitle" aria-describedby="confirmActionMessage" tabindex="-1">
+            <div class="confirm-modal-body">
+                <div class="confirm-modal-icon" id="confirmActionIcon" aria-hidden="true"></div>
+                <div class="confirm-modal-copy">
+                    <h3 id="confirmActionTitle">Xác nhận thao tác</h3>
+                    <p id="confirmActionMessage"></p>
+                    <p class="confirm-modal-detail" id="confirmActionDetail" hidden></p>
+                </div>
+            </div>
+            <div class="confirm-modal-actions">
+                <button type="button" class="button secondary" id="confirmActionCancelBtn">Hủy</button>
+                <button type="button" class="button confirm-modal-confirm" id="confirmActionConfirmBtn">Xác nhận</button>
             </div>
         </div>
     </div>
@@ -1930,7 +1953,7 @@
 
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-    <script src="js/app.js?v=6fd3333f3982eb31"></script>
+    <script src="js/app.js?v=3de57715dfe0c22e"></script>
     <script src="js/system_monitor.js?v=5dbb150309298ee0"></script>
     <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 </body>
