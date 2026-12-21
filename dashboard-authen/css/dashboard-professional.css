@@ -27,7 +27,7 @@
 
 html {
     max-width: none;
-    overflow-x: auto;
+    overflow-x: clip;
     color-scheme: light;
     scroll-behavior: smooth;
 }
@@ -35,7 +35,7 @@ html {
 body {
     min-width: 320px;
     max-width: none;
-    overflow-x: visible;
+    overflow-x: clip;
     color: var(--ui-text);
     background: var(--ui-canvas);
     font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -146,24 +146,29 @@ body {
 }
 
 @media (min-width: 961px) {
+    .sidebar,
+    .page.sidebar-collapsed .sidebar,
     body.detail-open .sidebar,
     body.detail-open .page.sidebar-collapsed .sidebar {
         position: fixed;
         inset: 0 auto 0 0;
-        /* Let the fixed top/bottom anchors define the height. Explicit 100dvh
-           can resolve to a shorter visual viewport while the detail drawer
-           owns scrolling, leaving an uncovered strip below the sidebar. */
         height: auto;
         min-height: 0;
         max-height: none;
     }
 
+    .sidebar,
     body.detail-open .sidebar {
         width: 260px;
     }
 
+    .page.sidebar-collapsed .sidebar,
     body.detail-open .page.sidebar-collapsed .sidebar {
         width: 80px;
+    }
+
+    .app-main {
+        grid-column: 2;
     }
 }
 
@@ -225,8 +230,13 @@ body {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
+    min-height: 0;
     gap: 4px;
     padding: 16px 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, .16) transparent;
 }
 
 .sidebar-nav-label {
@@ -549,7 +559,7 @@ body {
 }
 
 .dashboard-page-view:not([hidden]) {
-    animation: ui-view-in 180ms ease-out both;
+    animation: ui-view-in 180ms ease-out;
 }
 
 .section-title {
@@ -1223,7 +1233,7 @@ body.report-export-open {
 @keyframes ui-pulse { 50% { opacity: .5; } }
 @keyframes ui-view-in {
     from { opacity: 0; transform: translateY(5px); }
-    to { opacity: 1; transform: translateY(0); }
+    to { opacity: 1; transform: none; }
 }
 
 @media (max-width: 1680px) {
@@ -1310,13 +1320,16 @@ body.report-export-open {
 
     .sidebar-nav,
     .page.sidebar-collapsed .sidebar-nav {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        display: flex;
+        align-items: stretch;
         width: 100%;
         height: 100%;
-        gap: 3px;
+        gap: 4px;
         margin: 0;
         padding: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
     }
 
     .sidebar-link,
@@ -1324,11 +1337,13 @@ body.report-export-open {
         display: flex;
         align-items: center;
         justify-content: center;
+        flex: 1 0 72px;
         flex-direction: column;
         min-width: 0;
+        max-width: 112px;
         min-height: 58px;
         gap: 3px;
-        padding: 5px 2px;
+        padding: 5px 4px;
         border-radius: 9px;
         font-size: 9.5px;
         line-height: 1.15;
@@ -3786,4 +3801,480 @@ body.report-export-open {
     background: #1a2740;
     color: #cbd5e1;
     border: 1px solid #2c3e5e;
+}
+
+/* ============================================================
+   Dashboard Shell, Modal Layering, Table Fit & Dark Mode Polish
+   ============================================================ */
+
+/* Conflict-free modal/drawer z-index layering */
+.learner-detail-card {
+    z-index: 1200;
+}
+
+.sub-modal-backdrop,
+.report-export-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+}
+
+/* Auto-sizing edit modals (override legacy fixed height: 540px) */
+.sub-modal-card.roster-edit-card {
+    width: min(540px, calc(100vw - 32px));
+    max-width: 540px;
+    height: auto;
+    max-height: min(700px, calc(100dvh - 48px));
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.sub-modal-card.roster-edit-card .sub-modal-header {
+    padding: 18px 22px 14px;
+    flex: 0 0 auto;
+}
+
+.sub-modal-card.roster-edit-card .sub-modal-body {
+    padding: 16px 22px 0;
+    overflow-y: auto;
+    flex: 1 1 auto;
+}
+
+.sub-modal-card.roster-edit-card .roster-edit-form {
+    gap: 13px;
+    padding-bottom: 18px;
+}
+
+.sub-modal-card.roster-edit-card .roster-form-actions {
+    margin: 6px -22px -18px;
+    padding: 14px 22px;
+    background: var(--ui-surface);
+    border-top: 1px solid var(--ui-border);
+    justify-content: flex-end;
+}
+
+.sub-modal-card.roster-edit-card .roster-form-row input[readonly] {
+    background: var(--ui-surface-soft);
+    color: var(--ui-muted);
+    cursor: default;
+}
+
+@media (max-width: 640px) {
+    .sub-modal-card.roster-edit-card {
+        width: 100%;
+        max-width: none;
+        max-height: 92dvh;
+    }
+
+    .sub-modal-card.roster-edit-card .roster-form-actions {
+        margin-bottom: -18px;
+    }
+}
+
+/* Single-row desktop topbar density & aligned 36px controls */
+@media (min-width: 961px) {
+    .app-main .brand-mark {
+        display: none;
+    }
+}
+
+@media (min-width: 1181px) {
+    .topbar {
+        min-height: 64px;
+        padding: 10px clamp(16px, 2vw, 28px);
+        column-gap: 12px;
+        row-gap: 8px;
+    }
+
+    .app-main .brand {
+        flex: 1 1 170px;
+        min-width: 160px;
+    }
+
+    .top-actions {
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+
+    .top-actions .button,
+    .top-actions .system-usage-trigger,
+    .top-actions .rbac-scope-pill,
+    .top-actions .theme-switcher-control {
+        min-height: 36px;
+        height: 36px;
+        box-sizing: border-box;
+    }
+
+    .top-actions .button {
+        padding-inline: 10px;
+        font-size: 12px;
+        gap: 6px;
+        white-space: nowrap;
+    }
+
+    .top-actions .system-usage-trigger {
+        padding-inline: 10px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .top-actions .rbac-scope-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 205px;
+        padding: 0 11px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .top-actions .rbac-scope-pill span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .top-actions .theme-switcher-control {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px;
+    }
+
+    .top-actions .theme-btn {
+        height: 30px;
+        min-height: 30px;
+    }
+}
+
+/* Class overview table: wrap headers and fit cleanly without clipping right CTA */
+#classOverviewTable.class-overview-table {
+    width: 100%;
+    min-width: max(100%, 780px);
+    table-layout: auto !important;
+}
+
+#classOverviewTable.class-overview-table thead th {
+    height: auto;
+    min-height: 44px;
+    padding: 9px 10px !important;
+    white-space: normal !important;
+    line-height: 1.25;
+}
+
+#classOverviewTable.class-overview-table thead th:first-child {
+    width: 26%;
+    min-width: 185px;
+}
+
+#classOverviewTable.class-overview-table thead th:nth-child(6) {
+    min-width: 148px;
+}
+
+#classOverviewTable.class-overview-table thead th:last-child,
+#classOverviewTable.class-overview-table tbody td.class-overview-action-cell {
+    width: 1%;
+    white-space: nowrap !important;
+    padding: 8px 12px 8px 8px !important;
+    text-align: right !important;
+}
+
+#classOverviewTable.class-overview-table .class-overview-sort {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+}
+
+#classOverviewTable.class-overview-table .class-overview-progress {
+    grid-template-columns: minmax(70px, 1fr) 36px;
+    gap: 8px;
+}
+
+#classOverviewTable.class-overview-table .class-overview-action {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    white-space: nowrap;
+}
+
+/* Directory toolbar layout */
+.directory-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.directory-toolbar-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 560px;
+    min-width: 0;
+}
+
+.directory-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+.directory-toolbar-actions .button {
+    min-height: 38px;
+    padding-inline: 13px;
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+.directory-toolbar-filters .directory-search-input {
+    flex: 1 1 200px;
+    min-width: 170px;
+}
+
+.directory-toolbar-filters .searchable-select {
+    flex: 0 1 154px;
+    min-width: 132px;
+}
+
+.directory-toolbar-filters .searchable-select[data-for-select="directoryBranchFilter"] {
+    flex: 0 1 184px;
+    min-width: 156px;
+}
+
+@media (max-width: 720px) {
+    .directory-toolbar-actions {
+        width: 100%;
+        margin-left: 0;
+        flex-wrap: wrap;
+    }
+
+    .directory-toolbar-actions .button {
+        flex: 1 1 auto;
+    }
+}
+
+/* Compact full-width table layout & side-by-side 30px action buttons */
+table[data-resizable-columns="colgroup"].column-widths-fixed {
+    min-width: 100% !important;
+}
+
+.roster-table {
+    width: 100%;
+    min-width: max(100%, 920px);
+}
+
+#classManagementTable {
+    width: 100%;
+    min-width: max(100%, 760px);
+}
+
+#rosterManagementTable td,
+#classManagementTable td {
+    padding: 8px 10px;
+}
+
+#rosterManagementTable td:nth-child(3) {
+    max-width: 210px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#directoryTable {
+    width: 100%;
+    min-width: max(100%, 860px);
+}
+
+#directoryTable thead th,
+#directoryTable td {
+    padding: 8px 9px;
+}
+
+.table-action-group {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.roster-table .table-action-group .button,
+.roster-table .roster-edit-btn,
+.roster-table .roster-delete-btn {
+    min-width: 0;
+    min-height: 30px;
+    height: 30px;
+    padding: 4px 10px;
+    font-size: 12px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+#classManagementTable td:last-child,
+#rosterManagementTable td:last-child,
+#directoryTable td:last-child {
+    text-align: right;
+    white-space: nowrap;
+}
+
+#directoryTable td:nth-child(4) {
+    max-width: 165px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#directoryTable td:nth-child(5) {
+    max-width: 185px;
+}
+
+#directoryTable .badge-active,
+#directoryTable .badge-terminated {
+    min-height: 24px;
+    padding: 3px 8px;
+    font-size: 11px;
+}
+
+/* Sticky header subtle depth */
+.roster-table thead th,
+.class-overview-table thead th {
+    box-shadow: 0 1px 0 rgba(15, 23, 42, 0.14);
+}
+
+/* Complete dark mode coverage for modals, directory, badges, and row hovers */
+:root[data-theme="dark"] .sub-modal-backdrop,
+:root[data-theme="dark"] .report-export-backdrop {
+    background: rgba(2, 6, 23, 0.72);
+}
+
+:root[data-theme="dark"] .roster-edit-card,
+:root[data-theme="dark"] .sub-modal-card.roster-edit-card,
+:root[data-theme="dark"] .class-config-modal-card {
+    background: var(--ui-surface);
+    border-color: var(--ui-border);
+    color: var(--ui-text);
+}
+
+:root[data-theme="dark"] .roster-edit-form label {
+    color: var(--ui-muted);
+}
+
+:root[data-theme="dark"] .roster-form-row input,
+:root[data-theme="dark"] .roster-form-row select,
+:root[data-theme="dark"] .roster-form-row textarea {
+    background: var(--ui-surface-soft);
+    border-color: var(--ui-border-strong);
+    color: var(--ui-text);
+}
+
+:root[data-theme="dark"] .roster-form-row input[readonly] {
+    background: rgba(15, 23, 42, 0.55);
+    color: var(--ui-muted);
+    border-color: var(--ui-border);
+}
+
+:root[data-theme="dark"] .roster-form-actions,
+:root[data-theme="dark"] .sub-modal-card.roster-edit-card .roster-form-actions,
+:root[data-theme="dark"] .sub-modal-footer {
+    background: var(--ui-surface);
+    border-top-color: var(--ui-border);
+}
+
+:root[data-theme="dark"] .class-config-column,
+:root[data-theme="dark"] .class-selected-members-container {
+    background: var(--ui-surface-soft);
+    border-color: var(--ui-border);
+    color: var(--ui-text);
+}
+
+:root[data-theme="dark"] .class-ktv-input-wrapper {
+    background: #0f172a;
+    border-color: var(--ui-border-strong);
+}
+
+:root[data-theme="dark"] .class-ktv-input-wrapper input {
+    color: var(--ui-text);
+}
+
+:root[data-theme="dark"] .class-ktv-dropdown {
+    background: #111c30;
+    border-color: var(--ui-border-strong);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.52);
+}
+
+:root[data-theme="dark"] .class-ktv-dropdown-item {
+    border-bottom-color: var(--ui-border);
+}
+
+:root[data-theme="dark"] .class-ktv-dropdown-item:hover,
+:root[data-theme="dark"] .class-ktv-dropdown-item.focused {
+    background: #1b2b48;
+}
+
+:root[data-theme="dark"] .class-ktv-item-name {
+    color: #f1f5f9;
+}
+
+:root[data-theme="dark"] .directory-stat-card {
+    background: var(--ui-surface);
+    border-color: var(--ui-border);
+}
+
+:root[data-theme="dark"] .directory-storage-notice {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(251, 191, 36, 0.35);
+    color: #fde68a;
+}
+
+:root[data-theme="dark"] .directory-toolbar .directory-search-input {
+    background: var(--ui-surface-soft);
+    border-color: var(--ui-border-strong);
+    color: var(--ui-text);
+}
+
+:root[data-theme="dark"] .directory-source-badge {
+    background: #1e293b;
+    color: #cbd5e1;
+    border-color: #334155;
+}
+
+:root[data-theme="dark"] .directory-source-badge.is-roster {
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.2);
+    border-color: rgba(96, 165, 250, 0.35);
+}
+
+:root[data-theme="dark"] .directory-source-badge.is-manual {
+    color: #d8b4fe;
+    background: rgba(168, 85, 247, 0.2);
+    border-color: rgba(192, 132, 252, 0.35);
+}
+
+:root[data-theme="dark"] .badge-active {
+    color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(52, 211, 153, 0.32);
+}
+
+:root[data-theme="dark"] .badge-terminated {
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(248, 113, 113, 0.32);
+}
+
+:root[data-theme="dark"] #classOverviewTable.class-overview-table tbody tr:hover th,
+:root[data-theme="dark"] #classOverviewTable.class-overview-table tbody tr:hover td,
+:root[data-theme="dark"] #directoryTable tbody tr:hover td,
+:root[data-theme="dark"] #rosterManagementTable tbody tr:hover td,
+:root[data-theme="dark"] #classManagementTable tbody tr:hover td {
+    background: rgba(59, 130, 246, 0.08);
+}
+
+:root[data-theme="dark"] .roster-table td {
+    border-bottom-color: var(--ui-border);
 }

@@ -28,7 +28,7 @@
         })();
     </script>
 <link rel="stylesheet" href="css/styles.css?v=96f0c88911b3129f">
-    <link rel="stylesheet" href="css/dashboard-professional.css?v=637b92109e1c6a78">
+    <link rel="stylesheet" href="css/dashboard-professional.css?v=994bb5bd505accd4">
 </head>
 
 <body>
@@ -1280,7 +1280,7 @@
                                         <th scope="col" style="width:104px">
                                             <div class="admin-filter-label"><span>Trạng thái</span><span class="admin-header-filter has-value" id="rosterStatusFilterWrapper"><select id="rosterStatusFilter" aria-label="Lọc KTV theo trạng thái"><option value="">Tất cả trạng thái</option><option value="active">Đang công tác</option><option value="terminated">Đã nghỉ</option></select></span></div>
                                         </th>
-                                        <th scope="col" style="width:68px"><span class="sr-only">Thao tác</span></th>
+                                        <th scope="col" style="width:124px"><span class="sr-only">Thao tác</span></th>
                                     </tr>
                                 </thead>
                                 <tbody id="rosterTableBody"></tbody>
@@ -1358,71 +1358,6 @@
                         <div id="rosterHistoryEmpty" class="roster-empty" hidden>Chưa có lịch sử nhập nào.</div>
                     </div>
 
-                    <!-- Edit KTV Modal -->
-                    <div class="sub-modal-backdrop" id="rosterEditBackdrop" aria-hidden="true">
-                        <div class="sub-modal-card roster-edit-card" id="rosterEditDialog" role="dialog" aria-modal="true"
-                            aria-labelledby="rosterEditTitle" aria-describedby="rosterEditSubtitle" tabindex="-1">
-                            <div class="sub-modal-header">
-                                <div>
-                                    <h3 id="rosterEditTitle">Sửa thông tin KTV</h3>
-                                    <div class="sub-modal-subtitle" id="rosterEditSubtitle"></div>
-                                </div>
-                                <button type="button" class="detail-close" id="rosterEditClose"
-                                    aria-label="Đóng">×</button>
-                            </div>
-                            <div class="sub-modal-body">
-                                <form id="rosterEditForm" class="roster-edit-form">
-                                    <input type="hidden" id="rosterEditEmployeeId">
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditDisplayName">Họ tên</label>
-                                        <input type="text" id="rosterEditDisplayName" required>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditEmail">Email</label>
-                                        <input type="email" id="rosterEditEmail" required>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditJobTitle">Vị trí</label>
-                                        <input type="text" id="rosterEditJobTitle">
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditRegionId">Khu vực / Chi nhánh</label>
-                                        <select id="rosterEditRegionId">
-                                            <option value="">FTC</option>
-                                        </select>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditBranchName">Chi nhánh</label>
-                                        <input type="text" id="rosterEditBranchName" readonly>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditUnitCode">Mã đơn vị</label>
-                                        <input type="text" id="rosterEditUnitCode" maxlength="100" readonly>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditUnitName">Tên đơn vị</label>
-                                        <input type="text" id="rosterEditUnitName" maxlength="200" readonly>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditClassCode">Lớp</label>
-                                        <input type="text" id="rosterEditClassCode" maxlength="50">
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditTerminated">Nghỉ việc</label>
-                                        <select id="rosterEditTerminated">
-                                            <option value="0">Đang công tác</option>
-                                            <option value="1">Đã nghỉ việc</option>
-                                        </select>
-                                    </div>
-                                    <div class="roster-form-actions">
-                                        <button type="submit" class="button">Lưu</button>
-                                        <button type="button" class="button secondary"
-                                            id="rosterEditCancelBtn">Hủy</button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
                 </section>
 
                 <!-- Danh bạ Admin Chi nhánh -->
@@ -1450,24 +1385,28 @@
                         </div>
 
                         <div class="directory-toolbar">
-                            <input type="search" id="directorySearchInput" class="directory-search-input"
-                                placeholder="Tìm theo tên, email, chức vụ, mã..." aria-label="Tìm nhân sự danh bạ">
-                            <select id="directoryBranchFilter" aria-label="Lọc theo chi nhánh">
-                                <option value="">Tất cả chi nhánh</option>
-                            </select>
-                            <select id="directoryStatusFilter" aria-label="Lọc theo trạng thái">
-                                <option value="">Tất cả trạng thái</option>
-                                <option value="active">Đang hoạt động</option>
-                                <option value="inactive">Ngừng hoạt động</option>
-                            </select>
-                            <select id="directorySourceFilter" aria-label="Lọc theo nguồn đồng bộ">
-                                <option value="">Tất cả nguồn</option>
-                                <option value="directory_import">Import Danh bạ</option>
-                                <option value="roster_import">Đồng bộ HR</option>
-                                <option value="manual">Thêm/Sửa tay</option>
-                            </select>
-                            <button type="button" class="button secondary" id="directoryGoImportBtn" hidden>Nhập nhân sự từ Excel</button>
-                            <button type="button" class="button" id="directoryAddBtn" hidden>+ Thêm nhân sự</button>
+                            <div class="directory-toolbar-filters">
+                                <input type="search" id="directorySearchInput" class="directory-search-input"
+                                    placeholder="Tìm theo tên, email, chức vụ, mã..." aria-label="Tìm nhân sự danh bạ">
+                                <select id="directoryBranchFilter" aria-label="Lọc theo chi nhánh">
+                                    <option value="">Tất cả chi nhánh</option>
+                                </select>
+                                <select id="directoryStatusFilter" aria-label="Lọc theo trạng thái">
+                                    <option value="">Tất cả trạng thái</option>
+                                    <option value="active">Đang hoạt động</option>
+                                    <option value="inactive">Ngừng hoạt động</option>
+                                </select>
+                                <select id="directorySourceFilter" aria-label="Lọc theo nguồn đồng bộ">
+                                    <option value="">Tất cả nguồn</option>
+                                    <option value="directory_import">Import Danh bạ</option>
+                                    <option value="roster_import">Đồng bộ HR</option>
+                                    <option value="manual">Thêm/Sửa tay</option>
+                                </select>
+                            </div>
+                            <div class="directory-toolbar-actions">
+                                <button type="button" class="button secondary" id="directoryGoImportBtn" hidden>Nhập nhân sự từ Excel</button>
+                                <button type="button" class="button" id="directoryAddBtn" hidden>+ Thêm nhân sự</button>
+                            </div>
                         </div>
 
                         <div class="roster-table-wrapper" tabindex="0" aria-label="Danh bạ Admin Chi nhánh, có thể cuộn ngang">
@@ -1490,58 +1429,6 @@
                         </div>
                         <div id="directoryEmpty" class="roster-empty" hidden>Chưa có dữ liệu danh bạ.</div>
                         <div class="roster-pagination" id="directoryPagination"></div>
-                    </div>
-
-                    <!-- Modal Thêm / Sửa nhân sự Danh bạ -->
-                    <div class="sub-modal-backdrop" id="directoryEditBackdrop" aria-hidden="true">
-                        <div class="sub-modal-card roster-edit-card" id="directoryEditDialog" role="dialog" aria-modal="true"
-                            aria-labelledby="directoryEditTitle" aria-describedby="directoryEditSubtitle" tabindex="-1">
-                            <div class="sub-modal-header">
-                                <div>
-                                    <h3 id="directoryEditTitle">Thêm nhân sự Admin Chi nhánh</h3>
-                                    <div class="sub-modal-subtitle" id="directoryEditSubtitle"></div>
-                                </div>
-                                <button type="button" class="detail-close" id="directoryEditClose" aria-label="Đóng">×</button>
-                            </div>
-                            <div class="sub-modal-body">
-                                <form id="directoryEditForm" class="roster-edit-form">
-                                    <input type="hidden" id="directoryEditId">
-                                    <div class="roster-form-row">
-                                        <label for="directoryEditBranchCode">Chi nhánh / Đơn vị SOC</label>
-                                        <select id="directoryEditBranchCode" required>
-                                            <option value="">-- Chọn chi nhánh --</option>
-                                        </select>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="directoryEditFullName">Họ tên</label>
-                                        <input type="text" id="directoryEditFullName" maxlength="255" required>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="directoryEditEmail">Email</label>
-                                        <input type="email" id="directoryEditEmail" maxlength="255" required>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="directoryEditJobTitle">Chức vụ</label>
-                                        <input type="text" id="directoryEditJobTitle" maxlength="255" placeholder="VD: Giám Đốc, Trưởng Phòng KT, Đội trưởng TKBT">
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="directoryEditExternalId">Mã nhân sự (tuỳ chọn)</label>
-                                        <input type="text" id="directoryEditExternalId" maxlength="64">
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="directoryEditIsActive">Trạng thái</label>
-                                        <select id="directoryEditIsActive">
-                                            <option value="1">Đang hoạt động (cấp quyền Admin CN)</option>
-                                            <option value="0">Ngừng hoạt động (thu hồi quyền Admin CN)</option>
-                                        </select>
-                                    </div>
-                                    <div class="roster-form-actions">
-                                        <button type="submit" class="button" id="directoryEditSaveBtn">Lưu</button>
-                                        <button type="button" class="button secondary" id="directoryEditCancelBtn">Hủy</button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
                     </div>
                 </section>
             </main>
@@ -1786,6 +1673,124 @@
         </div>
     </div>
 
+    <!-- Edit KTV Modal -->
+    <div class="sub-modal-backdrop" id="rosterEditBackdrop" aria-hidden="true" hidden>
+        <div class="sub-modal-card roster-edit-card" id="rosterEditDialog" role="dialog" aria-modal="true"
+            aria-labelledby="rosterEditTitle" aria-describedby="rosterEditSubtitle" tabindex="-1">
+            <div class="sub-modal-header">
+                <div>
+                    <h3 id="rosterEditTitle">Sửa thông tin KTV</h3>
+                    <div class="sub-modal-subtitle" id="rosterEditSubtitle"></div>
+                </div>
+                <button type="button" class="detail-close" id="rosterEditClose"
+                    aria-label="Đóng">×</button>
+            </div>
+            <div class="sub-modal-body">
+                <form id="rosterEditForm" class="roster-edit-form">
+                    <input type="hidden" id="rosterEditEmployeeId">
+                    <div class="roster-form-row">
+                        <label for="rosterEditDisplayName">Họ tên</label>
+                        <input type="text" id="rosterEditDisplayName" required>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditEmail">Email</label>
+                        <input type="email" id="rosterEditEmail" required>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditJobTitle">Vị trí</label>
+                        <input type="text" id="rosterEditJobTitle">
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditRegionId">Khu vực / Chi nhánh</label>
+                        <select id="rosterEditRegionId">
+                            <option value="">FTC</option>
+                        </select>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditBranchName">Chi nhánh</label>
+                        <input type="text" id="rosterEditBranchName" readonly>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditUnitCode">Mã đơn vị</label>
+                        <input type="text" id="rosterEditUnitCode" maxlength="100" readonly>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditUnitName">Tên đơn vị</label>
+                        <input type="text" id="rosterEditUnitName" maxlength="200" readonly>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditClassCode">Lớp</label>
+                        <input type="text" id="rosterEditClassCode" maxlength="50">
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditTerminated">Nghỉ việc</label>
+                        <select id="rosterEditTerminated">
+                            <option value="0">Đang công tác</option>
+                            <option value="1">Đã nghỉ việc</option>
+                        </select>
+                    </div>
+                    <div class="roster-form-actions">
+                        <button type="submit" class="button">Lưu</button>
+                        <button type="button" class="button secondary"
+                            id="rosterEditCancelBtn">Hủy</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Thêm / Sửa nhân sự Danh bạ -->
+    <div class="sub-modal-backdrop" id="directoryEditBackdrop" aria-hidden="true" hidden>
+        <div class="sub-modal-card roster-edit-card" id="directoryEditDialog" role="dialog" aria-modal="true"
+            aria-labelledby="directoryEditTitle" aria-describedby="directoryEditSubtitle" tabindex="-1">
+            <div class="sub-modal-header">
+                <div>
+                    <h3 id="directoryEditTitle">Thêm nhân sự Admin Chi nhánh</h3>
+                    <div class="sub-modal-subtitle" id="directoryEditSubtitle"></div>
+                </div>
+                <button type="button" class="detail-close" id="directoryEditClose" aria-label="Đóng">×</button>
+            </div>
+            <div class="sub-modal-body">
+                <form id="directoryEditForm" class="roster-edit-form">
+                    <input type="hidden" id="directoryEditId">
+                    <div class="roster-form-row">
+                        <label for="directoryEditBranchCode">Chi nhánh / Đơn vị SOC</label>
+                        <select id="directoryEditBranchCode" required>
+                            <option value="">-- Chọn chi nhánh --</option>
+                        </select>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditFullName">Họ tên</label>
+                        <input type="text" id="directoryEditFullName" maxlength="255" required>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditEmail">Email</label>
+                        <input type="email" id="directoryEditEmail" maxlength="255" required>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditJobTitle">Chức vụ</label>
+                        <input type="text" id="directoryEditJobTitle" maxlength="255" placeholder="VD: Giám Đốc, Trưởng Phòng KT, Đội trưởng TKBT">
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditExternalId">Mã nhân sự (tuỳ chọn)</label>
+                        <input type="text" id="directoryEditExternalId" maxlength="64">
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditIsActive">Trạng thái</label>
+                        <select id="directoryEditIsActive">
+                            <option value="1">Đang hoạt động (cấp quyền Admin CN)</option>
+                            <option value="0">Ngừng hoạt động (thu hồi quyền Admin CN)</option>
+                        </select>
+                    </div>
+                    <div class="roster-form-actions">
+                        <button type="submit" class="button" id="directoryEditSaveBtn">Lưu</button>
+                        <button type="button" class="button secondary" id="directoryEditCancelBtn">Hủy</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal cấu hình thành viên lớp học & Thiết bị được giao -->
     <div class="sub-modal-backdrop" id="classConfigModal" aria-hidden="true" hidden>
         <div class="sub-modal-card class-config-modal-card" role="dialog" aria-modal="true" aria-labelledby="classConfigModalTitle" tabindex="-1">
@@ -1925,7 +1930,7 @@
 
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-    <script src="js/app.js?v=18d3b0af58bd32e5"></script>
+    <script src="js/app.js?v=6fd3333f3982eb31"></script>
     <script src="js/system_monitor.js?v=5dbb150309298ee0"></script>
     <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 </body>

@@ -13179,6 +13179,8 @@ async function openRosterEdit(employeeId) {
         backdrop.hidden = false;
         backdrop.classList.add('visible');
         backdrop.setAttribute('aria-hidden', 'false');
+        const bodyEl = backdrop.querySelector('.sub-modal-body');
+        if (bodyEl) bodyEl.scrollTop = 0;
         document.body.classList.add('modal-open');
         window.setTimeout(() => document.getElementById('rosterEditDisplayName')?.focus(), 0);
     }
@@ -13277,6 +13279,14 @@ function initDirectory() {
     document.getElementById('directoryEditCancelBtn')?.addEventListener('click', closeDirectoryModal);
     document.getElementById('directoryEditBackdrop')?.addEventListener('click', e => {
         if (e.target === e.currentTarget) closeDirectoryModal();
+    });
+    document.getElementById('directoryEditBackdrop')?.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeDirectoryModal();
+            return;
+        }
+        trapDialogFocus(event, document.getElementById('directoryEditDialog'));
     });
     document.getElementById('directoryEditForm')?.addEventListener('submit', submitDirectoryForm);
 
@@ -13449,11 +13459,12 @@ function renderDirectoryTable() {
                </div></td>`
             : '';
         const emailEsc = escapeHTML(item.email || '');
+        const jobTitleEsc = escapeHTML(item.job_title || '—');
         return `<tr>
             <td>${escapeHTML(item.external_id || '—')}</td>
             <td><strong>${escapeHTML(item.branch_code || '')}</strong></td>
             <td>${escapeHTML(item.full_name || '')}</td>
-            <td>${escapeHTML(item.job_title || '—')}</td>
+            <td title="${jobTitleEsc}">${jobTitleEsc}</td>
             <td title="${emailEsc}">${emailEsc}</td>
             <td>${directorySourceBadge(item.source)}</td>
             <td>${statusBadge}</td>
@@ -13491,20 +13502,37 @@ function openDirectoryModal(item = null) {
     document.getElementById('directoryEditId').value = state.directoryEditId;
     document.getElementById('directoryEditTitle').textContent = item ? 'Sửa nhân sự Admin Chi nhánh' : 'Thêm nhân sự Admin Chi nhánh';
     document.getElementById('directoryEditSubtitle').textContent = item ? `${item.full_name} · ${item.branch_code}` : 'Nhân sự sẽ tự động được đồng bộ phạm vi chi nhánh';
-    document.getElementById('directoryEditBranchCode').value = item?.branch_code || '';
+    const branchSelect = document.getElementById('directoryEditBranchCode');
+    const activeSelect = document.getElementById('directoryEditIsActive');
+    if (branchSelect) {
+        branchSelect.value = item?.branch_code || '';
+        branchSelect.dispatchEvent(new Event('searchable-sync'));
+    }
     document.getElementById('directoryEditFullName').value = item?.full_name || '';
     document.getElementById('directoryEditEmail').value = item?.email || '';
     document.getElementById('directoryEditJobTitle').value = item?.job_title || '';
     document.getElementById('directoryEditExternalId').value = item?.external_id || '';
-    document.getElementById('directoryEditIsActive').value = (item ? item.is_active : true) ? '1' : '0';
+    if (activeSelect) {
+        activeSelect.value = (item ? item.is_active : true) ? '1' : '0';
+        activeSelect.dispatchEvent(new Event('searchable-sync'));
+    }
 
     const backdrop = document.getElementById('directoryEditBackdrop');
     if (backdrop) {
         backdrop.hidden = false;
         backdrop.classList.add('visible');
         backdrop.setAttribute('aria-hidden', 'false');
+        const bodyEl = backdrop.querySelector('.sub-modal-body');
+        if (bodyEl) bodyEl.scrollTop = 0;
         document.body.classList.add('modal-open');
-        window.setTimeout(() => document.getElementById('directoryEditBranchCode')?.focus(), 0);
+        window.setTimeout(() => {
+            const branchTrigger = document.querySelector('#directoryEditDialog [data-for-select="directoryEditBranchCode"] .searchable-select-trigger');
+            if (branchTrigger instanceof HTMLElement) {
+                branchTrigger.focus();
+            } else {
+                document.getElementById('directoryEditFullName')?.focus();
+            }
+        }, 0);
     }
 }
 
