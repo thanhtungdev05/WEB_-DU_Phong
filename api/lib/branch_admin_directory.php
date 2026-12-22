@@ -156,13 +156,19 @@ function directory_load_active_org_units(PDO $pdo): array
     return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
 }
 
-function directory_resolve_branch_units(PDO $pdo, string $branchCode, ?array $unitCache = null): array
+function directory_resolve_branch_units(?PDO $pdo, string $branchCode, ?array $unitCache = null): array
 {
     $code = strtoupper(trim($branchCode));
     if ($code === '' || in_array($code, DIRECTORY_EXCLUDED_BRANCH_CODES, true)) {
         return [];
     }
-    $units = $unitCache ?? directory_load_active_org_units($pdo);
+    if ($unitCache !== null) {
+        $units = $unitCache;
+    } elseif ($pdo !== null) {
+        $units = directory_load_active_org_units($pdo);
+    } else {
+        return [];
+    }
     $matched = [];
     if ($code === 'SOC') {
         foreach ($units as $unit) {

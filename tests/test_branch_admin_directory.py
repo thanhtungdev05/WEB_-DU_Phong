@@ -374,12 +374,11 @@ class BranchAdminDirectoryTests(unittest.TestCase):
                 ['unit_id' => 'u3', 'unit_code' => 'PSOCHT2', 'unit_name' => 'PSOCHT2', 'region_id' => 'r3', 'region_code' => 'PSOC', 'region_name' => 'PSOC'],
                 ['unit_id' => 'u4', 'unit_code' => 'THN01', 'unit_name' => 'HN01', 'region_id' => 'r4', 'region_code' => 'TINHNI', 'region_name' => 'HNI'],
             ];
-            $pdo = new PDO('sqlite::memory:');
             echo json_encode([
                 'tpl_type' => directory_detect_xlsx_type('{template_path.as_posix()}'),
-                'soc' => array_column(directory_resolve_branch_units($pdo, 'SOC', $cache), 'unit_code'),
-                'tsoc' => array_column(directory_resolve_branch_units($pdo, 'TSOC', $cache), 'unit_code'),
-                'psoc' => array_column(directory_resolve_branch_units($pdo, 'PSOC', $cache), 'unit_code'),
+                'soc' => array_column(directory_resolve_branch_units(null, 'SOC', $cache), 'unit_code'),
+                'tsoc' => array_column(directory_resolve_branch_units(null, 'TSOC', $cache), 'unit_code'),
+                'psoc' => array_column(directory_resolve_branch_units(null, 'PSOC', $cache), 'unit_code'),
             ]);
             """
         )
@@ -387,6 +386,8 @@ class BranchAdminDirectoryTests(unittest.TestCase):
         self.assertEqual(data["soc"], ["SOCHT1", "TSOCHT1", "PSOCHT2"])
         self.assertEqual(data["tsoc"], ["TSOCHT1"])
         self.assertEqual(data["psoc"], ["PSOCHT2"])
+        self.assertNotIn("sqlite:", (ROOT / "api" / "lib" / "ktv_roster_import.php").read_text(encoding="utf-8").lower())
+        self.assertNotIn("sqlite:", (ROOT / "api" / "lib" / "branch_admin_directory.php").read_text(encoding="utf-8").lower())
 
     def test_hrm_master_multirow_header_classification_and_rule_3b(self):
         rbac_path = (ROOT / "api" / "lib" / "rbac.php").as_posix()

@@ -1218,8 +1218,7 @@ function ktv_roster_parse_worksheet(
                 if ($activeOrgUnits !== null) {
                     if (!array_key_exists($l2, $branchUnitsCache)) {
                         $branchUnitsCache[$l2] = directory_resolve_branch_units(
-                            // No DB call occurs because $activeOrgUnits is non-null.
-                            $GLOBALS['_ktv_roster_unused_pdo'] ?? new PDO('sqlite::memory:'),
+                            null,
                             $l2,
                             $activeOrgUnits
                         );
