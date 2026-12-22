@@ -195,6 +195,68 @@ function training_class_member_import_rows(array $input): array
     return $rows;
 }
 
+function training_class_can_create_member_from_import(?array $actor): bool
+{
+    if ($actor === null || !function_exists('rbac_user_can')) {
+        return true;
+    }
+    return rbac_user_can($actor, 'createRoster')
+        || rbac_user_can($actor, 'createClasses')
+        || rbac_user_can($actor, 'editClasses');
+}
+
+function training_class_resolve_provisional_branch_unit(PDO $pdo, ?array $scope): ?array
+{
+    if ($scope === null || strtoupper((string)($scope['data_scope'] ?? 'ALL')) !== 'BRANCH') {
+        return null;
+    }
+    $directUnitIds = function_exists('rbac_normalize_uuid_list')
+        ? rbac_normalize_uuid_list($scope['direct_unit_ids'] ?? [])
+        : [];
+    $allUnitIds = function_exists('rbac_normalize_uuid_list')
+        ? rbac_normalize_uuid_list($scope['unit_ids'] ?? [])
+        : [];
+    if (!$directUnitIds && !$allUnitIds) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare(
+        <<<'SQL'
+        SELECT ou.unit_id,
+               ou.unit_code,
+               ou.unit_name,
+               r.region_id,
+               r.region_code,
+               COALESCE(r.dashboard_group, r.region_name) AS dashboard_region
+          FROM org_units ou
+          JOIN regions r ON r.region_id = ou.region_id
+         WHERE ou.unit_id IN (
+                   SELECT CAST(value AS uuid)
+                     FROM jsonb_array_elements_text(CAST(:unit_ids AS jsonb)) AS u(value)
+               )
+           AND ou.is_active = TRUE
+           AND r.is_active = TRUE
+         ORDER BY LENGTH(ou.unit_code) ASC, ou.unit_code ASC
+         LIMIT 1
+        SQL
+    );
+
+    foreach ([$directUnitIds, $allUnitIds] as $candidateUnitIds) {
+        if (!$candidateUnitIds) {
+            continue;
+        }
+        $stmt->execute([
+            'unit_ids' => json_encode($candidateUnitIds, JSON_THROW_ON_ERROR),
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (is_array($row) && !empty($row['unit_id']) && !empty($row['region_id'])) {
+            return $row;
+        }
+    }
+
+    return null;
+}
+
 function training_class_materialize_imported_users(
     PDO $pdo,
     array $rows,
@@ -215,23 +277,37 @@ function training_class_materialize_imported_users(
                 : 'Imported KTV data changed or conflicts with the current employee database. Preview the file again.'
         );
     }
-    $canCreateRoster = $actor === null || !function_exists('rbac_user_can') || rbac_user_can($actor, 'createRoster');
+    $canCreateMember = training_class_can_create_member_from_import($actor);
+    $isBranchScope = $scope !== null && strtoupper((string)($scope['data_scope'] ?? '')) === 'BRANCH';
+    $hasCreate = false;
     foreach ($validated['members'] as $member) {
-        if (($member['action'] ?? '') === 'create' && !$canCreateRoster) {
-            fail(403, 'permission-denied', 'Tài khoản không có quyền tạo mới KTV từ danh sách lớp.');
+        if (($member['action'] ?? '') === 'create') {
+            $hasCreate = true;
+            if (!$canCreateMember) {
+                fail(403, 'permission-denied', 'Tài khoản không có quyền tạo mới KTV từ danh sách lớp.');
+            }
+        }
+    }
+    $branchUnit = null;
+    if ($hasCreate && $isBranchScope) {
+        $branchUnit = training_class_resolve_provisional_branch_unit($pdo, $scope);
+        if ($branchUnit === null) {
+            fail(403, 'permission-denied', 'Tài khoản Admin Chi nhánh chưa được gán phạm vi chi nhánh/đơn vị nên không thể tạo mới KTV.');
         }
     }
     $insert = $pdo->prepare(
         <<<'SQL'
         INSERT INTO users (
             email, display_name, role, iam_profile, employee_id,
+            unit_id, unit_code, unit_name, region_code, dashboard_region, region_id,
             is_terminated, employee_source, employee_synced_at,
             created_at, updated_at
         ) VALUES (
             :email, :display_name, 'KTV', '{}'::jsonb, :employee_id,
+            CAST(:unit_id AS uuid), :unit_code, :unit_name, :region_code, :dashboard_region, CAST(:region_id AS uuid),
             FALSE, 'class-member-import', NOW(), NOW(), NOW()
         )
-        RETURNING user_id, employee_id, email, display_name, region_id
+        RETURNING user_id, employee_id, email, display_name, region_id, unit_id
         SQL
     );
     $backfillEmployeeId = $pdo->prepare(
@@ -249,6 +325,12 @@ function training_class_materialize_imported_users(
                     'email'=>$member['email'],
                     'display_name'=>$member['display_name'],
                     'employee_id'=>$member['employee_id'],
+                    'unit_id'=>$branchUnit['unit_id'] ?? null,
+                    'unit_code'=>$branchUnit['unit_code'] ?? null,
+                    'unit_name'=>$branchUnit['unit_name'] ?? null,
+                    'region_code'=>$branchUnit['region_code'] ?? null,
+                    'dashboard_region'=>$branchUnit['dashboard_region'] ?? null,
+                    'region_id'=>$branchUnit['region_id'] ?? null,
                 ]);
             } catch (PDOException $exception) {
                 if ($exception->getCode() === '23505') {
@@ -697,17 +779,6 @@ function training_class_update(
     if (!$deviceIds) {
         fail(400, 'bad-request', 'Select at least one assigned device.');
     }
-    $users = array_merge(
-        training_class_fetch_users($pdo, $memberIds, $scope),
-        training_class_materialize_imported_users($pdo, $memberImportRows, $actor, $scope)
-    );
-    $usersById = [];
-    foreach ($users as $user) {
-        $usersById[(string)$user['user_id']] = $user;
-    }
-    $users = array_values($usersById);
-    $devices = training_class_fetch_devices($pdo, $deviceIds);
-
     $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
     $hasClassScope = !empty($flags['has_class_scope_columns']);
     $scopeSelect = $hasClassScope
@@ -731,6 +802,17 @@ function training_class_update(
             fail(403, 'permission-denied', $access['readonly_reason'] ?: 'Bạn không có quyền chỉnh sửa lớp đào tạo này.');
         }
     }
+
+    $users = array_merge(
+        training_class_fetch_users($pdo, $memberIds, $scope),
+        training_class_materialize_imported_users($pdo, $memberImportRows, $actor, $scope)
+    );
+    $usersById = [];
+    foreach ($users as $user) {
+        $usersById[(string)$user['user_id']] = $user;
+    }
+    $users = array_values($usersById);
+    $devices = training_class_fetch_devices($pdo, $deviceIds);
     training_class_assert_dates($validFrom);
     $sameVersion = $pdo->prepare(
         'SELECT CAST(:expected_updated_at AS timestamptz) = CAST(:actual_updated_at AS timestamptz)'
@@ -1426,14 +1508,65 @@ function training_class_normalize_person_name(string $value): string
     return mb_strtolower(preg_replace('/\s+/u', ' ', trim($value)) ?? '', 'UTF-8');
 }
 
+function training_class_employee_id_key(string $employeeId): string
+{
+    $trimmed = trim($employeeId);
+    if ($trimmed === '') {
+        return '';
+    }
+    if (preg_match('/^\d+$/', $trimmed) === 1) {
+        $unpadded = ltrim($trimmed, '0');
+        return '#' . ($unpadded !== '' ? $unpadded : '0');
+    }
+    return strtoupper($trimmed);
+}
+
+function training_class_same_employee_id(string $left, string $right): bool
+{
+    $l = trim($left);
+    $r = trim($right);
+    if ($l === $r) {
+        return true;
+    }
+    if ($l === '' || $r === '') {
+        return false;
+    }
+    return training_class_employee_id_key($l) === training_class_employee_id_key($r);
+}
+
+function training_class_employee_id_lookup_variants(string $employeeId): array
+{
+    $trimmed = trim($employeeId);
+    if ($trimmed === '') {
+        return [];
+    }
+    $variants = [$trimmed];
+    if (preg_match('/^\d+$/', $trimmed) === 1) {
+        $unpadded = ltrim($trimmed, '0');
+        $unpadded = $unpadded !== '' ? $unpadded : '0';
+        $variants[] = $unpadded;
+        if (strlen($unpadded) < 8) {
+            $variants[] = str_pad($unpadded, 8, '0', STR_PAD_LEFT);
+        }
+    }
+    return array_values(array_unique($variants));
+}
+
 function training_class_batch_lookup_users(PDO $pdo, array $employeeIds, array $emails): array
 {
     $byEmp = [];
+    $byEmpKey = [];
     $byEmail = [];
-    $uniqueEmpIds = array_values(array_unique(array_filter($employeeIds, static fn(string $v): bool => $v !== '')));
+    $expandedEmpIds = [];
+    foreach ($employeeIds as $value) {
+        foreach (training_class_employee_id_lookup_variants((string)$value) as $variant) {
+            $expandedEmpIds[] = $variant;
+        }
+    }
+    $uniqueEmpIds = array_values(array_unique($expandedEmpIds));
     $uniqueEmails = array_values(array_unique(array_filter($emails, static fn(string $v): bool => $v !== '')));
     if (!$uniqueEmpIds && !$uniqueEmails) {
-        return ['by_employee_id' => $byEmp, 'by_email' => $byEmail];
+        return ['by_employee_id' => $byEmp, 'by_employee_key' => $byEmpKey, 'by_email' => $byEmail];
     }
 
     $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
@@ -1468,13 +1601,17 @@ function training_class_batch_lookup_users(PDO $pdo, array $employeeIds, array $
             $mail = strtolower(trim((string)($row['email'] ?? '')));
             if ($emp !== '') {
                 $byEmp[$emp] = $row;
+                $empKey = training_class_employee_id_key($emp);
+                if ($empKey !== '' && !isset($byEmpKey[$empKey])) {
+                    $byEmpKey[$empKey] = $row;
+                }
             }
             if ($mail !== '') {
                 $byEmail[$mail] = $row;
             }
         }
     }
-    return ['by_employee_id' => $byEmp, 'by_email' => $byEmail];
+    return ['by_employee_id' => $byEmp, 'by_employee_key' => $byEmpKey, 'by_email' => $byEmail];
 }
 
 function validate_training_class_member_preview(
@@ -1490,7 +1627,10 @@ function validate_training_class_member_preview(
     $seenEmails = [];
     $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
     $hasBusinessDomain = !empty($flags['has_region_business_domain']);
-    $canCreateRoster = $actor === null || !function_exists('rbac_user_can') || rbac_user_can($actor, 'createRoster');
+    $canCreateMember = training_class_can_create_member_from_import($actor);
+    $isBranchScope = $scope !== null && strtoupper((string)($scope['data_scope'] ?? '')) === 'BRANCH';
+    $branchUnitResolved = false;
+    $branchUnit = null;
 
     $empIdsToFetch = [];
     $emailsToFetch = [];
@@ -1516,17 +1656,18 @@ function validate_training_class_member_preview(
             $errors[] = ['sheet'=>$sheet, 'row'=>$rowNumber, 'message'=>'Mã NV, tên KTV hoặc email không hợp lệ.'];
             continue;
         }
-        if (isset($seenEmployeeIds[$employeeId]) || isset($seenEmails[$email])) {
+        $empKey = training_class_employee_id_key($employeeId);
+        if (isset($seenEmployeeIds[$empKey]) || isset($seenEmails[$email])) {
             $errors[] = ['sheet'=>$sheet, 'row'=>$rowNumber, 'message'=>'Mã NV hoặc email bị lặp trong file.'];
             continue;
         }
-        $seenEmployeeIds[$employeeId] = true;
+        $seenEmployeeIds[$empKey] = true;
         $seenEmails[$email] = true;
 
         $matchesById = [];
-        if (isset($prefetched['by_employee_id'][$employeeId])) {
-            $m = $prefetched['by_employee_id'][$employeeId];
-            $matchesById[(string)$m['user_id']] = $m;
+        $userByEmp = $prefetched['by_employee_id'][$employeeId] ?? ($prefetched['by_employee_key'][$empKey] ?? null);
+        if ($userByEmp !== null) {
+            $matchesById[(string)$userByEmp['user_id']] = $userByEmp;
         }
         if (isset($prefetched['by_email'][$email])) {
             $m = $prefetched['by_email'][$email];
@@ -1535,11 +1676,23 @@ function validate_training_class_member_preview(
         $matches = array_values($matchesById);
 
         if (count($matches) === 0) {
-            if (!$canCreateRoster) {
+            if (!$canCreateMember) {
                 $errors[] = [
                     'sheet' => $sheet,
                     'row' => $rowNumber,
-                    'message' => 'Tài khoản của bạn không có quyền tạo mới KTV chưa có trong danh sách Nhân sự (chỉ Admin / SuperAdmin được tạo mới KTV).',
+                    'message' => "KTV chưa có trong danh sách Nhân sự (Mã NV: {$employeeId}, Email: {$email}). Tài khoản của bạn không có quyền tạo mới KTV.",
+                ];
+                continue;
+            }
+            if ($isBranchScope && !$branchUnitResolved) {
+                $branchUnit = training_class_resolve_provisional_branch_unit($pdo, $scope);
+                $branchUnitResolved = true;
+            }
+            if ($isBranchScope && $branchUnit === null) {
+                $errors[] = [
+                    'sheet' => $sheet,
+                    'row' => $rowNumber,
+                    'message' => "KTV chưa có trong danh sách Nhân sự (Mã NV: {$employeeId}, Email: {$email}). Tài khoản Admin Chi nhánh chưa được gán phạm vi chi nhánh/đơn vị nên không thể tạo mới KTV.",
                 ];
                 continue;
             }
@@ -1550,14 +1703,14 @@ function validate_training_class_member_preview(
                 'display_name'=>$displayName,
                 'email'=>$email,
                 'imported_display_name'=>$displayName,
-                'region_id'=>null,
+                'region_id'=>$branchUnit['region_id'] ?? null,
+                'unit_id'=>$branchUnit['unit_id'] ?? null,
                 'action'=>'create',
                 'warnings'=>[],
             ];
             continue;
         }
         if (count($matches) > 1) {
-            $userByEmp = $prefetched['by_employee_id'][$employeeId] ?? null;
             $userByEmail = $prefetched['by_email'][$email] ?? null;
             $empOwner = $userByEmp ? (string)$userByEmp['email'] : 'người dùng khác';
             $mailEmpId = $userByEmail && !empty($userByEmail['employee_id']) ? (string)$userByEmail['employee_id'] : '(chưa có)';
@@ -1571,7 +1724,7 @@ function validate_training_class_member_preview(
         $matched = $matches[0];
         $matchedEmpId = trim((string)($matched['employee_id'] ?? ''));
         $matchedEmail = strtolower(trim((string)($matched['email'] ?? '')));
-        if ($matchedEmpId !== '' && $matchedEmpId !== $employeeId) {
+        if ($matchedEmpId !== '' && !training_class_same_employee_id($matchedEmpId, $employeeId)) {
             $errors[] = [
                 'sheet' => $sheet,
                 'row' => $rowNumber,
@@ -1815,7 +1968,8 @@ function validate_training_class_import(
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>'Mã lớp, mã NV hoặc email không hợp lệ.'];
             continue;
         }
-        $empCandidate = $prefetchedUsers['by_employee_id'][$employeeId] ?? null;
+        $empKey = training_class_employee_id_key($employeeId);
+        $empCandidate = $prefetchedUsers['by_employee_id'][$employeeId] ?? ($prefetchedUsers['by_employee_key'][$empKey] ?? null);
         $mailCandidate = $prefetchedUsers['by_email'][$email] ?? null;
         $user = null;
         if ($isActiveKtv($empCandidate)) {

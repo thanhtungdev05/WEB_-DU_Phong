@@ -43,10 +43,15 @@ function directory_storage_mode(PDO $pdo): string
 
 function directory_normalize_vietnamese(?string $value): string
 {
+    static $cache = [];
     $text = trim((string) $value);
     if ($text === '') {
         return '';
     }
+    if (isset($cache[$text])) {
+        return $cache[$text];
+    }
+    $originalKey = $text;
     if (class_exists(Normalizer::class)) {
         $normalized = Normalizer::normalize($text, Normalizer::FORM_C);
         if (is_string($normalized) && $normalized !== '') {
@@ -73,7 +78,11 @@ function directory_normalize_vietnamese(?string $value): string
     $text = strtr($text, $map);
     $text = strtolower($text);
     $text = preg_replace('/[^a-z0-9]+/', ' ', $text) ?? $text;
-    return trim($text);
+    $result = trim($text);
+    if (count($cache) < 4000) {
+        $cache[$originalKey] = $result;
+    }
+    return $result;
 }
 
 function directory_is_test_title(?string $title, ?string $name = null): bool
@@ -327,7 +336,6 @@ function directory_detect_xlsx_type(string $path): string
         return 'hr_roster';
     }
     try {
-        $sharedStrings = ktv_roster_shared_strings($zip);
         $sheets = ktv_roster_workbook_sheets($zip);
         if (!$sheets) {
             return 'hr_roster';
@@ -342,10 +350,10 @@ function directory_detect_xlsx_type(string $path): string
             unset($sheetXml);
             return 'hr_roster';
         }
-        $firstRowHeaders = [];
-        $firstRowDirFields = [];
+        $rawRows = [];
+        $neededSharedIndices = [];
+        $maxNeededSharedIndex = -1;
         $inspectedRows = 0;
-        $detected = null;
         try {
             while ($reader->read()) {
                 if ($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'row') {
@@ -356,8 +364,7 @@ function directory_detect_xlsx_type(string $path): string
                 if ($rowNumber > 15 || $inspectedRows > 15) {
                     break;
                 }
-                $rowNorms = [];
-                $rowDirFields = [];
+                $cells = [];
                 if (!$reader->isEmptyElement) {
                     $rowDepth = $reader->depth;
                     while ($reader->read() && !($reader->nodeType === XMLReader::END_ELEMENT && $reader->localName === 'row' && $reader->depth === $rowDepth)) {
@@ -365,64 +372,115 @@ function directory_detect_xlsx_type(string $path): string
                             continue;
                         }
                         $type = (string) $reader->getAttribute('t');
-                        $val = '';
+                        $rawVal = '';
                         if (!$reader->isEmptyElement) {
                             $cellDepth = $reader->depth;
                             while ($reader->read() && !($reader->nodeType === XMLReader::END_ELEMENT && $reader->localName === 'c' && $reader->depth === $cellDepth)) {
                                 if ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 'v') {
-                                    $raw = $reader->readString();
-                                    $val = ($type === 's')
-                                        ? ($sharedStrings[(int) $raw] ?? '')
-                                        : (($type === 'b') ? ($raw === '1' ? 'TRUE' : 'FALSE') : $raw);
+                                    $rawVal = $reader->readString();
                                 } elseif ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 't') {
-                                    $val .= $reader->readString();
+                                    $rawVal .= $reader->readString();
                                 }
                             }
                         }
-                        $trimmed = trim($val);
-                        if ($trimmed === '') {
-                            continue;
-                        }
-                        $norm = directory_normalize_vietnamese($trimmed);
-                        $rowNorms[$norm] = true;
-                        $dirField = directory_header_field($trimmed);
-                        if ($dirField !== null) {
-                            $rowDirFields[$dirField] = true;
+                        if ($type === 's' && $rawVal !== '') {
+                            $idx = (int) $rawVal;
+                            $neededSharedIndices[$idx] = true;
+                            if ($idx > $maxNeededSharedIndex) {
+                                $maxNeededSharedIndex = $idx;
+                            }
+                            $cells[] = ['s', $idx];
+                        } elseif ($type === 'b') {
+                            $cells[] = ['l', $rawVal === '1' ? 'TRUE' : 'FALSE'];
+                        } else {
+                            $cells[] = ['l', $rawVal];
                         }
                     }
                 }
-                if (
-                    isset($rowNorms['parent department'])
-                    || isset($rowNorms['parent dept'])
-                    || isset($rowNorms['child department 1'])
-                    || isset($rowNorms['child department 2'])
-                    || isset($rowNorms['ghi chu xep lop'])
-                    || isset($rowNorms['department level 1'])
-                    || isset($rowNorms['phong ban cap 1'])
-                    || isset($rowNorms['department level 2'])
-                    || isset($rowNorms['phong ban cap 2'])
-                    || isset($rowNorms['business email'])
-                    || isset($rowNorms['email cong viec'])
-                ) {
-                    $detected = 'hr_roster';
-                    break;
-                }
-                if ($rowNumber === 1) {
-                    $firstRowHeaders = $rowNorms;
-                    $firstRowDirFields = $rowDirFields;
-                }
+                $rawRows[$rowNumber] = $cells;
             }
         } finally {
             $reader->close();
             unset($sheetXml);
         }
-        if ($detected !== null) {
-            return $detected;
+
+        // Read only shared strings up to the highest index referenced in rows 1..15.
+        $partialStrings = [];
+        if ($maxNeededSharedIndex >= 0) {
+            $ssXml = $zip->getFromName('xl/sharedStrings.xml');
+            if ($ssXml !== false) {
+                $ssReader = new XMLReader();
+                if ($ssReader->XML($ssXml, null, LIBXML_NONET | LIBXML_COMPACT)) {
+                    $ssIdx = 0;
+                    try {
+                        while ($ssReader->read()) {
+                            if ($ssReader->nodeType !== XMLReader::ELEMENT || $ssReader->localName !== 'si') {
+                                continue;
+                            }
+                            if (isset($neededSharedIndices[$ssIdx])) {
+                                $text = '';
+                                if (!$ssReader->isEmptyElement) {
+                                    $siDepth = $ssReader->depth;
+                                    while ($ssReader->read() && !($ssReader->nodeType === XMLReader::END_ELEMENT && $ssReader->localName === 'si' && $ssReader->depth === $siDepth)) {
+                                        if ($ssReader->nodeType === XMLReader::ELEMENT && $ssReader->localName === 't') {
+                                            $text .= $ssReader->readString();
+                                        }
+                                    }
+                                }
+                                $partialStrings[$ssIdx] = $text;
+                            }
+                            $ssIdx++;
+                            if ($ssIdx > $maxNeededSharedIndex) {
+                                break;
+                            }
+                        }
+                    } finally {
+                        $ssReader->close();
+                        unset($ssXml);
+                    }
+                }
+            }
+        }
+
+        $firstRowDirFields = [];
+        foreach ($rawRows as $rowNumber => $cells) {
+            $rowNorms = [];
+            $rowDirFields = [];
+            foreach ($cells as [$kind, $payload]) {
+                $val = $kind === 's' ? ($partialStrings[$payload] ?? '') : (string) $payload;
+                $trimmed = trim($val);
+                if ($trimmed === '') {
+                    continue;
+                }
+                $norm = directory_normalize_vietnamese($trimmed);
+                $rowNorms[$norm] = true;
+                $dirField = directory_header_field($trimmed);
+                if ($dirField !== null) {
+                    $rowDirFields[$dirField] = true;
+                }
+            }
+            if (
+                isset($rowNorms['parent department'])
+                || isset($rowNorms['parent dept'])
+                || isset($rowNorms['child department 1'])
+                || isset($rowNorms['child department 2'])
+                || isset($rowNorms['ghi chu xep lop'])
+                || isset($rowNorms['department level 1'])
+                || isset($rowNorms['phong ban cap 1'])
+                || isset($rowNorms['department level 2'])
+                || isset($rowNorms['phong ban cap 2'])
+                || isset($rowNorms['business email'])
+                || isset($rowNorms['email cong viec'])
+            ) {
+                return 'hr_roster';
+            }
+            if ($rowNumber === 1) {
+                $firstRowDirFields = $rowDirFields;
+            }
         }
         if (isset($firstRowDirFields['branch_code']) && isset($firstRowDirFields['full_name']) && isset($firstRowDirFields['email'])) {
             return 'branch_directory';
         }
-        unset($firstRowHeaders);
         return 'hr_roster';
     } catch (Throwable) {
         return 'hr_roster';

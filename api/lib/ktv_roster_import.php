@@ -890,6 +890,18 @@ function ktv_roster_parse_worksheet(
         $skippedGroups[$compositeKey]['count']++;
     };
 
+    $neededColLetters = [];
+    $indexToLetter = static function (int $index): string {
+        $letter = '';
+        $n = $index + 1;
+        while ($n > 0) {
+            $rem = ($n - 1) % 26;
+            $letter = chr(65 + $rem) . $letter;
+            $n = intdiv($n - 1, 26);
+        }
+        return $letter;
+    };
+
     try {
         $lastHeaderCandidateValues = [];
         $lastHeaderCandidateRow = 0;
@@ -910,9 +922,14 @@ function ktv_roster_parse_worksheet(
                     if ($ref === '') {
                         continue;
                     }
-                    $index = ktv_roster_column_index($ref);
-                    if (!$findingHeader && !isset($headerFieldsByIndex[$index])) {
-                        continue;
+                    if (!$findingHeader) {
+                        $colLetter = strtoupper(rtrim($ref, '0123456789'));
+                        if (!isset($neededColLetters[$colLetter])) {
+                            continue;
+                        }
+                        $index = $neededColLetters[$colLetter];
+                    } else {
+                        $index = ktv_roster_column_index($ref);
                     }
                     $type = (string)$reader->getAttribute('t');
                     $val = '';
@@ -970,6 +987,10 @@ function ktv_roster_parse_worksheet(
                     $headerRowNumber = $rowNumber;
                     $headers = array_map('trim', $values);
                     $headerFieldsByIndex = $candidateMap;
+                    $neededColLetters = [];
+                    foreach (array_keys($headerFieldsByIndex) as $colIdx) {
+                        $neededColLetters[$indexToLetter((int)$colIdx)] = (int)$colIdx;
+                    }
                     $hasClassCodeColumn = in_array('class_code', $headerFieldsByIndex, true);
                     $isHrmMasterFormat = $headerRowNumber > 1
                         || in_array('child_department_3', $headerFieldsByIndex, true)
@@ -1637,7 +1658,7 @@ function ktv_roster_load_user_match_cache(
     }
 
     $reportableSelect = $hasReportableKtv ? ",\n               existing_user.is_reportable_ktv" : '';
-    $sql = <<<SQL
+    $baseSelect = <<<SQL
         SELECT existing_user.user_id,
                existing_user.email,
                existing_user.employee_id,
@@ -1657,29 +1678,11 @@ function ktv_roster_load_user_match_cache(
                existing_user.region_code,
                existing_user.region_id{$reportableSelect}
           FROM users AS existing_user
-         WHERE EXISTS (
-               SELECT 1
-                 FROM jsonb_to_recordset(CAST(:roster_rows AS jsonb))
-                      AS roster_row(employee_id text, email text)
-                WHERE existing_user.employee_id = roster_row.employee_id
-                   OR LOWER(existing_user.email) = roster_row.email
-         )
         SQL;
-    if ($forUpdate) {
-        $sql .= ' FOR UPDATE OF existing_user';
-    }
-    $stmt = $pdo->prepare($sql);
-    $seenUserIds = [];
 
-    foreach (array_chunk($rows, 2500) as $chunk) {
-        $lookupRows = array_map(static fn(array $row): array => [
-            'employee_id' => (string)$row['employee_id'],
-            'email' => strtolower((string)$row['email']),
-        ], $chunk);
-        $stmt->execute([
-            'roster_rows' => json_encode($lookupRows, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-        ]);
-        foreach ($stmt->fetchAll() as $user) {
+    $seenUserIds = [];
+    $indexUsers = static function (array $users) use (&$cache, &$seenUserIds): void {
+        foreach ($users as $user) {
             $userId = (string)($user['user_id'] ?? '');
             if ($userId !== '' && isset($seenUserIds[$userId])) {
                 continue;
@@ -1696,7 +1699,49 @@ function ktv_roster_load_user_match_cache(
                 $cache['by_email'][$email][] = $user;
             }
         }
+    };
+
+    // For large HR imports (>500 rows), a single scan of users avoids O(N*M)
+    // correlated EXISTS subqueries across jsonb_to_recordset chunks.
+    if (count($rows) > 500) {
+        $sql = $baseSelect . ($forUpdate ? "\n         ORDER BY existing_user.user_id FOR UPDATE" : '');
+        $stmt = $pdo->query($sql);
+        $indexUsers($stmt ? $stmt->fetchAll() : []);
+        return $cache;
     }
+
+    $lookupRows = array_map(static fn(array $row): array => [
+        'employee_id' => (string)$row['employee_id'],
+        'email' => strtolower((string)$row['email']),
+    ], $rows);
+    $sql = <<<SQL
+        WITH lookup AS (
+            SELECT employee_id, email
+              FROM jsonb_to_recordset(CAST(:roster_rows AS jsonb))
+                   AS roster_row(employee_id text, email text)
+        ),
+        matched_ids AS (
+            SELECT existing_user.user_id
+              FROM users AS existing_user
+              JOIN lookup ON existing_user.employee_id = lookup.employee_id
+             WHERE NULLIF(lookup.employee_id, '') IS NOT NULL
+            UNION
+            SELECT existing_user.user_id
+              FROM users AS existing_user
+              JOIN lookup ON LOWER(existing_user.email) = lookup.email
+             WHERE NULLIF(lookup.email, '') IS NOT NULL
+        )
+        {$baseSelect}
+          JOIN matched_ids ON matched_ids.user_id = existing_user.user_id
+        SQL;
+    if ($forUpdate) {
+        $sql .= "\n         ORDER BY existing_user.user_id FOR UPDATE OF existing_user";
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        'roster_rows' => json_encode($lookupRows, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+    ]);
+    $indexUsers($stmt->fetchAll());
     return $cache;
 }
 
