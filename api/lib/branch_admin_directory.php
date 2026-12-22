@@ -164,6 +164,24 @@ function directory_resolve_branch_units(PDO $pdo, string $branchCode, ?array $un
     }
     $units = $unitCache ?? directory_load_active_org_units($pdo);
     $matched = [];
+    if ($code === 'SOC') {
+        foreach ($units as $unit) {
+            $regionCode = strtoupper(trim((string) ($unit['region_code'] ?? '')));
+            if (in_array($regionCode, RBAC_SOC_REGION_CODES, true)) {
+                $matched[] = $unit;
+            }
+        }
+        return $matched;
+    }
+    if (in_array($code, ['TSOC', 'PSOC'], true)) {
+        foreach ($units as $unit) {
+            $regionCode = strtoupper(trim((string) ($unit['region_code'] ?? '')));
+            if ($regionCode === $code) {
+                $matched[] = $unit;
+            }
+        }
+        return $matched;
+    }
     $pattern = '/^[TP]?' . preg_quote($code, '/') . '(?:$|USR|\d)/';
     foreach ($units as $unit) {
         $unitCode = strtoupper(trim((string) ($unit['unit_code'] ?? '')));
@@ -182,11 +200,15 @@ function directory_list_valid_branches(PDO $pdo, ?array $unitCache = null): arra
 {
     $units = $unitCache ?? directory_load_active_org_units($pdo);
     $groups = [];
+    $socUnitCodes = [];
     foreach ($units as $unit) {
         $unitCode = strtoupper(trim((string) ($unit['unit_code'] ?? '')));
         $regionCode = strtoupper(trim((string) ($unit['region_code'] ?? '')));
         if ($unitCode === '') {
             continue;
+        }
+        if (in_array($regionCode, RBAC_SOC_REGION_CODES, true)) {
+            $socUnitCodes[] = $unitCode;
         }
         $branchCode = directory_extract_branch_code_from_unit($unitCode, $regionCode);
         if ($branchCode === '' || in_array($branchCode, DIRECTORY_EXCLUDED_BRANCH_CODES, true)) {
@@ -203,6 +225,17 @@ function directory_list_valid_branches(PDO $pdo, ?array $unitCache = null): arra
         }
         $groups[$branchCode]['unit_codes'][] = $unitCode;
         $groups[$branchCode]['unit_count']++;
+    }
+    if ($socUnitCodes && !isset($groups['SOC'])) {
+        $uniqueSocCodes = array_values(array_unique($socUnitCodes));
+        sort($uniqueSocCodes);
+        $groups['SOC'] = [
+            'branch_code' => 'SOC',
+            'region_code' => 'SOC',
+            'region_name' => 'SOC (Toàn khối)',
+            'unit_codes' => $uniqueSocCodes,
+            'unit_count' => count($uniqueSocCodes),
+        ];
     }
     ksort($groups);
     foreach ($groups as &$group) {
@@ -298,45 +331,92 @@ function directory_detect_xlsx_type(string $path): string
         if ($sheetXml === false) {
             return 'hr_roster';
         }
-        $document = ktv_roster_xml_document($sheetXml, 'workbook header inspection');
-        $xpath = new DOMXPath($document);
-        $rowNodes = $xpath->query('/*[local-name()="worksheet"]/*[local-name()="sheetData"]/*[local-name()="row"][1]');
-        if ($rowNodes === false || $rowNodes->length < 1) {
+        $reader = new XMLReader();
+        if (!$reader->XML($sheetXml, null, LIBXML_NONET | LIBXML_COMPACT)) {
+            unset($sheetXml);
             return 'hr_roster';
         }
-        $firstRow = $rowNodes->item(0);
-        if (!$firstRow instanceof DOMElement) {
-            return 'hr_roster';
-        }
-        $rawHeaders = [];
-        $mappedDirectoryFields = [];
-        foreach ($firstRow->getElementsByTagName('c') as $cellNode) {
-            if (!$cellNode instanceof DOMElement) {
-                continue;
+        $firstRowHeaders = [];
+        $firstRowDirFields = [];
+        $inspectedRows = 0;
+        $detected = null;
+        try {
+            while ($reader->read()) {
+                if ($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'row') {
+                    continue;
+                }
+                $rowNumber = (int) ($reader->getAttribute('r') ?: ($inspectedRows + 1));
+                $inspectedRows++;
+                if ($rowNumber > 15 || $inspectedRows > 15) {
+                    break;
+                }
+                $rowNorms = [];
+                $rowDirFields = [];
+                if (!$reader->isEmptyElement) {
+                    $rowDepth = $reader->depth;
+                    while ($reader->read() && !($reader->nodeType === XMLReader::END_ELEMENT && $reader->localName === 'row' && $reader->depth === $rowDepth)) {
+                        if ($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'c') {
+                            continue;
+                        }
+                        $type = (string) $reader->getAttribute('t');
+                        $val = '';
+                        if (!$reader->isEmptyElement) {
+                            $cellDepth = $reader->depth;
+                            while ($reader->read() && !($reader->nodeType === XMLReader::END_ELEMENT && $reader->localName === 'c' && $reader->depth === $cellDepth)) {
+                                if ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 'v') {
+                                    $raw = $reader->readString();
+                                    $val = ($type === 's')
+                                        ? ($sharedStrings[(int) $raw] ?? '')
+                                        : (($type === 'b') ? ($raw === '1' ? 'TRUE' : 'FALSE') : $raw);
+                                } elseif ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 't') {
+                                    $val .= $reader->readString();
+                                }
+                            }
+                        }
+                        $trimmed = trim($val);
+                        if ($trimmed === '') {
+                            continue;
+                        }
+                        $norm = directory_normalize_vietnamese($trimmed);
+                        $rowNorms[$norm] = true;
+                        $dirField = directory_header_field($trimmed);
+                        if ($dirField !== null) {
+                            $rowDirFields[$dirField] = true;
+                        }
+                    }
+                }
+                if (
+                    isset($rowNorms['parent department'])
+                    || isset($rowNorms['parent dept'])
+                    || isset($rowNorms['child department 1'])
+                    || isset($rowNorms['child department 2'])
+                    || isset($rowNorms['ghi chu xep lop'])
+                    || isset($rowNorms['department level 1'])
+                    || isset($rowNorms['phong ban cap 1'])
+                    || isset($rowNorms['department level 2'])
+                    || isset($rowNorms['phong ban cap 2'])
+                    || isset($rowNorms['business email'])
+                    || isset($rowNorms['email cong viec'])
+                ) {
+                    $detected = 'hr_roster';
+                    break;
+                }
+                if ($rowNumber === 1) {
+                    $firstRowHeaders = $rowNorms;
+                    $firstRowDirFields = $rowDirFields;
+                }
             }
-            $val = trim(ktv_roster_cell_value($cellNode, $sharedStrings));
-            if ($val === '') {
-                continue;
-            }
-            $norm = directory_normalize_vietnamese($val);
-            $rawHeaders[$norm] = true;
-            $dirField = directory_header_field($val);
-            if ($dirField !== null) {
-                $mappedDirectoryFields[$dirField] = true;
-            }
+        } finally {
+            $reader->close();
+            unset($sheetXml);
         }
-        if (
-            isset($rawHeaders['parent department'])
-            || isset($rawHeaders['parent dept'])
-            || isset($rawHeaders['child department 1'])
-            || isset($rawHeaders['child department 2'])
-            || isset($rawHeaders['ghi chu xep lop'])
-        ) {
-            return 'hr_roster';
+        if ($detected !== null) {
+            return $detected;
         }
-        if (isset($mappedDirectoryFields['branch_code']) && isset($mappedDirectoryFields['full_name']) && isset($mappedDirectoryFields['email'])) {
+        if (isset($firstRowDirFields['branch_code']) && isset($firstRowDirFields['full_name']) && isset($firstRowDirFields['email'])) {
             return 'branch_directory';
         }
+        unset($firstRowHeaders);
         return 'hr_roster';
     } catch (Throwable) {
         return 'hr_roster';
@@ -1400,36 +1480,10 @@ function directory_upsert_from_roster_entries(PDO $pdo, array $entries, array $a
 
     $actorId = rbac_normalize_uuid($actor['user_id'] ?? null);
     $unitCache = directory_load_active_org_units($pdo);
-    $upsert = $pdo->prepare(
-        <<<'SQL'
-        INSERT INTO branch_admin_directory (
-            external_id, branch_code, full_name, job_title, email, is_active, source, user_id, created_by, updated_by
-        ) VALUES (
-            :external_id, :branch_code, :full_name, :job_title, :email, :is_active, 'roster_import',
-            CAST(:user_id AS uuid), CAST(:created_by AS uuid), CAST(:updated_by AS uuid)
-        )
-        ON CONFLICT (LOWER(email), UPPER(branch_code)) DO UPDATE SET
-            external_id = COALESCE(EXCLUDED.external_id, branch_admin_directory.external_id),
-            full_name = EXCLUDED.full_name,
-            job_title = COALESCE(EXCLUDED.job_title, branch_admin_directory.job_title),
-            is_active = EXCLUDED.is_active,
-            source = 'roster_import',
-            user_id = COALESCE(EXCLUDED.user_id, branch_admin_directory.user_id),
-            updated_by = EXCLUDED.updated_by,
-            updated_at = NOW()
-        SQL
-    );
-    $deactivate = $pdo->prepare(
-        "UPDATE branch_admin_directory
-            SET is_active = FALSE,
-                source = 'roster_import',
-                updated_by = CAST(:actor_id AS uuid),
-                updated_at = NOW()
-          WHERE LOWER(email) = LOWER(:email)
-            AND is_active = TRUE"
-    );
+    $activeByKey = [];
+    $emailsToDeactivate = [];
+    $syncedEmailSet = [];
 
-    $syncedEmails = [];
     foreach ($entries as $entry) {
         $email = strtolower(trim((string) ($entry['email'] ?? '')));
         $branchCode = strtoupper(trim((string) ($entry['branch_code'] ?? '')));
@@ -1437,27 +1491,226 @@ function directory_upsert_from_roster_entries(PDO $pdo, array $entries, array $a
             continue;
         }
         if (empty($entry['is_active'])) {
-            $deactivate->execute(['email' => $email, 'actor_id' => $actorId]);
-            $syncedEmails[$email] = true;
+            $emailsToDeactivate[$email] = true;
+            $syncedEmailSet[$email] = true;
             continue;
         }
         if ($branchCode === '' || in_array($branchCode, DIRECTORY_EXCLUDED_BRANCH_CODES, true)) {
             continue;
         }
-        $upsert->execute([
+        $key = $email . '|' . $branchCode;
+        $activeByKey[$key] = [
             'external_id' => $entry['external_id'] ?? null,
             'branch_code' => $branchCode,
             'full_name' => (string) ($entry['full_name'] ?? ''),
             'job_title' => $entry['job_title'] ?? null,
             'email' => $email,
-            'is_active' => 'true',
             'user_id' => rbac_normalize_uuid($entry['user_id'] ?? null),
             'created_by' => $actorId,
             'updated_by' => $actorId,
-        ]);
-        $syncedEmails[$email] = true;
+        ];
+        $syncedEmailSet[$email] = true;
     }
-    foreach (array_keys($syncedEmails) as $syncEmail) {
-        directory_sync_user_role_and_scopes($pdo, $syncEmail, $unitCache);
+
+    if ($emailsToDeactivate) {
+        $deactivateStmt = $pdo->prepare(
+            "UPDATE branch_admin_directory
+                SET is_active = FALSE,
+                    source = 'roster_import',
+                    updated_by = CAST(:actor_id AS uuid),
+                    updated_at = NOW()
+              WHERE is_active = TRUE
+                AND LOWER(email) IN (
+                    SELECT LOWER(value)
+                      FROM jsonb_array_elements_text(CAST(:emails AS jsonb)) AS item(value)
+                )"
+        );
+        foreach (array_chunk(array_keys($emailsToDeactivate), 500) as $chunk) {
+            $deactivateStmt->execute([
+                'actor_id' => $actorId,
+                'emails' => json_encode($chunk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            ]);
+        }
+    }
+
+    if ($activeByKey) {
+        $upsertStmt = $pdo->prepare(
+            <<<'SQL'
+            INSERT INTO branch_admin_directory (
+                external_id, branch_code, full_name, job_title, email, is_active, source, user_id, created_by, updated_by
+            )
+            SELECT r.external_id,
+                   r.branch_code,
+                   r.full_name,
+                   r.job_title,
+                   r.email,
+                   TRUE,
+                   'roster_import',
+                   r.user_id,
+                   r.created_by,
+                   r.updated_by
+              FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS r(
+                  external_id text,
+                  branch_code text,
+                  full_name text,
+                  job_title text,
+                  email text,
+                  user_id uuid,
+                  created_by uuid,
+                  updated_by uuid
+              )
+            ON CONFLICT (LOWER(email), UPPER(branch_code)) DO UPDATE SET
+                external_id = COALESCE(EXCLUDED.external_id, branch_admin_directory.external_id),
+                full_name = EXCLUDED.full_name,
+                job_title = COALESCE(EXCLUDED.job_title, branch_admin_directory.job_title),
+                is_active = TRUE,
+                source = 'roster_import',
+                user_id = COALESCE(EXCLUDED.user_id, branch_admin_directory.user_id),
+                updated_by = EXCLUDED.updated_by,
+                updated_at = NOW()
+            SQL
+        );
+        foreach (array_chunk(array_values($activeByKey), 250) as $chunk) {
+            $upsertStmt->execute([
+                'rows' => json_encode($chunk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            ]);
+        }
+    }
+
+    $syncedEmails = array_keys($syncedEmailSet);
+    if (!$syncedEmails) {
+        return;
+    }
+
+    // Batch link directory entries to users.user_id.
+    $linkStmt = $pdo->prepare(
+        <<<'SQL'
+        UPDATE branch_admin_directory AS d
+           SET user_id = u.user_id,
+               updated_at = NOW()
+          FROM users AS u
+         WHERE LOWER(u.email) = LOWER(d.email)
+           AND d.user_id IS DISTINCT FROM u.user_id
+           AND LOWER(d.email) IN (
+               SELECT LOWER(value)
+                 FROM jsonb_array_elements_text(CAST(:emails AS jsonb)) AS item(value)
+           )
+        SQL
+    );
+    foreach (array_chunk($syncedEmails, 500) as $chunk) {
+        $linkStmt->execute([
+            'emails' => json_encode($chunk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    $flags = rbac_schema_flags($pdo);
+    $hasScopes = !empty($flags['has_user_admin_scopes']);
+    if (!$hasScopes) {
+        return;
+    }
+
+    // Batch resolve active branches per synced email and sync user_admin_scopes
+    // strictly for ADMIN_BRANCH users (never touching protected privileged roles).
+    $dirRowsByEmail = [];
+    $dirStmt = $pdo->prepare(
+        <<<'SQL'
+        SELECT LOWER(email) AS email_key, branch_code
+          FROM branch_admin_directory
+         WHERE is_active = TRUE
+           AND LOWER(email) IN (
+               SELECT LOWER(value)
+                 FROM jsonb_array_elements_text(CAST(:emails AS jsonb)) AS item(value)
+           )
+        SQL
+    );
+    $userStmt = $pdo->prepare(
+        <<<'SQL'
+        SELECT user_id, LOWER(email) AS email_key, role
+          FROM users
+         WHERE LOWER(email) IN (
+             SELECT LOWER(value)
+               FROM jsonb_array_elements_text(CAST(:emails AS jsonb)) AS item(value)
+         )
+        SQL
+    );
+    $branchUnitIdCache = [];
+    $scopeRowsToInsert = [];
+    $userIdsToReplaceScopes = [];
+
+    foreach (array_chunk($syncedEmails, 500) as $chunk) {
+        $encoded = json_encode($chunk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $dirStmt->execute(['emails' => $encoded]);
+        foreach ($dirStmt->fetchAll(PDO::FETCH_ASSOC) as $dirRow) {
+            $ek = (string) ($dirRow['email_key'] ?? '');
+            $bc = strtoupper(trim((string) ($dirRow['branch_code'] ?? '')));
+            if ($ek !== '' && $bc !== '') {
+                $dirRowsByEmail[$ek][$bc] = true;
+            }
+        }
+        $userStmt->execute(['emails' => $encoded]);
+        foreach ($userStmt->fetchAll(PDO::FETCH_ASSOC) as $uRow) {
+            $role = rbac_normalize_role_code($uRow['role'] ?? null);
+            if ($role === null || in_array($role, DIRECTORY_PROTECTED_ROLES, true) || $role !== 'ADMIN_BRANCH') {
+                continue;
+            }
+            $uid = (string) ($uRow['user_id'] ?? '');
+            $ek = (string) ($uRow['email_key'] ?? '');
+            if ($uid === '' || $ek === '' || empty($dirRowsByEmail[$ek])) {
+                continue;
+            }
+            $userIdsToReplaceScopes[$uid] = $uid;
+            $seenUnits = [];
+            foreach (array_keys($dirRowsByEmail[$ek]) as $bc) {
+                if (!array_key_exists($bc, $branchUnitIdCache)) {
+                    $resolved = directory_resolve_branch_units($pdo, $bc, $unitCache);
+                    $branchUnitIdCache[$bc] = array_values(array_unique(array_filter(array_map(
+                        static fn(array $u): string => (string) ($u['unit_id'] ?? ''),
+                        $resolved
+                    ))));
+                }
+                foreach ($branchUnitIdCache[$bc] as $unitId) {
+                    if (!isset($seenUnits[$unitId])) {
+                        $seenUnits[$unitId] = true;
+                        $scopeRowsToInsert[] = [
+                            'user_id' => $uid,
+                            'unit_id' => $unitId,
+                        ];
+                    }
+                }
+            }
+        }
+    }
+
+    if ($userIdsToReplaceScopes) {
+        $delScopesStmt = $pdo->prepare(
+            "DELETE FROM user_admin_scopes
+              WHERE user_id IN (
+                  SELECT CAST(value AS uuid)
+                    FROM jsonb_array_elements_text(CAST(:user_ids AS jsonb)) AS item(value)
+              )"
+        );
+        foreach (array_chunk(array_values($userIdsToReplaceScopes), 500) as $chunk) {
+            $delScopesStmt->execute([
+                'user_ids' => json_encode($chunk, JSON_THROW_ON_ERROR),
+            ]);
+        }
+    }
+
+    if ($scopeRowsToInsert) {
+        $insScopesStmt = $pdo->prepare(
+            <<<'SQL'
+            INSERT INTO user_admin_scopes (user_id, scope_type, region_id, unit_id)
+            SELECT r.user_id, 'UNIT', NULL, r.unit_id
+              FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS r(
+                  user_id uuid,
+                  unit_id uuid
+              )
+            SQL
+        );
+        foreach (array_chunk($scopeRowsToInsert, 1000) as $chunk) {
+            $insScopesStmt->execute([
+                'rows' => json_encode($chunk, JSON_THROW_ON_ERROR),
+            ]);
+        }
     }
 }

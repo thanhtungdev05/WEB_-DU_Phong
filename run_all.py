@@ -192,7 +192,7 @@ try:
 except ValueError:
     API_PROXY_TIMEOUT_SECONDS = 25
 API_PROXY_TIMEOUT_SECONDS = max(10, min(API_PROXY_TIMEOUT_SECONDS, 300))
-API_EXPORT_PROXY_TIMEOUT_SECONDS = max(API_PROXY_TIMEOUT_SECONDS, 65)
+API_EXPORT_PROXY_TIMEOUT_SECONDS = max(API_PROXY_TIMEOUT_SECONDS, 95)
 
 try:
     DISPATCHER_SOCKET_TIMEOUT = max(5, min(int(os.environ.get('DISPATCHER_SOCKET_TIMEOUT', '15') or '15'), 120))
@@ -1290,7 +1290,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         try:
             proxy_timeout = (
                 API_EXPORT_PROXY_TIMEOUT_SECONDS
-                if '/reports' in self.path
+                if any(p in self.path for p in ('/reports', '/roster/import', '/directory/import'))
                 else API_PROXY_TIMEOUT_SECONDS
             )
             conn = http.client.HTTPConnection(

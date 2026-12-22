@@ -110,7 +110,7 @@ start_php_server() {
         -d post_max_size=30M \
         -d upload_max_filesize=30M \
         -d memory_limit="${PHP_MEMORY_LIMIT:-192M}" \
-        -d max_execution_time="${PHP_MAX_EXECUTION_TIME:-60}" \
+        -d max_execution_time="${PHP_MAX_EXECUTION_TIME:-90}" \
         -d opcache.enable_cli="${PHP_OPCACHE_ENABLE_CLI:-0}" \
         -d opcache.memory_consumption=32 \
         -d opcache.max_accelerated_files=4000 \

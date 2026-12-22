@@ -132,6 +132,7 @@ class FtcUser(models.Model):
     training_start_date = models.DateField(blank=True, null=True, verbose_name='Bắt đầu đào tạo')
     training_end_date = models.DateField(blank=True, null=True, verbose_name='Kết thúc đào tạo')
     is_terminated = models.BooleanField(default=False, verbose_name='Đã nghỉ việc')
+    is_reportable_ktv = models.BooleanField(default=True, verbose_name='Tính mẫu số KTV báo cáo')
     termination_date = models.DateField(blank=True, null=True, verbose_name='Ngày nghỉ việc')
     termination_reason = models.TextField(blank=True, null=True, verbose_name='Lý do nghỉ việc')
     is_access_blocked = models.BooleanField(default=False, verbose_name='Khóa truy cập web (thủ công)')

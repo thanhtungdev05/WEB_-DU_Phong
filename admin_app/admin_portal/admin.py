@@ -196,7 +196,7 @@ class FtcUserAdmin(admin.ModelAdmin):
         'unit_name', 'region_badge', 'branch_badge', 'assigned_classes_badge',
         'employment_status_badge', 'access_status_badge', 'last_login_at',
     ]
-    list_filter = ['role', TerminationFilter, AccessBlockFilter, 'unit__region']
+    list_filter = ['role', 'is_reportable_ktv', TerminationFilter, AccessBlockFilter, 'unit__region']
     # Email remains visible and clickable when display_name has not been set.
     list_display_links = ['display_name', 'email']
     search_fields = ['email', 'display_name', 'employee_id',
@@ -225,7 +225,7 @@ class FtcUserAdmin(admin.ModelAdmin):
             'fields': ('unit', 'unit_code', 'unit_name', 'region')
         }),
         ('Trạng thái nhân sự HR (báo cáo & quyền quản trị)', {
-            'fields': ('is_terminated', 'termination_date', 'termination_reason')
+            'fields': ('is_reportable_ktv', 'is_terminated', 'termination_date', 'termination_reason')
         }),
         ('Khóa truy cập web khẩn cấp (độc lập với Import HR)', {
             'fields': ('is_access_blocked', 'access_blocked_at', 'access_blocked_reason')

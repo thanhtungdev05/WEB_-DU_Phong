@@ -2027,6 +2027,11 @@ function roster_item_response(array $row): array
     $item['source_region_code'] = $row['source_region_code'] ?? null;
     $item['sourceDashboardRegion'] = $row['source_dashboard_region'] ?? null;
     $item['source_dashboard_region'] = $row['source_dashboard_region'] ?? null;
+    if (array_key_exists('is_reportable_ktv', $row)) {
+        $reportable = database_boolean($row['is_reportable_ktv']);
+        $item['isReportableKtv'] = $reportable;
+        $item['is_reportable_ktv'] = $reportable;
+    }
     return $item;
 }
 
@@ -2078,9 +2083,10 @@ function roster_base_where(
     ?array $scope = null
 ): array {
     $where = [];
+    $flags = rbac_schema_flags(db());
+    $filterSource = $filters ?? $_GET;
 
     if ($scope !== null && ($scope['data_scope'] ?? 'ALL') !== 'ALL') {
-        $flags = rbac_schema_flags(db());
         $where[] = '(' . rbac_ktv_directory_predicate(
             $scope,
             $params,
@@ -2090,11 +2096,21 @@ function roster_base_where(
         ) . ')';
     }
 
+    if (!empty($flags['has_is_reportable_ktv'])) {
+        $ktvScopeRaw = strtolower(trim((string)($filterSource['ktv_scope'] ?? $filterSource['ktvScope'] ?? 'reportable')));
+        if (!in_array($ktvScopeRaw, ['reportable', 'non_reportable', 'all'], true)) {
+            $ktvScopeRaw = 'reportable';
+        }
+        if ($ktvScopeRaw === 'reportable') {
+            $where[] = 'ktv.is_reportable_ktv = TRUE';
+        } elseif ($ktvScopeRaw === 'non_reportable') {
+            $where[] = 'ktv.is_reportable_ktv = FALSE';
+        }
+    }
+
     if (!$includeFilters) {
         return $where;
     }
-
-    $filterSource = $filters ?? $_GET;
     $normalizeFilterValues = static function (mixed $rawValue, string $filterName): ?array {
         if ($rawValue === null || $rawValue === '' || $rawValue === 'all') {
             return null;
@@ -2469,10 +2485,16 @@ function handle_roster_import(array $actor): void
         'skippedRows' => (int)($parsed['skipped_rows'] ?? 0),
         'ktv_rows' => (int)($parsed['ktv_rows'] ?? 0),
         'ktvRows' => (int)($parsed['ktv_rows'] ?? 0),
+        'reportable_ktv_rows' => (int)($parsed['reportable_ktv_rows'] ?? $parsed['ktv_rows'] ?? 0),
+        'reportableKtvRows' => (int)($parsed['reportable_ktv_rows'] ?? $parsed['ktv_rows'] ?? 0),
+        'non_reportable_ftel_rows' => (int)($parsed['non_reportable_ftel_rows'] ?? 0),
+        'nonReportableFtelRows' => (int)($parsed['non_reportable_ftel_rows'] ?? 0),
         'branch_admin_rows' => (int)($parsed['branch_admin_rows'] ?? 0),
         'branchAdminRows' => (int)($parsed['branch_admin_rows'] ?? 0),
         'has_class_code_column' => (bool)($parsed['has_class_code_column'] ?? true),
         'hasClassCodeColumn' => (bool)($parsed['has_class_code_column'] ?? true),
+        'is_hrm_master_format' => (bool)($parsed['is_hrm_master_format'] ?? false),
+        'isHrmMasterFormat' => (bool)($parsed['is_hrm_master_format'] ?? false),
         'filter_summary' => $parsed['filter_summary'] ?? [],
         'filterSummary' => $parsed['filter_summary'] ?? [],
     ];
@@ -2686,7 +2708,9 @@ function handle_roster_list(?array $scope = null): void
         ? $sortColumns[$sortKey] . ' ' . strtoupper($sortDirection) . ' NULLS LAST, ktv.display_name NULLS LAST, ktv.email, ktv.user_id'
         : 'ktv.is_terminated ASC, ktv.region_name NULLS LAST, ktv.branch_name NULLS LAST, ktv.display_name NULLS LAST, ktv.email, ktv.user_id';
 
-    $ktvColumns = prefixed_column_list(KTV_DIRECTORY_COLUMNS, 'ktv');
+    $rosterFlags = rbac_schema_flags($pdo);
+    $ktvColumns = prefixed_column_list(KTV_DIRECTORY_COLUMNS, 'ktv')
+        . (!empty($rosterFlags['has_is_reportable_ktv']) ? ', ktv.is_reportable_ktv' : '');
     $dataNeedsClassBeforeLimit = $countNeedsClassJoin || $sortKey === 'className';
     if ($dataNeedsClassBeforeLimit) {
         $sql = "SELECT $ktvColumns, assigned_class.assigned_class_code, assigned_class.assigned_class_name
@@ -3099,6 +3123,16 @@ function handle_roster_update(string $employeeId): void
             'region_id' => $regionId,
             'user_id' => $updated['user_id'],
         ]);
+        if (array_key_exists('isReportableKtv', $input) || array_key_exists('is_reportable_ktv', $input)) {
+            $updateFlags = rbac_schema_flags($pdo);
+            if (!empty($updateFlags['has_is_reportable_ktv'])) {
+                $nextReportable = array_key_exists('isReportableKtv', $input)
+                    ? (bool)$input['isReportableKtv']
+                    : (bool)$input['is_reportable_ktv'];
+                $repStmt = $pdo->prepare('UPDATE users SET is_reportable_ktv = :val, updated_at = NOW() WHERE employee_id = :employee_id');
+                $repStmt->execute(['val' => $nextReportable ? 'true' : 'false', 'employee_id' => $employeeId]);
+            }
+        }
         $directoryStmt = $pdo->prepare('SELECT * FROM v_ktv_directory WHERE user_id = :user_id');
         $directoryStmt->execute(['user_id' => $updated['user_id']]);
         $directoryRow = $directoryStmt->fetch() ?: $updated;
@@ -3834,9 +3868,14 @@ function handle_dashboard(array $segments, string $method): void
             || filter_var($_GET['include_technicians'], FILTER_VALIDATE_BOOLEAN);
         $technicians = [];
         if ($includeTechnicians) {
+            $includeNonReportable = filter_var($_GET['include_non_reportable'] ?? $_GET['includeNonReportable'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $catFlags = rbac_schema_flags($pdo);
             $techParams = [];
             $techScopeClause = $isScoped
                 ? (' AND (' . rbac_ktv_directory_predicate($scope, $techParams, 'ktv_dir', 'dash_cat', $hasVktvDomain) . ')')
+                : '';
+            $catReportableClause = (!$includeNonReportable && !empty($catFlags['has_is_reportable_ktv']))
+                ? ' AND ktv_dir.is_reportable_ktv = TRUE'
                 : '';
             $techStmt = $pdo->prepare(
                 <<<SQL
@@ -3845,7 +3884,7 @@ function handle_dashboard(array $segments, string $method): void
                        ktv_dir.dashboard_region, ktv_dir.dashboard_group, ktv_dir.branch_name, ktv_dir.location_assigned,
                        ktv_dir.is_terminated, ktv_dir.last_login_at, ktv_dir.updated_at
                   FROM v_ktv_directory ktv_dir
-                 WHERE ktv_dir.is_terminated = FALSE{$techScopeClause}
+                 WHERE ktv_dir.is_terminated = FALSE{$catReportableClause}{$techScopeClause}
                  ORDER BY ktv_dir.display_name NULLS LAST, ktv_dir.email
                 SQL
             );
@@ -3891,6 +3930,10 @@ function handle_dashboard(array $segments, string $method): void
     }
 
     if ($action === 'technician-filter-options') {
+        $optFlags = rbac_schema_flags($pdo);
+        $optReportableClause = !empty($optFlags['has_is_reportable_ktv'])
+            ? ' AND ktv_opt.is_reportable_ktv = TRUE'
+            : '';
         $optParams = [];
         $optScopeClause = $isScoped
             ? (' AND (' . rbac_ktv_directory_predicate($scope, $optParams, 'ktv_opt', 'dash_opt', $hasVktvDomain) . ')')
@@ -3901,7 +3944,7 @@ function handle_dashboard(array $segments, string $method): void
                    COALESCE(NULLIF(display_name, ''), LOWER(email)) AS display_name
               FROM v_ktv_directory ktv_opt
              WHERE ktv_opt.is_terminated = FALSE
-               AND NULLIF(ktv_opt.email, '') IS NOT NULL{$optScopeClause}
+               AND NULLIF(ktv_opt.email, '') IS NOT NULL{$optReportableClause}{$optScopeClause}
              ORDER BY ktv_opt.display_name NULLS LAST, ktv_opt.email
             SQL
         );
@@ -4240,6 +4283,10 @@ SQL : '';
         $directoryColumns = prefixed_column_list(KTV_DIRECTORY_COLUMNS, 'directory');
         $technicianRows = [];
         if ($includeCatalog) {
+            $allCatFlags = rbac_schema_flags($pdo);
+            $allCatReportableClause = !empty($allCatFlags['has_is_reportable_ktv'])
+                ? ' AND directory.is_reportable_ktv = TRUE'
+                : '';
             $techRowsParams = [];
             $techRowsScope = $isScoped
                 ? (' AND (' . rbac_ktv_directory_predicate($scope, $techRowsParams, 'directory', 'dash_cat_all', $hasVktvDomain) . ')')
@@ -4263,7 +4310,7 @@ SQL : '';
                           AND training.status IN ('planned', 'active')
                           AND training.is_mock = FALSE{$classDeletedSubFilter}
                    ) assigned_class ON TRUE
-                  WHERE directory.is_terminated = FALSE{$techRowsScope}
+                  WHERE directory.is_terminated = FALSE{$allCatReportableClause}{$techRowsScope}
                   ORDER BY assigned_class.class_code NULLS LAST,
                            directory.class_code NULLS LAST,
                            directory.display_name NULLS LAST, directory.email

@@ -341,6 +341,149 @@ class BranchAdminDirectoryTests(unittest.TestCase):
         self.assertEqual(detected["ma_nv_errors"], 0)
         self.assertEqual(detected["ma_nv_external_id"], "00123456")
 
+    def test_migration_080_format_and_zero_pii(self):
+        path = ROOT / "api" / "migrations" / "080_user_reportable_ktv_flag.sql"
+        raw = path.read_bytes()
+        self.assertNotIn(b"\r\n", raw, "Migration 080 must use Unix LF line endings only.")
+        sql = raw.decode("utf-8")
+        for expected in (
+            "is_reportable_ktv",
+            "idx_users_reportable_ktv_active",
+            "CREATE OR REPLACE VIEW v_ktv_directory AS",
+            "u.is_reportable_ktv",
+        ):
+            self.assertIn(expected, sql)
+        self.assertNotIn("@fpt", sql.lower())
+        self.assertNotIn("@gmail", sql.lower())
+
+    def test_soc_branch_resolution_and_hrm_template_detection(self):
+        rbac_path = (ROOT / "api" / "lib" / "rbac.php").as_posix()
+        dir_path = (ROOT / "api" / "lib" / "branch_admin_directory.php").as_posix()
+        roster_path = (ROOT / "api" / "lib" / "ktv_roster_import.php").as_posix()
+        template_path = ROOT / "templates" / "Mau_Import_KTV.xlsx"
+        self.assertTrue(template_path.is_file())
+
+        data = run_php(
+            f"""
+            require_once '{rbac_path}';
+            require_once '{dir_path}';
+            require_once '{roster_path}';
+            $cache = [
+                ['unit_id' => 'u1', 'unit_code' => 'SOCHT1', 'unit_name' => 'SOCHT1', 'region_id' => 'r1', 'region_code' => 'SOC', 'region_name' => 'SOC'],
+                ['unit_id' => 'u2', 'unit_code' => 'TSOCHT1', 'unit_name' => 'TSOCHT1', 'region_id' => 'r2', 'region_code' => 'TSOC', 'region_name' => 'TSOC'],
+                ['unit_id' => 'u3', 'unit_code' => 'PSOCHT2', 'unit_name' => 'PSOCHT2', 'region_id' => 'r3', 'region_code' => 'PSOC', 'region_name' => 'PSOC'],
+                ['unit_id' => 'u4', 'unit_code' => 'THN01', 'unit_name' => 'HN01', 'region_id' => 'r4', 'region_code' => 'TINHNI', 'region_name' => 'HNI'],
+            ];
+            $pdo = new PDO('sqlite::memory:');
+            echo json_encode([
+                'tpl_type' => directory_detect_xlsx_type('{template_path.as_posix()}'),
+                'soc' => array_column(directory_resolve_branch_units($pdo, 'SOC', $cache), 'unit_code'),
+                'tsoc' => array_column(directory_resolve_branch_units($pdo, 'TSOC', $cache), 'unit_code'),
+                'psoc' => array_column(directory_resolve_branch_units($pdo, 'PSOC', $cache), 'unit_code'),
+            ]);
+            """
+        )
+        self.assertEqual(data["tpl_type"], "hr_roster")
+        self.assertEqual(data["soc"], ["SOCHT1", "TSOCHT1", "PSOCHT2"])
+        self.assertEqual(data["tsoc"], ["TSOCHT1"])
+        self.assertEqual(data["psoc"], ["PSOCHT2"])
+
+    def test_hrm_master_multirow_header_classification_and_rule_3b(self):
+        rbac_path = (ROOT / "api" / "lib" / "rbac.php").as_posix()
+        dir_path = (ROOT / "api" / "lib" / "branch_admin_directory.php").as_posix()
+        roster_path = (ROOT / "api" / "lib" / "ktv_roster_import.php").as_posix()
+
+        with TemporaryDirectory() as tmpdir:
+            xlsx_path = pathlib.Path(tmpdir) / "hrm_master_sample.xlsx"
+            rows = [
+                [],
+                ["FPT TELECOM"],
+                ["DANH SÁCH NHÂN VIÊN"],
+                ["Ngày báo cáo: 14/12/2026"],
+                [],
+                ["No", "Business Email", "Employee ID", "Full Name", "Department Level 1", "Department Level 2", "Department Level 3", "Department Level 4", "Job Title (VN)"],
+                ["STT", "Email công việc", "Mã nhân viên", "Họ và Tên", "Phòng ban cấp 1", "Phòng ban cấp 2", "Phòng ban cấp 3", "Phòng ban cấp 4", "Chức danh (VN)"],
+                ["1", "2", "3", "4", "13", "14", "15", "16", "22"],
+                ["1", "gd.hn01@example.test", "00001001", "GD CN", "FTELBUHNI", "HN01", "HN01BGD", "HN01BGD", "QL Chi nhánh"],
+                ["2", "tp.hn01@example.test", "00001002", "TP QLDT", "FTELBUHNI", "HN01", "HN01QLDT", "HN01QLDT", "QL Quản lý đối tác"],
+                ["3", "tp.agg@example.test", "00001003", "TP KTHTM", "FTELBUTNB", "AGG", "AGGKT", "AGGKT", "QL Kỹ thuật hệ thống mạng"],
+                ["4", "dt.tin@example.test", "00001004", "DT TIN", "TINHNI", "THN01", "THN01USR1", "THN01USR1", "Đội trưởng Triển khai bảo trì"],
+                ["5", "dt.bu@example.test", "00001005", "DT BU", "FTELBUTNB", "AGG", "AGGTU", "AGGTU", "Đội trưởng Triển khai bảo trì"],
+                ["6", "soc.bgd@example.test", "00001006", "SOC BGD", "FTELSCU", "SOC", "SOCBGD", "SOCBGD", "QL Điều hành Dịch vụ KH"],
+                ["7", "soc.ht1@example.test", "00001007", "SOC QL", "FTELSCU", "SOC", "SOCHT1", "SOCHT1", "QL Hỗ trợ KH qua tổng đài"],
+                ["8", "ho.gd@example.test", "00001008", "HO GD", "FTELBO", "FTELHCM", "FTELHCMBGD", "FTELHCMBGD", "QL Chi nhánh"],
+                ["9", "fti.dt@example.test", "00001009", "FTI DT", "TINFTI", "TFTIDN", "TFTIDN", "TFTIDN", "Đội trưởng Triển khai bảo trì"],
+                ["10", "ktv.tkbt@example.test", "00001010", "KTV TKBT", "TINHNI", "THN01", "THN01USR1", "THN01USR1", "CB Kỹ thuật TKBT"],
+                ["11", "ktv.soc@example.test", "00001011", "KTV SOC", "FTELSCU", "SOC", "SOCHT1", "SOCHT1", "CB Hỗ trợ KH qua tổng đài"],
+                ["12", "ktv.ht@example.test", "00001012", "HT KT", "TINHNI", "THN01", "THN01USR1", "THN01USR1", "CB Kỹ thuật hạ tầng"],
+                ["13", "sales.bu@example.test", "00001013", "Sales BU", "FTELBUHNI", "HN01", "HN01KD", "HN01KD", "CB Kinh doanh"],
+                ["14", "", "00001014", "No Email", "FTELBUHNI", "HN01", "HN01KD", "HN01KD", "Đối tác kinh doanh"],
+            ]
+            write_minimal_xlsx(xlsx_path, rows)
+
+            res = run_php(
+                f"""
+                require_once '{rbac_path}';
+                require_once '{dir_path}';
+                require_once '{roster_path}';
+                $unitCache = [
+                    'THN01' => ['unit_id' => 'u-hn01', 'unit_code' => 'THN01', 'unit_name' => 'HN01', 'region_id' => 'r-hni', 'region_code' => 'TINHNI', 'region_name' => 'HNI', 'dashboard_group' => 'HNI'],
+                    'THN01USR1' => ['unit_id' => 'u-hn01-1', 'unit_code' => 'THN01USR1', 'unit_name' => 'HN01 USR1', 'region_id' => 'r-hni', 'region_code' => 'TINHNI', 'region_name' => 'HNI', 'dashboard_group' => 'HNI'],
+                    'PAGG' => ['unit_id' => 'u-agg', 'unit_code' => 'PAGG', 'unit_name' => 'AGG', 'region_id' => 'r-tnb', 'region_code' => 'PNCTNB', 'region_name' => 'TNB', 'dashboard_group' => 'TNB'],
+                    'SOCHT1' => ['unit_id' => 'u-soc1', 'unit_code' => 'SOCHT1', 'unit_name' => 'SOCHT1', 'region_id' => 'r-soc', 'region_code' => 'SOC', 'region_name' => 'SOC', 'dashboard_group' => 'SOC'],
+                ];
+                $detected = directory_detect_xlsx_type('{xlsx_path.as_posix()}');
+                $parsed = parse_ktv_roster_xlsx('{xlsx_path.as_posix()}', $unitCache);
+                $byEmail = [];
+                foreach ($parsed['rows'] as $row) {{
+                    $byEmail[$row['email']] = [
+                        'role' => $row['classified_role'],
+                        'reportable' => $row['is_reportable_ktv'],
+                        'title' => $row['job_title'],
+                        'branch_code' => $row['branch_code'] ?? null,
+                        'allow_unmapped' => $row['allow_unmapped_unit'],
+                    ];
+                }}
+                echo json_encode([
+                    'detected' => $detected,
+                    'errors' => $parsed['errors'],
+                    'scanned' => $parsed['scanned_rows'],
+                    'skipped' => $parsed['skipped_rows'],
+                    'reportable_ktv' => $parsed['reportable_ktv_rows'],
+                    'non_reportable' => $parsed['non_reportable_ftel_rows'],
+                    'admins' => $parsed['branch_admin_rows'],
+                    'by_email' => $byEmail,
+                ]);
+                """
+            )
+
+        self.assertEqual(res["detected"], "hr_roster")
+        self.assertEqual(res["errors"], [])
+        self.assertEqual(res["scanned"], 14)
+        self.assertEqual(res["skipped"], 1)
+        self.assertEqual(res["admins"], 7)
+        self.assertEqual(res["reportable_ktv"], 2)
+        self.assertEqual(res["non_reportable"], 4)
+
+        b = res["by_email"]
+        self.assertEqual(b["gd.hn01@example.test"], {"role": "ADMIN_BRANCH", "reportable": False, "title": "Giám đốc Chi nhánh", "branch_code": "HN01", "allow_unmapped": False})
+        self.assertEqual(b["tp.hn01@example.test"]["title"], "Trưởng phòng Kỹ thuật")
+        self.assertEqual(b["tp.agg@example.test"]["title"], "Trưởng phòng Kỹ thuật")
+        self.assertEqual(b["tp.agg@example.test"]["branch_code"], "AGG")
+        self.assertEqual(b["dt.tin@example.test"]["role"], "ADMIN_BRANCH")
+        self.assertEqual(b["dt.bu@example.test"]["role"], "ADMIN_BRANCH")
+        self.assertEqual(b["soc.bgd@example.test"]["role"], "ADMIN_BRANCH")
+        self.assertEqual(b["soc.bgd@example.test"]["branch_code"], "SOC")
+        self.assertEqual(b["soc.ht1@example.test"]["role"], "ADMIN_BRANCH")
+        self.assertEqual(b["ho.gd@example.test"]["role"], "KTV")
+        self.assertFalse(b["ho.gd@example.test"]["reportable"])
+        self.assertEqual(b["fti.dt@example.test"]["role"], "KTV")
+        self.assertFalse(b["fti.dt@example.test"]["reportable"])
+        self.assertTrue(b["ktv.tkbt@example.test"]["reportable"])
+        self.assertTrue(b["ktv.soc@example.test"]["reportable"])
+        self.assertFalse(b["ktv.ht@example.test"]["reportable"])
+        self.assertFalse(b["sales.bu@example.test"]["reportable"])
+
 
 if __name__ == "__main__":
     unittest.main()

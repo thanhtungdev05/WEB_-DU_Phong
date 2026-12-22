@@ -6,9 +6,12 @@ declare(strict_types=1);
  * the per-technician history endpoint. Identity resolution happens in SQL so
  * raw rows do not have to cross the Neon connection for PHP-side grouping.
  */
-function dashboard_technician_activity_cte(): string
+function dashboard_technician_activity_cte(bool $hasReportableKtv = false): string
 {
-    return <<<'SQL'
+    $reportableFilter = $hasReportableKtv
+        ? "\n       AND (roster.is_reportable_ktv = TRUE OR roster.last_login_at IS NOT NULL)"
+        : '';
+    return <<<SQL
 WITH people AS (
     SELECT roster.user_id::text AS person_id,
            roster.user_id,
@@ -27,7 +30,7 @@ WITH people AS (
            roster.branch_name,
            roster.class_code
       FROM v_ktv_directory roster
-     WHERE roster.is_terminated = FALSE
+     WHERE roster.is_terminated = FALSE{$reportableFilter}
     UNION ALL
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
            NULL::uuid AS user_id,
@@ -108,7 +111,8 @@ SQL;
 function dashboard_technician_scoped_activity_cte(
     array $scope,
     array &$params,
-    bool $hasBusinessDomain = false
+    bool $hasBusinessDomain = false,
+    bool $hasReportableKtv = false
 ): string {
     $rosterScopeSql = rbac_ktv_directory_predicate(
         $scope,
@@ -164,6 +168,10 @@ SQL;
                'FTC'
            )";
 
+    $reportableFilter = $hasReportableKtv
+        ? "\n       AND (roster.is_reportable_ktv = TRUE OR roster.last_login_at IS NOT NULL)"
+        : '';
+
     return <<<SQL
 WITH people AS (
     SELECT roster.user_id::text AS person_id,
@@ -178,7 +186,7 @@ WITH people AS (
            roster.branch_name,
            roster.class_code
       FROM v_ktv_directory roster
-     WHERE roster.is_terminated = FALSE
+     WHERE roster.is_terminated = FALSE{$reportableFilter}
        AND ($rosterScopeSql)
 $firebaseUnion
 ),
@@ -320,10 +328,12 @@ function dashboard_technician_summary_page(
         $cteSql = dashboard_technician_scoped_activity_cte(
             $scope,
             $params,
-            !empty($flags['has_region_business_domain'])
+            !empty($flags['has_region_business_domain']),
+            !empty($flags['has_is_reportable_ktv'])
         );
     } else {
-        $cteSql = dashboard_technician_activity_cte();
+        $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+        $cteSql = dashboard_technician_activity_cte(!empty($flags['has_is_reportable_ktv']));
     }
 
     $sql = $cteSql . ",\n" . <<<SQL

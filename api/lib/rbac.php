@@ -187,6 +187,7 @@ function rbac_schema_flags(PDO $pdo, bool $reset = false): array
         'has_user_admin_scopes' => false,
         'has_class_scope_columns' => false,
         'has_v_ktv_business_domain' => false,
+        'has_is_reportable_ktv' => false,
     ];
 
     try {
@@ -203,7 +204,8 @@ function rbac_schema_flags(PDO $pdo, bool $reset = false): array
                AND (
                     (table_name = 'roles' AND column_name IN ('data_scope', 'can_manage_database', 'can_view_directory', 'can_edit_directory'))
                     OR (table_name = 'regions' AND column_name = 'business_domain')
-                    OR (table_name = 'v_ktv_directory' AND column_name = 'business_domain')
+                    OR (table_name = 'v_ktv_directory' AND column_name IN ('business_domain', 'is_reportable_ktv'))
+                    OR (table_name = 'users' AND column_name = 'is_reportable_ktv')
                     OR (table_name = 'training_classes' AND column_name IN ('owner_domain', 'deleted_at'))
                )
         ");
@@ -225,6 +227,8 @@ function rbac_schema_flags(PDO $pdo, bool $reset = false): array
         $flags['has_branch_admin_directory'] = !empty($tblRow['has_directory']);
         $flags['has_region_business_domain'] = !empty($found['regions']['business_domain']);
         $flags['has_v_ktv_business_domain'] = !empty($found['v_ktv_directory']['business_domain']);
+        $flags['has_is_reportable_ktv'] =
+            !empty($found['users']['is_reportable_ktv']) && !empty($found['v_ktv_directory']['is_reportable_ktv']);
         $flags['has_user_admin_scopes'] = !empty($tblRow['has_scopes']);
         $flags['has_class_scope_columns'] =
             !empty($found['training_classes']['owner_domain']) && !empty($found['training_classes']['deleted_at']);

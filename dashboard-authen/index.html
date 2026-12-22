@@ -1261,6 +1261,14 @@
                     <!-- Sub-tab: Danh sách KTV -->
                     <div class="roster-panel" id="rosterListPanel" role="tabpanel" aria-labelledby="rosterListTab"
                         tabindex="0">
+                        <div class="roster-scope-toolbar">
+                            <label class="roster-scope-label" for="rosterKtvScopeFilter">Nhóm nhân sự hiển thị:</label>
+                            <select id="rosterKtvScopeFilter" aria-label="Lọc nhóm nhân sự">
+                                <option value="reportable" selected>KTV kỹ thuật (tính mẫu số báo cáo)</option>
+                                <option value="non_reportable">Nhân sự FTEL khối ngoài / Hạ tầng</option>
+                                <option value="all">Tất cả nhân sự FTEL</option>
+                            </select>
+                        </div>
                         <div class="roster-table-wrapper" tabindex="0" aria-label="Danh sách hồ sơ KTV, có thể cuộn ngang">
                             <table class="roster-table" id="rosterManagementTable" data-resizable-columns="colgroup">
                                 <caption class="sr-only">Danh sách hồ sơ kỹ thuật viên</caption>
@@ -1304,12 +1312,12 @@
                                         stroke-linejoin="round" />
                                 </svg>
                                 <p>Kéo thả file Excel (.xlsx) vào đây</p>
-                                <p class="upload-hint">Cập nhật toàn bộ nhân sự đang công tác: (1) <strong>File tổng nhân sự FPT Telecom</strong> (tự động lọc giữ KTV &amp; Admin Chi nhánh thuộc TIN/PNC/SOC), hoặc (2) File danh sách KTV đã lọc (10 cột). KTV vắng mặt trong file sẽ được đánh dấu nghỉ việc.</p>
+                                <p class="upload-hint">Tải lên file tổng nhân sự FTEL (HRM_RP_010) hoặc file mẫu chuẩn 8 cột. Hệ thống tự phân quyền Admin CN, tách KTV báo cáo và giữ nguyên quyền quản trị hiện có.</p>
                                 <div class="roster-template-actions">
                                     <button type="button" class="button" id="rosterFileBtn">Chọn file Excel</button>
                                     <a class="button secondary roster-template-download"
                                         href="/templates/Mau_Import_KTV.xlsx" download="Mau_Import_KTV.xlsx">
-                                        Tải mẫu Nhân sự tổng (KTV + Admin CN)
+                                        Tải mẫu Excel (8 cột HRM)
                                     </a>
                                 </div>
                                 <p class="roster-dir-import-shortcut" id="rosterDirImportShortcut">
@@ -1321,7 +1329,7 @@
                             </div>
                             <div class="roster-import-actions" id="rosterImportActions" hidden>
                                 <button type="button" class="button" id="rosterConfirmImportBtn" disabled>
-                                    Nhập danh sách KTV
+                                    Nhập danh sách nhân sự
                                 </button>
                                 <button type="button" class="button secondary" id="rosterCancelImportBtn">Hủy</button>
                             </div>

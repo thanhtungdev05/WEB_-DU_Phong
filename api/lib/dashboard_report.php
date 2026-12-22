@@ -783,6 +783,10 @@ function dashboard_report_region_common_cte(
 ): string {
     $isScoped = $scope !== null && strtoupper((string)($scope['data_scope'] ?? 'ALL')) !== 'ALL';
     $hasVktvDomain = !empty($schemaFlags['has_v_ktv_business_domain']);
+    $hasReportableKtv = !empty($schemaFlags['has_is_reportable_ktv']);
+    $reportableFilter = $hasReportableKtv
+        ? "\n       AND roster.is_reportable_ktv = TRUE"
+        : '';
     $rosterScopeFilter = $isScoped && function_exists('rbac_ktv_directory_predicate')
         ? "\n       AND (" . rbac_ktv_directory_predicate($scope, $params, 'roster', 'dr_reg', $hasVktvDomain) . ")"
         : '';
@@ -804,7 +808,7 @@ WITH roster_people AS (
            COALESCE(NULLIF(roster.unit_code, ''), 'FTC') AS unit_code,
            COALESCE(NULLIF(roster.branch_name, ''), NULLIF(roster.unit_name, ''), 'FTC') AS branch_name
       FROM v_ktv_directory roster
-     WHERE roster.is_terminated = FALSE
+     WHERE roster.is_terminated = FALSE{$reportableFilter}
        AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'{$rosterScopeFilter}
 ),
 firebase_ktv_people AS (
