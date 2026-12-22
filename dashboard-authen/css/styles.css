@@ -12381,6 +12381,19 @@ html[data-theme="dark"] .directory-source-badge.is-manual {
     font-size: 13px;
 }
 
+.roster-scope-toolbar .searchable-select {
+    width: auto;
+    min-width: 280px;
+    max-width: 340px;
+    flex: 0 1 320px;
+}
+
+.roster-scope-toolbar .searchable-select-trigger {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 13px;
+}
+
 .badge-non-reportable {
     display: inline-flex;
     align-items: center;
