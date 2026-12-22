@@ -1248,7 +1248,14 @@ _USER_STORES = {}
 _USER_LAST_SEEN = {}
 _STORE_LOCK = threading.RLock()
 _STORE_CTX = threading.local()
-_MAX_SESSIONS = max(10, int(os.environ.get("FTC_SIM_MAX_SESSIONS", "100") or 100))
+_MAX_SESSIONS = max(
+    200,
+    int(
+        os.environ.get("FTC_AX3000GZV3_MAX_SESSIONS")
+        or os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS")
+        or "2500"
+    ),
+)
 _SESSION_TTL_SEC = max(60, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
 
 

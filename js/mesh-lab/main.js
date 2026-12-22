@@ -14,6 +14,13 @@
         window._isEmbeddedPortalLesson = (sp.get('embed') === '1' || Boolean(sp.get('lab')));
         window._embeddedPortalLabId = (sp.get('lab') || '').trim();
         window._embeddedPortalDeviceId = (sp.get('device') || '').trim();
+        let grantParam = (sp.get('grant') || '').trim();
+        if (grantParam && window._embeddedPortalLabId) {
+          try { sessionStorage.setItem('ftc_mesh_grant:' + window._embeddedPortalLabId, grantParam); } catch (_) {}
+        } else if (!grantParam && window._embeddedPortalLabId) {
+          try { grantParam = (sessionStorage.getItem('ftc_mesh_grant:' + window._embeddedPortalLabId) || '').trim(); } catch (_) {}
+        }
+        window._meshLabGrant = grantParam;
         const labScenarioFallbackMap = {
           LAB_AX3000CV2_07: 'p3_mesh_ax3000cv2',
           LAB_AX3000HV2_07: 'p3_mesh_ax3000hv2',
@@ -64,20 +71,27 @@
         (l.srcId === apNode.id && l.tgtId === ontNode.id)
       );
 
-      const scopedUrl = (typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl : (u => u);
+      const callMeshFetch = (p, opts) => (typeof meshLabFetch === 'function')
+        ? meshLabFetch(p, opts)
+        : fetch((typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl(p) : p, Object.assign({
+            credentials: 'include',
+            headers: (typeof getMeshLabRequestHeaders === 'function')
+              ? getMeshLabRequestHeaders((opts && opts.headers) || {})
+              : Object.assign({}, (opts && opts.headers) || {}, window._meshLabGrant ? { 'X-Mesh-Grant': window._meshLabGrant } : {})
+          }, opts || {}));
       try {
         if (!backhaulLink) {
-          const res = await fetch(scopedUrl('/api/mesh-lab/link'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link_type: 'NONE' }) });
+          const res = await callMeshFetch('/api/mesh-lab/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link_type: 'NONE' }) });
           if (res.ok) backendZteState = await res.json();
         } else if (backhaulLink.cableType === 'WIFI_MESH') {
-          const res = await fetch(scopedUrl('/api/mesh-lab/link'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link_type: 'WIFI' }) });
+          const res = await callMeshFetch('/api/mesh-lab/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link_type: 'WIFI' }) });
           if (res.ok) backendZteState = await res.json();
         } else {
           let ontPort = backhaulLink.srcId === ontNode.id ? backhaulLink.srcPort : backhaulLink.tgtPort;
           let apPort = backhaulLink.srcId === ontNode.id ? backhaulLink.tgtPort : backhaulLink.srcPort;
           if (apPort === 'LAN1_1GE') apPort = 'LAN_1GE';
           const cType = backhaulLink.cableType === 'ETH_CAT5E' ? 'CAT5E' : 'CAT6A';
-          const res = await fetch(scopedUrl('/api/mesh-lab/connect-ports'), {
+          const res = await callMeshFetch('/api/mesh-lab/connect-ports', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ont_port: ontPort, ap_port: apPort, cable_type: cType })
@@ -209,10 +223,12 @@
         const labId = window._embeddedPortalLabId || '';
         const gMode = is4StepBinaryGradingScenario(scenario) ? '4step' : '';
         const q = `/api/mesh-lab/missions?scenario=${encodeURIComponent(scenario)}&lab_id=${encodeURIComponent(labId)}&grading_mode=${encodeURIComponent(gMode)}`;
-        const url = (typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl(q) : q;
-        const res = await fetch(url, {
-          headers: { 'X-Mesh-Portal-Lab': labId }
-        });
+        const res = (typeof meshLabFetch === 'function')
+          ? await meshLabFetch(q)
+          : await fetch((typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl(q) : q, {
+              credentials: 'include',
+              headers: (typeof getMeshLabRequestHeaders === 'function') ? getMeshLabRequestHeaders() : {}
+            });
         if (!res.ok) return;
         const data = await res.json();
         const topCount = document.getElementById('topbar-mission-count');
@@ -275,12 +291,13 @@
           links: studioState.links.map(l => (typeof serializeLinkForBackend === 'function') ? serializeLinkForBackend(l) : l)
         } : null;
         const url = (typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl('/api/mesh-lab/grade') : '/api/mesh-lab/grade';
+        const hdrs = (typeof getMeshLabRequestHeaders === 'function')
+          ? getMeshLabRequestHeaders({ 'Content-Type': 'application/json' })
+          : { 'Content-Type': 'application/json', 'X-Mesh-Portal-Lab': labId || (window._isEmbeddedPortalLesson ? 'embed' : '') };
         const res = await fetch(url, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Mesh-Portal-Lab': labId
-          },
+          credentials: 'include',
+          headers: hdrs,
           body: JSON.stringify({ scenario: scenario, lab_id: labId, grading_mode: gMode, workspace: wsPayload })
         });
         if (res.ok) {
@@ -311,8 +328,9 @@
           const url = (typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl('/api/mesh-lab/grade') : '/api/mesh-lab/grade';
           const xhr = new XMLHttpRequest();
           xhr.open('POST', url, false);
+          xhr.withCredentials = true;
           xhr.setRequestHeader('Content-Type', 'application/json');
-          xhr.setRequestHeader('X-Mesh-Portal-Lab', targetLabId);
+          xhr.setRequestHeader('X-Mesh-Portal-Lab', targetLabId || (window._isEmbeddedPortalLesson ? 'embed' : ''));
           xhr.send(JSON.stringify({
             scenario: scenario,
             lab_id: targetLabId,
@@ -538,15 +556,32 @@
       const url = (typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl('/api/mesh-lab/workspace') : '/api/mesh-lab/workspace';
       try {
         if (useBeacon && navigator.sendBeacon) {
-          navigator.sendBeacon(url, new Blob([bodyStr], { type: 'application/json' }));
+          let beaconUrl = (window._isEmbeddedPortalLesson && !url.includes('embed=1'))
+            ? `${url}${url.includes('?') ? '&' : '?'}embed=1`
+            : url;
+          if (window._meshLabGrant && !beaconUrl.includes('grant=')) {
+            beaconUrl += `${beaconUrl.includes('?') ? '&' : '?'}grant=${encodeURIComponent(window._meshLabGrant)}`;
+          }
+          navigator.sendBeacon(beaconUrl, new Blob([bodyStr], { type: 'application/json' }));
           return;
         }
-        await fetch(url, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: bodyStr
-        });
+        if (typeof meshLabFetch === 'function') {
+          await meshLabFetch('/api/mesh-lab/workspace', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: bodyStr
+          });
+        } else {
+          const hdrs = (typeof getMeshLabRequestHeaders === 'function')
+            ? getMeshLabRequestHeaders({ 'Content-Type': 'application/json' })
+            : { 'Content-Type': 'application/json' };
+          await fetch(url, {
+            method: 'POST',
+            credentials: 'include',
+            headers: hdrs,
+            body: bodyStr
+          });
+        }
       } catch (_) {}
     }
 
@@ -561,7 +596,9 @@
     async function tryLoadSavedWorkspace() {
       const url = (typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl('/api/mesh-lab/workspace') : '/api/mesh-lab/workspace';
       try {
-        const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
+        const res = (typeof meshLabFetch === 'function')
+          ? await meshLabFetch('/api/mesh-lab/workspace', { cache: 'no-store' })
+          : await fetch(url, { credentials: 'include', cache: 'no-store', headers: (typeof getMeshLabRequestHeaders === 'function') ? getMeshLabRequestHeaders() : {} });
         if (res.ok) {
           const data = await res.json();
           if (data && data.workspace && Array.isArray(data.workspace.nodes) && data.workspace.nodes.length > 0) {
@@ -738,16 +775,27 @@
         clearTimeout(_saveWorkspaceTimer);
         try { localStorage.removeItem(getWorkspaceCacheKey()); } catch (_) {}
         try {
-          const resetUrl = (typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl('/api/mesh-lab/reset') : '/api/mesh-lab/reset';
           const nodesPayload = studioState.nodes.map(n => (typeof serializeNodeForBackend === 'function')
             ? serializeNodeForBackend(n)
             : { id: n.id, simId: (typeof getNodeSimId === 'function') ? getNodeSimId(n) : '' });
-          await fetch(resetUrl, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nodes: nodesPayload })
-          });
+          if (typeof meshLabFetch === 'function') {
+            await meshLabFetch('/api/mesh-lab/reset', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ nodes: nodesPayload })
+            });
+          } else {
+            const resetUrl = (typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl('/api/mesh-lab/reset') : '/api/mesh-lab/reset';
+            const hdrs = (typeof getMeshLabRequestHeaders === 'function')
+              ? getMeshLabRequestHeaders({ 'Content-Type': 'application/json' })
+              : { 'Content-Type': 'application/json' };
+            await fetch(resetUrl, {
+              method: 'POST',
+              credentials: 'include',
+              headers: hdrs,
+              body: JSON.stringify({ nodes: nodesPayload })
+            });
+          }
         } catch (_) {}
         loadPresetTopology('p3_mesh');
         _workspaceReady = true; window._meshLabReady = true;
@@ -770,14 +818,26 @@
       if (window._isEmbeddedPortalLesson) {
         try { localStorage.removeItem(getWorkspaceCacheKey()); } catch (_) {}
         try {
-          const resetUrl = (typeof buildScopedMeshApiUrl === 'function')
-            ? buildScopedMeshApiUrl('/api/mesh-lab/reset')
-            : '/api/mesh-lab/reset';
-          await fetch(resetUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({})
-          });
+          if (typeof meshLabFetch === 'function') {
+            await meshLabFetch('/api/mesh-lab/reset', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({})
+            });
+          } else {
+            const resetUrl = (typeof buildScopedMeshApiUrl === 'function')
+              ? buildScopedMeshApiUrl('/api/mesh-lab/reset')
+              : '/api/mesh-lab/reset';
+            const hdrs = (typeof getMeshLabRequestHeaders === 'function')
+              ? getMeshLabRequestHeaders({ 'Content-Type': 'application/json' })
+              : { 'Content-Type': 'application/json' };
+            await fetch(resetUrl, {
+              method: 'POST',
+              credentials: 'include',
+              headers: hdrs,
+              body: JSON.stringify({})
+            });
+          }
         } catch (_) {}
         window.__lastGrading4Step = null;
         window.__grading4StepDirty = true;
@@ -811,25 +871,36 @@
       try {
         const res = await fetch('/api/index.php/auth/session', { credentials: 'include', cache: 'no-store' });
         if (res.status === 401) {
-          if (window._isEmbeddedPortalLesson) {
-            await initWorkspaceAfterAuth();
-            return;
-          }
           window.location.replace('/login/index.html?redirect=' + encodeURIComponent(window.location.pathname));
           return;
         }
         const data = await res.json().catch(() => ({}));
+        if (data && data.ktv_id) {
+          window._ktvClientId = String(data.ktv_id);
+          try { sessionStorage.setItem('ktv_client_id', window._ktvClientId); } catch (_) {}
+        }
         const user = data && data.user;
         if (!user) {
-          if (window._isEmbeddedPortalLesson) {
-            await initWorkspaceAfterAuth();
-            return;
-          }
           window.location.replace('/login/index.html?redirect=' + encodeURIComponent(window.location.pathname));
           return;
         }
         const role = String(user.role || '').toUpperCase();
-        const isAuthorized = role === 'DEV' || Boolean(window._isEmbeddedPortalLesson);
+        if (role !== 'DEV' && window._isEmbeddedPortalLesson && !window._meshLabGrant && window._embeddedPortalLabId) {
+          try {
+            const grantRes = await fetch('/api/index.php/learning/mesh-grant?lab_id=' + encodeURIComponent(window._embeddedPortalLabId), {
+              credentials: 'include',
+              cache: 'no-store'
+            });
+            if (grantRes.ok) {
+              const grantData = await grantRes.json().catch(() => ({}));
+              if (grantData && grantData.grant) {
+                window._meshLabGrant = String(grantData.grant);
+                try { sessionStorage.setItem('ftc_mesh_grant:' + window._embeddedPortalLabId, window._meshLabGrant); } catch (_) {}
+              }
+            }
+          } catch (_) {}
+        }
+        const isAuthorized = role === 'DEV' || Boolean(window._isEmbeddedPortalLesson && window._meshLabGrant);
         if (!isAuthorized) {
           showAccessRestrictedScreen(user);
           return;
@@ -837,7 +908,7 @@
         showAuthorizedBadge(user);
         await initWorkspaceAfterAuth();
       } catch (err) {
-        await initWorkspaceAfterAuth();
+        showAccessRestrictedScreen({ displayName: 'Chưa xác thực phiên', role: 'KTV' });
       }
     }
 
@@ -1043,6 +1114,12 @@
       const card = document.getElementById('mesh-config-spec-card');
       const pill = document.getElementById('mesh-config-spec-pill');
       if (card) {
+        if (window.innerWidth <= 900 || window.innerHeight <= 500) {
+          card.style.left = '';
+          card.style.top = '';
+          card.style.right = '';
+          card.style.bottom = '';
+        }
         card.style.display = 'flex';
         card.classList.remove('minimized');
       }
@@ -1087,11 +1164,19 @@
       handle._hasDragInit = true;
       let isDragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
 
-      handle.addEventListener('mousedown', function (e) {
+      function getPoint(e) {
+        if (e.touches && e.touches[0]) return e.touches[0];
+        return e;
+      }
+
+      function beginDrag(e) {
         if (e.target.closest('button')) return;
+        if (window.innerWidth <= 900 || window.innerHeight <= 500) return;
+        const pt = getPoint(e);
+        if (!pt) return;
         isDragging = true;
-        startX = e.clientX;
-        startY = e.clientY;
+        startX = pt.clientX;
+        startY = pt.clientY;
         const rect = card.getBoundingClientRect();
         origLeft = rect.left;
         origTop = rect.top;
@@ -1099,20 +1184,41 @@
         card.style.bottom = 'auto';
         card.style.left = origLeft + 'px';
         card.style.top = origTop + 'px';
-        e.preventDefault();
-      });
+        if (e.cancelable) e.preventDefault();
+      }
 
-      document.addEventListener('mousemove', function (e) {
+      function moveDrag(e) {
         if (!isDragging) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
+        const pt = getPoint(e);
+        if (!pt) return;
+        const dx = pt.clientX - startX;
+        const dy = pt.clientY - startY;
         card.style.left = Math.max(10, Math.min(window.innerWidth - card.offsetWidth - 10, origLeft + dx)) + 'px';
         card.style.top = Math.max(10, Math.min(window.innerHeight - card.offsetHeight - 10, origTop + dy)) + 'px';
-      });
+        if (e.cancelable) e.preventDefault();
+      }
 
-      document.addEventListener('mouseup', function () {
+      function endDrag() {
         isDragging = false;
-      });
+        document.removeEventListener('mousemove', moveDrag);
+        document.removeEventListener('mouseup', endDrag);
+        document.removeEventListener('touchmove', moveDrag);
+        document.removeEventListener('touchend', endDrag);
+        document.removeEventListener('touchcancel', endDrag);
+      }
+
+      function startPointerOrTouchDrag(e) {
+        beginDrag(e);
+        if (!isDragging) return;
+        document.addEventListener('mousemove', moveDrag);
+        document.addEventListener('mouseup', endDrag);
+        document.addEventListener('touchmove', moveDrag, { passive: false });
+        document.addEventListener('touchend', endDrag);
+        document.addEventListener('touchcancel', endDrag);
+      }
+
+      handle.addEventListener('mousedown', startPointerOrTouchDrag);
+      handle.addEventListener('touchstart', startPointerOrTouchDrag, { passive: false });
     }
 
     window.toggleMeshConfigSpecCard = toggleMeshConfigSpecCard;
@@ -1120,6 +1226,46 @@
     window.closeMeshConfigSpecCard = closeMeshConfigSpecCard;
     window.copySpecText = copySpecText;
     window.renderMeshConfigSpecCard = renderMeshConfigSpecCard;
+
+    (function installMobileVisualViewportKeyboardGuard() {
+      if (typeof window === 'undefined' || typeof document === 'undefined') return;
+      function syncVisualViewportHeight() {
+        const vv = window.visualViewport;
+        const root = document.documentElement;
+        if (!vv || !root) return;
+        const isCompact = (window.innerWidth <= 900 || window.innerHeight <= 500 || root.classList.contains('mobile-device-mode'));
+        if (!isCompact) {
+          root.style.removeProperty('--mesh-vv-height');
+          document.body.classList.remove('mesh-kb-open');
+          return;
+        }
+        const h = Math.max(240, Math.round(vv.height));
+        root.style.setProperty('--mesh-vv-height', h + 'px');
+        const kbOpen = (window.innerHeight - vv.height) > 120;
+        document.body.classList.toggle('mesh-kb-open', kbOpen);
+      }
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncVisualViewportHeight);
+        window.visualViewport.addEventListener('scroll', syncVisualViewportHeight);
+      }
+      document.addEventListener('focusin', function (ev) {
+        const target = ev && ev.target;
+        if (!target || !target.closest) return;
+        const win = target.closest('.cisco-dev-window');
+        if (!win) return;
+        if (/^(INPUT|TEXTAREA|SELECT)$/i.test(target.tagName) || target.isContentEditable) {
+          syncVisualViewportHeight();
+          setTimeout(function () {
+            try {
+              target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            } catch (_) {}
+          }, 120);
+        }
+      }, true);
+      document.addEventListener('focusout', function () {
+        setTimeout(syncVisualViewportHeight, 100);
+      }, true);
+    })();
 
     document.addEventListener('DOMContentLoaded', function () {
       if (window._isEmbeddedPortalLesson) {

@@ -46,7 +46,7 @@ ROOT = str(WWW_DIR)
 SESSIONS: dict[str, dict] = {}
 SESSION_LOCK = threading.RLock()
 _SESSION_TTL_SECONDS = 1800
-_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000S_AP_MAX_SESSIONS", "1000") or 1000))
+_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000S_AP_MAX_SESSIONS", "2000") or 2000))
 
 
 def _prune_sessions_unlocked(now: float | None = None) -> int:

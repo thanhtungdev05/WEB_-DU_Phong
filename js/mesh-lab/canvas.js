@@ -1222,7 +1222,7 @@
             deleteNode(node.id);
             return;
           }
-          startNodeDrag(node.id, e);
+          startNodeDrag(node.id, e, el);
         };
 
         el.addEventListener('touchstart', (e) => {
@@ -1326,6 +1326,8 @@
 
     // 6. DRAG, CISCO PORT CONTEXT POPUP, LIVE RUBBER-BAND WIRING & AUTO-CONNECT (⚡)
     let activeDragNode = null;
+    let activeDragNodeEl = null;
+    let dragWireRaf = 0;
     let dragOffset = { x: 0, y: 0 };
 
     function getCanvasZoom() {
@@ -1333,10 +1335,11 @@
       return (z > 0.1 && z < 5.0) ? z : 1.0;
     }
 
-    function startNodeDrag(nodeId, e) {
+    function startNodeDrag(nodeId, e, nodeEl) {
       closeCiscoPortPopup();
       activeDragNode = studioState.nodes.find(n => n.id === nodeId);
       if (!activeDragNode) return;
+      activeDragNodeEl = nodeEl || document.getElementById(nodeId) || null;
       studioState.selectedNodeId = nodeId;
       const z = getCanvasZoom();
       dragOffset.x = (e.clientX / z) - activeDragNode.x;
@@ -1353,13 +1356,33 @@
       const maxH = canvas ? (canvas.clientHeight / z) : ((window.innerHeight / z) - 100);
       activeDragNode.x = Math.max(8, Math.min(Math.max(8, maxW - 115), (e.clientX / z) - dragOffset.x));
       activeDragNode.y = Math.max(36, Math.min(Math.max(36, maxH - 102), (e.clientY / z) - dragOffset.y));
-      renderCanvas();
+      if (activeDragNodeEl) {
+        activeDragNodeEl.style.left = activeDragNode.x + 'px';
+        activeDragNodeEl.style.top = activeDragNode.y + 'px';
+        if (!dragWireRaf) {
+          dragWireRaf = requestAnimationFrame(() => {
+            dragWireRaf = 0;
+            renderSvgWires();
+          });
+        }
+      } else {
+        renderCanvas();
+      }
     }
 
     function onNodeMouseUp() {
+      if (dragWireRaf) {
+        cancelAnimationFrame(dragWireRaf);
+        dragWireRaf = 0;
+      }
+      const hadElDrag = Boolean(activeDragNodeEl);
       activeDragNode = null;
+      activeDragNodeEl = null;
       window.removeEventListener('mousemove', onNodeMouseMove);
       window.removeEventListener('mouseup', onNodeMouseUp);
+      if (hadElDrag) {
+        renderCanvas();
+      }
     }
 
     // Hỗ trợ cảm ứng ngón tay (Touch Drag & Tap) mượt 60/120fps trên iPhone X / Android không hủy DOM giữa chừng
@@ -1409,7 +1432,7 @@
       const maxW = canvas ? (canvas.clientWidth / z) : (window.innerWidth / z);
       const maxH = canvas ? (canvas.clientHeight / z) : ((window.innerHeight / z) - 70);
       activeTouchDrag.node.x = Math.max(6, Math.min(Math.max(6, maxW - 96), (t.clientX / z) - activeTouchDrag.offsetX));
-      activeTouchDrag.node.y = Math.max(24, Math.min(Math.max(24, maxH - 76), (t.clientY / z) - activeTouchDrag.offsetY));
+      activeTouchDrag.node.y = Math.max(42, Math.min(Math.max(42, maxH - 76), (t.clientY / z) - activeTouchDrag.offsetY));
       if (activeTouchDrag.el) {
         activeTouchDrag.el.style.left = activeTouchDrag.node.x + 'px';
         activeTouchDrag.el.style.top = activeTouchDrag.node.y + 'px';
@@ -2079,12 +2102,27 @@
       setTimeout(clampNodesInsideCanvasViewport, 60);
     };
 
-    window.addEventListener('resize', () => {
+    function handleViewportLayoutRefresh() {
+      syncAutoMobileDockCollapse();
       clampNodesInsideCanvasViewport();
+      if (window.innerWidth <= 900 || window.innerHeight <= 500) {
+        const specCard = document.getElementById('mesh-config-spec-card');
+        if (specCard) {
+          specCard.style.left = '';
+          specCard.style.top = '';
+          specCard.style.right = '';
+          specCard.style.bottom = '';
+        }
+      }
       if (typeof applyMobileWebGuiScale === 'function') {
         applyMobileWebGuiScale(1);
         applyMobileWebGuiScale(2);
       }
+    }
+
+    window.addEventListener('resize', handleViewportLayoutRefresh);
+    window.addEventListener('orientationchange', () => {
+      setTimeout(handleViewportLayoutRefresh, 120);
     });
 
     function populatePalette() {

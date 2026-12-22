@@ -39,7 +39,7 @@
       }
       try { sessionStorage.setItem('ktv_client_id', cid); } catch (_) { }
       try { localStorage.setItem('ktv_client_id', cid); } catch (_) { }
-      if (typeof document !== 'undefined') {
+      if (!window._serverManagedKtvId && typeof document !== 'undefined') {
         try { document.cookie = 'ktv_client_id=' + cid + '; Max-Age=86400; Path=/; SameSite=Lax'; } catch (_) { }
       }
     } catch (e) {
@@ -48,11 +48,71 @@
     }
     return cid;
   }
+  function applyServerKtvId(serverKtvId) {
+    const cleaned = String(serverKtvId || '').trim();
+    if (!cleaned) return;
+    if (typeof window !== 'undefined') {
+      window._serverManagedKtvId = true;
+      window._ktvClientId = cleaned;
+    }
+    try { sessionStorage.setItem('ktv_client_id', cleaned); } catch (_) { }
+    try { localStorage.setItem('ktv_client_id', cleaned); } catch (_) { }
+  }
   window.getKtvClientId = getKtvClientId;
+
+  let _meshGrantsByLab = Object.create(null);
+  let _meshGrantsLoaded = false;
+  let _meshGrantsPromise = null;
+
+  function preloadMeshLabGrants() {
+    if (_meshGrantsPromise) return _meshGrantsPromise;
+    _meshGrantsPromise = fetch('/api/index.php/learning/mesh-grant', {
+      credentials: 'include',
+      cache: 'no-store'
+    })
+      .then(function (res) {
+        if (!res || !res.ok) return null;
+        return res.json().then(function (payload) {
+          if (payload && payload.ktv_id) applyServerKtvId(payload.ktv_id);
+          if (payload && payload.grants && typeof payload.grants === 'object') {
+            Object.keys(payload.grants).forEach(function (lid) {
+              if (payload.grants[lid]) _meshGrantsByLab[lid] = String(payload.grants[lid]);
+            });
+          }
+          return _meshGrantsByLab;
+        });
+      })
+      .catch(function () { return _meshGrantsByLab; })
+      .finally(function () {
+        _meshGrantsLoaded = true;
+        _meshGrantsPromise = null;
+      });
+    return _meshGrantsPromise;
+  }
+
+  function ensureMeshLessonGrant(labId) {
+    const lid = String(labId || '').trim();
+    if (!lid) return Promise.resolve('');
+    if (_meshGrantsByLab[lid]) return Promise.resolve(_meshGrantsByLab[lid]);
+    return fetch('/api/index.php/learning/mesh-grant?lab_id=' + encodeURIComponent(lid), {
+      credentials: 'include',
+      cache: 'no-store'
+    })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (payload) {
+        if (payload && payload.ktv_id) applyServerKtvId(payload.ktv_id);
+        const token = (payload && payload.grant) ? String(payload.grant) : '';
+        if (token) _meshGrantsByLab[lid] = token;
+        return token;
+      })
+      .catch(function () { return ''; });
+  }
 
   // ── State ────────────────────────────────────────────────────────
   let currentDeviceId = null;
   let currentLessonId = null;
+  let currentMenuSection = 'device'; // 'device' (Cấu hình thiết bị) | 'applied' (Bài học vận dụng)
+  let currentAppliedTopic = 'mesh';  // 'mesh' | 'dhcp' | 'bridge' | 'static'
   let _currentLesson = null;  // lesson object hiện tại (dùng cho clearFields)
   let currentMode = 'guide'; // 'guide' (có popups) hoặc 'practice' (không có popups)
   let guideSyncInterval = null;
@@ -224,7 +284,12 @@
   // ── DOM Refs ─────────────────────────────────────────────────────
   const sidebar = document.getElementById('sidebar');
   const btnCollapse = document.getElementById('btn-collapse');
+  const menuTabDevice = document.getElementById('menu-tab-device');
+  const menuTabApplied = document.getElementById('menu-tab-applied');
+  const deviceSelectorWrap = document.getElementById('device-selector-wrap');
+  const appliedSelectorWrap = document.getElementById('applied-selector-wrap');
   const deviceSelect = document.getElementById('device-select');
+  const appliedTopicSelect = document.getElementById('applied-topic-select');
   const navList = document.getElementById('nav-list');
   const breadcrumb = document.getElementById('breadcrumb');
   const statusText = document.getElementById('status-text');
@@ -558,8 +623,8 @@
       const mainEl = document.getElementById('main');
       if (mainEl && typeof mainEl.addEventListener === 'function') {
         const dismissSidebarOnMobile = function (e) {
-          if (!practiceScreen || !practiceScreen.classList.contains('visible')) return;
-          if (isMobileOrTouch() && sidebar && sidebar.classList && !sidebar.classList.contains('collapsed')) {
+          const isMobileDrawer = (window.innerWidth <= 900) || (typeof isMobileOrTouch === 'function' && isMobileOrTouch());
+          if (isMobileDrawer && sidebar && sidebar.classList && !sidebar.classList.contains('collapsed')) {
             const toggleBtn = e && e.target && e.target.closest ? e.target.closest('.topbar-toggle-btn') : null;
             if (!toggleBtn) sidebar.classList.add('collapsed');
           }
@@ -593,6 +658,21 @@
                 document.body.classList.add('keyboard-open');
               } else {
                 document.body.classList.remove('keyboard-open');
+              }
+            }
+
+            if (practiceBubbleContainer && practiceBubbleContainer.style.display !== 'none' &&
+                practiceBubbleContainer.style.left && practiceBubbleContainer.style.left !== 'auto') {
+              const curLeft = parseFloat(practiceBubbleContainer.style.left);
+              const curTop = parseFloat(practiceBubbleContainer.style.top);
+              const contW = practiceBubbleContainer.offsetWidth || 56;
+              const contH = practiceBubbleContainer.offsetHeight || 56;
+              const maxW = typeof window.innerWidth === 'number' ? window.innerWidth : 1280;
+              if (!isNaN(curLeft)) {
+                practiceBubbleContainer.style.left = `${Math.max(8, Math.min(maxW - contW - 8, curLeft))}px`;
+              }
+              if (!isNaN(curTop)) {
+                practiceBubbleContainer.style.top = `${Math.max(8, Math.min(layoutH - contH - 8, curTop))}px`;
               }
             }
           } catch (_) { }
@@ -860,15 +940,320 @@
            id === 'vigor2927' || id === 'mikrotik_hexs' || id === 'ac1000cv2';
   }
 
-  function populateDeviceDropdown(devices) {
-    deviceSelect.replaceChildren();
-    devices.forEach(device => {
-      const opt = document.createElement('option');
-      opt.value = device.id;
-      opt.textContent = device.name;
-      deviceSelect.appendChild(opt);
+  const DEVICE_DROPDOWN_GROUPS = [
+    { label: 'Wi-Fi 7 (ONT & AP)', ids: ['be12000', 'be15000', 'ont_be6500c', 'be6500c'] },
+    { label: 'Wi-Fi 6 (ONT & AP)', ids: ['ax3000gz', 'ax3000gz_v2', 'ax3000gzv3', 'ax3000hv2', 'ax3000s', 'ax3000s_ap', 'ax1800gz', 'ax3000c'] },
+    { label: 'Wi-Fi 5 (ONT)', ids: ['ac1000f', 'ac1000hi', 'ac1000z', 'ac1000cv2'] },
+    { label: 'Router Doanh nghiệp (SMB)', ids: ['vigor2927', 'mikrotik_hexs'] }
+  ];
+
+  const APPLIED_TOPIC_META = {
+    mesh: {
+      id: 'mesh',
+      label: '📶 Cấu hình Mesh Wi-Fi',
+      navTitle: 'Cấu hình Mesh Wi-Fi',
+      categoryHeading: 'CẤU HÌNH MESH WI-FI',
+      badge: 'Mesh'
+    },
+    dhcp: {
+      id: 'dhcp',
+      label: '🌐 Cấu hình DHCP (Router nhánh)',
+      navTitle: 'Cấu hình DHCP',
+      categoryHeading: 'CẤU HÌNH DHCP',
+      badge: 'DHCP'
+    },
+    bridge: {
+      id: 'bridge',
+      label: '🌉 Cấu hình Bridge (AP)',
+      navTitle: 'Cấu hình Bridge',
+      categoryHeading: 'CẤU HÌNH BRIDGE',
+      badge: 'Bridge'
+    },
+    static: {
+      id: 'static',
+      label: '📌 Cấu hình IP Tĩnh (Static)',
+      navTitle: 'Cấu hình Static',
+      categoryHeading: 'CẤU HÌNH STATIC',
+      badge: 'Static'
+    },
+    applied: {
+      id: 'applied',
+      label: '⚡ Bài học vận dụng khác',
+      navTitle: 'Vận dụng tổng hợp',
+      categoryHeading: 'BÀI HỌC VẬN DỤNG',
+      badge: 'Lab'
+    }
+  };
+
+  function isAppliedLesson(lesson) {
+    return Boolean(lesson && (lesson.section === 'applied' || lesson.isMeshTopologyLab));
+  }
+
+  function getLessonAppliedTopic(lesson) {
+    if (!lesson) return 'mesh';
+    const raw = String(lesson.appliedTopic || '').trim().toLowerCase();
+    if (raw) return raw;
+    return lesson.isMeshTopologyLab ? 'mesh' : 'applied';
+  }
+
+  function getAppliedTopicMeta(topicId) {
+    const key = String(topicId || 'mesh').trim().toLowerCase();
+    return APPLIED_TOPIC_META[key] || APPLIED_TOPIC_META.applied;
+  }
+
+  function getAllowedLessonsForDevice(device, sectionFilter = 'all') {
+    if (!device || !Array.isArray(device.categories)) return [];
+    const seen = new Set();
+    const list = [];
+    device.categories.forEach(category => {
+      (category.lessons || []).forEach(lesson => {
+        const normLab = normalizeLabId(lesson && lesson.id);
+        if (!normLab || !_catalogLabIds.has(normLab) || seen.has(normLab)) return;
+        const applied = isAppliedLesson(lesson);
+        if (sectionFilter === 'device' && applied) return;
+        if (sectionFilter === 'applied' && !applied) return;
+        seen.add(normLab);
+        list.push(lesson);
+      });
     });
+    return list.sort((left, right) => (_catalogLabOrder.get(normalizeLabId(left.id)) ?? Number.MAX_SAFE_INTEGER)
+      - (_catalogLabOrder.get(normalizeLabId(right.id)) ?? Number.MAX_SAFE_INTEGER));
+  }
+
+  function getVisibleAppliedEntries(topicFilter = null) {
+    const sourceDevices = (_lastVisibleDevices && _lastVisibleDevices.length > 0) ? _lastVisibleDevices : DEVICES;
+    const seenLabs = new Set();
+    const entries = [];
+    sourceDevices.forEach(device => {
+      const appliedLessons = getAllowedLessonsForDevice(device, 'applied');
+      appliedLessons.forEach(lesson => {
+        const normLab = normalizeLabId(lesson.id);
+        if (!normLab || seenLabs.has(normLab)) return;
+        const topic = getLessonAppliedTopic(lesson);
+        if (topicFilter && topic !== topicFilter) return;
+        seenLabs.add(normLab);
+        entries.push({ device, lesson, topic });
+      });
+    });
+    return entries;
+  }
+
+  function getAppliedNavShortLabel(lesson, device) {
+    if (!lesson) return '';
+    if (lesson.appliedLabel) return String(lesson.appliedLabel).trim();
+    const raw = String(lesson.shortTitle || lesson.displayTitle || lesson.title || lesson.id || '').trim();
+    const cleaned = raw
+      .replace(/^Bài\s*\d+\s*[-—:]\s*/iu, '')
+      .replace(/^Cấu hình\s+Mesh\s+/iu, '')
+      .replace(/\s+với\s+/giu, ' ↔ ')
+      .trim();
+    if (cleaned) return cleaned;
+    return device ? `${device.name} — ${lesson.id}` : String(lesson.id || '');
+  }
+
+  function getAppliedNavBadge(lesson, topicId) {
+    if (lesson && lesson.appliedBadge) return String(lesson.appliedBadge).trim();
+    return getAppliedTopicMeta(topicId).badge;
+  }
+
+  function populateDeviceDropdown(devices) {
+    if (!deviceSelect) return;
+    deviceSelect.replaceChildren();
+    if (!Array.isArray(devices) || devices.length === 0) {
+      deviceSelect.disabled = true;
+      return;
+    }
+
+    const groupBucket = new Map();
+    DEVICE_DROPDOWN_GROUPS.forEach(group => {
+      groupBucket.set(group.label, []);
+    });
+    const otherBucket = [];
+    const deviceGroupMap = new Map();
+    DEVICE_DROPDOWN_GROUPS.forEach(group => {
+      group.ids.forEach((id, orderIdx) => {
+        deviceGroupMap.set(id, { label: group.label, order: orderIdx });
+      });
+    });
+
+    devices.forEach(device => {
+      const normId = normalizeDeviceId(device.id);
+      const info = deviceGroupMap.get(normId);
+      if (info) {
+        groupBucket.get(info.label).push({ device, order: info.order });
+      } else {
+        otherBucket.push(device);
+      }
+    });
+
+    if (typeof document.createElement === 'function') {
+      let appendedGroups = 0;
+      DEVICE_DROPDOWN_GROUPS.forEach(group => {
+        const items = groupBucket.get(group.label) || [];
+        if (!items.length) return;
+        items.sort((a, b) => a.order - b.order);
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = group.label;
+        items.forEach(({ device }) => {
+          const opt = document.createElement('option');
+          opt.value = device.id;
+          opt.textContent = device.name;
+          optgroup.appendChild(opt);
+        });
+        deviceSelect.appendChild(optgroup);
+        appendedGroups += 1;
+      });
+      if (otherBucket.length > 0) {
+        if (appendedGroups > 0) {
+          const optgroup = document.createElement('optgroup');
+          optgroup.label = 'Thiết bị khác';
+          otherBucket.forEach(device => {
+            const opt = document.createElement('option');
+            opt.value = device.id;
+            opt.textContent = device.name;
+            optgroup.appendChild(opt);
+          });
+          deviceSelect.appendChild(optgroup);
+        } else {
+          otherBucket.forEach(device => {
+            const opt = document.createElement('option');
+            opt.value = device.id;
+            opt.textContent = device.name;
+            deviceSelect.appendChild(opt);
+          });
+        }
+      }
+    } else {
+      devices.forEach(device => {
+        const opt = document.createElement('option');
+        opt.value = device.id;
+        opt.textContent = device.name;
+        deviceSelect.appendChild(opt);
+      });
+    }
     deviceSelect.disabled = devices.length === 0;
+  }
+
+  function populateAppliedTopicDropdown() {
+    if (!appliedTopicSelect) return;
+    const allEntries = getVisibleAppliedEntries(null);
+    const countsByTopic = new Map();
+    allEntries.forEach(entry => {
+      countsByTopic.set(entry.topic, (countsByTopic.get(entry.topic) || 0) + 1);
+    });
+
+    appliedTopicSelect.replaceChildren();
+    const orderedTopics = ['mesh', 'dhcp', 'bridge', 'static', 'applied'];
+    const availableTopics = [];
+    orderedTopics.forEach(topicId => {
+      const count = countsByTopic.get(topicId) || 0;
+      if (count <= 0) return;
+      availableTopics.push(topicId);
+      const meta = getAppliedTopicMeta(topicId);
+      const opt = document.createElement('option');
+      opt.value = topicId;
+      opt.textContent = `${meta.label} (${count})`;
+      appliedTopicSelect.appendChild(opt);
+    });
+
+    if (availableTopics.length === 0) {
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = 'mesh';
+      emptyOpt.textContent = 'Chưa có bài học vận dụng';
+      appliedTopicSelect.appendChild(emptyOpt);
+      appliedTopicSelect.disabled = true;
+      return;
+    }
+
+    if (!availableTopics.includes(currentAppliedTopic)) {
+      currentAppliedTopic = availableTopics[0];
+    }
+    appliedTopicSelect.value = currentAppliedTopic;
+    appliedTopicSelect.disabled = false;
+  }
+
+  function syncMenuSectionUi(sectionKey, topicKey = null) {
+    const resolvedSection = sectionKey === 'applied' ? 'applied' : 'device';
+    currentMenuSection = resolvedSection;
+    if (topicKey) {
+      currentAppliedTopic = String(topicKey).trim().toLowerCase();
+    }
+
+    if (menuTabDevice) {
+      const active = resolvedSection === 'device';
+      menuTabDevice.classList.toggle('active', active);
+      menuTabDevice.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (menuTabApplied) {
+      const active = resolvedSection === 'applied';
+      menuTabApplied.classList.toggle('active', active);
+      menuTabApplied.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (deviceSelectorWrap) {
+      deviceSelectorWrap.hidden = resolvedSection !== 'device';
+    }
+    if (appliedSelectorWrap) {
+      appliedSelectorWrap.hidden = resolvedSection !== 'applied';
+    }
+    if (appliedTopicSelect && currentAppliedTopic) {
+      const hasOpt = Array.from(appliedTopicSelect.options || []).some(o => o.value === currentAppliedTopic);
+      if (hasOpt) appliedTopicSelect.value = currentAppliedTopic;
+    }
+  }
+
+  function switchMenuSection(nextSection, nextTopic = null) {
+    const resolvedSection = nextSection === 'applied' ? 'applied' : 'device';
+    const topicChanged = Boolean(nextTopic && nextTopic !== currentAppliedTopic);
+    if (resolvedSection === currentMenuSection && !topicChanged) {
+      return;
+    }
+    if (!confirmLeavePracticeSession()) {
+      if (appliedTopicSelect) appliedTopicSelect.value = currentAppliedTopic;
+      return;
+    }
+    if (practiceScreen && practiceScreen.classList.contains('visible')) {
+      backToLesson();
+    }
+
+    syncMenuSectionUi(resolvedSection, nextTopic);
+
+    if (resolvedSection === 'applied') {
+      const entries = getVisibleAppliedEntries(currentAppliedTopic);
+      const currentEntry = entries.find(e => normalizeLabId(e.lesson.id) === normalizeLabId(currentLessonId));
+      if (currentEntry) {
+        renderNavList(currentEntry.device);
+        const itemEl = navList ? navList.querySelector(`[data-lesson-id="${currentEntry.lesson.id}"]`) : null;
+        if (itemEl) itemEl.classList.add('active');
+        return;
+      }
+      renderAppliedNavList(currentAppliedTopic);
+      if (entries.length > 0) {
+        const firstEntry = entries[0];
+        const firstItem = navList ? navList.querySelector(`[data-lesson-id="${firstEntry.lesson.id}"]`) : null;
+        selectLesson(firstEntry.device, firstEntry.lesson, firstItem);
+      } else {
+        showHero();
+        setBreadcrumb(['Bài học vận dụng', getAppliedTopicMeta(currentAppliedTopic).navTitle]);
+      }
+      return;
+    }
+
+    const visiblePool = (_lastVisibleDevices && _lastVisibleDevices.length > 0) ? _lastVisibleDevices : DEVICES;
+    let targetDevice = currentDeviceId
+      ? visiblePool.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(currentDeviceId))
+      : null;
+    if (!targetDevice && deviceSelect && deviceSelect.value) {
+      targetDevice = visiblePool.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(deviceSelect.value));
+    }
+    if (!targetDevice || getAllowedLessonsForDevice(targetDevice, 'device').length === 0) {
+      targetDevice = visiblePool.find(d => getAllowedLessonsForDevice(d, 'device').length > 0) || targetDevice || visiblePool[0];
+    }
+    if (targetDevice) {
+      selectDevice(targetDevice.id);
+    } else {
+      showHero();
+      setBreadcrumb(['Chưa có bài luyện tập']);
+    }
   }
 
   function synchronizePortalCatalog(catalogDevices) {
@@ -933,6 +1318,17 @@
         return normalizeDeviceId(device.id) === normReq;
       });
     }
+    if (!initialDev && reqLab) {
+      const normReqLab = normalizeLabId(reqLab);
+      const ownerMatch = visibleDevices.find(function (device) {
+        return (device.categories || []).some(function (cat) {
+          return (cat.lessons || []).some(function (les) {
+            return normalizeLabId(les.id) === normReqLab;
+          });
+        });
+      });
+      if (ownerMatch) initialDev = ownerMatch;
+    }
     if (!initialDev && currentDeviceId) {
       const normCurrent = normalizeDeviceId(currentDeviceId);
       initialDev = visibleDevices.find(function (device) {
@@ -979,6 +1375,8 @@
     const visibleDevices = DEVICES.slice();
     _lastVisibleDevices = visibleDevices;
     populateDeviceDropdown(visibleDevices);
+    populateAppliedTopicDropdown();
+    syncMenuSectionUi('device');
     selectInitialCatalogDevice(visibleDevices);
   }
 
@@ -1032,6 +1430,8 @@
         const visibleDevices = buildVisibleCatalogDevices(catalogDevices);
         _lastVisibleDevices = visibleDevices;
         populateDeviceDropdown(visibleDevices);
+        populateAppliedTopicDropdown();
+        syncMenuSectionUi(currentMenuSection, currentAppliedTopic);
         selectInitialCatalogDevice(visibleDevices);
       });
   }
@@ -1085,9 +1485,25 @@
     loadingOption.textContent = 'Đang tải bài luyện tập...';
     deviceSelect.replaceChildren(loadingOption);
     deviceSelect.disabled = true;
-
+    if (appliedTopicSelect) {
+      const appliedLoadOpt = document.createElement('option');
+      appliedLoadOpt.textContent = 'Đang tải chuyên đề...';
+      appliedTopicSelect.replaceChildren(appliedLoadOpt);
+      appliedTopicSelect.disabled = true;
+    }
 
     // Bind events
+    if (menuTabDevice) {
+      menuTabDevice.addEventListener('click', () => switchMenuSection('device'));
+    }
+    if (menuTabApplied) {
+      menuTabApplied.addEventListener('click', () => switchMenuSection('applied'));
+    }
+    if (appliedTopicSelect) {
+      appliedTopicSelect.addEventListener('change', () => {
+        switchMenuSection('applied', appliedTopicSelect.value);
+      });
+    }
     deviceSelect.addEventListener('change', () => {
       if (!confirmLeavePracticeSession()) {
         deviceSelect.value = currentDeviceId;
@@ -1096,6 +1512,7 @@
       if (practiceScreen && practiceScreen.classList.contains('visible')) {
         backToLesson();
       }
+      syncMenuSectionUi('device');
       selectDevice(deviceSelect.value);
     });
     btnCollapse.addEventListener('click', toggleSidebar);
@@ -3177,6 +3594,9 @@
         });
       })
       .then(function (data) {
+        if (data && data.ktv_id) {
+          applyServerKtvId(data.ktv_id);
+        }
         const user = applyCurrentUser(data && data.user ? data.user : null);
         if (user) {
           markSessionHeartbeatSuccess();
@@ -3360,6 +3780,12 @@
           deviceSelect.replaceChildren(errOpt);
           deviceSelect.disabled = true;
         }
+        if (appliedTopicSelect) {
+          const appliedErrOpt = document.createElement('option');
+          appliedErrOpt.textContent = 'Chưa tải được chuyên đề';
+          appliedTopicSelect.replaceChildren(appliedErrOpt);
+          appliedTopicSelect.disabled = true;
+        }
         navList.replaceChildren(errorState);
         showHero();
         setBreadcrumb(['Chưa tải được danh mục']);
@@ -3392,7 +3818,10 @@
           btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
         }
         startSessionHeartbeat();
-        return loadCatalogWithOfflineFallback().then(function () {
+        return Promise.all([
+          loadCatalogWithOfflineFallback(),
+          preloadMeshLabGrants()
+        ]).then(function () {
           return _guestGuideMode ? null : user;
         });
       })
@@ -3450,6 +3879,12 @@
       deviceSelect.replaceChildren(errOpt);
       deviceSelect.disabled = true;
     }
+    if (appliedTopicSelect) {
+      const appliedErrOpt = document.createElement('option');
+      appliedErrOpt.textContent = 'Chưa kiểm tra được phiên đăng nhập';
+      appliedTopicSelect.replaceChildren(appliedErrOpt);
+      appliedTopicSelect.disabled = true;
+    }
     if (navList) {
       const navBox = document.createElement('div');
       navBox.className = 'empty-state';
@@ -3492,19 +3927,11 @@
     resetDeviceSession(device.id);
 
     // Sync dropdown
-    deviceSelect.value = device.id;
+    if (deviceSelect) deviceSelect.value = device.id;
 
-    // Render nav list
-    renderNavList(device);
-
-    // Automatically select requested or first lesson if available
-    const allAllowedLessons = (device.categories?.flatMap(category => category.lessons || []) || [])
-      .filter(lesson => {
-        const normLab = normalizeLabId(lesson.id);
-        return _catalogLabIds.has(normLab);
-      })
-      .sort((left, right) => (_catalogLabOrder.get(normalizeLabId(left.id)) ?? Number.MAX_SAFE_INTEGER)
-        - (_catalogLabOrder.get(normalizeLabId(right.id)) ?? Number.MAX_SAFE_INTEGER));
+    // Collect all active lessons of this device to support deep-linking into either
+    // standard device configuration or applied/Mesh lessons.
+    const allAllowedLessons = getAllowedLessonsForDevice(device, 'all');
 
     let chosenLesson = null;
     if (targetLabId) {
@@ -3517,9 +3944,18 @@
           || normTarget.endsWith(lid);
       });
     }
-    if (!chosenLesson && allAllowedLessons.length > 0) {
-      chosenLesson = allAllowedLessons[0];
+    if (chosenLesson && isAppliedLesson(chosenLesson)) {
+      syncMenuSectionUi('applied', getLessonAppliedTopic(chosenLesson));
+    } else {
+      syncMenuSectionUi('device');
+      if (!chosenLesson) {
+        const deviceOnlyLessons = allAllowedLessons.filter(l => !isAppliedLesson(l));
+        chosenLesson = deviceOnlyLessons[0] || null;
+      }
     }
+
+    // Render nav list for the resolved menu section
+    renderNavList(device);
     if (chosenLesson) {
       const lessonItem = navList.querySelector(`[data-lesson-id="${chosenLesson.id}"]`) || navList.querySelector('.nav-item');
       selectLesson(device, chosenLesson, lessonItem);
@@ -3538,10 +3974,74 @@
   }
 
   // ── Render Nav ───────────────────────────────────────────────────
+  function renderAppliedNavList(topicKey) {
+    navList.innerHTML = '';
+    const resolvedTopic = String(topicKey || currentAppliedTopic || 'mesh').trim().toLowerCase();
+    const meta = getAppliedTopicMeta(resolvedTopic);
+    const entries = getVisibleAppliedEntries(resolvedTopic);
+
+    if (!entries.length) {
+      const emptyBox = document.createElement('div');
+      emptyBox.className = 'empty-state';
+      emptyBox.innerHTML = '<div class="empty-icon">🕸️</div><p>Chưa có bài học vận dụng đang hoạt động trong chuyên đề này.</p>';
+      const switchBtn = document.createElement('button');
+      switchBtn.type = 'button';
+      switchBtn.className = 'nav-quick-switch-btn';
+      switchBtn.textContent = '🛠️ Về Cấu hình thiết bị';
+      switchBtn.addEventListener('click', () => switchMenuSection('device'));
+      emptyBox.appendChild(switchBtn);
+      navList.appendChild(emptyBox);
+      return;
+    }
+
+    const catTitle = document.createElement('div');
+    catTitle.className = 'nav-category-title';
+    catTitle.textContent = `${meta.categoryHeading} (${entries.length})`;
+    navList.appendChild(catTitle);
+
+    entries.forEach((entry, idx) => {
+      const item = document.createElement('div');
+      item.className = 'nav-item nav-item-applied';
+      item.dataset.lessonId = entry.lesson.id;
+      item.dataset.deviceId = entry.device.id;
+
+      const fullTitle = entry.lesson.displayTitle || entry.lesson.title || entry.lesson.id;
+      const shortLabel = getAppliedNavShortLabel(entry.lesson, entry.device);
+      const badge = getAppliedNavBadge(entry.lesson, resolvedTopic);
+
+      const numSpan = document.createElement('span');
+      numSpan.className = 'nav-num';
+      numSpan.textContent = `Bài ${idx + 1}`;
+
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'nav-label';
+      labelSpan.title = fullTitle;
+      labelSpan.textContent = shortLabel;
+
+      const badgeSpan = document.createElement('span');
+      badgeSpan.className = 'nav-applied-badge';
+      badgeSpan.textContent = badge;
+
+      item.append(numSpan, labelSpan, badgeSpan);
+      item.addEventListener('click', () => {
+        if (!confirmLeavePracticeSession()) return;
+        if (practiceScreen && practiceScreen.classList.contains('visible')) {
+          backToLesson();
+        }
+        selectLesson(entry.device, entry.lesson, item);
+      });
+      navList.appendChild(item);
+    });
+  }
+
   function renderNavList(device) {
+    if (currentMenuSection === 'applied') {
+      renderAppliedNavList(currentAppliedTopic);
+      return;
+    }
     navList.innerHTML = '';
 
-    if (!device.categories || device.categories.length === 0) {
+    if (!device || !device.categories || device.categories.length === 0) {
       navList.innerHTML = `
         <div class="empty-state">
           <div class="empty-icon">📁</div>
@@ -3550,17 +4050,27 @@
       return;
     }
 
+    let renderedConfigCount = 0;
+    let hasAppliedForDevice = false;
+
     device.categories.forEach(cat => {
-      const lessons = (cat.lessons || []).filter(lesson => {
+      const activeLessons = (cat.lessons || []).filter(lesson => {
         const normLab = normalizeLabId(lesson.id);
         return _catalogLabIds.has(normLab);
-      }).sort((left, right) => (_catalogLabOrder.get(normalizeLabId(left.id)) ?? Number.MAX_SAFE_INTEGER)
-        - (_catalogLabOrder.get(normalizeLabId(right.id)) ?? Number.MAX_SAFE_INTEGER));
+      });
+      if (activeLessons.some(isAppliedLesson)) {
+        hasAppliedForDevice = true;
+      }
+      const lessons = activeLessons.filter(lesson => !isAppliedLesson(lesson))
+        .sort((left, right) => (_catalogLabOrder.get(normalizeLabId(left.id)) ?? Number.MAX_SAFE_INTEGER)
+          - (_catalogLabOrder.get(normalizeLabId(right.id)) ?? Number.MAX_SAFE_INTEGER));
       if (!lessons.length) return;
+      renderedConfigCount += lessons.length;
+
       // Category title
       const catTitle = document.createElement('div');
       catTitle.className = 'nav-category-title';
-      catTitle.textContent = cat.title;
+      catTitle.textContent = (cat.title === 'HỌC TẬP' ? 'CẤU HÌNH THIẾT BỊ' : cat.title);
       navList.appendChild(catTitle);
 
       // Lessons
@@ -3577,7 +4087,7 @@
 
         item.innerHTML = `
           <span class="nav-num">${numPart}</span>
-          <span class="nav-label" title="${shownTitle}">- ${labelPart}</span>`;
+          <span class="nav-label" title="${escapeHTML(shownTitle)}">- ${escapeHTML(labelPart)}</span>`;
 
         item.addEventListener('click', () => {
           if (!confirmLeavePracticeSession()) return;
@@ -3589,6 +4099,21 @@
         navList.appendChild(item);
       });
     });
+
+    if (renderedConfigCount === 0) {
+      const emptyBox = document.createElement('div');
+      emptyBox.className = 'empty-state';
+      emptyBox.innerHTML = '<div class="empty-icon">📁</div><p>Thiết bị này chưa có bài cấu hình đơn lẻ.</p>';
+      if (hasAppliedForDevice) {
+        const switchBtn = document.createElement('button');
+        switchBtn.type = 'button';
+        switchBtn.className = 'nav-quick-switch-btn';
+        switchBtn.textContent = '🕸️ Mở Bài học vận dụng';
+        switchBtn.addEventListener('click', () => switchMenuSection('applied', 'mesh'));
+        emptyBox.appendChild(switchBtn);
+      }
+      navList.appendChild(emptyBox);
+    }
   }
 
   // ── Lesson Selection ─────────────────────────────────────────────
@@ -3604,6 +4129,19 @@
         deviceSelect.value = device.id;
       }
     }
+    const lessonIsApplied = isAppliedLesson(lesson);
+    const targetSection = lessonIsApplied ? 'applied' : 'device';
+    const targetTopic = lessonIsApplied ? getLessonAppliedTopic(lesson) : null;
+    if (currentMenuSection !== targetSection || (lessonIsApplied && targetTopic && currentAppliedTopic !== targetTopic)) {
+      syncMenuSectionUi(targetSection, targetTopic);
+      renderNavList(device);
+    } else if (navList && !navList.querySelector(`[data-lesson-id="${lesson.id}"]`)) {
+      renderNavList(device);
+    }
+    const resolvedItemEl = itemEl && navList && navList.contains(itemEl)
+      ? itemEl
+      : (navList ? navList.querySelector(`[data-lesson-id="${lesson.id}"]`) : null);
+
     currentLessonId = lesson.id;
     window._sessionRuleCache = {};
     window._sessionRuleCacheScope = null;
@@ -3613,12 +4151,18 @@
     resetDeviceSession(device.id);
 
     // Update nav active state
-    navList.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
-    if (itemEl) itemEl.classList.add('active');
+    if (navList) {
+      navList.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    }
+    if (resolvedItemEl) resolvedItemEl.classList.add('active');
 
     // Breadcrumb
-    const secName = 'Học Tập';
-    setBreadcrumb([device.name, secName, lesson.displayTitle || lesson.title]);
+    if (lessonIsApplied) {
+      const topicMeta = getAppliedTopicMeta(getLessonAppliedTopic(lesson));
+      setBreadcrumb(['Bài học vận dụng', topicMeta.navTitle, getAppliedNavShortLabel(lesson, device)]);
+    } else {
+      setBreadcrumb([device.name, 'Cấu hình thiết bị', lesson.displayTitle || lesson.title]);
+    }
 
     // Render lesson card
     renderLessonCard(lesson, device);
@@ -3654,15 +4198,42 @@
       btnPrac.className = 'btn-guide teal';
     }
 
-    function buildLessonLaunchUrl(modeName) {
+    function buildLessonLaunchUrl(modeName, grantToken) {
       if (lesson && lesson.isMeshTopologyLab) {
         const baseMeshUrl = lesson.meshPracticeUrl
           || ('/mesh-lab.html?embed=1&lab=' + encodeURIComponent(lesson.id)
               + '&device=' + encodeURIComponent(device.id)
               + '&scenario=' + encodeURIComponent(lesson.meshLabScenario || 'p3_mesh_ax3000cv2'));
-        return baseMeshUrl + (baseMeshUrl.includes('?') ? '&' : '?') + 'mode=' + encodeURIComponent(modeName) + '&_t=' + Date.now();
+        const ktv = getKtvClientId();
+        const grant = String(grantToken || _meshGrantsByLab[lesson.id] || '').trim();
+        let fullUrl = baseMeshUrl + (baseMeshUrl.includes('?') ? '&' : '?') + 'mode=' + encodeURIComponent(modeName);
+        if (ktv) fullUrl += '&_ktv=' + encodeURIComponent(ktv);
+        if (grant) fullUrl += '&grant=' + encodeURIComponent(grant);
+        return fullUrl + '&_t=' + Date.now();
       }
       return device.loginUrl + (device.loginUrl.includes('?') ? '&' : '?') + 'lab=' + encodeURIComponent(lesson.id) + '&mode=' + encodeURIComponent(modeName) + '&_t=' + Date.now();
+    }
+
+    function launchLessonInMode(modeName, modeLabel, enableGuide) {
+      if (!device) return;
+      currentDeviceId = device.id;
+      currentLessonId = lesson.id;
+      currentMode = modeName;
+      const roleUpper = String((_currentUser && _currentUser.role) || '').toUpperCase();
+      if (
+        lesson
+        && lesson.isMeshTopologyLab
+        && _currentUser
+        && roleUpper !== 'DEV'
+        && !_meshGrantsByLab[lesson.id]
+        && !_meshGrantsLoaded
+      ) {
+        ensureMeshLessonGrant(lesson.id).then(function (token) {
+          openInFrame(device, lesson, buildLessonLaunchUrl(modeName, token), modeLabel, enableGuide);
+        });
+        return;
+      }
+      openInFrame(device, lesson, buildLessonLaunchUrl(modeName), modeLabel, enableGuide);
     }
 
     // 💡 Hướng dẫn — mở giao diện thiết bị và BẬT POPUP HƯỚNG DẪN TỪNG BƯỚC
@@ -3671,12 +4242,7 @@
         redirectToLogin();
         return;
       }
-      if (!device) return;
-      currentDeviceId = device.id;
-      currentLessonId = lesson.id;
-      currentMode = 'guide';
-      const loginUrl = buildLessonLaunchUrl('guide');
-      openInFrame(device, lesson, loginUrl, '💡 Hướng dẫn', true);
+      launchLessonInMode('guide', '💡 Hướng dẫn', true);
     };
 
     // ⚡ Thực hành — mở trang login của thiết bị và TẮT POPUP (bắt buộc học viên login vào)
@@ -3685,12 +4251,7 @@
         redirectToLogin();
         return;
       }
-      if (!device) return;
-      currentDeviceId = device.id;
-      currentLessonId = lesson.id;
-      currentMode = 'practice';
-      const loginUrl = buildLessonLaunchUrl('practice');
-      openInFrame(device, lesson, loginUrl, '⚡ Thực hành', false);
+      launchLessonInMode('practice', '⚡ Thực hành', false);
     };
   }
 
@@ -4005,17 +4566,24 @@
       showLesson();
       return;
     }
-    if (normalizeDeviceId(currentDeviceId) !== normalizeDeviceId(device.id)) {
-      currentDeviceId = device.id;
-      if (deviceSelect) deviceSelect.value = device.id;
-      if (typeof renderNavList === 'function') renderNavList(device);
-    }
     const desiredLabId = targetLessonId || currentLessonId;
     const normLab = desiredLabId ? normalizeLabId(desiredLabId) : '';
     let foundLesson = null;
     for (const cat of (device.categories || [])) {
       const hit = (cat.lessons || []).find(l => normalizeLabId(l.id) === normLab || l.id === desiredLabId);
       if (hit) { foundLesson = hit; break; }
+    }
+    if (typeof isAppliedLesson === 'function' && typeof syncMenuSectionUi === 'function' && foundLesson) {
+      const targetSec = isAppliedLesson(foundLesson) ? 'applied' : 'device';
+      const targetTopic = isAppliedLesson(foundLesson) && typeof getLessonAppliedTopic === 'function'
+        ? getLessonAppliedTopic(foundLesson)
+        : null;
+      syncMenuSectionUi(targetSec, targetTopic);
+    }
+    if (normalizeDeviceId(currentDeviceId) !== normalizeDeviceId(device.id)) {
+      currentDeviceId = device.id;
+      if (deviceSelect) deviceSelect.value = device.id;
+      if (typeof renderNavList === 'function') renderNavList(device);
     }
     if (foundLesson) {
       const itemEl = navList ? navList.querySelector(`[data-lesson-id="${foundLesson.id}"]`) : null;
@@ -4153,6 +4721,8 @@
     if (sidebar && sidebar.classList) {
       if (window.innerWidth <= 900) {
         sidebar.classList.add('collapsed');
+      } else if (typeof isMobileOrTouch === 'function' && isMobileOrTouch()) {
+        sidebar.classList.add('collapsed');
       } else {
         sidebar.classList.remove('collapsed');
       }
@@ -4173,12 +4743,13 @@
     syncPortalHistory('practice', 'push');
   }
 
-  // Trên màn hình điện thoại (<= 640px), chạm vào vùng nội dung bên phải sẽ tự đóng menu nổi #sidebar
+  // Trên màn hình điện thoại (<= 640px) hoặc chế độ mobile 1280px, chạm vào vùng nội dung bên phải sẽ tự đóng menu nổi #sidebar
   (function bindMobileSidebarAutoDismiss() {
     const contentEl = document.getElementById('content');
     if (!contentEl || !sidebar) return;
     contentEl.addEventListener('click', function () {
-      if (window.innerWidth <= 640 && !sidebar.classList.contains('collapsed')) {
+      const isMobileDrawer = (window.innerWidth <= 900) || (typeof isMobileOrTouch === 'function' && isMobileOrTouch());
+      if (isMobileDrawer && !sidebar.classList.contains('collapsed')) {
         sidebar.classList.add('collapsed');
       }
     });
@@ -4345,7 +4916,8 @@
       if (e.target && e.target.closest && e.target.closest('button')) return;
 
       const isTouch = e.type.startsWith('touch');
-      const point = isTouch ? e.touches[0] : e;
+      const point = isTouch ? (e.touches && e.touches[0]) : e;
+      if (!point) return;
       const rect = practiceBubbleContainer.getBoundingClientRect();
 
       _practiceBubbleDragData = {
@@ -4358,7 +4930,8 @@
 
       const onPointerMove = (moveEvt) => {
         if (!_practiceBubbleDragData) return;
-        const movePoint = isTouch ? moveEvt.touches[0] : moveEvt;
+        const movePoint = isTouch ? (moveEvt.touches && moveEvt.touches[0]) : moveEvt;
+        if (!movePoint) return;
         const dx = movePoint.clientX - _practiceBubbleDragData.startX;
         const dy = movePoint.clientY - _practiceBubbleDragData.startY;
 
@@ -4391,6 +4964,7 @@
       const onPointerUp = () => {
         window.removeEventListener(isTouch ? 'touchmove' : 'mousemove', onPointerMove);
         window.removeEventListener(isTouch ? 'touchend' : 'mouseup', onPointerUp);
+        if (isTouch) window.removeEventListener('touchcancel', onPointerUp);
         setTimeout(() => {
           if (_practiceBubbleDragData) _practiceBubbleDragData.hasMoved = false;
         }, 50);
@@ -4398,6 +4972,7 @@
 
       window.addEventListener(isTouch ? 'touchmove' : 'mousemove', onPointerMove, { passive: false });
       window.addEventListener(isTouch ? 'touchend' : 'mouseup', onPointerUp);
+      if (isTouch) window.addEventListener('touchcancel', onPointerUp);
     };
 
     handleEl.addEventListener('mousedown', onPointerDown);
@@ -4431,10 +5006,12 @@
     practiceBubbleContainer.style.display = 'block';
 
     if (!practiceBubbleContainer.style.left) {
-      if (isMobileOrTouch() && document.body.classList.contains('mesh-lab-active')) {
-        practiceBubbleContainer.style.right = '12px';
-        practiceBubbleContainer.style.bottom = '82px';
-        practiceBubbleContainer.style.top = 'auto';
+      const isMeshMobile = (typeof isMobileOrTouch === 'function' && isMobileOrTouch()) &&
+        document.body && document.body.classList && document.body.classList.contains('mesh-lab-active');
+      if (isMeshMobile) {
+        practiceBubbleContainer.style.right = '10px';
+        practiceBubbleContainer.style.top = '88px';
+        practiceBubbleContainer.style.bottom = 'auto';
         practiceBubbleContainer.style.left = 'auto';
       } else {
         practiceBubbleContainer.style.right = '20px';
@@ -4527,7 +5104,7 @@
     window._sessionRuleCacheScope = null;
     window._ftc2gSaved = false;
 
-    if (deviceIframe && deviceIframe.contentWindow) {
+    if (typeof deviceIframe !== 'undefined' && deviceIframe && deviceIframe.contentWindow) {
       clearSimulatorSessionStorage(deviceIframe.contentWindow);
     }
 
@@ -4625,7 +5202,7 @@
     if (devResetUrl && normDev !== 'mikrotik_hexs') {
       resetEndpoints.add(devResetUrl);
     }
-    if (currentLessonId === 'LAB_AX3000CV2_07' || (window._currentLesson && window._currentLesson.isMeshTopologyLab)) {
+    if ((typeof currentLessonId !== 'undefined' && currentLessonId === 'LAB_AX3000CV2_07') || (window._currentLesson && window._currentLesson.isMeshTopologyLab)) {
       resetEndpoints.add('/api/mesh-lab/reset');
     }
 
@@ -7827,6 +8404,27 @@
           if (popups && popups.length > 0) {
             if (doc.body) doc.body.classList.add('ftc-guide-active');
             injectGuidePopupsIntoDoc(doc, popups);
+            if (!doc._ftcGuideScrollBound) {
+              doc._ftcGuideScrollBound = true;
+              const scheduleGuideReposition = () => {
+                if (doc._ftcGuideScrollRaf) return;
+                const rafFn = (typeof requestAnimationFrame === 'function')
+                  ? requestAnimationFrame
+                  : (cb) => setTimeout(cb, 16);
+                doc._ftcGuideScrollRaf = rafFn(() => {
+                  doc._ftcGuideScrollRaf = null;
+                  if (currentMode === 'guide' && typeof applyGuidePopups === 'function') {
+                    applyGuidePopups();
+                  }
+                });
+              };
+              if (typeof doc.addEventListener === 'function') {
+                doc.addEventListener('scroll', scheduleGuideReposition, { passive: true, capture: true });
+              }
+              if (doc.defaultView && typeof doc.defaultView.addEventListener === 'function') {
+                doc.defaultView.addEventListener('scroll', scheduleGuideReposition, { passive: true });
+              }
+            }
           } else {
             if (doc.body) doc.body.classList.remove('ftc-guide-active');
             doc.querySelectorAll('.ftc-guide-bubble').forEach(el => el.remove());
@@ -8306,8 +8904,8 @@
         calcTop = targetTop - bHeight - 8;
       }
 
-      // Nếu target đã bị cuộn ra khỏi viewport nhìn thấy (quá đỉnh hoặc quá đáy màn hình), tạm ẩn bubble để không bị kẹt dồn ở top: 5px
-      const isTargetVisibleInViewport = (rect.bottom >= 0 && rect.top <= winH);
+      // Nếu target đã bị cuộn ra khỏi viewport nhìn thấy (quá đỉnh/đáy hoặc ngoài mép trái/phải), tạm ẩn bubble để không bị kẹt dồn
+      const isTargetVisibleInViewport = (rect.bottom >= 0 && rect.top <= winH && rect.right >= 0 && rect.left <= winW);
       if (!isTargetVisibleInViewport) {
         bubble.style.display = 'none';
       } else {
@@ -8318,9 +8916,12 @@
       if (pop.offsetX) calcLeft += pop.offsetX;
       if (pop.offsetY) calcTop += pop.offsetY;
 
-      calcLeft = Math.max(5, calcLeft);
-      if (calcLeft + bWidth > winW - 10) {
-        calcLeft = Math.max(5, winW - bWidth - 10);
+      const viewportLeftEdge = Math.round(-parentRect.left);
+      const viewportMinLeft = viewportLeftEdge + 5;
+      const viewportMaxLeft = Math.max(viewportMinLeft, viewportLeftEdge + winW - bWidth - 10);
+      calcLeft = Math.max(viewportMinLeft, calcLeft);
+      if (calcLeft > viewportMaxLeft) {
+        calcLeft = viewportMaxLeft;
       }
       const minTopBase = (pop.minTop !== undefined) ? pop.minTop : ((pop.offsetY && pop.offsetY < 0) ? -100 : 5);
       const viewportMinTop = (pop.offsetY && pop.offsetY < 0) ? minTopBase : Math.max(minTopBase, Math.round(-parentRect.top + 5));

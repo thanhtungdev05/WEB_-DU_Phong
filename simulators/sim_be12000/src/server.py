@@ -44,7 +44,7 @@ _disp = Dispatcher(THU_MUC, _store, _session, _CGI_MAP_OBJ)
 GLOBAL_SIM = {"store": _store, "session": _session, "disp": _disp, "chi_tiet": False}
 _USER_SIMS = {}
 _USER_SIM_TTL_SECONDS = 1800
-_MAX_USER_SIMS = max(40, int(os.environ.get("FTC_BE12000_MAX_USER_SIMS", "500") or 500))
+_MAX_USER_SIMS = max(40, int(os.environ.get("FTC_BE12000_MAX_USER_SIMS", "2500") or 2500))
 
 
 def _cap_nhat_store_topo(store, slave_list, client_list, lan_dhcp_cfg=None):

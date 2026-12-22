@@ -27,6 +27,7 @@ try:
     import run_all
 finally:
     sys.argv = _orig_argv
+from tests.mesh_test_helpers import IsolatedMeshWorkspaceMixin
 
 
 def _extract_zte_token(html_text: str) -> str:
@@ -39,9 +40,10 @@ def _extract_zte_token(html_text: str) -> str:
     return raw
 
 
-class MeshBe12000Be15000Tests(unittest.TestCase):
+class MeshBe12000Be15000Tests(IsolatedMeshWorkspaceMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.enter_isolated_mesh_workspace()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), run_all.MasterDispatcher)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -61,6 +63,7 @@ class MeshBe12000Be15000Tests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=5)
+        cls.exit_isolated_mesh_workspace()
 
     def _new_ktv(self, suffix: str) -> str:
         ktv = f"ktv_be12k_test_{suffix}"

@@ -19,6 +19,7 @@ for p in (str(ROOT), str(FW053_SRC)):
 import ax3000c_kho_cau_hinh as kho_mod
 import mesh_sync_adapter
 import mesh_zte_engine
+from tests.mesh_test_helpers import IsolatedMeshWorkspaceMixin
 
 
 def _make_ax3000c_pair_workspace() -> dict:
@@ -149,7 +150,15 @@ def _configure_ax3000c_backend(
         kho.ghi("uci.cay_mtime", {"network": 1, "wireless": 1})
 
 
-class TestMesh4StepGradingContract(unittest.TestCase):
+class TestMesh4StepGradingContract(IsolatedMeshWorkspaceMixin, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.enter_isolated_mesh_workspace()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.exit_isolated_mesh_workspace()
+
     def setUp(self):
         self.ktv_id = "ktv_4step_test"
         mesh_sync_adapter.reset_workspace(self.ktv_id)

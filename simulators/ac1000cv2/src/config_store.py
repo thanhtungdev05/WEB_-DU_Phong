@@ -87,19 +87,33 @@ CAU_HINH_GOC = {
     }
 }
 
+from collections import OrderedDict
 import copy
 import threading
+import time
 
 _KHO_LOCK = threading.RLock()
 _KHO_CTX = threading.local()
+_KHO_MAX_SESSIONS = max(2500, int(os.environ.get("FTC_SIM_MAX_SESSIONS", "3000") or 3000))
+_KHO_TTL_SEC = max(300, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
 
 
 class KhoCauHinh:
     def __init__(self, tep_luu=TEP_LUU_MAC_DINH):
         self.tep_luu = tep_luu
-        self._kho_theo_ktv = {}
+        self._kho_theo_ktv = OrderedDict()
+        self._last_seen = {}
         self._khoa = _KHO_LOCK
         self._nap_mau_goc()
+
+    def _prune_unlocked(self, now: float) -> None:
+        expired = [k for k, ts in self._last_seen.items() if (now - ts) > _KHO_TTL_SEC]
+        for k in expired:
+            self._last_seen.pop(k, None)
+            self._kho_theo_ktv.pop(k, None)
+        while len(self._kho_theo_ktv) >= _KHO_MAX_SESSIONS:
+            evicted_k, _ = self._kho_theo_ktv.popitem(last=False)
+            self._last_seen.pop(evicted_k, None)
 
     def _nap_mau_goc(self):
         if os.path.exists(self.tep_luu):
@@ -121,9 +135,14 @@ class KhoCauHinh:
 
     def _lay_du_lieu_ktv(self, key=None):
         session_key = key or self.current_key()
+        now = time.monotonic()
         with self._khoa:
             if session_key not in self._kho_theo_ktv:
+                self._prune_unlocked(now)
                 self._kho_theo_ktv[session_key] = copy.deepcopy(self._mau_goc)
+            else:
+                self._kho_theo_ktv.move_to_end(session_key)
+            self._last_seen[session_key] = now
             return self._kho_theo_ktv[session_key]
 
     @property
@@ -133,8 +152,13 @@ class KhoCauHinh:
     @du_lieu.setter
     def du_lieu(self, val):
         session_key = self.current_key()
+        now = time.monotonic()
         with self._khoa:
+            if session_key not in self._kho_theo_ktv:
+                self._prune_unlocked(now)
             self._kho_theo_ktv[session_key] = val
+            self._kho_theo_ktv.move_to_end(session_key)
+            self._last_seen[session_key] = now
 
     def doc(self, khoa, mac_dinh=None, key=None):
         session_key = key or self.current_key()
@@ -160,13 +184,19 @@ class KhoCauHinh:
 
     def dat_lai(self, key=None):
         session_key = key or self.current_key()
+        now = time.monotonic()
         with self._khoa:
+            if session_key not in self._kho_theo_ktv:
+                self._prune_unlocked(now)
             self._kho_theo_ktv[session_key] = copy.deepcopy(self._mau_goc)
+            self._kho_theo_ktv.move_to_end(session_key)
+            self._last_seen[session_key] = now
 
     def xoa_phien(self, key=None):
         session_key = key or self.current_key()
         with self._khoa:
             self._kho_theo_ktv.pop(session_key, None)
+            self._last_seen.pop(session_key, None)
 
 
 KHO = KhoCauHinh()

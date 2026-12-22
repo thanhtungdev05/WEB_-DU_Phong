@@ -991,27 +991,30 @@
         }
 
         // 6. Cross-Vendor Active Diagnostics (ping, speedtest, arp, tracert, ipconfig, netsh, nslookup)
+        const runDiagFetch = (path, opts) => (typeof meshLabFetch === 'function')
+          ? meshLabFetch(path, opts)
+          : fetch((typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl(path) : path, Object.assign({ credentials: 'include' }, opts || {}));
         if (action === 'ping' || action === '/ping') {
           const targetIp = parts[1] || '192.168.1.1';
-          const res = await fetch('/api/mesh-lab/ping', {
+          const res = await runDiagFetch('/api/mesh-lab/ping', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target: targetIp })
           });
           screen.textContent += (await res.json()).output + '\n';
         } else if (action === 'speedtest') {
-          const res = await fetch('/api/mesh-lab/speedtest', {
+          const res = await runDiagFetch('/api/mesh-lab/speedtest', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: '{}'
           });
           screen.textContent += (await res.json()).output + '\n';
         } else if (action === 'arp') {
-          const res = await fetch('/api/mesh-lab/arp', { method: 'POST' });
+          const res = await runDiagFetch('/api/mesh-lab/arp', { method: 'POST' });
           screen.textContent += (await res.json()).output + '\n';
         } else if (action === 'tracert' || action === 'traceroute' || cmdLower.startsWith('/tool traceroute')) {
           const targetIp = parts[parts.length - 1] && !parts[parts.length - 1].includes('traceroute') ? parts[parts.length - 1] : '8.8.8.8';
-          const res = await fetch('/api/mesh-lab/traceroute', {
+          const res = await runDiagFetch('/api/mesh-lab/traceroute', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target: targetIp })

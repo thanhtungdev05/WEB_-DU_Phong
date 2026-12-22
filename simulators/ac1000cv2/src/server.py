@@ -41,7 +41,10 @@ import threading as _ac2_threading
 import time as _ac2_time
 
 _AC2_AUTH_TTL_SECONDS = 1800
-_AC2_MAX_AUTH_SESSIONS = max(200, int(os.environ.get("FTC_AC1000CV2_MAX_SESSIONS", "1000") or 1000))
+_AC2_MAX_AUTH_SESSIONS = max(
+    2500,
+    int(os.environ.get("FTC_AC1000CV2_MAX_SESSIONS", os.environ.get("FTC_SIM_MAX_SESSIONS", "3000")) or 3000),
+)
 
 
 class _BoundedAuthSessions:

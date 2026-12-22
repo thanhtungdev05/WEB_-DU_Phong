@@ -67,7 +67,36 @@ const ontBe6500cTitles = [
   'Cấu hình Wi-Fi IOT',
   'Cấu hình DNS',
   'Cấu hình DHCP',
-  'Cấu hình Port Forwarding'
+  'Cấu hình Port Forwarding',
+  'Cấu hình Mesh ONT BE6500C với AP BE6500C'
+];
+const ax3000sTitles = [
+  'Cấu hình PPPoE',
+  'Cấu hình Wi-Fi',
+  'Cấu hình Wi-Fi IoT',
+  'Cấu hình DNS',
+  'Cấu hình DHCP',
+  'Cấu hình Port Forwarding',
+  'Cấu hình Mesh ONT AX3000S với AP AX3000S'
+];
+const ax3000hv2Titles = [
+  'Cấu hình PPPoE',
+  'Cấu hình Wi-Fi',
+  'Cấu hình Wi-Fi IoT',
+  'Cấu hình DNS',
+  'Cấu hình DHCP',
+  'Cấu hình Port Forwarding',
+  'Cấu hình Mesh wifi',
+  'Cấu hình Mesh ONT AX3000HV2 với AP AX3000S'
+];
+const ax3000gzv3Titles = [
+  'Cấu hình PPPoE',
+  'Cấu hình Wi-Fi',
+  'Cấu hình Wi-Fi IoT',
+  'Cấu hình DNS',
+  'Cấu hình DHCP',
+  'Cấu hình Port Forwarding',
+  'Cấu hình Mesh wifi'
 ];
 const ax3000gzV2Titles = [
   'Cấu hình WAN PPPoE',
@@ -137,14 +166,19 @@ const migrations = [
   '064_activate_vigor2927_bai8_catalog.sql',
   '065_update_mikrotik_hexs_labs.sql',
   '067_activate_ax3000s_ap_catalog.sql',
+  '071_activate_ax3000hv2_easymesh_lab.sql',
   '072_activate_ax3000gzv3_catalog.sql',
-  '074_activate_be12000_mesh_lab.sql'
+  '074_activate_be12000_mesh_lab.sql',
+  '075_activate_ont_be6500c_mesh_lab.sql',
+  '076_activate_ax3000hv2_ap_ax3000s_mesh_lab.sql',
+  '077_promote_ax3000s_ap_mesh_to_bai7.sql',
+  '078_activate_ax3000gzv3_mesh_lab.sql'
 ].map((file) => fs.readFileSync(path.join(root, 'api/migrations', file), 'utf8')).join('\n');
 for (const device of context.DEVICES.filter((item) => Object.hasOwn(expected, item.id))) {
   const lessons = device.categories.flatMap((category) => category.lessons || []);
-  const expectedLessonCount = device.id === 'vigor2927'
+  const expectedLessonCount = (device.id === 'vigor2927' || device.id === 'ax3000hv2')
     ? 8
-    : device.id === 'ax3000c'
+    : (device.id === 'ax3000c' || device.id === 'ax3000s' || device.id === 'ONT_be6500c' || device.id === 'ax3000gzv3')
     ? 7
     : device.id === 'be6500c'
       ? 5
@@ -153,23 +187,34 @@ for (const device of context.DEVICES.filter((item) => Object.hasOwn(expected, it
   assert.equal(new Set(lessons.map((lesson) => lesson.id)).size, expectedLessonCount, `${device.id} lab IDs must be unique`);
 
   lessons.forEach((lesson, index) => {
-    assert.match(
-      lesson.practiceUrl || '',
-      /^\/sim_[A-Za-z0-9_]+\//,
-      `${lesson.id} must use a dispatcher-registered simulator URL`
-    );
-    assert.ok(
-      lesson.practiceUrl.startsWith(simulatorPrefixes[device.id]),
-      `${lesson.id} must preserve the dispatcher prefix including letter case`
-    );
+    const isMeshApplied = Boolean(lesson.isMeshTopologyLab);
+    if (!isMeshApplied) {
+      assert.match(
+        lesson.practiceUrl || '',
+        /^\/sim_[A-Za-z0-9_]+\//,
+        `${lesson.id} must use a dispatcher-registered simulator URL`
+      );
+      assert.ok(
+        lesson.practiceUrl.startsWith(simulatorPrefixes[device.id]),
+        `${lesson.id} must preserve the dispatcher prefix including letter case`
+      );
+    } else {
+      assert.match(
+        lesson.meshPracticeUrl || '',
+        /^\/mesh-lab\.html\?embed=1&/,
+        `${lesson.id} Mesh applied lesson must expose meshPracticeUrl`
+      );
+    }
     assert.ok(
       Array.isArray(lesson.grading?.rules) && lesson.grading.rules.length > 0
         || typeof lesson.grading?.customGrading === 'function',
       `${lesson.id} must define explicit grading criteria`
     );
-    const expectedId = expected[device.id].startsWith('LAB_')
-      ? `${expected[device.id]}${String(index + 1).padStart(2, '0')}`
-      : `${expected[device.id]}${index + 1}`;
+    const expectedId = (device.id === 'ONT_be6500c' && index === 6)
+      ? 'LAB_ONT_BE6500C_07'
+      : expected[device.id].startsWith('LAB_')
+        ? `${expected[device.id]}${String(index + 1).padStart(2, '0')}`
+        : `${expected[device.id]}${index + 1}`;
     const expectedTitle = (device.id === 'ax3000gz_v2' || device.id === 'ac1000z')
       ? ax3000gzV2Titles[index]
       : device.id === 'vigor2927'
@@ -178,7 +223,13 @@ for (const device of context.DEVICES.filter((item) => Object.hasOwn(expected, it
         ? be6500cTitles[index]
         : device.id === 'ONT_be6500c'
           ? ontBe6500cTitles[index]
-          : expectedTitles[index];
+          : device.id === 'ax3000s'
+            ? ax3000sTitles[index]
+            : device.id === 'ax3000hv2'
+              ? ax3000hv2Titles[index]
+              : device.id === 'ax3000gzv3'
+                ? ax3000gzv3Titles[index]
+                : expectedTitles[index];
     assert.equal(lesson.id, expectedId, `${device.id} lab ${index + 1} uses an unexpected ID`);
     assert.equal(
       normalizeTitle(lesson.title),
@@ -208,8 +259,8 @@ const expectedLessonCounts = {
   ax3000c: 7,
   ax3000gz: 6,
   ax3000gz_v2: 6,
-  ax3000hv2: 6,
-  ax3000s: 6,
+  ax3000hv2: 8,
+  ax3000s: 7,
   ac1000HI: 6,
   ac1000z: 6,
   ax1800gz: 6,
@@ -217,10 +268,10 @@ const expectedLessonCounts = {
   be15000: 1,
   vigor2927: 8,
   be6500c: 5,
-  ONT_be6500c: 6,
+  ONT_be6500c: 7,
   mikrotik_hexs: 6,
   ax3000s_ap: 6,
-  ax3000gzv3: 6
+  ax3000gzv3: 7
 };
 for (const device of context.DEVICES) {
   const lessons = device.categories.flatMap((category) => category.lessons || []);
@@ -298,4 +349,4 @@ const ax3000cServer = fs.readFileSync(
 );
 assert.match(ax3000cServer, /AX3000CV2 firmware 0\.5\.3/);
 
-console.log('Portal/catalog audit passed: 15 registered devices, 87 active catalog labs.');
+console.log('Portal/catalog audit passed: 18 registered devices, 111 active catalog labs.');

@@ -150,6 +150,9 @@ class TestMeshZteDispatcherApi(unittest.TestCase):
         finally:
             sys.argv = _orig_argv
 
+        from tests.mesh_test_helpers import IsolatedMeshWorkspaceMixin
+        IsolatedMeshWorkspaceMixin.enter_isolated_mesh_workspace()
+        cls._ws_isolated = IsolatedMeshWorkspaceMixin
         cls.server = ThreadingHTTPServer(('127.0.0.1', 0), run_all.MasterDispatcher)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -160,6 +163,7 @@ class TestMeshZteDispatcherApi(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=5)
+        cls._ws_isolated.exit_isolated_mesh_workspace()
 
     def setUp(self):
         mesh_zte_engine.reset_lab()

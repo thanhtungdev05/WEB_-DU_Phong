@@ -291,8 +291,8 @@ class ConfigStore:
 
 _USER_STORES: dict[str, ConfigStore] = {}
 _USER_LAST_SEEN: dict[str, float] = {}
-_USER_TTL_SECONDS = 1800
-_MAX_USER_STORES = 60
+_USER_TTL_SECONDS = max(60, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
+_MAX_USER_STORES = max(200, int(os.environ.get("FTC_AX3000GZ_V2_MAX_STORES", os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS", "2500")) or 2500))
 _STORE_LOCK = threading.RLock()
 _STORE_CTX = threading.local()
 

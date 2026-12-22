@@ -116,6 +116,13 @@
         const sp = new URLSearchParams(window.location.search || '');
         const q = (sp.get('_ktv') || '').trim();
         if (q) return q;
+        if (typeof window !== 'undefined' && window._ktvClientId) {
+          return String(window._ktvClientId).trim();
+        }
+        if (typeof sessionStorage !== 'undefined') {
+          const s = (sessionStorage.getItem('ktv_client_id') || '').trim();
+          if (s) return s;
+        }
       } catch (_) {}
       return '';
     }

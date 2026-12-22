@@ -7,6 +7,7 @@ Mô phỏng logic đấu nối topology, trạng thái cáp, nguồn điện, gh
 """
 
 import json
+import os
 import threading
 import time
 
@@ -136,17 +137,42 @@ _DEFAULT_STATE = {
 
 _state = dict(_DEFAULT_STATE)
 _SESSION_STATES = {}
+_MAX_SESSION_STATES = max(200, int(os.environ.get("FTC_MESH_MAX_SESSIONS", "2500") or 2500))
+_SESSION_STATE_TTL_SEC = max(120, int(os.environ.get("FTC_MESH_SESSION_TTL", "1800") or 1800))
+
+
+def _prune_session_states_unlocked(now):
+    expired = [
+        k for k, st in _SESSION_STATES.items()
+        if (now - float(st.get("last_seen", st.get("started_at", now)))) > _SESSION_STATE_TTL_SEC
+    ]
+    for k in expired:
+        _SESSION_STATES.pop(k, None)
+    if len(_SESSION_STATES) >= _MAX_SESSION_STATES:
+        excess = len(_SESSION_STATES) - _MAX_SESSION_STATES + 1
+        oldest = sorted(
+            _SESSION_STATES.items(),
+            key=lambda kv: float(kv[1].get("last_seen", kv[1].get("started_at", 0.0))),
+        )[:excess]
+        for k, _ in oldest:
+            _SESSION_STATES.pop(k, None)
 
 
 def _st_for(session_id=None):
     key = (session_id or "").strip() if isinstance(session_id, str) else ""
     if not key or key == "default":
         return _state
+    now = time.time()
     st = _SESSION_STATES.get(key)
     if st is None:
+        if len(_SESSION_STATES) >= _MAX_SESSION_STATES:
+            _prune_session_states_unlocked(now)
         st = dict(_DEFAULT_STATE)
-        st["started_at"] = time.time()
+        st["started_at"] = now
+        st["last_seen"] = now
         _SESSION_STATES[key] = st
+    else:
+        st["last_seen"] = now
     return st
 
 
@@ -475,14 +501,15 @@ def update_ont_lan_dhcp(params=None, session_id=None, **kwargs):
         return get_state(session_id=session_id)
 
 
-def run_ping(target="192.168.1.1"):
+def run_ping(target="192.168.1.1", session_id=None):
     """
     Công cụ Chẩn đoán KTV: Mô phỏng lệnh ping ICMP chi tiết.
     - target: "192.168.1.1" (ONT), "192.168.1.100" (AP), "8.8.8.8" (Internet)
     """
     with _LOCK:
-        _state["ping_tested"] = True
-        st = get_state()
+        st_mut = _st_for(session_id)
+        st_mut["ping_tested"] = True
+        st = get_state(session_id=session_id)
         lines = []
         target = str(target).strip()
         lines.append(f"Pinging {target} with 32 bytes of data:")
@@ -530,13 +557,14 @@ def run_ping(target="192.168.1.1"):
         }
 
 
-def run_speedtest():
+def run_speedtest(session_id=None):
     """
     Công cụ Chẩn đoán KTV: Đo tốc độ Download / Upload thực tế.
     """
     with _LOCK:
-        _state["speedtest_tested"] = True
-        st = get_state()
+        st_mut = _st_for(session_id)
+        st_mut["speedtest_tested"] = True
+        st = get_state(session_id=session_id)
         if not st["client_internet"]:
             return {
                 "success": False,
@@ -577,10 +605,10 @@ def run_speedtest():
         }
 
 
-def run_arp():
+def run_arp(session_id=None):
     """Công cụ Chẩn đoán KTV: Xem bảng phân giải địa chỉ ARP."""
     with _LOCK:
-        st = get_state()
+        st = get_state(session_id=session_id)
         lines = [
             "Interface: 192.168.1.150 --- 0x2",
             "  Internet Address      Physical Address      Type",
@@ -594,10 +622,10 @@ def run_arp():
         }
 
 
-def run_traceroute(target="8.8.8.8"):
+def run_traceroute(target="8.8.8.8", session_id=None):
     """Công cụ Chẩn đoán KTV: Truy vết các chặng nhảy mạng (Traceroute)."""
     with _LOCK:
-        st = get_state()
+        st = get_state(session_id=session_id)
         lines = [f"Tracing route to {target} over a maximum of 30 hops:"]
         if not st["client_internet"]:
             lines.append("  1     *        *        *     Request timed out.")
@@ -650,7 +678,7 @@ def get_missions(scenario_key=None, session_id=None, workspace=None, lab_id=None
     if scenario_key and scenario_key in PHASE3_SCENARIOS:
         return get_phase3_missions(scenario_key, session_id=session_id, workspace=workspace)
     with _LOCK:
-        st = get_state()
+        st = get_state(session_id=session_id)
         m1 = st["ont_power"] and st["ap_power"]
         m2 = (st["link_type"] == "ETH" and st["ont_port"] == "LAN1_10GE" and st["ap_port"] == "WAN_25GE") or (st["link_type"] == "WIFI")
         m3 = st["ap_paired"] and st["is_ap_online"]

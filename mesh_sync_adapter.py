@@ -13,8 +13,10 @@ Provides:
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import contextlib
 import copy
+import hashlib
 import importlib
 import ipaddress
 import json
@@ -27,6 +29,7 @@ import sys
 import threading
 import time
 from typing import Any
+import zlib
 
 ALL_SIM_IDS = (
     "sim_ac1000f",
@@ -68,13 +71,36 @@ _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _BASE_DIR = Path(__file__).resolve().parent
 _WORKSPACE_DIR = _BASE_DIR / "data" / "mesh_lab_workspaces"
 _WORKSPACE_TTL_SEC = 14 * 86400
+_WORKSPACE_RAM_TTL_SEC = max(120, int(os.environ.get("FTC_MESH_WS_RAM_TTL", "3600") or 3600))
+_WORKSPACE_RAM_MAX_ENTRIES = max(200, int(os.environ.get("FTC_MESH_WS_RAM_MAX", "600") or 600))
 
 _ADAPTER_LOCK = threading.RLock()
+_META_LOCK = threading.Lock()
 _WORKSPACE_LOCK = threading.RLock()
+_KTV_SYNC_LOCK_COUNT = 128
+_KTV_SYNC_LOCKS = [threading.RLock() for _ in range(_KTV_SYNC_LOCK_COUNT)]
+_WORKSPACE_FILE_LOCK_COUNT = 64
+_WORKSPACE_FILE_LOCKS = [threading.Lock() for _ in range(_WORKSPACE_FILE_LOCK_COUNT)]
 
-_WORKSPACES: dict[str, dict[str, Any]] = {}
-_NODE_META: dict[tuple[str, str], dict[str, Any]] = {}
-_LAST_SYNC_SEQ: dict[str, int] = {}
+
+def _ktv_lock_for(raw_key: str | None) -> threading.RLock:
+    base = sanitize_base_ktv_id(str(raw_key or "").replace("cookie:", ""))
+    return _KTV_SYNC_LOCKS[zlib.crc32(base.encode("utf-8")) % _KTV_SYNC_LOCK_COUNT]
+
+
+def _workspace_file_lock_for(safe_ktv: str) -> threading.Lock:
+    return _WORKSPACE_FILE_LOCKS[zlib.crc32(safe_ktv.encode("utf-8")) % _WORKSPACE_FILE_LOCK_COUNT]
+
+_WORKSPACES: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_WORKSPACE_SIGNATURES: dict[str, str] = {}
+_NODE_META_MAX_ENTRIES = max(3000, int(os.environ.get("FTC_MESH_META_MAX_ENTRIES", "6000") or 6000))
+_NODE_META_TTL_SEC = max(300, int(os.environ.get("FTC_MESH_META_TTL_SEC", "7200") or 7200))
+_NODE_META: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
+_NODE_META_TS: dict[tuple[str, str], float] = {}
+_LAST_SYNC_SEQ_MAX_ENTRIES = max(3000, int(os.environ.get("FTC_MESH_SYNC_SEQ_MAX", "4096") or 4096))
+_LAST_SYNC_SEQ_TTL_SEC = max(300, int(os.environ.get("FTC_MESH_SYNC_SEQ_TTL_SEC", "7200") or 7200))
+_LAST_SYNC_SEQ: OrderedDict[str, int] = OrderedDict()
+_LAST_SYNC_SEQ_TS: dict[str, float] = {}
 
 
 # ---------------------------------------------------------------------------
@@ -329,9 +355,12 @@ def normalize_cfg(raw: dict[str, Any] | None = None) -> dict[str, Any]:
     sec_base = _normalize_security(src.get("security") or src.get("securityMode"))
     sec2g = _normalize_security(src.get("security2g") or src.get("authMode2g") or sec_base)
     sec5g = _normalize_security(src.get("security5g") or src.get("authMode5g") or sec_base)
-    has_explicit_dns = bool(src.get("dns1") or src.get("primaryDns") or src.get("primary_dns") or src.get("dns2") or src.get("secondaryDns") or src.get("secondary_dns"))
-    dns1 = str(src.get("dns1") or src.get("primaryDns") or src.get("primary_dns") or "8.8.8.8").strip() or lan_ip
-    dns2 = str(src.get("dns2") or src.get("secondaryDns") or src.get("secondary_dns") or "8.8.4.4").strip() or "8.8.4.4"
+    dns1_raw = src.get("dns1") if "dns1" in src else (src.get("primaryDns") if "primaryDns" in src else src.get("primary_dns"))
+    dns2_raw = src.get("dns2") if "dns2" in src else (src.get("secondaryDns") if "secondaryDns" in src else src.get("secondary_dns"))
+    has_dns_clear = bool(src.get("hasExplicitDns")) and not (str(dns1_raw or "").strip() or str(dns2_raw or "").strip())
+    has_explicit_dns = bool(dns1_raw or dns2_raw or src.get("hasExplicitDns"))
+    dns1 = "" if has_dns_clear else (str(dns1_raw or "8.8.8.8").strip() or lan_ip)
+    dns2 = "" if has_dns_clear else (str(dns2_raw or "8.8.4.4").strip() or "8.8.4.4")
     gateway_ip = str(src.get("gatewayIp") or src.get("gateway_ip") or lan_ip).strip() or lan_ip
 
     mesh_nodes = src.get("meshNodes") if isinstance(src.get("meshNodes"), list) else (
@@ -435,22 +464,64 @@ def _get_ax3000c_kho_mod():
     return sys.modules.get("ax3000c_kho_cau_hinh") or importlib.import_module("simulators.sim_ax3000c.fw_053.src.ax3000c_kho_cau_hinh")
 
 
+def _prune_meta_unlocked(now: float) -> None:
+    expired = [k for k, ts in _NODE_META_TS.items() if (now - ts) > _NODE_META_TTL_SEC]
+    for k in expired:
+        _NODE_META_TS.pop(k, None)
+        _NODE_META.pop(k, None)
+    while len(_NODE_META) >= _NODE_META_MAX_ENTRIES:
+        evicted_k, _ = _NODE_META.popitem(last=False)
+        _NODE_META_TS.pop(evicted_k, None)
+
+
+def _prune_sync_seq_unlocked(now: float) -> None:
+    expired = [k for k, ts in _LAST_SYNC_SEQ_TS.items() if (now - ts) > _LAST_SYNC_SEQ_TTL_SEC]
+    for k in expired:
+        _LAST_SYNC_SEQ_TS.pop(k, None)
+        _LAST_SYNC_SEQ.pop(k, None)
+    while len(_LAST_SYNC_SEQ) >= _LAST_SYNC_SEQ_MAX_ENTRIES:
+        evicted_k, _ = _LAST_SYNC_SEQ.popitem(last=False)
+        _LAST_SYNC_SEQ_TS.pop(evicted_k, None)
+
+
 def _meta_get(sim_id: str, session_key: str) -> dict[str, Any]:
-    return dict(_NODE_META.get((sim_id, session_key), {}))
+    meta_key = (sim_id, session_key)
+    now = time.monotonic()
+    with _META_LOCK:
+        ts = _NODE_META_TS.get(meta_key)
+        if ts is not None and (now - ts) > _NODE_META_TTL_SEC:
+            _NODE_META.pop(meta_key, None)
+            _NODE_META_TS.pop(meta_key, None)
+            return {}
+        val = _NODE_META.get(meta_key)
+        if val is None:
+            return {}
+        _NODE_META.move_to_end(meta_key)
+        _NODE_META_TS[meta_key] = now
+        return dict(val)
 
 
 def _meta_set(sim_id: str, session_key: str, cfg: dict[str, Any], patch_only: dict[str, Any] | None = None) -> None:
-    cur = _NODE_META.setdefault((sim_id, session_key), {})
-    if patch_only is not None:
-        cur.update(copy.deepcopy(patch_only))
-    else:
-        for k in (
-            "security", "channel", "channel5g", "bandwidth", "gatewayIp",
-            "opMode", "meshRole", "wanIp", "wanMask", "wanGateway", "wanDns1",
-            "wanDns2", "meshNodes", "clients", "ssid5g", "password",
-        ):
-            if k in cfg:
-                cur[k] = copy.deepcopy(cfg[k])
+    meta_key = (sim_id, session_key)
+    now = time.monotonic()
+    with _META_LOCK:
+        if meta_key not in _NODE_META:
+            _prune_meta_unlocked(now)
+            _NODE_META[meta_key] = {}
+        else:
+            _NODE_META.move_to_end(meta_key)
+        _NODE_META_TS[meta_key] = now
+        cur = _NODE_META[meta_key]
+        if patch_only is not None:
+            cur.update(copy.deepcopy(patch_only))
+        else:
+            for k in (
+                "security", "channel", "channel5g", "bandwidth", "gatewayIp",
+                "opMode", "meshRole", "wanIp", "wanMask", "wanGateway", "wanDns1",
+                "wanDns2", "meshNodes", "clients", "ssid5g", "password",
+            ):
+                if k in cfg:
+                    cur[k] = copy.deepcopy(cfg[k])
 
 
 # ---------------------------------------------------------------------------
@@ -1083,8 +1154,9 @@ def _write_ax3000gzv3(mod, session_key: str, cfg: dict[str, Any], mode: str) -> 
 
     with store.lock:
         du = store.du_lieu
+        prev_webgui_touched = bool(du.get("_webgui_touched"))
         preserve_source_webgui = (mode == "source") and bool(
-            cfg.get("webguiTouched") or cfg.get("requireExplicitMeshMode") or du.get("_webgui_touched")
+            cfg.get("webguiTouched") or cfg.get("requireExplicitMeshMode") or prev_webgui_touched
         )
         root_info = {
             "name": str(cfg.get("rootHostname") or "ZTE:F6201B"),
@@ -1119,6 +1191,22 @@ def _write_ax3000gzv3(mod, session_key: str, cfg: dict[str, Any], mode: str) -> 
         dhcp = uci.setdefault("dhcp", {})
         d_lan = dhcp.setdefault("lan", {})
         d_lan["dhcpv4"] = "server" if cfg.get("dhcpEnable", True) else "disabled"
+        if _is_ipv4(str(cfg.get("dhcpStart") or "")):
+            start_octet = _parse_int(str(cfg["dhcpStart"]).strip().split(".")[-1], 2)
+            d_lan["start"] = str(max(2, min(254, start_octet)))
+            if _is_ipv4(str(cfg.get("dhcpEnd") or "")):
+                d_lan["limit"] = str(_pool_size(str(cfg["dhcpStart"]), str(cfg["dhcpEnd"]), 100))
+        if cfg.get("dhcpLease"):
+            lease_clean = str(cfg["dhcpLease"]).strip().rstrip("sS") or "86400"
+            d_lan["leasetime"] = f"{lease_clean}s"
+        if cfg.get("hasExplicitDns"):
+            d1_val = str(cfg.get("dns1") or "").strip()
+            d2_val = str(cfg.get("dns2") or "").strip()
+            dns_parts = [p for p in (d1_val, d2_val) if _is_ipv4(p) and p != "0.0.0.0"]
+            if dns_parts:
+                d_lan["dhcp_option"] = ["6," + ",".join(dns_parts)]
+            else:
+                d_lan.pop("dhcp_option", None)
 
         # Update Mesh Enable without spuriously marking _mesh_setting_saved unless explicitly requested
         store.set_usecmapi_inner(
@@ -1153,6 +1241,9 @@ def _write_ax3000gzv3(mod, session_key: str, cfg: dict[str, Any], mode: str) -> 
         root_info=root_info,
         clients=cfg.get("clients"),
     )
+    with store.lock:
+        if not prev_webgui_touched:
+            du.pop("_webgui_touched", None)
     _meta_set("sim_ax3000gzv3", session_key, cfg)
 
 
@@ -1226,6 +1317,21 @@ def _read_ax3000gzv3(mod, session_key: str) -> dict[str, Any]:
         or du.get("_webgui_touched")
     )
 
+    lease_raw = str(d_lan.get("leasetime") or meta.get("dhcpLease") or "86400").strip()
+    dhcp_lease = lease_raw.rstrip("sS") or "86400"
+    opt6_dns1 = ""
+    opt6_dns2 = ""
+    dhcp_opts = d_lan.get("dhcp_option") if isinstance(d_lan.get("dhcp_option"), list) else []
+    for opt in dhcp_opts:
+        s_opt = str(opt or "").strip()
+        if s_opt.startswith("6,"):
+            parts = [p.strip() for p in s_opt.split(",")[1:] if _is_ipv4(p.strip())]
+            if len(parts) >= 1:
+                opt6_dns1 = parts[0]
+            if len(parts) >= 2:
+                opt6_dns2 = parts[1]
+            break
+
     raw = {
         **meta,
         "ssid": ssid_2g,
@@ -1242,9 +1348,9 @@ def _read_ax3000gzv3(mod, session_key: str) -> dict[str, Any]:
         "dhcpEnable": dhcp_en,
         "dhcpStart": dhcp_start,
         "dhcpEnd": dhcp_end,
-        "dhcpLease": str(d_lan.get("leasetime") or meta.get("dhcpLease") or "86400"),
-        "dns1": meta.get("dns1") or "8.8.8.8",
-        "dns2": meta.get("dns2") or "8.8.4.4",
+        "dhcpLease": dhcp_lease,
+        "dns1": opt6_dns1 or meta.get("dns1") or "8.8.8.8",
+        "dns2": opt6_dns2 or meta.get("dns2") or "8.8.4.4",
         "wanProto": wan_proto,
         "pppoeUser": pppoe_user,
         "pppoePass": pppoe_pass,
@@ -1724,6 +1830,14 @@ def _ax3000c_unique_mac(preferred: str, used: set[str], fallback_prefix: str, id
     return alt
 
 
+def _kho_write_fresh(kho, khoa: str, gia_tri: Any) -> None:
+    """Write a freshly allocated dict/list into AX3000C Kho without redundant deepcopy."""
+    if hasattr(kho, "ghi_tho"):
+        kho.ghi_tho(khoa, gia_tri)
+    else:
+        kho.ghi(khoa, gia_tri)
+
+
 def _build_ax3000c_easymesh_topo(kho, cfg: dict[str, Any], is_router_wan: bool = False) -> None:
     """Populate AX3000C V2 network.topology & data_repo.data_element.get for EasyMesh Topo (vis-network).
 
@@ -1735,7 +1849,7 @@ def _build_ax3000c_easymesh_topo(kho, cfg: dict[str, Any], is_router_wan: bool =
       * Mesh Wi-Fi: `{"connect_method": "ath1", "mac": <ctrl_mac>, "mac_connected": <agent_bh_mac>}`
         -> dashed line (`dashes: true`).
     """
-    existing_topo = copy.deepcopy(kho.doc("network.topology") or {})
+    existing_topo = kho.doc("network.topology") or {}
     default_entry = next(
         (v for v in existing_topo.values() if isinstance(v, dict) and isinstance(v.get("info"), dict)),
         None,
@@ -1852,10 +1966,10 @@ def _build_ax3000c_easymesh_topo(kho, cfg: dict[str, Any], is_router_wan: bool =
     topo: dict[str, Any] = {ctrl_mac: ctrl_entry}
     for ag_mac, ag_entry, _ in agent_entries:
         topo[ag_mac] = ag_entry
-    kho.ghi("network.topology", topo)
+    _kho_write_fresh(kho, "network.topology", topo)
 
     # Keep data_repo.data_element.get synchronized with topology for EasyMesh Topo vis-network
-    de_doc = copy.deepcopy(kho.doc("data_repo.data_element.get") or {})
+    de_doc = kho.doc("data_repo.data_element.get") or {}
     if isinstance(de_doc.get("data"), list) and de_doc["data"]:
         wfa_net = de_doc["data"][0].get("wfa-dataelements:Network")
         if isinstance(wfa_net, dict):
@@ -1891,7 +2005,7 @@ def _build_ax3000c_easymesh_topo(kho, cfg: dict[str, Any], is_router_wan: bool =
             wfa_net["ControllerID"] = ctrl_mac.lower()
             wfa_net["NumberOfDevices"] = len(dev_list)
             wfa_net["DeviceList"] = dev_list
-            kho.ghi("data_repo.data_element.get", de_doc)
+            _kho_write_fresh(kho, "data_repo.data_element.get", de_doc)
 
 
 def _write_ax3000c(mod, session_key: str, cfg: dict[str, Any], mode: str) -> None:
@@ -1901,13 +2015,13 @@ def _write_ax3000c(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
     for sk in target_keys:
         kho = kho_mod._kho_cua_ktv(sk)
         if mode == "router_wan":
-            wan_doc = copy.deepcopy(kho.doc("data_repo.weboui.wan_get") or {"wan": {}})
+            wan_doc = kho.doc("data_repo.weboui.wan_get") or {"wan": {}}
             wan_sec = wan_doc.setdefault("wan", {})
             wan_sec["ipaddr"] = cfg["wanIp"]
             wan_sec["netmask"] = cfg["wanMask"]
             wan_sec["gateway"] = cfg["wanGateway"]
             wan_sec["proto"] = "dhcp"
-            kho.ghi("data_repo.weboui.wan_get", wan_doc)
+            _kho_write_fresh(kho, "data_repo.weboui.wan_get", wan_doc)
             _build_ax3000c_easymesh_topo(kho, cfg, is_router_wan=True)
             _meta_set("sim_ax3000c", sk, cfg, {
                 "wanIp": cfg["wanIp"], "wanMask": cfg["wanMask"], "wanGateway": cfg["wanGateway"],
@@ -1931,12 +2045,12 @@ def _write_ax3000c(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
                     {"device": "br-lan", "macaddr": c.get("mac") or "", "ipaddr": c.get("ip") or ""}
                     for c in cfg["clients"]
                 ]
-                kho.ghi("oui.network.dhcp_leases", {"leases": leases})
-                kho.ghi("oui.network.arp_table", {"entries": arps})
+                _kho_write_fresh(kho, "oui.network.dhcp_leases", {"leases": leases})
+                _kho_write_fresh(kho, "oui.network.arp_table", {"entries": arps})
             _meta_set("sim_ax3000c", sk, cfg)
             continue
 
-        lan_doc = copy.deepcopy(kho.doc("data_repo.weboui.lan_get") or {"lan": {}})
+        lan_doc = kho.doc("data_repo.weboui.lan_get") or {"lan": {}}
         lan_sec = lan_doc.setdefault("lan", {})
         lan_sec["ipaddr"] = cfg["lanIp"]
         lan_sec["netmask"] = cfg["netmask"]
@@ -1945,9 +2059,9 @@ def _write_ax3000c(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
         lan_sec["leasetime"] = str(cfg["dhcpLease"])
         lan_sec["dns1"] = cfg["dns1"]
         lan_sec["dns2"] = cfg["dns2"]
-        kho.ghi("data_repo.weboui.lan_get", lan_doc)
+        _kho_write_fresh(kho, "data_repo.weboui.lan_get", lan_doc)
 
-        wifi_doc = copy.deepcopy(kho.doc("data_repo.weboui.wifi_get") or {"host": {"2G": {}, "5G": {}}})
+        wifi_doc = kho.doc("data_repo.weboui.wifi_get") or {"host": {"2G": {}, "5G": {}}}
         host = wifi_doc.setdefault("host", {})
         sec2g = _normalize_security(cfg.get("security2g") or cfg.get("security"))
         sec5g = _normalize_security(cfg.get("security5g") or cfg.get("security"))
@@ -1976,42 +2090,42 @@ def _write_ax3000c(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
             b["key"] = b_key
             b["encryption"] = b_enc
             b["sae"] = b_sae
-        kho.ghi("data_repo.weboui.wifi_get", wifi_doc)
+        _kho_write_fresh(kho, "data_repo.weboui.wifi_get", wifi_doc)
         try:
             uci_td_mod = sys.modules.get("ax3000c_uci_tac_dong") or importlib.import_module("simulators.sim_ax3000c.fw_053.src.ax3000c_uci_tac_dong")
-            cay_uci = copy.deepcopy(kho.doc("uci.cay_cau_hinh") or {})
+            cay_uci = kho.doc("uci.cay_cau_hinh") or {}
             td = uci_td_mod.TacDong(cay_uci)
             uci_td_mod.wifi_set(td, {"host": wifi_doc["host"]})
             if td.ket_qua():
-                kho.ghi("uci.cay_cau_hinh", cay_uci)
+                _kho_write_fresh(kho, "uci.cay_cau_hinh", cay_uci)
         except Exception:
             pass
 
         try:
-            dev_info = copy.deepcopy(kho.doc("data_repo.webinfo.devices") or {})
+            dev_info = kho.doc("data_repo.webinfo.devices") or {}
             if isinstance(dev_info.get("lan"), dict):
                 dev_info["lan"]["up"] = True
                 dev_info["lan"]["ipv4-address"] = [{"address": cfg["lanIp"], "mask": 24}]
-                kho.ghi("data_repo.webinfo.devices", dev_info)
-            if_dump = copy.deepcopy(kho.doc("network.interface.dump") or {})
+                _kho_write_fresh(kho, "data_repo.webinfo.devices", dev_info)
+            if_dump = kho.doc("network.interface.dump") or {}
             if isinstance(if_dump.get("interface"), list):
                 for iface in if_dump["interface"]:
                     if isinstance(iface, dict) and iface.get("interface") == "lan":
                         iface["ipv4-address"] = [{"address": cfg["lanIp"], "mask": 24}]
-                kho.ghi("network.interface.dump", if_dump)
+                _kho_write_fresh(kho, "network.interface.dump", if_dump)
         except Exception:
             pass
 
-        adv_doc = copy.deepcopy(kho.doc("data_repo.weboui.wifiadv_get") or {"adv": {"2G": {}, "5G": {}}})
+        adv_doc = kho.doc("data_repo.weboui.wifiadv_get") or {"adv": {"2G": {}, "5G": {}}}
         adv = adv_doc.setdefault("adv", {})
         for band, ch in (("2G", cfg["channel"]), ("5G", cfg["channel5g"])):
             b = adv.setdefault(band, {})
             b["channel"] = ch
             b["htmode"] = _openwrt_htmode(cfg["bandwidth"], band == "5G")
-        kho.ghi("data_repo.weboui.wifiadv_get", adv_doc)
+        _kho_write_fresh(kho, "data_repo.weboui.wifiadv_get", adv_doc)
 
         em_enabled = True if cfg.get("meshEnabled") is None else bool(cfg.get("meshEnabled"))
-        kho.ghi("network.wireless.easymesh.get", {
+        _kho_write_fresh(kho, "network.wireless.easymesh.get", {
             "MeshEnabled": em_enabled,
             "MeshRole": cfg["meshRole"],
             "MeshBand": "5G",
@@ -2034,8 +2148,8 @@ def _write_ax3000c(mod, session_key: str, cfg: dict[str, Any], mode: str) -> Non
                 {"device": "br-lan", "macaddr": c.get("mac") or "", "ipaddr": c.get("ip") or ""}
                 for c in cfg["clients"]
             ]
-            kho.ghi("oui.network.dhcp_leases", {"leases": leases})
-            kho.ghi("oui.network.arp_table", {"entries": arps})
+            _kho_write_fresh(kho, "oui.network.dhcp_leases", {"leases": leases})
+            _kho_write_fresh(kho, "oui.network.arp_table", {"entries": arps})
 
         _meta_set("sim_ax3000c", sk, cfg)
 
@@ -3576,7 +3690,7 @@ def write_node_backend_config(
     if raw_cfg.get("_preserveSourceWebgui"):
         norm["_preserveSourceWebgui"] = True
     writer, _ = entry
-    with _ADAPTER_LOCK:
+    with _ktv_lock_for(session_key):
         writer(mod, session_key, norm, mode)
     return _to_frontend_contract(norm)
 
@@ -3594,14 +3708,15 @@ def read_node_backend_config(
     if mod is None:
         return _to_frontend_contract(fallback_cfg)
     _, reader = entry
-    with _ADAPTER_LOCK:
+    with _ktv_lock_for(session_key):
         return reader(mod, session_key)
 
 
 def reset_node_backend(sim_id: str, session_key: str) -> None:
     """Reset one per-node simulator store back to factory defaults."""
-    with _ADAPTER_LOCK:
-        _NODE_META.pop((sim_id, session_key), None)
+    with _ktv_lock_for(session_key):
+        with _META_LOCK:
+            _NODE_META.pop((sim_id, session_key), None)
         mod = _get_sim_module(sim_id)
         if mod is None:
             return
@@ -3742,23 +3857,33 @@ def sync_all_nodes_backend(
     sync_seq: int | None = None,
 ) -> dict[str, Any]:
     """Thread-safe entrypoint serializing per-workspace sync and rejecting stale sequence numbers."""
-    with _ADAPTER_LOCK:
-        safe_ktv = sanitize_base_ktv_id(base_ktv_id)
+    safe_ktv = sanitize_base_ktv_id(base_ktv_id)
+    with _ktv_lock_for(safe_ktv):
         if sync_seq is not None:
             try:
                 seq_val = int(sync_seq)
             except (TypeError, ValueError):
                 seq_val = None
             if seq_val is not None:
-                prev_seq = _LAST_SYNC_SEQ.get(safe_ktv, -1)
-                if seq_val < prev_seq:
-                    return {
-                        "status": "stale_ignored",
-                        "synced_count": 0,
-                        "sync_modes": {},
-                        "node_configs": {},
-                    }
-                _LAST_SYNC_SEQ[safe_ktv] = seq_val
+                now = time.monotonic()
+                with _META_LOCK:
+                    ts = _LAST_SYNC_SEQ_TS.get(safe_ktv)
+                    if ts is not None and (now - ts) > _LAST_SYNC_SEQ_TTL_SEC:
+                        _LAST_SYNC_SEQ.pop(safe_ktv, None)
+                        _LAST_SYNC_SEQ_TS.pop(safe_ktv, None)
+                    prev_seq = _LAST_SYNC_SEQ.get(safe_ktv, -1)
+                    if seq_val < prev_seq:
+                        return {
+                            "status": "stale_ignored",
+                            "synced_count": 0,
+                            "sync_modes": {},
+                            "node_configs": {},
+                        }
+                    if safe_ktv not in _LAST_SYNC_SEQ:
+                        _prune_sync_seq_unlocked(now)
+                    _LAST_SYNC_SEQ[safe_ktv] = seq_val
+                    _LAST_SYNC_SEQ.move_to_end(safe_ktv)
+                    _LAST_SYNC_SEQ_TS[safe_ktv] = now
         return _sync_all_nodes_backend_impl(
             base_ktv_id,
             nodes,
@@ -4306,58 +4431,100 @@ def _workspace_file(base_ktv_id: str) -> Path:
     return _WORKSPACE_DIR / f"ws-{safe}.json"
 
 
-def _prune_workspaces_unlocked(now: float) -> None:
+def _prune_workspaces_unlocked(now: float, incoming_key: str | None = None) -> None:
     stale = [
         k for k, v in _WORKSPACES.items()
-        if now - float(v.get("updatedAt", now)) > _WORKSPACE_TTL_SEC
+        if now - float(v.get("updatedAt", now)) > _WORKSPACE_RAM_TTL_SEC
     ]
     for k in stale:
         _WORKSPACES.pop(k, None)
+        _WORKSPACE_SIGNATURES.pop(k, None)
+    while len(_WORKSPACES) > _WORKSPACE_RAM_MAX_ENTRIES or (
+        incoming_key and incoming_key not in _WORKSPACES and len(_WORKSPACES) >= _WORKSPACE_RAM_MAX_ENTRIES
+    ):
+        evicted_key, _ = _WORKSPACES.popitem(last=False)
+        _WORKSPACE_SIGNATURES.pop(evicted_key, None)
+
+
+def _compute_workspace_signature(doc: dict[str, Any]) -> str:
+    stable = {
+        "nodes": doc.get("nodes", []),
+        "links": doc.get("links", []),
+        "activeDeviceWindowNodeId": doc.get("activeDeviceWindowNodeId"),
+        "topologyPendingSync": doc.get("topologyPendingSync", False),
+        "topologyRevision": doc.get("topologyRevision", 0),
+    }
+    raw = json.dumps(stable, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8", "ignore")).hexdigest()
 
 
 def get_workspace(base_ktv_id: str) -> dict[str, Any] | None:
     """Return previously saved mesh-lab workspace for this KTV, or None."""
     safe_ktv = sanitize_base_ktv_id(base_ktv_id)
+    now = time.time()
     with _WORKSPACE_LOCK:
-        _prune_workspaces_unlocked(time.time())
+        _prune_workspaces_unlocked(now)
         if safe_ktv in _WORKSPACES:
+            _WORKSPACES.move_to_end(safe_ktv)
             return copy.deepcopy(_WORKSPACES[safe_ktv])
         fpath = _workspace_file(safe_ktv)
         if fpath.exists():
             try:
                 data = json.loads(fpath.read_text(encoding="utf-8"))
                 if isinstance(data, dict) and isinstance(data.get("nodes"), list):
-                    _WORKSPACES[safe_ktv] = data
-                    return copy.deepcopy(data)
+                    if now - float(data.get("updatedAt", now)) <= _WORKSPACE_TTL_SEC:
+                        _prune_workspaces_unlocked(now, incoming_key=safe_ktv)
+                        _WORKSPACES[safe_ktv] = data
+                        _WORKSPACES.move_to_end(safe_ktv)
+                        _WORKSPACE_SIGNATURES[safe_ktv] = _compute_workspace_signature(data)
+                        return copy.deepcopy(data)
             except Exception:
                 pass
     return None
 
 
 def save_workspace(base_ktv_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-    """Persist per-KTV mesh-lab workspace to memory and disk."""
+    """Persist per-KTV mesh-lab workspace to memory LRU and atomic disk JSON."""
     safe_ktv = sanitize_base_ktv_id(base_ktv_id)
     nodes = payload.get("nodes") if isinstance(payload.get("nodes"), list) else []
     links = payload.get("links") if isinstance(payload.get("links"), list) else []
+    now = time.time()
     doc = {
         "nodes": copy.deepcopy(nodes[:64]),
         "links": copy.deepcopy(links[:128]),
         "activeDeviceWindowNodeId": payload.get("activeDeviceWindowNodeId") or None,
         "topologyPendingSync": bool(payload.get("topologyPendingSync", False)),
         "topologyRevision": int(payload.get("topologyRevision", 0) or 0),
-        "updatedAt": time.time(),
+        "updatedAt": now,
     }
+    sig = _compute_workspace_signature(doc)
+    serialized: str | None = None
+    fpath: Path | None = None
     with _WORKSPACE_LOCK:
-        _prune_workspaces_unlocked(doc["updatedAt"])
+        _prune_workspaces_unlocked(now, incoming_key=safe_ktv)
+        fpath = _workspace_file(safe_ktv)
+        if _WORKSPACE_SIGNATURES.get(safe_ktv) == sig and fpath.exists():
+            existing = _WORKSPACES.get(safe_ktv)
+            if existing is not None:
+                existing["updatedAt"] = now
+                _WORKSPACES.move_to_end(safe_ktv)
+                return copy.deepcopy(existing)
+            _WORKSPACES[safe_ktv] = doc
+            _WORKSPACES.move_to_end(safe_ktv)
+            return copy.deepcopy(doc)
         _WORKSPACES[safe_ktv] = doc
-        try:
-            _WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
-            _workspace_file(safe_ktv).write_text(
-                json.dumps(doc, ensure_ascii=False, separators=(",", ":")),
-                encoding="utf-8",
-            )
-        except Exception:
-            pass
+        _WORKSPACES.move_to_end(safe_ktv)
+        _WORKSPACE_SIGNATURES[safe_ktv] = sig
+        serialized = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
+    if serialized is not None and fpath is not None:
+        with _workspace_file_lock_for(safe_ktv):
+            try:
+                fpath.parent.mkdir(parents=True, exist_ok=True)
+                tmp_path = fpath.with_name(f".{fpath.name}.tmp.{threading.get_ident()}")
+                tmp_path.write_text(serialized, encoding="utf-8")
+                os.replace(tmp_path, fpath)
+            except Exception:
+                pass
     return copy.deepcopy(doc)
 
 
@@ -4367,6 +4534,7 @@ def reset_workspace(base_ktv_id: str, extra_nodes: list[dict[str, Any]] | None =
     targets: list[tuple[str, str]] = []
     with _WORKSPACE_LOCK:
         old = _WORKSPACES.pop(safe_ktv, None)
+        _WORKSPACE_SIGNATURES.pop(safe_ktv, None)
         fpath = _workspace_file(safe_ktv)
         if old is None and fpath.exists():
             try:
@@ -4390,7 +4558,7 @@ def reset_workspace(base_ktv_id: str, extra_nodes: list[dict[str, Any]] | None =
 
     # Also reset any cached _NODE_META entries and common node-1..node-6 stores belonging to this KTV
     prefix = f"{safe_ktv}__mn_"
-    with _ADAPTER_LOCK:
+    with _META_LOCK:
         _LAST_SYNC_SEQ.pop(safe_ktv, None)
         for sim_id, skey in list(_NODE_META.keys()):
             if skey == safe_ktv or skey.startswith(prefix):

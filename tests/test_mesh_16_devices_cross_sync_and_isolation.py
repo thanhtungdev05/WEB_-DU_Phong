@@ -33,11 +33,13 @@ try:
     import run_all
 finally:
     sys.argv = _orig_argv
+from tests.mesh_test_helpers import IsolatedMeshWorkspaceMixin
 
 
-class Mesh16DevicesCrossSyncAndIsolationTests(unittest.TestCase):
+class Mesh16DevicesCrossSyncAndIsolationTests(IsolatedMeshWorkspaceMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.enter_isolated_mesh_workspace()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), run_all.MasterDispatcher)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -57,6 +59,7 @@ class Mesh16DevicesCrossSyncAndIsolationTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=5)
+        cls.exit_isolated_mesh_workspace()
 
     def register_ktv(self, ktv_id: str) -> str:
         if ktv_id not in self._ktv_ids_to_clean:
@@ -401,7 +404,7 @@ class Mesh16DevicesCrossSyncAndIsolationTests(unittest.TestCase):
         }
 
         all_targets = list(mesh_sync_adapter.ALL_SIM_IDS)
-        self.assertEqual(len(all_targets), 16)
+        self.assertEqual(len(all_targets), 18)
 
         nodes = [
             {

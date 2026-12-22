@@ -2034,24 +2034,50 @@
       .node-device .node-quick-bar,
       .node-device.selected .node-quick-bar {
         display: inline-flex !important;
-        top: -22px;
-        padding: 2px 4px;
-        gap: 2px;
-        border-radius: 5px;
-        background: rgba(15, 23, 42, 0.95);
+        top: -36px;
+        padding: 3px 5px;
+        gap: 4px;
+        border-radius: 7px;
+        background: rgba(15, 23, 42, 0.96);
         border: 1px solid #475569;
       }
       .nq-btn {
-        font-size: 9.5px;
-        padding: 2px 5px;
-        min-height: 19px;
-        border-radius: 3px;
-        background: rgba(30, 41, 59, 0.9);
-        border: 1px solid rgba(148, 163, 184, 0.28);
+        font-size: 11px;
+        padding: 4px 8px;
+        min-height: 30px;
+        min-width: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 5px;
+        background: rgba(30, 41, 59, 0.94);
+        border: 1px solid rgba(148, 163, 184, 0.34);
+      }
+      .nq-btn.del {
+        margin-left: 3px;
+        min-width: 32px;
+        color: #fca5a5;
+        border-color: rgba(248, 113, 113, 0.35);
       }
     }
 
     @media (max-width: 900px), (max-height: 500px) {
+      /* Disable expensive stacked blur compositing on mobile GPUs */
+      .ns3-physics-drawer,
+      .fw-link-sync-overlay,
+      .modal-backdrop,
+      .scenario-floating-hud,
+      .mesh-config-spec-card,
+      .canvas-quick-guide {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .ns3-physics-drawer,
+      .fw-link-sync-overlay,
+      .scenario-floating-hud,
+      .mesh-config-spec-card {
+        background: rgba(15, 23, 42, 0.97);
+      }
       .node-device {
         width: 100px;
         padding: 4px;
@@ -2086,11 +2112,11 @@
       }
       .lab-topbar {
         height: auto;
-        min-height: 36px;
-        padding: 3px max(10px, env(safe-area-inset-right, 0px)) 3px max(10px, env(safe-area-inset-left, 0px));
+        min-height: 38px;
+        padding: max(4px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 4px max(10px, env(safe-area-inset-left, 0px));
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
-        gap: 5px;
+        gap: 6px;
       }
       .brand-badge,
       #theme-toggle-text,
@@ -2098,34 +2124,39 @@
         display: none !important;
       }
       .preset-select {
-        max-width: 165px;
+        max-width: 175px;
+        min-height: 30px;
         text-overflow: ellipsis;
       }
       .studio-ribbon {
-        height: 31px;
-        padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
+        height: auto;
+        min-height: 36px;
+        padding: 3px max(8px, env(safe-area-inset-right, 0px)) 3px max(8px, env(safe-area-inset-left, 0px));
         -webkit-overflow-scrolling: touch;
-        gap: 4px;
+        gap: 5px;
+      }
+      body.portal-lesson-embed .studio-ribbon {
+        padding-top: max(3px, env(safe-area-inset-top, 0px));
       }
       .tool-btn {
-        padding: 3px 7px;
-        font-size: 10px;
-        min-height: 23px;
-        border-radius: 4px;
-        gap: 3px;
+        padding: 5px 9px;
+        font-size: 10.5px;
+        min-height: 30px;
+        border-radius: 5px;
+        gap: 4px;
       }
       .tool-btn svg {
-        width: 11px;
-        height: 11px;
+        width: 12px;
+        height: 12px;
       }
       .canvas-quick-guide {
         top: 5px !important;
         left: max(8px, env(safe-area-inset-left, 8px)) !important;
         right: max(8px, env(safe-area-inset-right, 8px)) !important;
         max-width: none !important;
-        padding: 3px 8px !important;
-        font-size: 9.5px !important;
-        line-height: 1.3 !important;
+        padding: 4px 9px !important;
+        font-size: 10px !important;
+        line-height: 1.35 !important;
         gap: 5px !important;
         white-space: normal !important;
         display: -webkit-box !important;
@@ -2154,15 +2185,15 @@
         -webkit-overflow-scrolling: touch;
       }
       .palette-shelf {
-        padding: 3px 8px !important;
+        padding: 4px 8px !important;
         gap: 6px;
         -webkit-overflow-scrolling: touch;
       }
       .palette-item,
       body.portal-lesson-embed .palette-item {
-        padding: 3px 7px !important;
-        min-height: 36px;
-        gap: 5px;
+        padding: 4px 8px !important;
+        min-height: 40px;
+        gap: 6px;
         border-radius: 6px;
       }
       .palette-item-icon-box {
@@ -2170,10 +2201,10 @@
         height: 24px;
       }
       .palette-item-name {
-        font-size: 9.5px;
+        font-size: 10px;
       }
       .palette-item-sub {
-        font-size: 8px;
+        font-size: 8.5px;
       }
       body.mobile-dock-collapsed .palette-shelf,
       body.mobile-dock-collapsed .palette-header {
@@ -2188,33 +2219,70 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: 5px;
         width: 100%;
-        height: 20px;
+        height: auto;
+        min-height: 28px;
+        padding: 3px 8px;
         background: var(--bg-palette-tab);
         color: var(--text-node-title);
         border: none;
         border-bottom: 1px solid var(--border-palette);
-        font-size: 9.5px;
+        font-size: 10.5px;
         font-weight: 700;
         cursor: pointer;
       }
       .scenario-floating-hud {
         top: auto;
         bottom: 6px;
-        padding: 4px 8px;
+        padding: 5px 9px;
         font-size: 10px;
+        max-width: calc(100vw - 16px);
+      }
+      .hud-devices-status {
+        gap: 6px;
+        flex-wrap: wrap;
+        white-space: normal;
+        justify-content: center;
       }
       .ns3-physics-drawer {
         top: 8px;
-        left: 8px;
-        right: 8px;
+        left: max(8px, env(safe-area-inset-left, 8px));
+        right: max(8px, env(safe-area-inset-right, 8px));
         width: auto;
         max-height: calc(100% - 16px);
         overflow-y: auto;
       }
+      .mesh-config-spec-card {
+        top: max(44px, calc(env(safe-area-inset-top, 0px) + 40px)) !important;
+        left: max(8px, env(safe-area-inset-left, 8px)) !important;
+        right: max(8px, env(safe-area-inset-right, 8px)) !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: calc(100dvh - 110px);
+      }
+      .mesh-config-spec-pill {
+        bottom: max(68px, calc(env(safe-area-inset-bottom, 0px) + 64px));
+        right: max(10px, env(safe-area-inset-right, 10px));
+        min-height: 36px;
+        padding: 7px 14px;
+      }
+      body.mobile-dock-collapsed .mesh-config-spec-pill {
+        bottom: max(38px, calc(env(safe-area-inset-bottom, 0px) + 34px));
+      }
+      .mesh-spec-btn-min,
+      .mesh-spec-btn-close {
+        width: 30px;
+        height: 30px;
+      }
+      .mesh-spec-val.copyable {
+        padding: 4px 8px;
+        min-height: 28px;
+        display: inline-flex;
+        align-items: center;
+      }
 
-      /* Khay chọn cổng cắm cáp ở đáy màn hình Mobile X (44px chuẩn cảm ứng) */
+      /* Khay chọn cổng cắm cáp ở đáy màn hình Mobile (chuẩn cảm ứng 44px) */
       .cpt-port-popup-menu {
         position: fixed !important;
         left: max(8px, env(safe-area-inset-left, 8px)) !important;
@@ -2229,12 +2297,12 @@
         box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.7);
       }
       .cpt-port-popup-header {
-        padding: 9px 12px;
+        padding: 10px 12px;
         font-size: 12px;
       }
       .cpt-port-popup-list {
         padding: 6px;
-        gap: 5px;
+        gap: 6px;
         overflow-y: auto;
       }
       .cpt-port-popup-item {
@@ -2244,23 +2312,32 @@
         border: 1px solid #1e293b;
       }
 
-      /* Cửa sổ thiết bị Fullscreen Mobile X + Luôn giữ nút Quay lại Sơ đồ */
+      /* Cửa sổ thiết bị Fullscreen Mobile + Luôn giữ nút Quay lại Sơ đồ & vùng an toàn tai thỏ */
       .cisco-dev-window:not(.minimized):not(.split-left):not(.split-right),
       body.portal-lesson-embed .cisco-dev-window:not(.minimized):not(.split-left):not(.split-right) {
         top: 0 !important;
         left: 0 !important;
         width: 100vw !important;
-        height: 100dvh !important;
+        height: var(--mesh-vv-height, 100dvh) !important;
         max-width: 100vw !important;
-        max-height: 100dvh !important;
+        max-height: var(--mesh-vv-height, 100dvh) !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         transform: none !important;
         border-radius: 0 !important;
         border-width: 0 !important;
         resize: none !important;
       }
+      .cisco-dev-window.minimized,
+      .cisco-dev-window.minimized.window-slot-2 {
+        left: max(8px, env(safe-area-inset-left, 8px)) !important;
+        right: max(8px, env(safe-area-inset-right, 8px)) !important;
+        width: auto !important;
+        bottom: max(8px, env(safe-area-inset-bottom, 8px)) !important;
+      }
       .cisco-titlebar {
-        height: 38px;
-        padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
+        height: auto;
+        min-height: 42px;
+        padding: max(4px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
         gap: 6px;
         cursor: default;
       }
@@ -2276,40 +2353,50 @@
         display: none !important;
       }
       .btn-back-canvas-embed,
-      body.portal-lesson-embed .btn-back-canvas-embed {
+      body.portal-lesson-embed .btn-back-canvas-embed,
+      body.portal-lesson-embed .btn-mesh-spec-toggle {
         display: inline-flex !important;
         align-items: center;
         gap: 4px;
-        padding: 4px 9px !important;
-        height: 27px;
+        padding: 5px 10px !important;
+        height: auto;
+        min-height: 32px;
         width: auto !important;
         background: #0284c7 !important;
         color: #ffffff !important;
         border: 1px solid #38bdf8 !important;
-        border-radius: 5px;
+        border-radius: 6px;
         font-size: 11px !important;
         font-weight: 800;
         white-space: nowrap;
       }
       .cisco-win-btn.close {
-        width: 28px;
-        height: 27px;
-        font-size: 13px;
+        width: 32px;
+        height: 32px;
+        font-size: 14px;
       }
       .mobile-dev-quickbar {
         display: flex !important;
-        padding-left: max(8px, env(safe-area-inset-left, 8px));
-        padding-right: max(8px, env(safe-area-inset-right, 8px));
+        padding: 5px max(8px, env(safe-area-inset-right, 8px)) 5px max(8px, env(safe-area-inset-left, 8px));
+      }
+      .mobile-dev-pill {
+        min-height: 30px;
+        padding: 5px 10px;
+      }
+      .mobile-zoom-btn {
+        min-height: 28px;
+        padding: 4px 9px;
       }
       .cisco-tabs-bar {
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
-        padding: 0 8px;
+        padding: 0 max(8px, env(safe-area-inset-right, 8px)) 0 max(8px, env(safe-area-inset-left, 8px));
       }
       .cisco-tab {
         white-space: nowrap;
         flex-shrink: 0;
-        padding: 5px 9px;
+        min-height: 34px;
+        padding: 6px 10px;
       }
       .cisco-browser-bar {
         overflow-x: auto;
@@ -2321,10 +2408,30 @@
         overscroll-behavior: contain;
         touch-action: pan-x pan-y pinch-zoom;
       }
+      .cfg-input,
+      .cisco-term-input,
+      .browser-url-input {
+        font-size: 16px !important;
+      }
+      .cisco-term-prompt {
+        height: auto;
+        min-height: 44px;
+        padding: 6px 10px;
+      }
       .fw-link-sync-overlay {
-        max-width: calc(100vw - 20px) !important;
-        right: 10px;
-        bottom: 10px;
+        max-width: none !important;
+        width: auto !important;
+        left: max(8px, env(safe-area-inset-left, 8px));
+        right: max(8px, env(safe-area-inset-right, 8px));
+        bottom: max(8px, env(safe-area-inset-bottom, 8px));
+      }
+      .fw-link-sync-overlay.minimized,
+      .fw-link-sync-overlay.collapsed {
+        left: auto;
+        width: min(260px, calc(100vw - 16px)) !important;
+      }
+      .fw-link-sync-body {
+        max-height: 36dvh;
       }
       .cpt-config-layout {
         grid-template-columns: 1fr;
@@ -2343,23 +2450,39 @@
       .port-selector-grid {
         grid-template-columns: 1fr;
       }
+      .osi-grid {
+        grid-template-columns: 1fr;
+      }
+      .osi-layer-row {
+        grid-template-columns: 56px 1fr;
+      }
       .modal-backdrop {
-        padding: 8px;
+        padding: max(8px, env(safe-area-inset-top, 8px)) max(8px, env(safe-area-inset-right, 8px)) max(8px, env(safe-area-inset-bottom, 8px)) max(8px, env(safe-area-inset-left, 8px));
       }
       .modal-box {
-        max-height: 92dvh;
+        max-height: 90dvh !important;
         display: flex;
         flex-direction: column;
       }
+      .modal-body {
+        max-height: 68dvh !important;
+      }
+      .modal-close-btn {
+        min-width: 34px;
+        min-height: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
       .toast-box {
-        bottom: 78px;
+        bottom: max(78px, calc(env(safe-area-inset-bottom, 0px) + 74px));
         max-width: calc(100vw - 24px);
         white-space: normal;
         text-align: center;
       }
     }
 
-    /* Chế độ xoay dọc Mobile X (<= 640px): Chia đôi xếp Trên / Dưới thay vì cột hẹp 180px */
+    /* Chế độ xoay dọc Mobile (<= 640px): Chia đôi xếp Trên / Dưới thay vì cột hẹp 180px */
     @media (max-width: 640px) {
       #cisco-win-split-btn,
       #cisco-win-split-btn-2 {
@@ -2377,11 +2500,12 @@
         left: 0 !important;
         width: 100vw !important;
         height: 50dvh !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         border-radius: 0 !important;
       }
     }
 
-    /* Chế độ xoay ngang Mobile X (812 x 375): Siêu gọn chiều cao, tránh tai thỏ 2 bên */
+    /* Chế độ xoay ngang Mobile (<= 500px cao): Siêu gọn chiều cao, tránh tai thỏ 2 bên */
     @media (max-height: 500px) and (orientation: landscape) {
       .node-device {
         width: 92px;
@@ -2409,27 +2533,30 @@
       }
       .node-device .node-quick-bar,
       .node-device.selected .node-quick-bar {
-        top: -20px;
-        padding: 1.5px 3px;
-        gap: 2px;
+        top: -32px;
+        padding: 2px 4px;
+        gap: 3px;
       }
       .nq-btn {
-        font-size: 8.5px;
-        padding: 1.5px 4px;
-        min-height: 17px;
+        font-size: 10px;
+        padding: 3px 6px;
+        min-height: 26px;
+        min-width: 30px;
       }
       .lab-topbar {
-        min-height: 28px;
-        padding-top: 2px;
+        min-height: 30px;
+        padding-top: max(2px, env(safe-area-inset-top, 0px));
         padding-bottom: 2px;
       }
       .studio-ribbon {
-        height: 27px;
+        min-height: 30px;
+        padding-top: 2px;
+        padding-bottom: 2px;
       }
       .tool-btn {
-        padding: 2px 7px;
-        min-height: 20px;
-        font-size: 9.5px;
+        padding: 3px 8px;
+        min-height: 26px;
+        font-size: 10px;
       }
       .canvas-quick-guide {
         -webkit-line-clamp: 1;
@@ -2449,29 +2576,33 @@
       }
       .palette-item,
       body.portal-lesson-embed .palette-item {
-        padding: 2px 6px !important;
-        min-height: 30px;
+        padding: 3px 7px !important;
+        min-height: 34px;
       }
       .palette-item-icon-box {
         width: 24px;
         height: 19px;
       }
       .mobile-dock-toggle-btn {
-        height: 18px;
-        font-size: 9px;
+        min-height: 24px;
+        font-size: 9.5px;
       }
       .cisco-titlebar {
-        height: 31px;
+        min-height: 34px;
+        padding-top: max(2px, env(safe-area-inset-top, 0px));
+        padding-bottom: 2px;
       }
       .mobile-dev-quickbar {
-        padding-top: 2px;
-        padding-bottom: 2px;
+        padding-top: 3px;
+        padding-bottom: 3px;
       }
       .cisco-dev-window.split-left {
         top: 0 !important;
         left: 0 !important;
         width: 50vw !important;
         height: 100dvh !important;
+        padding-left: env(safe-area-inset-left, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         border-radius: 0 !important;
       }
       .cisco-dev-window.split-right {
@@ -2479,6 +2610,8 @@
         left: 50vw !important;
         width: 50vw !important;
         height: 100dvh !important;
+        padding-right: env(safe-area-inset-right, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         border-radius: 0 !important;
       }
     }
@@ -2512,7 +2645,7 @@
         <option value="p3_dhcp">🌐 Phần: Cấu Hình DHCP</option>
         <option value="p3_bridge">🌉 Phần: Cấu Hình BRIDGE</option>
         <option value="p3_static">📌 Phần: Cấu Hình STATIC</option>
-        <option value="blank">📄 Canvas Trống (Tự do thiết kế 21 thiết bị)</option>
+        <option value="blank">📄 Canvas Trống (Tự do thiết kế 23 thiết bị)</option>
       </select>
     </div>
 
@@ -2811,10 +2944,10 @@
         <button id="mobile-dock-toggle-btn" class="mobile-dock-toggle-btn" type="button" onclick="toggleMobileBottomDock()">▾ Thu gọn kệ thiết bị</button>
         <div class="palette-header">
           <div class="palette-tabs-bar">
-            <span class="palette-title">📦 KỆ 21 THIẾT BỊ:</span>
-            <button class="palette-tab-btn active" onclick="filterPalette('all', event)">Tất Cả (21)</button>
+            <span class="palette-title">📦 KỆ 23 THIẾT BỊ:</span>
+            <button class="palette-tab-btn active" onclick="filterPalette('all', event)">Tất Cả (23)</button>
             <button class="palette-tab-btn" onclick="filterPalette('wifi7', event)">Wi-Fi 7 (4)</button>
-            <button class="palette-tab-btn" onclick="filterPalette('wifi6', event)">Wi-Fi 6 (6)</button>
+            <button class="palette-tab-btn" onclick="filterPalette('wifi6', event)">Wi-Fi 6 (8)</button>
             <button class="palette-tab-btn" onclick="filterPalette('wifi5', event)">Wi-Fi 5 (4)</button>
             <button class="palette-tab-btn" onclick="filterPalette('enterprise', event)">Router SMB & Lõi (4)</button>
             <button class="palette-tab-btn" onclick="filterPalette('client', event)">Đầu Cuối (3)</button>
@@ -3649,12 +3782,12 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
   <script src="/js/mesh-lab/catalog.js?v=b90135e2ce625f62"></script>
   <script src="/js/mesh-lab/physics-ns3.js?v=7bd214337ea6961a"></script>
   <script src="/js/mesh-lab/network-stack.js?v=3908475e040a5ff9"></script>
-  <script src="/js/mesh-lab/canvas.js?v=94e1517f320392ae"></script>
-  <script src="/js/mesh-lab/pdu-dispatcher.js?v=a343b7bab4895b81"></script>
-  <script src="/js/mesh-lab/chassis-view.js?v=118290bf2a58051e"></script>
-  <script src="/js/mesh-lab/firmware-sync.js?v=29e34a8fc29b5765"></script>
-  <script src="/js/mesh-lab/cli-terminal.js?v=289377e3d40395d3"></script>
+  <script src="/js/mesh-lab/canvas.js?v=fc63d5bd5b48efc3"></script>
+  <script src="/js/mesh-lab/pdu-dispatcher.js?v=9f9dbbb803f7996a"></script>
+  <script src="/js/mesh-lab/chassis-view.js?v=5cf63e49e32b0a75"></script>
+  <script src="/js/mesh-lab/firmware-sync.js?v=59c97a5fd6484014"></script>
+  <script src="/js/mesh-lab/cli-terminal.js?v=4227c991af34eaae"></script>
   <script src="/js/mesh-lab/containerlab.js?v=8597d215ac99496b"></script>
-  <script src="/js/mesh-lab/main.js?v=e56f13544cfe47d0"></script>
+  <script src="/js/mesh-lab/main.js?v=ebe506094e4d6587"></script>
 </body>
 </html>

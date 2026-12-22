@@ -89,8 +89,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 DJANGO_LAZY_START="${DJANGO_LAZY_START:-1}"
-FTC_SIM_LIGHT_MAX_SESSIONS="${FTC_SIM_LIGHT_MAX_SESSIONS:-1500}"
-FTC_SIM_MAX_SESSIONS="${FTC_SIM_MAX_SESSIONS:-100}"
+FTC_SIM_LIGHT_MAX_SESSIONS="${FTC_SIM_LIGHT_MAX_SESSIONS:-3000}"
+FTC_SIM_MAX_SESSIONS="${FTC_SIM_MAX_SESSIONS:-3000}"
 FTC_SIM_SESSION_TTL="${FTC_SIM_SESSION_TTL:-1800}"
 export FTC_SIM_LIGHT_MAX_SESSIONS FTC_SIM_MAX_SESSIONS FTC_SIM_SESSION_TTL
 
@@ -100,6 +100,12 @@ django_lazy_enabled() {
         *) return 1 ;;
     esac
 }
+
+# Share a strong per-boot HMAC signing secret between PHP API and Python dispatcher when unconfigured.
+if [ -z "${MESH_GRANT_SECRET:-}" ]; then
+    MESH_GRANT_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+fi
+export MESH_GRANT_SECRET
 
 # 2. PHP API server (built-in, PATH_INFO routing: /api/index.php/<resource>).
 #    Lang nghe theo API_BIND_HOST (127.0.0.1 hoac 0.0.0.0 trong container network).

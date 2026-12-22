@@ -243,7 +243,7 @@ assert(appCode.includes('Bước 21: Chọn cổng LAN 1 trên Trạm phụ'), '
 assert(appCode.includes('Bước 22: Double-click hoặc bấm ⚙️ Mở kiểm tra Topology'), 'app.js must have concise Bước 22');
 assert(appCode.includes('Nhập Username: admin'), 'app.js must have reactive Login Username step');
 assert(appCode.includes('Nhập Password: admin'), 'app.js must have reactive Login Password step');
-assert(appCode.includes('Bấm Log In'), 'app.js must have reactive Login submit step');
+assert(appCode.includes('Bấm Login'), 'app.js must have reactive Login submit step');
 
 // 8. Verify Wi-Fi SSID sync safety fixes in firmware-sync.js & app.js
 const syncCode = fs.readFileSync(path.join(__dirname, '../js/mesh-lab/firmware-sync.js'), 'utf8');
@@ -327,6 +327,7 @@ assert(appCode.includes('target.scrollIntoView'), 'app.js must auto-scroll offsc
 
     const canvasWin = {
       _ftcTopoChecked: false,
+      _sWifi5gSaved: true,
       studioState: {
         nodes: [
           { id: 'node-1', catalogKey: lessonObj.meshRequiredDevices[0], category: 'gateway' },

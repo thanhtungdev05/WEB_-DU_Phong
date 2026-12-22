@@ -42,7 +42,7 @@ STARTED = time.monotonic()
 SESSIONS: dict[str, dict] = {}
 LOCK = threading.RLock()
 _SESSION_TTL_SECONDS = 1800
-_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000GZ_V2_MAX_SESSIONS", "1000") or 1000))
+_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000GZ_V2_MAX_SESSIONS", "2000") or 2000))
 
 
 def _prune_sessions_unlocked(now: float | None = None) -> int:

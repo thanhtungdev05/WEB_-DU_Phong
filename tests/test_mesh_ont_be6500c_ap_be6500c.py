@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
 
 import run_all
 import mesh_zte_engine
+from tests.mesh_test_helpers import IsolatedMeshWorkspaceMixin
 
 
 class _TestHTTPServer:
@@ -35,15 +36,17 @@ class _TestHTTPServer:
             pass
 
 
-class MeshOntBe6500cApBe6500cTests(unittest.TestCase):
+class MeshOntBe6500cApBe6500cTests(IsolatedMeshWorkspaceMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.enter_isolated_mesh_workspace()
         cls.srv = _TestHTTPServer()
         cls.base = f"http://127.0.0.1:{cls.srv.port}"
 
     @classmethod
     def tearDownClass(cls):
         cls.srv.close()
+        cls.exit_isolated_mesh_workspace()
 
     def _req(self, method: str, path: str, body=None, ktv_id: str = "", role: str = "DEV", headers=None):
         data = None

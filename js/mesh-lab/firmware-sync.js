@@ -68,6 +68,36 @@
       return `${path}${sep}_ktv=${encodeURIComponent(ktvParam)}`;
     }
 
+    function getMeshLabPortalHeaderValue() {
+      const labId = (typeof window !== 'undefined' && window._embeddedPortalLabId)
+        ? String(window._embeddedPortalLabId).trim()
+        : '';
+      if (labId) return labId;
+      return (typeof window !== 'undefined' && window._isEmbeddedPortalLesson) ? 'embed' : '';
+    }
+
+    function getMeshLabRequestHeaders(extraHeaders) {
+      const headers = Object.assign({}, extraHeaders || {});
+      const portalLab = getMeshLabPortalHeaderValue();
+      if (portalLab && !headers['X-Mesh-Portal-Lab']) {
+        headers['X-Mesh-Portal-Lab'] = portalLab;
+      }
+      const grantToken = (typeof window !== 'undefined' && window._meshLabGrant)
+        ? String(window._meshLabGrant).trim()
+        : '';
+      if (grantToken && !headers['X-Mesh-Grant']) {
+        headers['X-Mesh-Grant'] = grantToken;
+      }
+      return headers;
+    }
+
+    function meshLabFetch(path, options) {
+      const url = buildScopedMeshApiUrl(path);
+      const opts = Object.assign({ credentials: 'include' }, options || {});
+      opts.headers = getMeshLabRequestHeaders(opts.headers);
+      return fetch(url, opts);
+    }
+
     function serializeNodeForBackend(n) {
       const fw = normalizeFirmwareConfigFields(Object.assign({}, n.firmwareConfig || {}), n.ip);
       const simId = getNodeSimId(n);
@@ -1661,11 +1691,10 @@
 
       try {
         window.__grading4StepDirty = true;
-        const res = await fetch(buildScopedMeshApiUrl('/api/mesh-lab/sync-topology'), {
+        const res = await meshLabFetch('/api/mesh-lab/sync-topology', {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json',
-            'X-Mesh-Portal-Lab': window._embeddedPortalLabId || ''
+            'Content-Type': 'application/json'
           },
           body: JSON.stringify({
             scenario: (typeof getCurrentScenarioKey === 'function') ? getCurrentScenarioKey() : 'p3_mesh',
@@ -2001,9 +2030,9 @@
       node.power = !node.power;
       try {
         if (node.catalogKey === 'be12000') {
-          await fetch('/api/mesh-lab/ont-power', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ power: node.power }) });
+          await meshLabFetch('/api/mesh-lab/ont-power', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ power: node.power }) });
         } else if (node.catalogKey === 'be15000') {
-          await fetch('/api/mesh-lab/power', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ power: node.power }) });
+          await meshLabFetch('/api/mesh-lab/power', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ power: node.power }) });
         }
       } catch (_) {}
       propagateFirmwareStateAcrossLinks(true);
@@ -2021,7 +2050,7 @@
       renderRearChassisSvg(node, FPT_CATALOG[node.catalogKey], slot);
       renderCanvas();
       showToast(`🔘 Đang ghép cặp WPS EasyMesh trên ${node.name}...`);
-      try { await fetch('/api/mesh-lab/wps', { method: 'POST' }); } catch (_) {}
+      try { await meshLabFetch('/api/mesh-lab/wps', { method: 'POST' }); } catch (_) {}
       setTimeout(() => { node.wpsActive = false; renderCanvas(); }, 3500);
       syncZteBackend();
     }
@@ -2162,10 +2191,10 @@
         if (!simId) return;
 
         try {
-          const url = buildScopedMeshApiUrl(
-            `/api/mesh-lab/node-config?node_id=${encodeURIComponent(srcNode.id)}&sim_id=${encodeURIComponent(simId)}`
+          const res = await meshLabFetch(
+            `/api/mesh-lab/node-config?node_id=${encodeURIComponent(srcNode.id)}&sim_id=${encodeURIComponent(simId)}`,
+            { cache: 'no-store' }
           );
-          const res = await fetch(url, { cache: 'no-store' });
           if (res.ok) {
             const payload = await res.json();
             if (payload && payload.config && typeof payload.config === 'object') {
@@ -2364,22 +2393,56 @@
         const titlebar = document.getElementById(titlebarId);
         if (!win || !titlebar) return;
         let isDragging = false, startX = 0, startY = 0, initLeft = 0, initTop = 0;
-        titlebar.addEventListener('mousedown', e => {
+
+        function getPoint(e) {
+          if (e.touches && e.touches[0]) return e.touches[0];
+          return e;
+        }
+
+        function beginDrag(e) {
           if (e.target.closest('.cisco-win-btn') || win.classList.contains('maximized')) return;
-          isDragging = true; startX = e.clientX; startY = e.clientY;
+          if (window.innerWidth <= 900 || window.innerHeight <= 500) return;
+          const pt = getPoint(e);
+          if (!pt) return;
+          isDragging = true; startX = pt.clientX; startY = pt.clientY;
           win.classList.remove('split-left', 'split-right');
           const rect = win.getBoundingClientRect();
           win.style.transform = 'none'; win.style.left = rect.left + 'px'; win.style.top = rect.top + 'px';
           initLeft = rect.left; initTop = rect.top; win.dataset.dragged = 'true';
           bringWindowToFront(slotNum);
-          e.preventDefault();
-        });
-        window.addEventListener('mousemove', e => {
+          if (e.cancelable) e.preventDefault();
+        }
+
+        function moveDrag(e) {
           if (!isDragging) return;
-          win.style.left = Math.max(10, Math.min(window.innerWidth - 150, initLeft + (e.clientX - startX))) + 'px';
-          win.style.top = Math.max(10, Math.min(window.innerHeight - 60, initTop + (e.clientY - startY))) + 'px';
-        });
-        window.addEventListener('mouseup', () => { isDragging = false; });
+          const pt = getPoint(e);
+          if (!pt) return;
+          win.style.left = Math.max(10, Math.min(window.innerWidth - 150, initLeft + (pt.clientX - startX))) + 'px';
+          win.style.top = Math.max(10, Math.min(window.innerHeight - 60, initTop + (pt.clientY - startY))) + 'px';
+          if (e.cancelable) e.preventDefault();
+        }
+
+        function endDrag() {
+          isDragging = false;
+          window.removeEventListener('mousemove', moveDrag);
+          window.removeEventListener('mouseup', endDrag);
+          window.removeEventListener('touchmove', moveDrag);
+          window.removeEventListener('touchend', endDrag);
+          window.removeEventListener('touchcancel', endDrag);
+        }
+
+        function startPointerOrTouchDrag(e) {
+          beginDrag(e);
+          if (!isDragging) return;
+          window.addEventListener('mousemove', moveDrag);
+          window.addEventListener('mouseup', endDrag);
+          window.addEventListener('touchmove', moveDrag, { passive: false });
+          window.addEventListener('touchend', endDrag);
+          window.addEventListener('touchcancel', endDrag);
+        }
+
+        titlebar.addEventListener('mousedown', startPointerOrTouchDrag);
+        titlebar.addEventListener('touchstart', startPointerOrTouchDrag, { passive: false });
       }
 
       makeDraggable('cisco-device-window', 'cisco-win-titlebar', 1);

@@ -16,8 +16,8 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"></noscript>
-  <link rel="stylesheet" href="styles.css?v=f40cd00d57428903">
-  <script>window.CATALOG_FINGERPRINT="3e7194615720ce91";</script>
+  <link rel="stylesheet" href="styles.css?v=44c93f975fcb750d">
+  <script>window.CATALOG_FINGERPRINT="bde40992c38f6995";</script>
   <script>
     (function () {
       try {
@@ -129,10 +129,32 @@
         </button>
       </div>
 
+      <!-- Menu Section Switcher -->
+      <div class="sidebar-section-tabs" role="tablist" aria-label="Phân loại nội dung học tập">
+        <button type="button" id="menu-tab-device" class="sidebar-tab-btn active"
+          role="tab" aria-selected="true" aria-controls="device-selector-wrap nav-list" data-menu-section="device">
+          <span class="tab-icon" aria-hidden="true">🛠️</span>
+          <span class="tab-text">Cấu hình<br>thiết bị</span>
+        </button>
+        <button type="button" id="menu-tab-applied" class="sidebar-tab-btn"
+          role="tab" aria-selected="false" aria-controls="applied-selector-wrap nav-list" data-menu-section="applied">
+          <span class="tab-icon" aria-hidden="true">🕸️</span>
+          <span class="tab-text">Bài học<br>vận dụng</span>
+        </button>
+      </div>
+
       <!-- Device Selector -->
-      <div class="sidebar-device-select">
+      <div class="sidebar-device-select" id="device-selector-wrap">
         <label for="device-select">CHỌN THIẾT BỊ GIẢ LẬP:</label>
         <select id="device-select" class="device-select" aria-label="Chọn thiết bị giả lập">
+          <!-- Populated by app.js -->
+        </select>
+      </div>
+
+      <!-- Applied Lesson Topic Selector -->
+      <div class="sidebar-device-select" id="applied-selector-wrap" hidden>
+        <label for="applied-topic-select">CHỌN CHUYÊN ĐỀ VẬN DỤNG:</label>
+        <select id="applied-topic-select" class="device-select" aria-label="Chọn chuyên đề vận dụng">
           <!-- Populated by app.js -->
         </select>
       </div>
@@ -540,6 +562,7 @@
   <script src="devices/ax3000s/tooltips/bai5.js?v=87028ad607cbafa6"></script>
   <script src="devices/ax3000s/tooltips/bai6.js?v=38cfbee43f926820"></script>
   <script src="devices/ax3000s/tooltips/bai7.js?v=539bee1e502fb8c2"></script>
+  <script src="devices/ax3000s/tooltips/bai8.js?v=67b83ac92202dcdc"></script>
   <script src="devices/ax3000s/lessons/bai1.js?v=52b2ff40d6ee4d66"></script>
   <script src="devices/ax3000s/lessons/bai2.js?v=695466e48b5effe2"></script>
   <script src="devices/ax3000s/lessons/bai3.js?v=88dfc421f7374689"></script>
@@ -703,7 +726,7 @@
 
   <script src="devices/index.js?v=4e882fe0b2fa81f4"></script>
   <script src="data.js?v=fcd4ab3f5c1cc956"></script>
-  <script src="app.js?v=cb9582289ef476b7"></script>
+  <script src="app.js?v=b7cb6a09b96cd0b3"></script>
 
 </body>
 

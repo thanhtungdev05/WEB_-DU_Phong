@@ -7,6 +7,7 @@ Phuc vu toan bo giao dien LuCI nguyen ban + backend ao co lap theo phien KTV / n
 Chay: python server.py [port]   (mac dinh 8098)
 """
 import copy
+from collections import OrderedDict
 import json
 import os
 import re
@@ -21,7 +22,8 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(BASE, "www")
 
 _STATE_LOCK = threading.RLock()
-_USER_STATES = {}
+_MAX_USER_STATES = max(2500, int(os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS", "3000") or 3000))
+_USER_STATES = OrderedDict()
 _USER_LAST_SEEN = {}
 _TTL_SECONDS = 14400
 
@@ -93,16 +95,21 @@ def _gc_unlocked(now):
     for k in expired:
         _USER_LAST_SEEN.pop(k, None)
         _USER_STATES.pop(k, None)
+    while len(_USER_STATES) >= _MAX_USER_STATES:
+        evicted_k, _ = _USER_STATES.popitem(last=False)
+        _USER_LAST_SEEN.pop(evicted_k, None)
 
 
 def get_client_state(key):
     k = (key or "").strip() or "default"
     now = time.time()
     with _STATE_LOCK:
-        _gc_unlocked(now)
-        _USER_LAST_SEEN[k] = now
         if k not in _USER_STATES:
+            _gc_unlocked(now)
             _USER_STATES[k] = copy.deepcopy(DEFAULT_STATE)
+        else:
+            _USER_STATES.move_to_end(k)
+        _USER_LAST_SEEN[k] = now
         return _USER_STATES[k]
 
 

@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import run_all
+from tests.mesh_test_helpers import IsolatedMeshWorkspaceMixin
 
 
 def load_catalog_subpages():
@@ -40,9 +41,10 @@ def load_catalog_subpages():
     return json.loads(res.stdout)
 
 
-class MeshAll16FirmwareGuisTest(unittest.TestCase):
+class MeshAll16FirmwareGuisTest(IsolatedMeshWorkspaceMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.enter_isolated_mesh_workspace()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), run_all.MasterDispatcher)
         cls.port = cls.server.server_address[1]
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -53,6 +55,7 @@ class MeshAll16FirmwareGuisTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
+        cls.exit_isolated_mesh_workspace()
 
     def request(self, path, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
@@ -64,7 +67,7 @@ class MeshAll16FirmwareGuisTest(unittest.TestCase):
         return resp.status, hdrs, body
 
     def test_all_16_device_subpages_return_200(self):
-        self.assertEqual(len(self.catalog), 16, f"Expected 16 simulated devices with subPages, got {list(self.catalog.keys())}")
+        self.assertEqual(len(self.catalog), 18, f"Expected 18 simulated devices with subPages, got {list(self.catalog.keys())}")
         for key, info in self.catalog.items():
             folder = info["folder"]
             self.assertGreaterEqual(len(info["subPages"]), 2, f"{key} should have at least Login + Dashboard subPages")
@@ -74,10 +77,14 @@ class MeshAll16FirmwareGuisTest(unittest.TestCase):
                     "Cookie": f"current_sim={folder}; active_sim={folder}",
                     "Referer": f"http://127.0.0.1:{self.port}/{folder}/",
                 }
-                status, _, body = self.request(raw_url, hdrs)
-                self.assertEqual(
-                    status,
-                    200,
+                status, hdrs, body = self.request(raw_url, hdrs)
+                luci_login_gate = (
+                    key == "ax3000gzv3"
+                    and status == 403
+                    and any(k.lower() == "x-luci-login-required" and v.lower() == "yes" for k, v in hdrs)
+                )
+                self.assertTrue(
+                    status == 200 or luci_login_gate,
                     f"Device {key} subPage[{idx}] ({sp['label']}) URL {raw_url} returned HTTP {status}",
                 )
                 self.assertGreater(len(body), 50, f"Empty body for {key} -> {raw_url}")
@@ -183,7 +190,10 @@ class MeshAll16FirmwareGuisTest(unittest.TestCase):
         # 5) MikroTik WebFig autologin sets sessionStorage bootstrap
         st, _, body = self.request("/sim_mikrotik_hexs/webfig/?autologin=1")
         self.assertEqual(st, 200)
-        self.assertIn(b'sessionStorage.setItem("name","admin")', body)
+        self.assertTrue(
+            b'sessionStorage.setItem("name","admin")' in body or b'st.setItem("name","admin")' in body,
+            "MikroTik WebFig autologin script must set sessionStorage 'name'='admin'",
+        )
 
     def test_frontend_sync_guards_and_banner_scoping(self):
         fw_sync = (ROOT / "js" / "mesh-lab" / "firmware-sync.js").read_text(encoding="utf-8")

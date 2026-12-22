@@ -104,6 +104,9 @@ const personalJs = read('assets/personal-dashboard.js');
 const personalCss = read('assets/personal-dashboard.css');
 const loginCss = read('login/styles.css');
 const meshLabHtml = read('mesh-lab.html');
+const meshLabMainJs = read('js/mesh-lab/main.js');
+const meshLabCanvasJs = read('js/mesh-lab/canvas.js');
+const meshLabPduJs = read('js/mesh-lab/pdu-dispatcher.js');
 
 assert.ok(
   personalJs.indexOf('showLoading(false);') < personalJs.indexOf('renderDashboard(_dashboardData);'),
@@ -111,7 +114,10 @@ assert.ok(
 );
 assert.match(personalCss, /url\('server-hero\.jpg\?v=[a-f0-9]{16}'\)/, 'personal-dashboard.css must version server-hero.jpg.');
 assert.match(loginCss, /url\("\.\.\/assets\/bklogin\.jpg\?v=[a-f0-9]{16}"\)/, 'login/styles.css must version bklogin.jpg.');
-assert.match(meshLabHtml, /if \(!force && document\.hidden\) return;/, 'Mesh Lab must pause background ZTE polling when tab is hidden.');
-assert.match(meshLabHtml, /let dragWireRaf = 0;/, 'Mesh Lab node drag must update style directly + rAF wires instead of rebuilding all DOM nodes.');
+assert.doesNotMatch(meshLabMainJs, /setInterval\s*\(\s*syncZteBackend/, 'Mesh Lab must use event-driven ZTE sync instead of continuous background polling.');
+assert.match(meshLabPduJs, /if \([^)]*document\.hidden\)\s*return;/, 'Mesh Lab real timers must pause when tab is hidden.');
+assert.match(meshLabCanvasJs, /let dragWireRaf = 0;/, 'Mesh Lab mouse drag must update style directly + rAF wires instead of rebuilding all DOM nodes.');
+assert.match(meshLabCanvasJs, /let _touchWireRaf = 0;/, 'Mesh Lab touch drag must update style directly + rAF wires.');
+assert.match(meshLabHtml, /mesh-lab\/main\.js/, 'mesh-lab.html must load modular mesh-lab scripts.');
 
 console.log('Frontend optimization tests passed.');

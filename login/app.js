@@ -35,12 +35,35 @@
     return '/portal.html';
   }
 
+  const LOGIN_ERROR_MESSAGES = {
+    'iam/login-failed': 'Không hoàn tất được đăng nhập IAM. Vui lòng thử lại; nếu vẫn lỗi, hãy liên hệ quản trị viên.',
+    'iam/invalid-state': 'Phiên đăng nhập đã hết hạn hoặc bị gián đoạn. Vui lòng đăng nhập lại từ đầu, tránh mở nhiều tab cùng lúc.',
+    'iam/missing-code': 'IAM không trả về mã xác thực. Vui lòng đăng nhập lại.',
+    'iam/invalid-profile': 'Tài khoản IAM thiếu thông tin bắt buộc (email hoặc mã nhân viên). Vui lòng liên hệ quản trị viên.',
+    'iam/identity-conflict': 'Email và mã nhân viên của bạn đang bị trùng/không khớp với dữ liệu trong hệ thống. Vui lòng liên hệ quản trị viên.',
+    'iam/upsert-failed': 'Không thể khởi tạo tài khoản từ IAM. Vui lòng thử lại hoặc liên hệ quản trị viên.',
+    'auth/account-inactive': 'Tài khoản này đã bị quản trị viên khóa quyền truy cập. Vui lòng liên hệ quản trị viên.',
+    'session-expired': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+  };
+
+  function showLoginError(code) {
+    if (!code) return;
+    const msg = LOGIN_ERROR_MESSAGES[code]
+      || 'Không thể đăng nhập. Vui lòng thử lại hoặc liên hệ quản trị viên.';
+    const safeCode = String(code).replace(/[^a-z0-9/_-]/gi, '').slice(0, 40);
+    showError(safeCode ? `${msg} (Mã lỗi: ${safeCode})` : msg);
+  }
+
   try {
     if (typeof sessionStorage !== 'undefined' && sessionStorage) {
       sessionStorage.removeItem('ftc_consumed_iam_state');
     }
     if (window.history && typeof window.history.replaceState === 'function' && window.location.search) {
       const loginParams = new URLSearchParams(window.location.search);
+      const queryError = loginParams.get('error');
+      if (queryError) {
+        showLoginError(queryError);
+      }
       if (loginParams.has('error') || loginParams.has('error_description') || loginParams.has('code') || loginParams.has('state')) {
         loginParams.delete('error');
         loginParams.delete('error_description');
