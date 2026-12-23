@@ -16,8 +16,8 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"></noscript>
-  <link rel="stylesheet" href="styles.css?v=91f8d8a6d09959f7">
-  <script>window.CATALOG_FINGERPRINT="220ba8a4656c66e7";</script>
+  <link rel="stylesheet" href="styles.css?v=f0d183b0abfdba81">
+  <script>window.CATALOG_FINGERPRINT="80fc30b9d02b654a";</script>
   <script>
     (function () {
       try {
@@ -107,6 +107,7 @@
         <span class="fox-runner-goal" title="Hệ thống giả lập">🌐</span>
       </div>
       <div class="loading-text" id="loading-msg">Đang tải...</div>
+      <button type="button" id="btn-overlay-f5-reload" class="btn-overlay-f5" title="Bấm F5 để tải lại trang">🔄 Bấm F5 tải lại trang</button>
     </div>
   </div>
 
@@ -120,7 +121,7 @@
 
       <!-- Header -->
       <div class="sidebar-header">
-        <div class="sidebar-logo">
+        <div id="sidebar-logo-home" class="sidebar-logo" role="button" tabindex="0" title="Về màn hình chính">
           <div class="logo-icon">🌐</div>
           <div class="logo-text">NETWORK<br>SIMULATOR</div>
         </div>
@@ -131,7 +132,10 @@
 
       <!-- Device Selector -->
       <div class="sidebar-device-select">
-        <label for="device-select">CHỌN THIẾT BỊ GIẢ LẬP:</label>
+        <div class="sidebar-label-row">
+          <label for="device-select">CHỌN THIẾT BỊ GIẢ LẬP:</label>
+          <button type="button" id="btn-sidebar-f5-reload" class="btn-sidebar-f5" title="Bấm F5 để tải lại danh sách thiết bị và trang mới nhất">🔄 Bấm F5</button>
+        </div>
         <select id="device-select" class="device-select" aria-label="Chọn thiết bị giả lập">
           <!-- Populated by app.js -->
         </select>
@@ -204,14 +208,13 @@
       <main id="content">
 
         <!-- ── HERO SCREEN ── -->
-        <section id="hero-screen" aria-label="Màn hình chào">
-          <div class="hero-image-wrap">
-            <img src="assets/server-hero.jpg?v=7d81ad406247bb14" alt="Mạng lưới máy chủ giả lập" loading="eager" decoding="async">
+        <section id="hero-screen" aria-label="Màn hình chào và chọn thiết bị giả lập">
+          <div class="hero-landing-wrap">
+            <div class="hero-image-wrap">
+              <img src="assets/fox-mesh-hero.jpg?v=f807e136e72e44b6" alt="Chú cáo KTV FPT Telecom cầm thiết bị cùng các thiết bị Mesh Wi-Fi" loading="eager" decoding="async">
+            </div>
+            <h1 class="hero-title">HÃY CHỌN THIẾT BỊ GIẢ LẬP:</h1>
           </div>
-          <h1 class="hero-title">HỆ THỐNG GIẢ LẬP MẠNG</h1>
-          <p class="hero-subtitle">
-            Vui lòng chọn bài thực hành từ menu bên trái để bắt đầu
-          </p>
         </section>
 
         <!-- ── LESSON CARD SCREEN ── -->
@@ -303,6 +306,10 @@
                 <div class="fox-loading-actions" id="iframe-loading-actions" style="display: none;">
                   <button type="button" id="btn-retry-iframe" class="btn-fox-retry">Tải lại khung thiết bị</button>
                   <button type="button" id="btn-dismiss-iframe-loading" class="btn-fox-dismiss">Xem khung hiện tại</button>
+                </div>
+                <div class="fox-quick-f5-row">
+                  <span class="fox-f5-hint">Tải lâu bất thường?</span>
+                  <button type="button" id="btn-fox-f5-reload" class="btn-fox-f5" title="Bấm F5 để tải lại toàn bộ trang">🔄 Bấm F5 tải lại</button>
                 </div>
               </div>
             </div>
@@ -691,7 +698,7 @@
 
   <script src="devices/index.js?v=4e882fe0b2fa81f4"></script>
   <script src="data.js?v=fcd4ab3f5c1cc956"></script>
-  <script src="app.js?v=54ca6968783157eb"></script>
+  <script src="app.js?v=bc3b352485b05d68"></script>
   <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 
 </body>

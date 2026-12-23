@@ -257,10 +257,16 @@ class RealBrowserBackNavigationE2ETests(unittest.TestCase):
                 cdp.call("Page.navigate", {"url": "data:text/html,<title>Outside Portal</title>"})
                 cdp.wait_js("document.readyState === 'complete' && document.title === 'Outside Portal'")
 
-                # 2. Navigate to /portal.html and wait until Lesson 1 renders
+                # 2. Navigate to /portal.html -> lands on Hero Landing Page, then pick Lesson 1 from sidebar
                 cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{disp_port}/portal.html"})
                 cdp.wait_js(
                     "window.location.pathname === '/portal.html' && "
+                    "document.getElementById('hero-screen')?.style.display === 'flex' && "
+                    "document.querySelectorAll('#nav-list .nav-item').length >= 2",
+                    timeout=12.0,
+                )
+                cdp.eval_js("document.querySelectorAll('#nav-list .nav-item')[0].click()")
+                cdp.wait_js(
                     "document.getElementById('lesson-screen')?.classList.contains('visible') && "
                     "document.querySelectorAll('#nav-list .nav-item').length >= 2",
                     timeout=12.0,
