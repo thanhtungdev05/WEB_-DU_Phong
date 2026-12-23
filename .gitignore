@@ -107,3 +107,6 @@ admin_app/staticfiles/
 admin_app/admin_site/__pycache__/
 admin_app/admin_portal/__pycache__/
 admin_app/*.pyc
+
+# ── Mesh Lab Runtime Workspaces ───────────────────────────────
+data/mesh_lab_workspaces/*.json

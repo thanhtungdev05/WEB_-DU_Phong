@@ -20,8 +20,14 @@
   var DT = !!window.__LA_DIEN_THOAI;
   var TIEN_TO = 'm_';
   function giuThamSo() {
-    var q = (new URLSearchParams(location.search)).get('dt');
-    return (q === '0' || q === '1') ? ('?dt=' + q) : '';
+    var sp = new URLSearchParams(location.search);
+    var p = new URLSearchParams();
+    var q = sp.get('dt');
+    if (q === '0' || q === '1') p.set('dt', q);
+    var k = sp.get('_ktv');
+    if (k) p.set('_ktv', k);
+    var s = p.toString();
+    return s ? ('?' + s) : '';
   }
   function go(file) {
     var f = file;

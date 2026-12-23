@@ -226,7 +226,7 @@ assert.strictEqual(resOtherPage.passed, true, 'Navigating to LAN/WAN must retain
 assert.strictEqual(resOtherPage.passedCount, 3, 'Passed count must remain 3 from session cache');
 
 // Case E: Kiểm tra clearLessonFields không xóa trắng trường 2.4G khi _ftc2gSaved là true
-const clearFieldsPart = appContent.slice(appContent.indexOf('function clearLessonFields'), appContent.indexOf('window.ftcLayCheDo'));
+const clearFieldsPart = appContent.slice(appContent.indexOf('function isDhcpLesson'), appContent.indexOf('window.ftcLayCheDo'));
 const clearCtx = {
   console: console,
   window: { _hasClickedSaveInGuide: false, _ftc2gSaved: true },

@@ -46,7 +46,7 @@ ROOT = str(WWW_DIR)
 SESSIONS: dict[str, dict] = {}
 SESSION_LOCK = threading.RLock()
 _SESSION_TTL_SECONDS = 1800
-_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000S_AP_MAX_SESSIONS", "1000") or 1000))
+_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000S_AP_MAX_SESSIONS", "2000") or 2000))
 
 
 def _prune_sessions_unlocked(now: float | None = None) -> int:
@@ -772,6 +772,8 @@ class AX3000SHandler(BaseHTTPRequestHandler):
         if view_name:
             html = html.replace('loadView("devinfo");', f'loadView("{view_name}");')
         if template_name in ("main.html", "wizard.html"):
+            if template_name == "main.html":
+                html = html.replace("sk_gateway.js?v=ncgnJcv1lU", "sk_gateway.js?v=14f1f06bbebae7ca")
             if "</body>" in html:
                 html = html.replace("</body>", _PORTAL_SHIM_HTML + "\n</body>", 1)
             else:

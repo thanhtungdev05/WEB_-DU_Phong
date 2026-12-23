@@ -65,6 +65,7 @@ const sandbox = {
   clearInterval: () => {},
   console: console,
   crypto: { randomUUID: () => 'test-uuid-123' },
+  deviceIframe: null,
   DEVICES: [
     { id: 'ONT_be6500c', name: 'ONT BE6500C', folder: 'sim_ONT_be6500c', categories: [] },
     { id: 'be6500c', name: 'AP BE6500C', folder: 'sim_be6500c', categories: [] },
