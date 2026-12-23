@@ -847,7 +847,7 @@
           await syncTopologyNodesToBackend(null, false);
         }
         await saveWorkspaceNow(false);
-        renderMeshConfigSpecCard();
+        try { renderMeshConfigSpecCard(); } catch (err) { console.error('[MeshLab] renderMeshConfigSpecCard failed:', err); }
         return;
       }
       const savedWs = await tryLoadSavedWorkspace();
@@ -972,21 +972,21 @@
         ? 'ONT BE6500C (Chính)'
         : (isBe12k
           ? 'ONT BE12000Z (Chính)'
-          : ((isSap || isS)
+          : (isSap
             ? 'ONT AX3000S (Chính)'
             : (isGzv3 ? 'ONT AX3000GZV3 (Chính)' : ((isHv2 || isHv2Sap) ? 'ONT AX3000HV2 (Chính)' : 'AX3000CV2 thứ 1 (Chính)'))));
       const dev1RoleText = isOntBe6500c
         ? 'Mặc định Mesh Controller (EasyMesh: Bật)'
         : ((isBe12k || isGzv3)
           ? 'Local Network > WLAN > Mesh Wi-Fi ➔ Enable: On (Controller)'
-          : ((isSap || isS)
+          : (isSap
             ? 'WLAN >> Mesh ➔ Enable: On, Role: Controller'
             : ((isHv2 || isHv2Sap) ? 'Mesh Setting ➔ Bật Mesh (Mesh Controller)' : 'EasyMesh: Bật • MeshRole = Controller')));
       const dev2Name = isOntBe6500c
         ? 'AP BE6500C (Phụ)'
         : (isBe12k
           ? 'AP BE15000Z (Phụ)'
-          : ((isSap || isHv2Sap) ? 'AP AX3000S (Phụ)' : ((isS || isGzv3 || isHv2) ? 'AP AX3000CV2 (Phụ)' : 'AX3000CV2 thứ 2 (Phụ)')));
+          : ((isSap || isHv2Sap) ? 'AP AX3000S (Phụ)' : ((isGzv3 || isHv2) ? 'AP AX3000CV2 (Phụ)' : 'AX3000CV2 thứ 2 (Phụ)')));
       const dev2RoleText = isHv2Sap
         ? 'WLAN > Mesh Wi-Fi ➔ Chỉnh tay Role: Agent (Save & Apply)'
         : ((isOntBe6500c || isBe12k)
@@ -1011,11 +1011,9 @@
             ? 'assets/mesh_ax3000hv2_ap_ax3000s_diagram.jpg?v=1'
             : (isSap
               ? 'assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83'
-              : (isS
-                ? 'assets/mesh_ax3000s_cv2_diagram.jpg?v=fa0a65926d5ca0a5'
-                : (isGzv3
-                  ? 'assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf'
-                  : (isHv2 ? 'assets/mesh_ax3000hv2_cv2_diagram.jpg?v=1' : 'assets/mesh_ax3000cv2_pair_diagram.jpg?v=1'))))));
+              : (isGzv3
+                ? 'assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf'
+                : (isHv2 ? 'assets/mesh_ax3000hv2_cv2_diagram.jpg?v=1' : 'assets/mesh_ax3000cv2_pair_diagram.jpg?v=1')))));
       const wiringPortsText = isOntBe6500c
         ? 'LAN 1/2/3 (ONT BE6500C) ➔ LAN 1 (AP BE6500C)'
         : (isBe12k
@@ -1267,7 +1265,7 @@
 
     document.addEventListener('DOMContentLoaded', function () {
       if (window._isEmbeddedPortalLesson) {
-        renderMeshConfigSpecCard();
+        try { renderMeshConfigSpecCard(); } catch (err) { console.error('[MeshLab] renderMeshConfigSpecCard failed:', err); }
       }
     });
 

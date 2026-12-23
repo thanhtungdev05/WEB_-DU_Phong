@@ -78,7 +78,15 @@
       window._serverManagedKtvId = false;
       window._ktvClientId = '';
     } catch (_) { }
-    try { sessionStorage.removeItem('ktv_client_id'); } catch (_) { }
+    try {
+      sessionStorage.removeItem('ktv_client_id');
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('ftc_mesh_grant:')) {
+          sessionStorage.removeItem(key);
+        }
+      }
+    } catch (_) { }
     try { localStorage.removeItem('ktv_client_id'); } catch (_) { }
   }
 

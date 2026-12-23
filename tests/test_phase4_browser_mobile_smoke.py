@@ -380,6 +380,19 @@ class Phase4BrowserMobileSmokeTests(IsolatedMeshWorkspaceMixin, unittest.TestCas
         self.assertEqual(js_err, [], f"Mesh Lab mobile portrait JS errors: {js_err}")
         self.assertEqual(http_err, [], f"Mesh Lab mobile portrait asset errors: {http_err}")
 
+        standalone_gate = self.cdp.eval_js("""(() => {
+          const rs = document.getElementById('access-restricted-screen');
+          const studio = document.querySelector('.studio-container');
+          return {
+            meshLabReady: Boolean(window._meshLabReady),
+            restrictedDisplay: rs ? getComputedStyle(rs).display : null,
+            studioDisplay: studio ? getComputedStyle(studio).display : null
+          };
+        })()""")
+        self.assertTrue(standalone_gate["meshLabReady"], f"Standalone Mesh Lab failed to init: {standalone_gate}")
+        self.assertNotEqual(standalone_gate["restrictedDisplay"], "flex", f"Unexpected lock screen: {standalone_gate}")
+        self.assertNotEqual(standalone_gate["studioDisplay"], "none", f"Studio hidden: {standalone_gate}")
+
         metrics_portrait = self.cdp.eval_js("""(() => {
           const canvas = document.getElementById('net-canvas');
           const osi = document.querySelector('.osi-grid');
@@ -490,7 +503,33 @@ class Phase4BrowserMobileSmokeTests(IsolatedMeshWorkspaceMixin, unittest.TestCas
           await new Promise(r => setTimeout(r, 150));
           const btnPrac = document.getElementById('btn-practice');
           if (btnPrac) btnPrac.click();
-          await new Promise(r => setTimeout(r, 600));
+          const deadline = Date.now() + 5000;
+          let iframeState = null;
+          while (Date.now() < deadline) {
+            await new Promise(r => setTimeout(r, 150));
+            const frame = document.getElementById('device-iframe');
+            const fWin = frame && frame.contentWindow;
+            const fDoc = frame && frame.contentDocument;
+            if (fWin && fDoc && fDoc.readyState === 'complete') {
+              const rs = fDoc.getElementById('access-restricted-screen');
+              const studio = fDoc.querySelector('.studio-container');
+              const rsDisp = rs ? fWin.getComputedStyle(rs).display : null;
+              const studioDisp = studio ? fWin.getComputedStyle(studio).display : null;
+              if (fWin._meshLabReady || rsDisp === 'flex') {
+                const titleEl = fDoc.getElementById('mesh-spec-lesson-title');
+                const bodyEl = fDoc.getElementById('mesh-spec-body');
+                iframeState = {
+                  src: frame.getAttribute('src') || '',
+                  meshLabReady: Boolean(fWin._meshLabReady),
+                  restrictedDisplay: rsDisp,
+                  studioDisplay: studioDisp,
+                  specTitle: titleEl ? titleEl.textContent.trim() : '',
+                  specHasContent: Boolean(bodyEl && bodyEl.innerHTML && bodyEl.innerHTML.trim().length > 0)
+                };
+                break;
+              }
+            }
+          }
           const bubble = document.getElementById('practice-bubble-container');
           const toolbar = document.querySelector('.practice-toolbar');
           return {
@@ -503,6 +542,7 @@ class Phase4BrowserMobileSmokeTests(IsolatedMeshWorkspaceMixin, unittest.TestCas
             bubbleDisplay: bubble ? bubble.style.display : null,
             bubbleTop: bubble ? bubble.style.top : null,
             bubbleBottom: bubble ? bubble.style.bottom : null,
+            iframeState,
           };
         })()""")
         self.assertTrue(after_mesh["ok"], str(after_mesh))
@@ -512,6 +552,15 @@ class Phase4BrowserMobileSmokeTests(IsolatedMeshWorkspaceMixin, unittest.TestCas
             self.assertEqual(after_mesh["topbarDisplay"], "none")
             self.assertEqual(after_mesh["bubbleTop"], "88px")
             self.assertEqual(after_mesh["bubbleBottom"], "auto")
+            self.assertIsNotNone(after_mesh["iframeState"], "Expected child mesh-lab iframe to finish initializing")
+            self.assertTrue(after_mesh["iframeState"]["meshLabReady"], f"Child Mesh Lab not ready: {after_mesh['iframeState']}")
+            self.assertNotEqual(after_mesh["iframeState"]["restrictedDisplay"], "flex", f"Child Mesh Lab locked screen: {after_mesh['iframeState']}")
+            self.assertNotEqual(after_mesh["iframeState"]["studioDisplay"], "none", f"Child Mesh Lab studio hidden: {after_mesh['iframeState']}")
+            self.assertIn("AX3000CV2", after_mesh["iframeState"]["specTitle"])
+            self.assertTrue(after_mesh["iframeState"]["specHasContent"])
+            js_err2, http_err2 = self._collect_errors()
+            self.assertEqual(js_err2, [], f"Mesh iframe runtime JS errors: {js_err2}")
+            self.assertEqual(http_err2, [], f"Mesh iframe asset errors: {http_err2}")
 
 
 if __name__ == "__main__":

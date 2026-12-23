@@ -3,6 +3,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -71,5 +72,168 @@ assert.ok(
   firmwareSyncJs.includes('function startPointerOrTouchDrag') && firmwareSyncJs.includes("window.addEventListener('touchmove'"),
   'firmware-sync.js makeDraggable must dynamically bind touchmove/touchend during drags'
 );
+
+// 5. Execute renderMeshConfigSpecCard() via Node VM across all 7 Mesh lab_id scenarios + standalone
+{
+  const makeEl = (id = '') => ({
+    id,
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    dataset: {},
+    style: { setProperty() {}, removeProperty() {} },
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    addEventListener() {},
+    removeEventListener() {},
+    setAttribute() {},
+    getAttribute: () => '',
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 320, bottom: 200, width: 320, height: 200 })
+  });
+
+  const runSpecScenario = (search, expectedTitlePart) => {
+    const els = {
+      'mesh-config-spec-card': makeEl('mesh-config-spec-card'),
+      'mesh-spec-body': makeEl('mesh-spec-body'),
+      'mesh-spec-lesson-title': makeEl('mesh-spec-lesson-title'),
+      'mesh-config-spec-pill': makeEl('mesh-config-spec-pill'),
+      'mesh-config-spec-header': makeEl('mesh-config-spec-header')
+    };
+    const localStore = new Map();
+    const sessStore = new Map();
+    const sandbox = {
+      console,
+      URLSearchParams,
+      Math,
+      JSON,
+      Date,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      setInterval: () => 0,
+      clearInterval: () => {},
+      localStorage: {
+        getItem: (k) => (localStore.has(k) ? localStore.get(k) : null),
+        setItem: (k, v) => localStore.set(k, String(v)),
+        removeItem: (k) => localStore.delete(k)
+      },
+      sessionStorage: {
+        getItem: (k) => (sessStore.has(k) ? sessStore.get(k) : null),
+        setItem: (k, v) => sessStore.set(k, String(v)),
+        removeItem: (k) => sessStore.delete(k)
+      },
+      fetch: async () => ({
+        status: 200,
+        ok: true,
+        json: async () => ({
+          user: { id: 1, role: 'SUPER_ADMIN', permissions: { manageDatabase: true } },
+          ktv_id: 'ktv_vm_test'
+        })
+      }),
+      confirm: () => false,
+      studioState: { nodes: [], wires: [], pduMode: false },
+      getCurrentScenarioKey: () => '',
+      loadPresetTopology: () => {},
+      openMissionsModal: () => {},
+      initTheme: () => {},
+      toggleTheme: () => {},
+      closeDeviceModal: () => {},
+      closeModal: () => {}
+    };
+    sandbox.document = {
+      documentElement: makeEl('html'),
+      body: makeEl('body'),
+      cookie: '',
+      getElementById: (id) => {
+        if (!els[id]) els[id] = makeEl(id);
+        return els[id];
+      },
+      querySelector: () => makeEl('qs'),
+      querySelectorAll: () => [],
+      addEventListener: () => {}
+    };
+    sandbox.window = {
+      location: { search, pathname: '/mesh-lab.html', replace() {} },
+      innerWidth: 390,
+      innerHeight: 844,
+      visualViewport: null,
+      addEventListener: () => {},
+      document: sandbox.document,
+      localStorage: sandbox.localStorage,
+      sessionStorage: sandbox.sessionStorage
+    };
+    sandbox.globalThis = sandbox;
+    Object.assign(sandbox, {
+      document: sandbox.document,
+      window: sandbox.window
+    });
+
+    vm.runInNewContext(mainJs, sandbox, { filename: 'js/mesh-lab/main.js' });
+    assert.strictEqual(
+      typeof sandbox.window.renderMeshConfigSpecCard,
+      'function',
+      'main.js must export window.renderMeshConfigSpecCard'
+    );
+    sandbox.window.renderMeshConfigSpecCard();
+
+    assert.ok(
+      els['mesh-spec-body'].innerHTML.includes('Thiết Bị 1:'),
+      `Spec body missing expected section for search=${search}`
+    );
+    assert.ok(
+      els['mesh-spec-lesson-title'].textContent.includes(expectedTitlePart),
+      `Expected title containing "${expectedTitlePart}" for search="${search}", got "${els['mesh-spec-lesson-title'].textContent}"`
+    );
+  };
+
+  const specCases = [
+    ['?embed=1&device=ax3000c&lab=LAB_AX3000CV2_07', 'AX3000CV2'],
+    ['?embed=1&device=ax3000hv2&lab=LAB_AX3000HV2_07', 'AX3000HV2 ↔ AX3000CV2'],
+    ['?embed=1&device=ax3000hv2&lab=LAB_AX3000HV2_08', 'AX3000HV2 ↔ AP AX3000S'],
+    ['?embed=1&device=ax3000s&lab=LAB_AX3000S_07', 'AX3000S ↔ AP AX3000S'],
+    ['?embed=1&device=ax3000gzv3&lab=LAB_AX3000GZV3_07', 'AX3000GZV3'],
+    ['?embed=1&device=be12000&lab=LAB_BE12000_07', 'BE12000Z'],
+    ['?embed=1&device=ont_be6500c&lab=LAB_ONT_BE6500C_07', 'BE6500C'],
+    ['', 'Thông Số Cấu Hình Mesh']
+  ];
+  for (const [query, expectedTitle] of specCases) {
+    runSpecScenario(query, expectedTitle);
+  }
+}
+
+// 6. Verify clearMeshClientState() in app.js clears ktv_client_id AND all ftc_mesh_grant:* keys from sessionStorage
+{
+  const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const clearMatch = appJs.match(/function clearMeshClientState\([\s\S]*?\n  \}/);
+  assert.ok(clearMatch, 'app.js must define clearMeshClientState()');
+  const sessMap = new Map([
+    ['ktv_client_id', 'ktv_user_a'],
+    ['ftc_mesh_grant:LAB_AX3000CV2_07', 'token_1'],
+    ['ftc_mesh_grant:LAB_AX3000HV2_08', 'token_2'],
+    ['unrelated_key', 'keep_me']
+  ]);
+  const localMap = new Map([['ktv_client_id', 'ktv_user_a'], ['other_local', 'keep']]);
+  const cleanupSandbox = {
+    _meshGrantsByLab: { LAB_AX3000CV2_07: 'token_1' },
+    _meshGrantsLoaded: true,
+    _meshGrantsPromise: Promise.resolve({}),
+    window: { _serverManagedKtvId: true, _ktvClientId: 'ktv_user_a' },
+    sessionStorage: {
+      get length() { return sessMap.size; },
+      key: (i) => Array.from(sessMap.keys())[i] ?? null,
+      removeItem: (k) => sessMap.delete(k)
+    },
+    localStorage: {
+      removeItem: (k) => localMap.delete(k)
+    }
+  };
+  vm.runInNewContext(clearMatch[0] + '; clearMeshClientState();', cleanupSandbox);
+  assert.strictEqual(sessMap.has('ktv_client_id'), false, 'ktv_client_id must be removed from sessionStorage');
+  assert.strictEqual(sessMap.has('ftc_mesh_grant:LAB_AX3000CV2_07'), false, 'ftc_mesh_grant keys must be removed');
+  assert.strictEqual(sessMap.has('ftc_mesh_grant:LAB_AX3000HV2_08'), false, 'all ftc_mesh_grant keys must be removed');
+  assert.strictEqual(sessMap.get('unrelated_key'), 'keep_me', 'unrelated sessionStorage keys must stay intact');
+  assert.strictEqual(localMap.has('ktv_client_id'), false, 'ktv_client_id must be removed from localStorage');
+}
 
 console.log('Phase 2 mobile UI & touch contract tests passed!');
