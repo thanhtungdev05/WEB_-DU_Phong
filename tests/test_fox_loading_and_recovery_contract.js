@@ -25,12 +25,15 @@ const spriteImgMatches = portalHtml.match(/src="\/assets\/fox-runner-sprite\.png
 assert.equal(spriteImgMatches.length, 2, 'fox-runner-sprite.png must be rendered in both #loading-overlay and #iframe-loading');
 for (const id of [
   'loading-overlay',
+  'btn-overlay-f5-reload',
+  'btn-sidebar-f5-reload',
   'iframe-loading',
   'iframe-loading-text',
   'iframe-loading-sub',
   'iframe-loading-actions',
   'btn-retry-iframe',
   'btn-dismiss-iframe-loading',
+  'btn-fox-f5-reload',
 ]) {
   assert.ok(portalHtml.includes(`id="${id}"`), `portal.html must contain #${id}`);
 }
