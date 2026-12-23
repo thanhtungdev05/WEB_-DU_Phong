@@ -16,7 +16,7 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"></noscript>
-  <link rel="stylesheet" href="styles.css?v=f0d183b0abfdba81">
+  <link rel="stylesheet" href="styles.css?v=f29df6a7eddf6947">
   <script>window.CATALOG_FINGERPRINT="80fc30b9d02b654a";</script>
   <script>
     (function () {
@@ -210,10 +210,10 @@
         <!-- ── HERO SCREEN ── -->
         <section id="hero-screen" aria-label="Màn hình chào và chọn thiết bị giả lập">
           <div class="hero-landing-wrap">
+            <h1 class="hero-title">HÃY CHỌN THIẾT BỊ GIẢ LẬP:</h1>
             <div class="hero-image-wrap">
               <img src="assets/fox-mesh-hero.jpg?v=f807e136e72e44b6" alt="Chú cáo KTV FPT Telecom cầm thiết bị cùng các thiết bị Mesh Wi-Fi" loading="eager" decoding="async">
             </div>
-            <h1 class="hero-title">HÃY CHỌN THIẾT BỊ GIẢ LẬP:</h1>
           </div>
         </section>
 
@@ -281,7 +281,7 @@
 
           <!-- Server warning (shown if device needs separate server) -->
           <div id="server-warning" class="server-warning" style="display:none">
-            <span class="sw-icon">⚠️</span>
+            <img class="sw-fox-icon" src="assets/fox-assistant-badge.png?v=a0e96164e1bff769" alt="" aria-hidden="true" decoding="async">
             <span id="server-warning-text">Thiết bị này cần khởi động server riêng trước.</span>
           </div>
 
@@ -323,12 +323,48 @@
           <div class="grading-modal-backdrop" id="grading-backdrop"></div>
           <div class="grading-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="gm-title">
             <!-- Modal Header -->
-            <div class="gm-header" id="gm-header">
-              <div class="gm-icon-wrap" id="gm-icon-wrap">
+            <div class="gm-header is-pass" id="gm-header">
+              <div class="gm-fireworks-layer" id="gm-fireworks-layer" aria-hidden="true">
+                <svg class="gm-fw gm-fw-left" viewBox="0 0 120 110">
+                  <g class="gm-fw-burst" stroke-linecap="round" stroke-width="2.6" fill="none">
+                    <line x1="60" y1="55" x2="60" y2="16" stroke="#facc15" />
+                    <line x1="60" y1="55" x2="88" y2="27" stroke="#fb923c" />
+                    <line x1="60" y1="55" x2="98" y2="55" stroke="#38bdf8" />
+                    <line x1="60" y1="55" x2="86" y2="83" stroke="#34d399" />
+                    <line x1="60" y1="55" x2="32" y2="27" stroke="#f472b6" />
+                    <line x1="60" y1="55" x2="22" y2="55" stroke="#facc15" />
+                    <line x1="60" y1="55" x2="34" y2="83" stroke="#38bdf8" />
+                  </g>
+                  <polygon class="gm-star gm-star-1" points="18,16 20,21 25,23 20,25 18,30 16,25 11,23 16,21" fill="#facc15" />
+                  <polygon class="gm-star gm-star-2" points="104,20 106,24 110,26 106,28 104,32 102,28 98,26 102,24" fill="#38bdf8" />
+                </svg>
+                <svg class="gm-fw gm-fw-right" viewBox="0 0 140 110">
+                  <g class="gm-fw-burst gm-fw-burst-delay" stroke-linecap="round" stroke-width="2.6" fill="none">
+                    <line x1="88" y1="48" x2="88" y2="12" stroke="#34d399" />
+                    <line x1="88" y1="48" x2="115" y2="22" stroke="#facc15" />
+                    <line x1="88" y1="48" x2="124" y2="48" stroke="#fb923c" />
+                    <line x1="88" y1="48" x2="114" y2="74" stroke="#38bdf8" />
+                    <line x1="88" y1="48" x2="62" y2="22" stroke="#38bdf8" />
+                    <line x1="88" y1="48" x2="52" y2="48" stroke="#f472b6" />
+                    <line x1="88" y1="48" x2="64" y2="74" stroke="#facc15" />
+                  </g>
+                  <polygon class="gm-star gm-star-1" points="30,24 32,29 37,31 32,33 30,38 28,33 23,31 28,29" fill="#fb923c" />
+                  <circle class="gm-star gm-star-2" cx="122" cy="82" r="3.5" fill="#34d399" />
+                </svg>
+              </div>
+              <div class="gm-icon-wrap" id="gm-icon-wrap" aria-hidden="true">
                 <span id="gm-icon">🎉</span>
               </div>
+              <div id="gm-fox-mascot" class="gm-fox-mascot is-pass" aria-hidden="true">
+                <div class="gm-fox-viewport">
+                  <img class="gm-fox-strip" src="assets/fox-grading-sprite.png?v=87c7ce70f072370c" alt="" decoding="async">
+                </div>
+              </div>
               <div class="gm-header-text">
-                <h3 id="gm-title">KẾT QUẢ CHẤM ĐIỂM</h3>
+                <div class="gm-title-row">
+                  <h3 id="gm-title">KẾT QUẢ CHẤM ĐIỂM</h3>
+                  <span id="gm-pass-badge" class="gm-pass-badge">100/100 ĐẠT CHUẨN</span>
+                </div>
                 <p id="gm-subtitle">Đánh giá cấu hình bài thực hành</p>
               </div>
 
@@ -406,7 +442,7 @@
     <!-- Collapsed Floating Head -->
     <div id="practice-bubble-head" class="practice-bubble-head" title="Bấm để xem/thu gọn yêu cầu thực hành" role="button" tabindex="0" aria-label="Mở phiếu yêu cầu thực hành">
       <div class="bubble-head-inner">
-        <span class="bubble-head-icon">📝</span>
+        <img class="bubble-head-fox" src="assets/fox-assistant-badge.png?v=a0e96164e1bff769" alt="Trợ lý Cáo KTV" decoding="async">
         <span class="bubble-head-badge">Đề</span>
       </div>
     </div>
@@ -415,7 +451,7 @@
     <div id="practice-bubble-card" class="practice-bubble-card" style="display: none;" role="region" aria-label="Phiếu yêu cầu thực hành">
       <div class="bubble-card-header" id="practice-bubble-drag-handle">
         <div class="bubble-header-title-wrap">
-          <span class="bubble-header-icon">📋</span>
+          <img class="bubble-header-fox" src="assets/fox-assistant-badge.png?v=a0e96164e1bff769" alt="" aria-hidden="true" decoding="async">
           <div class="bubble-header-text">
             <span class="bubble-header-title">PHIẾU YÊU CẦU THỰC HÀNH</span>
             <span id="practice-bubble-lesson-title" class="bubble-header-sub">Bài 1: Cấu hình PPPoE</span>
@@ -698,7 +734,7 @@
 
   <script src="devices/index.js?v=4e882fe0b2fa81f4"></script>
   <script src="data.js?v=fcd4ab3f5c1cc956"></script>
-  <script src="app.js?v=bc3b352485b05d68"></script>
+  <script src="app.js?v=140317bf8a624acb"></script>
   <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 
 </body>

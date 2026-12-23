@@ -930,6 +930,31 @@
     setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
   }
 
+  function buildSidebarEmptyFoxHtml() {
+    const gmImg = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector('#gm-fox-mascot img')
+      : null;
+    const rawSrc = (gmImg && typeof gmImg.getAttribute === 'function' && gmImg.getAttribute('src')) || 'assets/fox-grading-sprite.png';
+    const safeSrc = typeof escapeHTML === 'function' ? escapeHTML(rawSrc) : rawSrc;
+    return `<div class="empty-fox-sad-wrap" aria-hidden="true"><img class="empty-fox-sad-img" src="${safeSrc}" alt="" decoding="async"></div>`;
+  }
+
+  function createSidebarEmptyFoxElement() {
+    const gmImg = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector('#gm-fox-mascot img')
+      : null;
+    const rawSrc = (gmImg && typeof gmImg.getAttribute === 'function' && gmImg.getAttribute('src')) || 'assets/fox-grading-sprite.png';
+    const wrap = document.createElement('div');
+    wrap.className = 'empty-fox-sad-wrap';
+    wrap.setAttribute('aria-hidden', 'true');
+    const img = document.createElement('img');
+    img.className = 'empty-fox-sad-img';
+    img.src = rawSrc;
+    img.alt = '';
+    wrap.appendChild(img);
+    return wrap;
+  }
+
   function selectInitialCatalogDevice(visibleDevices) {
     const urlParams = new URLSearchParams(window.location.search);
     const reqDevice = urlParams.get('device');
@@ -973,7 +998,7 @@
       return;
     }
     currentDeviceId = null;
-    navList.innerHTML = '<div class="empty-state"><p>Chưa có thiết bị luyện tập đang hoạt động.</p></div>';
+    navList.innerHTML = `<div class="empty-state">${buildSidebarEmptyFoxHtml()}<p>Chưa có thiết bị luyện tập đang hoạt động.</p></div>`;
     showHero();
     setBreadcrumb(['Chưa có bài luyện tập']);
   }
@@ -1076,7 +1101,7 @@
         deviceSelect.disabled = true;
       }
       if (navList) {
-        navList.innerHTML = '<div class="empty-state"><p>Không tải được dữ liệu thiết bị. Vui lòng bấm F5 để tải lại trang.</p><div class="nav-f5-actions"><button type="button" id="btn-empty-f5-reload" class="nav-f5-reload-btn">🔄 Bấm F5 tải lại trang</button></div></div>';
+        navList.innerHTML = `<div class="empty-state">${buildSidebarEmptyFoxHtml()}<p>Không tải được dữ liệu thiết bị. Vui lòng bấm F5 để tải lại trang.</p><div class="nav-f5-actions"><button type="button" id="btn-empty-f5-reload" class="nav-f5-reload-btn">🔄 Bấm F5 tải lại trang</button></div></div>`;
         const emptyF5Btn = document.getElementById('btn-empty-f5-reload');
         if (emptyF5Btn) {
           emptyF5Btn.addEventListener('click', () => {
@@ -3342,6 +3367,7 @@
         populateDeviceDropdown([]);
         const errorState = document.createElement('div');
         errorState.className = 'empty-state';
+        errorState.appendChild(createSidebarEmptyFoxElement());
         const message = document.createElement('p');
         message.textContent = 'Không thể tải danh sách bài luyện tập đang hoạt động.';
         const retry = document.createElement('button');
@@ -3468,6 +3494,7 @@
     if (navList) {
       const navBox = document.createElement('div');
       navBox.className = 'empty-state';
+      navBox.appendChild(createSidebarEmptyFoxElement());
       const navMsg = document.createElement('p');
       navMsg.textContent = `Không kết nối được máy chủ${status}. Bấm Thử lại để nạp danh sách bài học.`;
       const navRetry = document.createElement('button');
@@ -3569,7 +3596,7 @@
     if (!device.categories || device.categories.length === 0) {
       navList.innerHTML = `
         <div class="empty-state">
-          <div class="empty-icon">📁</div>
+          ${buildSidebarEmptyFoxHtml()}
           <p>Chưa có bài học nào<br>cho thiết bị này.</p>
         </div>`;
       return;
@@ -5851,7 +5878,17 @@
     if (gmMetaMode) gmMetaMode.textContent = (mode === 'guide' ? '💡 Hướng dẫn' : '⚡ Thực hành');
     if (gmMetaTime) gmMetaTime.textContent = timeStr;
 
+    const gmHeaderEl = typeof document.getElementById === 'function' ? document.getElementById('gm-header') : null;
+    const gmFoxMascot = typeof document.getElementById === 'function' ? document.getElementById('gm-fox-mascot') : null;
     if (res.passed) {
+      if (gmHeaderEl && gmHeaderEl.classList) {
+        gmHeaderEl.classList.add('is-pass');
+        gmHeaderEl.classList.remove('is-retry');
+      }
+      if (gmFoxMascot && gmFoxMascot.classList) {
+        gmFoxMascot.classList.add('is-pass');
+        gmFoxMascot.classList.remove('is-retry');
+      }
       if (gmIcon) gmIcon.textContent = '🎉';
       if (gmTitle) gmTitle.textContent = isNoConfigDevice() ? 'KẾT QUẢ: HOÀN THÀNH' : 'KẾT QUẢ: ĐẠT';
       if (isNoConfigDevice()) {
@@ -5870,6 +5907,14 @@
       if (btnModalClose) btnModalClose.style.display = '';
       if (btnModalRetry) btnModalRetry.style.display = 'none';
     } else {
+      if (gmHeaderEl && gmHeaderEl.classList) {
+        gmHeaderEl.classList.add('is-retry');
+        gmHeaderEl.classList.remove('is-pass');
+      }
+      if (gmFoxMascot && gmFoxMascot.classList) {
+        gmFoxMascot.classList.add('is-retry');
+        gmFoxMascot.classList.remove('is-pass');
+      }
       if (gmIcon) gmIcon.textContent = '⚠️';
       if (gmTitle) gmTitle.textContent = 'KẾT QUẢ: CHƯA ĐẠT';
       if (gmSubtitle) gmSubtitle.textContent = 'Một số thông số cấu hình chưa đúng với yêu cầu đề bài.';
