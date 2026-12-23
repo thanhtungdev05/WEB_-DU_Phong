@@ -462,32 +462,48 @@ class Phase4BrowserMobileSmokeTests(IsolatedMeshWorkspaceMixin, unittest.TestCas
           const sidebar = document.getElementById('sidebar');
           const toggle = document.querySelector('.topbar-toggle-btn');
           const appEl = document.getElementById('app');
+          const hero = document.getElementById('hero-screen');
+          const heroImg = hero ? hero.querySelector('img[src*="fox-mesh-hero"]') : null;
+          const heroTitle = hero ? hero.querySelector('.hero-title') : null;
           return {
             hasMobileMode: document.documentElement.classList.contains('mobile-device-mode'),
             sidebarPos: sidebar ? getComputedStyle(sidebar).position : null,
+            sidebarCollapsed: sidebar ? sidebar.classList.contains('collapsed') : false,
             toggleVisible: toggle ? getComputedStyle(toggle).display !== 'none' : false,
             appH: appEl ? getComputedStyle(appEl).height : null,
-            viewportContent: (document.querySelector('meta[name="viewport"]') || {}).content || ''
+            viewportContent: (document.querySelector('meta[name="viewport"]') || {}).content || '',
+            heroDisplay: hero ? getComputedStyle(hero).display : null,
+            heroTitleText: heroTitle ? heroTitle.textContent.trim() : '',
+            heroImgOk: Boolean(heroImg && heroImg.complete && heroImg.naturalWidth > 0)
           };
         })()""")
 
         self.assertTrue(initial_state["hasMobileMode"], "html.mobile-device-mode must be active on iPhone touch portal")
         self.assertEqual(initial_state["sidebarPos"], "fixed", "Mobile portal #sidebar must be fixed overlay drawer")
+        self.assertTrue(initial_state["sidebarCollapsed"], "Mobile landing hero must start with #sidebar collapsed")
         self.assertTrue(initial_state["toggleVisible"], "Topbar hamburger toggle must stay visible on mobile")
         self.assertIn("width=1280", initial_state["viewportContent"], "Home/legacy Portal keeps width=1280")
+        self.assertEqual(initial_state["heroDisplay"], "flex", "Initial /portal.html entry must show Hero Landing Page")
+        self.assertEqual(initial_state["heroTitleText"], "HÃY CHỌN THIẾT BỊ GIẢ LẬP:")
+        self.assertTrue(initial_state["heroImgOk"], "Fox mascot hero image must finish loading cleanly")
 
-        # Click a standard lesson -> sidebar auto-collapses even though layout width is 1280px
+        # Open mobile drawer via topbar toggle, then click a standard lesson -> sidebar auto-collapses even though layout width is 1280px
         after_lesson = self.cdp.eval_js("""(() => {
-          const firstNav = document.querySelector('#nav-list .nav-item');
-          if (!firstNav) return { clicked: false };
-          firstNav.click();
+          const toggle = document.querySelector('.topbar-toggle-btn');
           const sidebar = document.getElementById('sidebar');
+          if (toggle) toggle.click();
+          const opened = sidebar ? !sidebar.classList.contains('collapsed') : false;
+          const firstNav = document.querySelector('#nav-list .nav-item');
+          if (!firstNav) return { opened, clicked: false };
+          firstNav.click();
           return {
+            opened,
             clicked: true,
             collapsed: sidebar ? sidebar.classList.contains('collapsed') : false,
             lessonVisible: document.getElementById('lesson-screen').classList.contains('visible')
           };
         })()""")
+        self.assertTrue(after_lesson["opened"], "Tapping hamburger toggle must open mobile drawer")
         self.assertTrue(after_lesson["clicked"], "Expected nav item in sidebar")
         self.assertTrue(after_lesson["collapsed"], "Sidebar must auto-collapse after choosing a lesson on mobile")
         self.assertTrue(after_lesson["lessonVisible"])

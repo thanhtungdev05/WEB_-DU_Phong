@@ -339,6 +339,7 @@
   const breadcrumb = document.getElementById('breadcrumb');
   const statusText = document.getElementById('status-text');
   const heroScreen = document.getElementById('hero-screen');
+  const sidebarLogoHome = document.getElementById('sidebar-logo-home');
   const lessonScreen = document.getElementById('lesson-screen');
   const loadingOverlay = document.getElementById('loading-overlay');
 
@@ -1351,11 +1352,27 @@
     return visibleDevices;
   }
 
+  function returnToLandingHero() {
+    if (!confirmLeavePracticeSession()) return;
+    if (practiceScreen && practiceScreen.classList && practiceScreen.classList.contains('visible')) {
+      backToLesson();
+    }
+    currentLessonId = null;
+    if (navList && typeof navList.querySelectorAll === 'function') {
+      navList.querySelectorAll('.nav-item.active').forEach(el => el.classList.remove('active'));
+    }
+    showHero();
+    setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
+  }
+
   function selectInitialCatalogDevice(visibleDevices) {
+
     const urlParams = new URLSearchParams(window.location.search);
     const reqDevice = urlParams.get('device');
     const reqLab = urlParams.get('lab');
     const reqMode = urlParams.get('mode');
+    const hasExplicitTarget = Boolean(reqDevice || reqLab);
+
     let initialDev = null;
     if (reqDevice) {
       const normReq = normalizeDeviceId(reqDevice);
@@ -1383,12 +1400,24 @@
         deviceSelect.value = initialDev.id;
         return;
       }
+      if (initialDev && lessonScreen && lessonScreen.classList.contains('visible')) {
+        selectDevice(initialDev.id, reqLab, reqMode);
+        return;
+      }
     }
-    if (!initialDev && visibleDevices.length > 0) {
-      initialDev = visibleDevices[0];
-    }
-    if (initialDev) {
+    if (hasExplicitTarget && initialDev) {
       selectDevice(initialDev.id, reqLab, reqMode);
+      return;
+    }
+    if (visibleDevices.length > 0) {
+      const previewDev = initialDev || visibleDevices[0];
+      currentDeviceId = previewDev.id;
+      currentLessonId = null;
+      if (deviceSelect) deviceSelect.value = previewDev.id;
+      syncMenuSectionUi('device');
+      renderNavList(previewDev);
+      showHero();
+      setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
       return;
     }
     currentDeviceId = null;
@@ -1499,7 +1528,13 @@
         deviceSelect.disabled = true;
       }
       if (navList) {
-        navList.innerHTML = '<div class="empty-state"><p>Không tải được dữ liệu thiết bị. Vui lòng bấm F5 để tải lại trang.</p></div>';
+        navList.innerHTML = '<div class="empty-state"><p>Không tải được dữ liệu thiết bị. Vui lòng bấm F5 để tải lại trang.</p><div class="nav-f5-actions"><button type="button" id="btn-empty-f5-reload" class="nav-f5-reload-btn">🔄 Bấm F5 tải lại trang</button></div></div>';
+        const emptyF5Btn = document.getElementById('btn-empty-f5-reload');
+        if (emptyF5Btn) {
+          emptyF5Btn.addEventListener('click', () => {
+            if (window.location && typeof window.location.reload === 'function') window.location.reload();
+          });
+        }
       }
       return;
     }
@@ -1558,6 +1593,15 @@
         switchMenuSection('applied', appliedTopicSelect.value);
       });
     }
+    if (sidebarLogoHome) {
+      sidebarLogoHome.addEventListener('click', returnToLandingHero);
+      sidebarLogoHome.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          returnToLandingHero();
+        }
+      });
+    }
     deviceSelect.addEventListener('change', () => {
       if (!confirmLeavePracticeSession()) {
         deviceSelect.value = currentDeviceId;
@@ -1604,6 +1648,27 @@
         resetIframeLoadingState();
         if (iframeLoading) iframeLoading.classList.add('hidden');
       });
+    }
+    const triggerPortalF5Reload = (forceDirect = false) => {
+      const stillLoadingIframe = Boolean(iframeLoading && iframeLoading.classList && !iframeLoading.classList.contains('hidden'));
+      if (!forceDirect && !stillLoadingIframe && practiceScreen && practiceScreen.classList && practiceScreen.classList.contains('visible')) {
+        if (!confirmLeavePracticeSession()) return;
+      }
+      if (window.location && typeof window.location.reload === 'function') {
+        window.location.reload();
+      }
+    };
+    const btnFoxF5Reload = document.getElementById('btn-fox-f5-reload');
+    if (btnFoxF5Reload) {
+      btnFoxF5Reload.addEventListener('click', () => triggerPortalF5Reload(true));
+    }
+    const btnOverlayF5Reload = document.getElementById('btn-overlay-f5-reload');
+    if (btnOverlayF5Reload) {
+      btnOverlayF5Reload.addEventListener('click', () => triggerPortalF5Reload(true));
+    }
+    const btnSidebarF5Reload = document.getElementById('btn-sidebar-f5-reload');
+    if (btnSidebarF5Reload) {
+      btnSidebarF5Reload.addEventListener('click', () => triggerPortalF5Reload(false));
     }
     if (btnOpenNewTab) btnOpenNewTab.addEventListener('click', () => {
       if (currentIframeUrl) window.open(currentIframeUrl, '_blank', 'noopener');
@@ -3830,7 +3895,17 @@
           retry.textContent = 'Đang tải...';
           loadCatalogWithOfflineFallback();
         });
-        errorState.append(message, retry);
+        const reloadPageBtn = document.createElement('button');
+        reloadPageBtn.type = 'button';
+        reloadPageBtn.className = 'nav-f5-reload-btn';
+        reloadPageBtn.textContent = '🔄 Bấm F5';
+        reloadPageBtn.addEventListener('click', function () {
+          if (window.location && typeof window.location.reload === 'function') window.location.reload();
+        });
+        const actionWrap = document.createElement('div');
+        actionWrap.className = 'nav-f5-actions';
+        actionWrap.append(retry, reloadPageBtn);
+        errorState.append(message, actionWrap);
         if (deviceSelect) {
           const errOpt = document.createElement('option');
           errOpt.textContent = 'Chưa tải được danh mục thiết bị';
@@ -3958,7 +4033,17 @@
         navRetry.textContent = 'Đang thử...';
         fetchCurrentUser();
       });
-      navBox.append(navMsg, navRetry);
+      const navReloadBtn = document.createElement('button');
+      navReloadBtn.type = 'button';
+      navReloadBtn.className = 'nav-f5-reload-btn';
+      navReloadBtn.textContent = '🔄 Bấm F5';
+      navReloadBtn.addEventListener('click', function () {
+        if (window.location && typeof window.location.reload === 'function') window.location.reload();
+      });
+      const navActions = document.createElement('div');
+      navActions.className = 'nav-f5-actions';
+      navActions.append(navRetry, navReloadBtn);
+      navBox.append(navMsg, navActions);
       navList.replaceChildren(navBox);
     }
   }
@@ -4756,9 +4841,16 @@
     document.body.classList.remove('practice-screen-active');
     hidePracticeBubble();
     if (sidebar && sidebar.classList) {
-      sidebar.classList.remove('collapsed');
+      if (window.innerWidth <= 900 || (typeof isMobileOrTouch === 'function' && isMobileOrTouch())) {
+        sidebar.classList.add('collapsed');
+      } else {
+        sidebar.classList.remove('collapsed');
+      }
     }
     syncPortalHistory('hero', 'push');
+    if (navList && typeof navList.querySelectorAll === 'function') {
+      navList.querySelectorAll('.nav-item.active').forEach(el => el.classList.remove('active'));
+    }
   }
 
   function showLesson() {

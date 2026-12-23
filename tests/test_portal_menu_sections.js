@@ -12,6 +12,7 @@ const meshLabHtml = fs.readFileSync(path.join(root, 'mesh-lab.html'), 'utf8');
 
 // 1. Structural assertions in portal.html & mesh-lab.html
 for (const id of [
+  'sidebar-logo-home',
   'menu-tab-device',
   'menu-tab-applied',
   'device-selector-wrap',
@@ -22,6 +23,9 @@ for (const id of [
 ]) {
   assert.ok(portalHtml.includes(`id="${id}"`), `portal.html must define #${id}`);
 }
+assert.ok(portalHtml.includes('assets/fox-mesh-hero.jpg'), 'portal.html must render fox-mesh-hero.jpg on Landing Page');
+assert.ok(portalHtml.includes('HÃY CHỌN THIẾT BỊ GIẢ LẬP:'), 'portal.html Landing Page heading must be present');
+assert.equal(portalHtml.includes('id="hero-device-grid"'), false, 'Minimalist Hero Landing must hide extra device grid');
 assert.match(meshLabHtml, /KỆ 23 THIẾT BỊ:/, 'mesh-lab.html shelf heading must reflect 23 catalog devices');
 assert.match(meshLabHtml, /Tất Cả \(23\)/, 'mesh-lab.html All filter button must reflect 23 devices');
 assert.match(meshLabHtml, /Wi-Fi 6 \(8\)/, 'mesh-lab.html Wi-Fi 6 filter button must reflect 8 devices');
@@ -109,10 +113,13 @@ function createFakeElement(tagName, id = '') {
     querySelectorAll(sel) {
       const out = [];
       const attrMatch = sel.match(/^\[data-lesson-id="([^"]+)"\]$/);
+      const heroAttrMatch = sel.match(/^\[data-hero-device-id="([^"]+)"\]$/);
       const classMatch = sel.match(/^\.([A-Za-z0-9_-]+)$/);
       const visit = (node) => {
         for (const ch of (node.children || [])) {
           if (attrMatch && ch.dataset && ch.dataset.lessonId === attrMatch[1]) {
+            out.push(ch);
+          } else if (heroAttrMatch && ch.dataset && ch.dataset.heroDeviceId === heroAttrMatch[1]) {
             out.push(ch);
           } else if (classMatch && String(ch.className || '').split(/\s+/).includes(classMatch[1])) {
             out.push(ch);
@@ -153,14 +160,29 @@ function createFakeElement(tagName, id = '') {
     },
     set innerHTML(v) {
       el._innerHTML = String(v ?? '');
-      if (v === '') el.children = [];
+      if (v === '') {
+        el.children = [];
+        return;
+      }
+      // Support lightweight child button queries inside rendered hero device cards
+      if (el._innerHTML.includes('hero-card-config-btn')) {
+        el.children = [];
+        const cfgBtn = createFakeElement('button');
+        cfgBtn.className = 'hero-card-config-btn';
+        el.appendChild(cfgBtn);
+        if (el._innerHTML.includes('hero-card-mesh-btn')) {
+          const meshBtn = createFakeElement('button');
+          meshBtn.className = 'hero-card-mesh-btn';
+          el.appendChild(meshBtn);
+        }
+      }
     },
   };
   return el;
 }
 
 const elementIds = [
-  'sidebar', 'btn-collapse', 'menu-tab-device', 'menu-tab-applied',
+  'sidebar', 'sidebar-logo-home', 'btn-collapse', 'menu-tab-device', 'menu-tab-applied',
   'device-selector-wrap', 'applied-selector-wrap', 'device-select', 'applied-topic-select',
   'nav-list', 'breadcrumb', 'status-text', 'hero-screen', 'lesson-screen', 'loading-overlay',
   'lc-title', 'lc-subtitle', 'lc-instructions', 'btn-guide', 'btn-practice',
@@ -340,6 +362,10 @@ async function flushMicrotasks() {
   const lcTitle = byId.get('lc-title');
   const breadcrumb = byId.get('breadcrumb');
 
+  assert.equal(envA.byId.get('hero-screen').style.display, 'flex', 'Default /portal.html boot must land on Hero Landing Page');
+  assert.equal(envA.byId.get('lesson-screen').classList.contains('visible'), false, 'Default boot must not jump straight into Bai 1');
+  assert.ok(navList.querySelectorAll('.nav-item').length >= 2, 'Sidebar nav list must be ready while waiting on Landing Page');
+
   assert.equal(tabDevice.classList.contains('active'), true);
   assert.equal(tabApplied.classList.contains('active'), false);
   assert.equal(deviceWrap.hidden, false);
@@ -413,6 +439,11 @@ async function flushMicrotasks() {
   assert.equal(byId.get('practice-screen').classList.contains('visible'), false);
   const be12kConfigItems = navList.querySelectorAll('.nav-item');
   assert.equal(be12kConfigItems.length, 6, 'Returning to device config section must show 6 config lessons for BE12000');
+
+  // Scenario A2: Clicking sidebar logo returns cleanly from Lesson view to Hero Landing Page
+  byId.get('sidebar-logo-home').click();
+  assert.equal(byId.get('hero-screen').style.display, 'flex', 'Clicking sidebar logo must return to Hero Landing Page');
+  assert.equal(byId.get('lesson-screen').classList.contains('visible'), false);
 
   // Scenario B: Deep-link directly to a Mesh lab (?device=ax3000gzv3&lab=LAB_AX3000GZV3_07)
   // must automatically activate the "Bài học vận dụng" tab and select the target lesson.
