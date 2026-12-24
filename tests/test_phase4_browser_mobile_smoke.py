@@ -487,25 +487,31 @@ class Phase4BrowserMobileSmokeTests(IsolatedMeshWorkspaceMixin, unittest.TestCas
         self.assertEqual(initial_state["heroTitleText"], "HÃY CHỌN THIẾT BỊ GIẢ LẬP:")
         self.assertTrue(initial_state["heroImgOk"], "Fox mascot hero image must finish loading cleanly")
 
-        # Open mobile drawer via topbar toggle, then click a standard lesson -> sidebar auto-collapses even though layout width is 1280px
+        # Open mobile drawer via topbar toggle, verify highlighted unselected picker -> pick first device -> sidebar auto-collapses even though layout width is 1280px
         after_lesson = self.cdp.eval_js("""(() => {
           const toggle = document.querySelector('.topbar-toggle-btn');
           const sidebar = document.getElementById('sidebar');
+          const sel = document.getElementById('device-select');
           if (toggle) toggle.click();
           const opened = sidebar ? !sidebar.classList.contains('collapsed') : false;
+          const startedUnselected = Boolean(sel && sel.value === '' && sel.classList.contains('needs-selection'));
+          const firstReal = sel ? [...sel.options].find(o => o.value) : null;
+          if (!firstReal) return { opened, startedUnselected, clicked: false };
+          sel.value = firstReal.value;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
           const firstNav = document.querySelector('#nav-list .nav-item');
-          if (!firstNav) return { opened, clicked: false };
-          firstNav.click();
           return {
             opened,
-            clicked: true,
+            startedUnselected,
+            clicked: Boolean(firstNav),
             collapsed: sidebar ? sidebar.classList.contains('collapsed') : false,
             lessonVisible: document.getElementById('lesson-screen').classList.contains('visible')
           };
         })()""")
         self.assertTrue(after_lesson["opened"], "Tapping hamburger toggle must open mobile drawer")
-        self.assertTrue(after_lesson["clicked"], "Expected nav item in sidebar")
-        self.assertTrue(after_lesson["collapsed"], "Sidebar must auto-collapse after choosing a lesson on mobile")
+        self.assertTrue(after_lesson["startedUnselected"], "Mobile drawer must start with unselected highlighted picker")
+        self.assertTrue(after_lesson["clicked"], "Selecting a device must populate nav items in sidebar")
+        self.assertTrue(after_lesson["collapsed"], "Sidebar must auto-collapse after choosing a device/lesson on mobile")
         self.assertTrue(after_lesson["lessonVisible"])
 
         # Switch to Mesh Lab applied lesson (e.g. LAB_AX3000CV2_07) and enter practice mode

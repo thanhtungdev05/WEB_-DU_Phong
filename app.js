@@ -1137,12 +1137,43 @@
     return getAppliedTopicMeta(topicId).badge;
   }
 
+  function syncDeviceSelectPromptState(isNeedsSelection) {
+    if (!deviceSelect || !deviceSelect.classList) return;
+    deviceSelect.classList.toggle('needs-selection', Boolean(isNeedsSelection));
+  }
+
+  function renderSidebarPickDeviceHint() {
+    if (!navList) return;
+    navList.innerHTML = `
+      <div class="sidebar-pick-hint">
+        <div class="sidebar-pick-icon" aria-hidden="true">☝️</div>
+        <div class="sidebar-pick-title">Chưa chọn thiết bị giả lập</div>
+        <div class="sidebar-pick-desc">Bấm nút nổi màu xanh ở trên để chọn đúng model ONT / Router cần cấu hình.</div>
+        <button type="button" class="sidebar-pick-mesh-btn" id="btn-pick-hint-mesh">🕸️ Hoặc mở Bài học vận dụng</button>
+      </div>`;
+    const meshBtn = typeof navList.querySelector === 'function'
+      ? (navList.querySelector('#btn-pick-hint-mesh') || navList.querySelector('.sidebar-pick-mesh-btn'))
+      : null;
+    if (meshBtn && typeof meshBtn.addEventListener === 'function') {
+      meshBtn.addEventListener('click', () => switchMenuSection('applied', 'mesh'));
+    }
+  }
+
   function populateDeviceDropdown(devices) {
     if (!deviceSelect) return;
     deviceSelect.replaceChildren();
     if (!Array.isArray(devices) || devices.length === 0) {
+      syncDeviceSelectPromptState(false);
       deviceSelect.disabled = true;
       return;
+    }
+
+    if (typeof document.createElement === 'function') {
+      const promptOpt = document.createElement('option');
+      promptOpt.value = '';
+      promptOpt.textContent = '👉 HÃY CHỌN THIẾT BỊ GIẢ LẬP:';
+      promptOpt.hidden = true;
+      deviceSelect.appendChild(promptOpt);
     }
 
     const groupBucket = new Map();
@@ -1326,11 +1357,19 @@
     if (!targetDevice && deviceSelect && deviceSelect.value) {
       targetDevice = visiblePool.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(deviceSelect.value));
     }
-    if (!targetDevice || getAllowedLessonsForDevice(targetDevice, 'device').length === 0) {
-      targetDevice = visiblePool.find(d => getAllowedLessonsForDevice(d, 'device').length > 0) || targetDevice || visiblePool[0];
+    if (targetDevice && getAllowedLessonsForDevice(targetDevice, 'device').length === 0) {
+      targetDevice = visiblePool.find(d => getAllowedLessonsForDevice(d, 'device').length > 0) || targetDevice;
     }
     if (targetDevice) {
       selectDevice(targetDevice.id);
+    } else if (visiblePool.length > 0) {
+      currentDeviceId = null;
+      currentLessonId = null;
+      if (deviceSelect) deviceSelect.value = '';
+      syncDeviceSelectPromptState(true);
+      renderSidebarPickDeviceHint();
+      showHero();
+      setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
     } else {
       showHero();
       setBreadcrumb(['Chưa có bài luyện tập']);
@@ -1469,12 +1508,23 @@
       return;
     }
     if (visibleDevices.length > 0) {
-      const previewDev = initialDev || visibleDevices[0];
-      currentDeviceId = previewDev.id;
+      if (initialDev) {
+        currentDeviceId = initialDev.id;
+        currentLessonId = null;
+        if (deviceSelect) deviceSelect.value = initialDev.id;
+        syncDeviceSelectPromptState(false);
+        syncMenuSectionUi('device');
+        renderNavList(initialDev);
+        showHero();
+        setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
+        return;
+      }
+      currentDeviceId = null;
       currentLessonId = null;
-      if (deviceSelect) deviceSelect.value = previewDev.id;
+      if (deviceSelect) deviceSelect.value = '';
+      syncDeviceSelectPromptState(true);
       syncMenuSectionUi('device');
-      renderNavList(previewDev);
+      renderSidebarPickDeviceHint();
       showHero();
       setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
       return;
@@ -1662,8 +1712,10 @@
       });
     }
     deviceSelect.addEventListener('change', () => {
+      if (!deviceSelect.value) return;
       if (!confirmLeavePracticeSession()) {
-        deviceSelect.value = currentDeviceId;
+        deviceSelect.value = currentDeviceId || '';
+        syncDeviceSelectPromptState(!currentDeviceId);
         return;
       }
       if (practiceScreen && practiceScreen.classList.contains('visible')) {
@@ -4133,6 +4185,7 @@
 
     // Sync dropdown
     if (deviceSelect) deviceSelect.value = device.id;
+    syncDeviceSelectPromptState(false);
 
     // Collect all active lessons of this device to support deep-linking into either
     // standard device configuration or applied/Mesh lessons.
@@ -4333,6 +4386,7 @@
       if (deviceSelect && deviceSelect.value !== device.id) {
         deviceSelect.value = device.id;
       }
+      syncDeviceSelectPromptState(false);
     }
     const lessonIsApplied = isAppliedLesson(lesson);
     const targetSection = lessonIsApplied ? 'applied' : 'device';

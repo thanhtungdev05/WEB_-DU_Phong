@@ -1,0 +1,498 @@
+/* Shared seasonal Christmas decorations gated cleanly under html.xmas-theme.
+   All inner device simulator iframes (#device-iframe) and Mesh Lab 375px touch
+   controls remain functionally & geometrically unobstructed. */
+
+html.xmas-theme .xmas-garland-bar {
+  position: relative;
+  height: 11px;
+  background: #0f172a;
+  border-bottom: 1px solid rgba(250, 204, 21, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 20px;
+  flex-shrink: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+}
+
+html.xmas-theme .xmas-bulb {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+  flex-shrink: 0;
+}
+
+html.xmas-theme .xmas-topbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #b91c1c, #15803d);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  box-shadow: 0 2px 8px rgba(185, 28, 28, 0.22);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── PORTAL: TOPBAR, SIDEBAR, HERO, LOADER, GRADING & PRACTICE SHELL ── */
+html.xmas-theme .sidebar-header {
+  position: relative;
+}
+
+html.xmas-theme #sidebar.collapsed .xmas-wreath-sidebar {
+  display: none;
+}
+
+html.xmas-theme .xmas-wreath-sidebar {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+html.xmas-theme #hero-screen {
+  position: relative;
+  overflow-x: clip;
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, #eff6ff 65%, #e2e8f0 100%) !important;
+}
+
+html.xmas-theme .xmas-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+html.xmas-theme .hero-image-wrap {
+  position: relative !important;
+  border: 2px solid rgba(220, 38, 38, 0.24);
+  box-shadow: 0 20px 50px rgba(9, 24, 46, 0.22), 0 0 0 4px rgba(21, 128, 61, 0.14) !important;
+  overflow: visible !important;
+}
+
+html.xmas-theme .hero-image-wrap img {
+  border-radius: 16px;
+}
+
+html.xmas-theme .xmas-corner-garland-l,
+html.xmas-theme .xmas-corner-garland-r {
+  position: absolute;
+  top: -16px;
+  width: 142px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+html.xmas-theme .xmas-corner-garland-l {
+  left: -14px;
+}
+
+html.xmas-theme .xmas-corner-garland-r {
+  right: -14px;
+  transform: scaleX(-1);
+}
+
+html.xmas-theme .xmas-snow-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 90;
+}
+
+html.xmas-theme .xmas-snow-flake {
+  position: absolute;
+  top: -6vh;
+  left: 0;
+  color: #38bdf8;
+  text-shadow: 0 0 6px rgba(56, 189, 248, 0.45), 0 1px 3px rgba(14, 116, 144, 0.28);
+  line-height: 1;
+  user-select: none;
+  will-change: transform, opacity;
+  animation: xmasSnowFall var(--flake-dur, 10s) linear var(--flake-delay, 0s) infinite;
+}
+
+@keyframes xmasSnowFall {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--flake-opacity, 0.84);
+  }
+  85% {
+    opacity: var(--flake-opacity, 0.84);
+  }
+  100% {
+    transform: translate3d(var(--flake-drift, 22px), 106vh, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+html.xmas-theme body.xmas-login-page .xmas-snow-flake,
+html[data-theme="dark"].xmas-theme .xmas-snow-flake {
+  color: #e0f2fe;
+  text-shadow: 0 0 8px rgba(125, 211, 252, 0.55);
+}
+
+html.xmas-theme body.practice-screen-active .xmas-snow-overlay,
+html.xmas-theme body.practice-screen-active .xmas-portal-garland,
+html.xmas-theme body.practice-screen-active .xmas-topbar-pill {
+  display: none !important;
+}
+
+html.xmas-theme.xmas-paused .xmas-snow-flake {
+  animation-play-state: paused !important;
+}
+
+html.xmas-theme #iframe-loader-card {
+  position: relative;
+  overflow: visible;
+}
+
+html.xmas-theme .xmas-loader-corner-l {
+  position: absolute;
+  top: -10px;
+  left: -8px;
+  width: 110px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+html.xmas-theme #grading-modal .gm-header.is-pass {
+  background: linear-gradient(135deg, #0f172a 0%, #14332a 55%, #45101b 100%) !important;
+}
+
+html.xmas-theme .gm-xmas-garland {
+  position: absolute;
+  top: -4px;
+  right: 92px;
+  width: 148px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.92;
+}
+
+/* Practice toolbar festive shell around clean device WebGUIs (zero interference inside #device-iframe) */
+html.xmas-theme .practice-toolbar {
+  border-bottom: 3px solid transparent !important;
+  border-image: repeating-linear-gradient(90deg, #dc2626 0 18px, #ffffff 18px 28px, #16a34a 28px 46px, #facc15 46px 56px) 1 !important;
+}
+
+html.xmas-theme body.practice-screen-active:not(.mesh-lab-active) .practice-toolbar {
+  background: linear-gradient(90deg, #0f172a 0%, #162a2c 50%, #2b131e 100%);
+  color: #f8fafc;
+}
+
+html.xmas-theme body.practice-screen-active:not(.mesh-lab-active) .practice-toolbar .practice-title,
+html.xmas-theme body.practice-screen-active:not(.mesh-lab-active) .practice-toolbar .practice-timer {
+  color: #f8fafc;
+}
+
+html.xmas-theme .practice-xmas-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #b91c1c, #15803d);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(250, 204, 21, 0.68);
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
+/* ── MESH LAB (ZERO horizontal width / height expansion on 375x812 & 812x375) ── */
+html.xmas-theme .studio-ribbon {
+  border-bottom: 3px solid transparent !important;
+  border-image: repeating-linear-gradient(90deg, #dc2626 0 18px, #ffffff 18px 28px, #16a34a 28px 46px, #facc15 46px 56px) 1 !important;
+}
+
+html.xmas-theme .mesh-spec-badge::before {
+  content: '🎄 ';
+}
+
+/* ── PERSONAL DASHBOARD ── */
+html.xmas-theme .hero-banner {
+  position: relative !important;
+  overflow: hidden !important;
+  border: 1.5px solid rgba(220, 38, 38, 0.24) !important;
+}
+
+html.xmas-theme .xmas-dash-corner,
+html.xmas-theme .xmas-dash-corner-r {
+  position: absolute;
+  top: -8px;
+  width: 146px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+html.xmas-theme .xmas-dash-corner {
+  left: -8px;
+}
+
+html.xmas-theme .xmas-dash-corner-r {
+  right: 174px;
+  transform: scaleX(-1);
+}
+
+html.xmas-theme .xmas-dash-snow {
+  position: absolute;
+  pointer-events: none;
+  color: #7dd3fc;
+  opacity: 0.45;
+  z-index: 1;
+}
+
+/* ── DASHBOARD-AUTHEN (LIGHT + DARK COMPATIBLE) ── */
+html.xmas-theme .sidebar-logo {
+  position: relative !important;
+  overflow: visible !important;
+}
+
+html.xmas-theme .xmas-da-wreath {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+html.xmas-theme .xmas-da-garland-bar {
+  margin: 0;
+}
+
+html.xmas-theme #overview .section-title {
+  position: relative !important;
+  overflow: visible !important;
+  border: 1.5px solid rgba(250, 204, 21, 0.36);
+}
+
+html[data-theme="dark"].xmas-theme #overview .section-title {
+  border-color: rgba(250, 204, 21, 0.44);
+}
+
+html.xmas-theme #overview .section-title > div:first-child {
+  padding-left: 112px;
+}
+
+html.xmas-theme #overview .section-title > .xmas-da-corner-l,
+html.xmas-theme #overview .section-title > .xmas-da-corner-r {
+  position: absolute !important;
+  top: -11px;
+  width: 118px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+html.xmas-theme #overview .section-title > .xmas-da-corner-l {
+  left: -10px;
+}
+
+html.xmas-theme #overview .section-title > .xmas-da-corner-r {
+  right: -10px;
+  transform: scaleX(-1);
+}
+
+html.xmas-theme #overview .section-title > .xmas-da-hero-snow {
+  position: absolute !important;
+  pointer-events: none;
+  color: rgba(255, 255, 255, 0.62);
+  z-index: 2;
+}
+
+html.xmas-theme #overview .section-title > .xmas-da-title-fox {
+  position: relative;
+  z-index: 5;
+  flex-shrink: 0;
+  width: 68px;
+  height: 68px;
+  margin-left: auto;
+  margin-right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  border-radius: 16px;
+  overflow: visible;
+}
+
+html.xmas-theme #overview .section-title > .xmas-da-title-fox img {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  display: block;
+}
+
+html.xmas-theme .xmas-da-hero-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.34);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fef9c3;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+html.xmas-theme .region-race-card {
+  position: relative;
+}
+
+html.xmas-theme .xmas-da-card-holly {
+  position: absolute;
+  top: -4px;
+  right: 12px;
+  width: 86px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.9;
+}
+
+/* ── LOGIN PAGE ── */
+html.xmas-theme body.xmas-login-page {
+  background: radial-gradient(circle at 20% 20%, #0b2239 0%, #071324 55%, #0b1f1c 100%) !important;
+}
+
+html.xmas-theme .login-card {
+  position: relative !important;
+  overflow: visible !important;
+  border: 1.5px solid rgba(250, 204, 21, 0.35) !important;
+}
+
+html.xmas-theme .xmas-login-corner-l,
+html.xmas-theme .xmas-login-corner-r {
+  position: absolute;
+  top: -16px;
+  width: 128px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+html.xmas-theme .xmas-login-corner-l {
+  left: -12px;
+}
+
+html.xmas-theme .xmas-login-corner-r {
+  right: -12px;
+  transform: scaleX(-1);
+}
+
+html.xmas-theme .xmas-login-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #b91c1c, #15803d);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  margin: 0 auto 10px;
+  border: 1px solid rgba(250, 204, 21, 0.65);
+}
+
+html.xmas-theme .xmas-login-snow {
+  position: fixed;
+  pointer-events: none;
+  color: #bae6fd;
+  opacity: 0.45;
+  z-index: 1;
+}
+
+/* ── MOBILE RESPONSIVE & ACCESSIBILITY SAFEGUARDS ── */
+@media (max-width: 1440px) {
+  html.xmas-theme #appPage .xmas-topbar-pill {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  html.xmas-theme .xmas-topbar-pill,
+  html.xmas-theme .practice-xmas-pill,
+  html.xmas-theme .xmas-da-card-holly {
+    display: none !important;
+  }
+}
+
+@media (max-width: 900px), (max-height: 500px) {
+  html.xmas-theme .xmas-corner-garland-l,
+  html.xmas-theme .xmas-corner-garland-r {
+    width: 96px;
+    top: -10px;
+    left: -6px;
+  }
+  html.xmas-theme .xmas-corner-garland-r {
+    left: auto;
+    right: -6px;
+  }
+  html.xmas-theme #overview .section-title > div:first-child {
+    padding-left: 0;
+  }
+  html.xmas-theme .xmas-dash-corner,
+  html.xmas-theme .xmas-dash-corner-r,
+  html.xmas-theme #overview .section-title > .xmas-da-corner-l,
+  html.xmas-theme #overview .section-title > .xmas-da-corner-r,
+  html.xmas-theme #overview .section-title > .xmas-da-hero-snow {
+    display: none !important;
+  }
+  html.xmas-theme .xmas-snow-flake:nth-child(n+12) {
+    display: none !important;
+  }
+  html.xmas-theme #overview .section-title > .xmas-da-title-fox {
+    width: 52px;
+    height: 52px;
+    margin-right: 4px;
+  }
+  html.xmas-theme #overview .section-title > .xmas-da-title-fox img {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  html.xmas-theme .gm-xmas-garland,
+  html.xmas-theme .xmas-loader-corner-l,
+  html.xmas-theme .xmas-login-corner-l,
+  html.xmas-theme .xmas-login-corner-r,
+  html.xmas-theme .xmas-garland-bar {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.xmas-theme .xmas-bulb {
+    box-shadow: none;
+  }
+  html.xmas-theme .xmas-snow-overlay {
+    display: none !important;
+  }
+}

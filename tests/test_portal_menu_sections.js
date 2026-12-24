@@ -63,6 +63,7 @@ function createFakeElement(tagName, id = '') {
     offsetWidth: 10,
     _textContent: '',
     _innerHTML: '',
+    _hasExplicitValue: false,
     _value: '',
     parentNode: null,
     setAttribute(name, val) {
@@ -116,6 +117,7 @@ function createFakeElement(tagName, id = '') {
       const attrMatch = sel.match(/^\[data-lesson-id="([^"]+)"\]$/);
       const heroAttrMatch = sel.match(/^\[data-hero-device-id="([^"]+)"\]$/);
       const classMatch = sel.match(/^\.([A-Za-z0-9_-]+)$/);
+      const idMatch = sel.match(/^#([A-Za-z0-9_-]+)$/);
       const visit = (node) => {
         for (const ch of (node.children || [])) {
           if (attrMatch && ch.dataset && ch.dataset.lessonId === attrMatch[1]) {
@@ -123,6 +125,8 @@ function createFakeElement(tagName, id = '') {
           } else if (heroAttrMatch && ch.dataset && ch.dataset.heroDeviceId === heroAttrMatch[1]) {
             out.push(ch);
           } else if (classMatch && String(ch.className || '').split(/\s+/).includes(classMatch[1])) {
+            out.push(ch);
+          } else if (idMatch && ch.id === idMatch[1]) {
             out.push(ch);
           }
           visit(ch);
@@ -147,6 +151,7 @@ function createFakeElement(tagName, id = '') {
       return el._value;
     },
     set value(v) {
+      el._hasExplicitValue = true;
       el._value = String(v ?? '');
     },
     get textContent() {
@@ -154,7 +159,7 @@ function createFakeElement(tagName, id = '') {
     },
     set textContent(v) {
       el._textContent = String(v ?? '');
-      if (el.tagName === 'OPTION' && !el._value) el._value = el._textContent;
+      if (el.tagName === 'OPTION' && !el._hasExplicitValue) el._value = el._textContent;
     },
     get innerHTML() {
       return el._innerHTML;
@@ -165,7 +170,7 @@ function createFakeElement(tagName, id = '') {
         el.children = [];
         return;
       }
-      // Support lightweight child button queries inside rendered hero device cards
+      // Support lightweight child button queries inside rendered hero device cards & pick-device hint
       if (el._innerHTML.includes('hero-card-config-btn')) {
         el.children = [];
         const cfgBtn = createFakeElement('button');
@@ -176,6 +181,11 @@ function createFakeElement(tagName, id = '') {
           meshBtn.className = 'hero-card-mesh-btn';
           el.appendChild(meshBtn);
         }
+      } else if (el._innerHTML.includes('sidebar-pick-mesh-btn')) {
+        el.children = [];
+        const pickMeshBtn = createFakeElement('button', 'btn-pick-hint-mesh');
+        pickMeshBtn.className = 'sidebar-pick-mesh-btn';
+        el.appendChild(pickMeshBtn);
       }
     },
   };
@@ -365,7 +375,9 @@ async function flushMicrotasks() {
 
   assert.equal(envA.byId.get('hero-screen').style.display, 'flex', 'Default /portal.html boot must land on Hero Landing Page');
   assert.equal(envA.byId.get('lesson-screen').classList.contains('visible'), false, 'Default boot must not jump straight into Bai 1');
-  assert.ok(navList.querySelectorAll('.nav-item').length >= 2, 'Sidebar nav list must be ready while waiting on Landing Page');
+  assert.equal(deviceSelect.value, '', 'Default /portal.html boot must leave #device-select unselected on prompt option');
+  assert.equal(deviceSelect.classList.contains('needs-selection'), true, 'Unselected #device-select must highlight with .needs-selection');
+  assert.ok(navList.innerHTML.includes('sidebar-pick-hint'), 'Unselected default boot must show prominent pick-device hint in sidebar');
 
   assert.equal(tabDevice.classList.contains('active'), true);
   assert.equal(tabApplied.classList.contains('active'), false);
@@ -380,14 +392,26 @@ async function flushMicrotasks() {
     'Wi-Fi 5 (ONT)',
     'Router Doanh nghiệp (SMB)',
   ]);
-  assert.equal(deviceSelect.options.length, 18, 'All 18 portal devices must appear inside #device-select');
+  assert.equal(deviceSelect.options[0].value, '', 'First option must be empty prompt');
+  assert.match(deviceSelect.options[0].textContent, /HÃY CHỌN THIẾT BỊ GIẢ LẬP/i);
+  const realDeviceOptions = deviceSelect.options.filter((o) => Boolean(o.value));
+  assert.equal(realDeviceOptions.length, 18, 'All 18 portal devices must appear inside #device-select');
   assert.equal(appliedSelect.options.length, 1);
   assert.equal(appliedSelect.options[0].value, 'mesh');
   assert.match(appliedSelect.options[0].textContent, /\(7\)/, 'Applied Mesh topic must list all 7 active Mesh lessons');
 
-  // Select AX3000HV2 under tab 1: must show only 6 config lessons (excluding Bai 7 & Bai 8 Mesh)
+  // Quick mesh shortcut inside pick-device hint switches cleanly to Applied Mesh labs
+  navList.querySelector('#btn-pick-hint-mesh').click();
+  assert.equal(tabApplied.classList.contains('active'), true);
+  assert.equal(navList.querySelectorAll('.nav-item').length, 7);
+  tabDevice.click();
+  assert.equal(tabDevice.classList.contains('active'), true);
+  assert.equal(deviceSelect.classList.contains('needs-selection'), false);
+
+  // Select AX3000HV2 under tab 1: drops .needs-selection and shows only 6 config lessons (excluding Bai 7 & Bai 8 Mesh)
   deviceSelect.value = 'ax3000hv2';
   deviceSelect.dispatchEvent('change');
+  assert.equal(deviceSelect.classList.contains('needs-selection'), false, 'Selecting a device must clear .needs-selection');
   const hv2ConfigItems = navList.querySelectorAll('.nav-item');
   assert.equal(hv2ConfigItems.length, 6, 'Device config section for ax3000hv2 must show 6 single-device lessons');
   assert.ok(hv2ConfigItems.every((el) => !String(el.dataset.lessonId).endsWith('_07') && !String(el.dataset.lessonId).endsWith('_08')));
