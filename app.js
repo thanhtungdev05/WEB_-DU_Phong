@@ -857,14 +857,42 @@
   }
 
   function populateDeviceDropdown(devices) {
+    if (!deviceSelect) return;
     deviceSelect.replaceChildren();
+    if (!Array.isArray(devices) || devices.length === 0) {
+      syncDeviceSelectPromptState(false);
+      deviceSelect.disabled = true;
+      return;
+    }
+    if (typeof document.createElement === 'function') {
+      const promptOpt = document.createElement('option');
+      promptOpt.value = '';
+      promptOpt.textContent = '👉 HÃY CHỌN THIẾT BỊ GIẢ LẬP:';
+      promptOpt.hidden = true;
+      deviceSelect.appendChild(promptOpt);
+    }
     devices.forEach(device => {
       const opt = document.createElement('option');
       opt.value = device.id;
       opt.textContent = device.name;
       deviceSelect.appendChild(opt);
     });
-    deviceSelect.disabled = devices.length === 0;
+    deviceSelect.disabled = false;
+  }
+
+  function syncDeviceSelectPromptState(isNeedsSelection) {
+    if (!deviceSelect || !deviceSelect.classList) return;
+    deviceSelect.classList.toggle('needs-selection', Boolean(isNeedsSelection));
+  }
+
+  function renderSidebarPickDeviceHint() {
+    if (!navList) return;
+    navList.innerHTML = `
+      <div class="sidebar-pick-hint">
+        <div class="sidebar-pick-icon" aria-hidden="true">☝️</div>
+        <div class="sidebar-pick-title">Chưa chọn thiết bị giả lập</div>
+        <div class="sidebar-pick-desc">Bấm nút nổi màu xanh ở trên để chọn đúng model ONT / Router cần cấu hình.</div>
+      </div>`;
   }
 
   function synchronizePortalCatalog(catalogDevices) {
@@ -976,6 +1004,7 @@
       });
       if (initialDev && practiceScreen && practiceScreen.classList.contains('visible')) {
         deviceSelect.value = initialDev.id;
+        syncDeviceSelectPromptState(false);
         return;
       }
       if (initialDev && lessonScreen && lessonScreen.classList.contains('visible')) {
@@ -988,11 +1017,21 @@
       return;
     }
     if (visibleDevices.length > 0) {
-      const previewDev = initialDev || visibleDevices[0];
-      currentDeviceId = previewDev.id;
+      if (initialDev) {
+        currentDeviceId = initialDev.id;
+        currentLessonId = null;
+        if (deviceSelect) deviceSelect.value = initialDev.id;
+        syncDeviceSelectPromptState(false);
+        renderNavList(initialDev);
+        showHero();
+        setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
+        return;
+      }
+      currentDeviceId = null;
       currentLessonId = null;
-      if (deviceSelect) deviceSelect.value = previewDev.id;
-      renderNavList(previewDev);
+      if (deviceSelect) deviceSelect.value = '';
+      syncDeviceSelectPromptState(true);
+      renderSidebarPickDeviceHint();
       showHero();
       setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
       return;
@@ -1098,6 +1137,7 @@
         const errOpt = document.createElement('option');
         errOpt.textContent = 'Lỗi nạp dữ liệu thiết bị';
         deviceSelect.replaceChildren(errOpt);
+        syncDeviceSelectPromptState(false);
         deviceSelect.disabled = true;
       }
       if (navList) {
@@ -1160,8 +1200,10 @@
       });
     }
     deviceSelect.addEventListener('change', () => {
+      if (!deviceSelect.value) return;
       if (!confirmLeavePracticeSession()) {
-        deviceSelect.value = currentDeviceId;
+        deviceSelect.value = currentDeviceId || '';
+        syncDeviceSelectPromptState(!currentDeviceId);
         return;
       }
       if (practiceScreen && practiceScreen.classList.contains('visible')) {
@@ -3394,6 +3436,7 @@
           const errOpt = document.createElement('option');
           errOpt.textContent = 'Chưa tải được danh mục thiết bị';
           deviceSelect.replaceChildren(errOpt);
+          syncDeviceSelectPromptState(false);
           deviceSelect.disabled = true;
         }
         navList.replaceChildren(errorState);
@@ -3489,6 +3532,7 @@
       const errOpt = document.createElement('option');
       errOpt.textContent = 'Chưa kiểm tra được phiên đăng nhập';
       deviceSelect.replaceChildren(errOpt);
+      syncDeviceSelectPromptState(false);
       deviceSelect.disabled = true;
     }
     if (navList) {
@@ -3544,7 +3588,8 @@
     resetDeviceSession(device.id);
 
     // Sync dropdown
-    deviceSelect.value = device.id;
+    if (deviceSelect) deviceSelect.value = device.id;
+    syncDeviceSelectPromptState(false);
 
     // Render nav list
     renderNavList(device);
@@ -3654,6 +3699,7 @@
       if (deviceSelect && deviceSelect.value !== device.id) {
         deviceSelect.value = device.id;
       }
+      syncDeviceSelectPromptState(false);
     }
     currentLessonId = lesson.id;
     window._sessionRuleCache = {};

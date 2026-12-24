@@ -257,17 +257,24 @@ class RealBrowserBackNavigationE2ETests(unittest.TestCase):
                 cdp.call("Page.navigate", {"url": "data:text/html,<title>Outside Portal</title>"})
                 cdp.wait_js("document.readyState === 'complete' && document.title === 'Outside Portal'")
 
-                # 2. Navigate to /portal.html -> lands on Hero Landing Page, then pick Lesson 1 from sidebar
+                # 2. Navigate to /portal.html -> lands on Hero Landing Page with unselected highlighted picker, then choose device -> Bài 1
                 cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{disp_port}/portal.html"})
                 cdp.wait_js(
                     "window.location.pathname === '/portal.html' && "
                     "document.getElementById('hero-screen')?.style.display === 'flex' && "
-                    "document.querySelectorAll('#nav-list .nav-item').length >= 2",
+                    "document.getElementById('device-select')?.classList.contains('needs-selection') && "
+                    "document.getElementById('device-select')?.value === ''",
                     timeout=12.0,
                 )
-                cdp.eval_js("document.querySelectorAll('#nav-list .nav-item')[0].click()")
+                cdp.eval_js("""(() => {
+                  const sel = document.getElementById('device-select');
+                  const firstReal = [...sel.options].find(o => o.value);
+                  sel.value = firstReal.value;
+                  sel.dispatchEvent(new Event('change', { bubbles: true }));
+                })()""")
                 cdp.wait_js(
                     "document.getElementById('lesson-screen')?.classList.contains('visible') && "
+                    "!document.getElementById('device-select')?.classList.contains('needs-selection') && "
                     "document.querySelectorAll('#nav-list .nav-item').length >= 2",
                     timeout=12.0,
                 )
