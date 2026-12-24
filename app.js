@@ -1409,6 +1409,21 @@
     return `<div class="empty-fox-sad-wrap" aria-hidden="true"><img class="empty-fox-sad-img" src="${safeSrc}" alt="" decoding="async"></div>`;
   }
 
+  function createSidebarEmptyFoxElement() {
+    const gmImg = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector('#gm-fox-mascot img')
+      : null;
+    const rawSrc = (gmImg && typeof gmImg.getAttribute === 'function' && gmImg.getAttribute('src')) || 'assets/fox-grading-sprite.png';
+    const wrap = document.createElement('div');
+    wrap.className = 'empty-fox-sad-wrap';
+    wrap.setAttribute('aria-hidden', 'true');
+    const img = document.createElement('img');
+    img.className = 'empty-fox-sad-img';
+    img.src = rawSrc;
+    img.alt = '';
+    wrap.appendChild(img);
+    return wrap;
+  }
   function selectInitialCatalogDevice(visibleDevices) {
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -3928,6 +3943,7 @@
         populateDeviceDropdown([]);
         const errorState = document.createElement('div');
         errorState.className = 'empty-state';
+        errorState.appendChild(createSidebarEmptyFoxElement());
         const message = document.createElement('p');
         message.textContent = 'Không thể tải danh sách bài luyện tập đang hoạt động.';
         const retry = document.createElement('button');
@@ -4066,6 +4082,7 @@
     if (navList) {
       const navBox = document.createElement('div');
       navBox.className = 'empty-state';
+      navBox.appendChild(createSidebarEmptyFoxElement());
       const navMsg = document.createElement('p');
       navMsg.textContent = `Không kết nối được máy chủ${status}. Bấm Thử lại để nạp danh sách bài học.`;
       const navRetry = document.createElement('button');

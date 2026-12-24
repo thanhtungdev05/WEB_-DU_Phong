@@ -223,7 +223,6 @@ html, body {
   border-bottom: 1px solid rgba(255,255,255,0.06);
   flex-shrink: 0;
 }
-
 .sidebar-label-row {
   display: flex;
   align-items: center;
@@ -2316,6 +2315,7 @@ body.keyboard-open .practice-toolbar {
   .gm-fw-right { right: -4px; width: 96px; height: 86px; }
   .gm-pass-badge { font-size: 11px; padding: 3px 9px; }
   .gm-header-text h3 { font-size: 15px; }
+  .practice-bubble-head .bubble-head-fox { width: 31px; height: 31px; }
   .gm-body {
     padding: 14px 16px;
     gap: 12px;
