@@ -367,12 +367,12 @@
         simUrl: '/sim_ax3000gzv3/cgi-bin/luci/',
         subPages: [
           { label: '🔐 Đăng Nhập GZV3', url: '/sim_ax3000gzv3/cgi-bin/luci/', displayUrl: 'http://192.168.1.1/cgi-bin/luci/' },
-          { label: '🏠 Home', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/home', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/home' },
-          { label: '🕸️ Mesh Wi-Fi', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/WLAN/mesh', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/WLAN/mesh' },
-          { label: '🌐 WAN / PPPoE', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/internet/wan', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/internet/wan' },
-          { label: '📶 WLAN Basic', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/WLAN/WLANbasic', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/WLAN/WLANbasic' },
-          { label: '🗺️ Topology Mesh', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/topology', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/topology' },
-          { label: '🔗 LAN / DHCP', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/lan', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/lan' }
+          { label: '🏠 Home', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/home?autologin=1', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/home' },
+          { label: '🕸️ Mesh Wi-Fi', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/WLAN/mesh?autologin=1', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/WLAN/mesh' },
+          { label: '🌐 WAN / PPPoE', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/internet/wan?autologin=1', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/internet/wan' },
+          { label: '📶 WLAN Basic', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/WLAN/WLANbasic?autologin=1', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/WLAN/WLANbasic' },
+          { label: '🗺️ Topology Mesh', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/topology?autologin=1', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/topology' },
+          { label: '🔗 LAN / DHCP', url: '/sim_ax3000gzv3/cgi-bin/luci/admin/localnetwork/lan?autologin=1', displayUrl: 'http://192.168.1.1/cgi-bin/luci/admin/localnetwork/lan' }
         ],
         ports: [
           { id: 'PON_GPON', short: 'PON', name: 'PON (GPON)', type: 'fiber', speed: 2500, color: '#f97316', vlan: '35' },
@@ -468,12 +468,12 @@
         simUrl: '/sim_ax3000s_ap/cgi-bin/luci/',
         subPages: [
           { label: '🔐 Đăng Nhập AP AX3000S', url: '/sim_ax3000s_ap/cgi-bin/luci/', displayUrl: 'http://192.168.1.200/cgi-bin/luci/' },
-          { label: '🏠 Thiết Bị (Status)', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/status/devinfo', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/status/devinfo' },
-          { label: '🕸️ Mesh Wi-Fi', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlanmesh', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlanmesh' },
-          { label: '📶 Wi-Fi 2.4GHz', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g' },
-          { label: '📡 Wi-Fi 5GHz', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g' },
-          { label: '🌐 Cấu Hình WAN', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/network/wancfg', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/network/wancfg' },
-          { label: '🔗 LAN / DHCP', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/network/lancfg/lancfgv4', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/network/lancfg/lancfgv4' }
+          { label: '🏠 Thiết Bị (Status)', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/status/devinfo?autologin=1', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/status/devinfo' },
+          { label: '🕸️ Mesh Wi-Fi', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlanmesh?autologin=1', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlanmesh' },
+          { label: '📶 Wi-Fi 2.4GHz', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g?autologin=1', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g' },
+          { label: '📡 Wi-Fi 5GHz', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g?autologin=1', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g' },
+          { label: '🌐 Cấu Hình WAN', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/network/wancfg?autologin=1', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/network/wancfg' },
+          { label: '🔗 LAN / DHCP', url: '/sim_ax3000s_ap/cgi-bin/luci/admin/network/lancfg/lancfgv4?autologin=1', displayUrl: 'http://192.168.1.200/cgi-bin/luci/admin/network/lancfg/lancfgv4' }
         ],
         ports: [
           { id: 'WAN_1GE', short: 'WAN', name: 'WAN (1GE)', type: 'eth', speed: 1000, color: '#0284c7', vlan: '1' },

@@ -24,6 +24,7 @@ for (const id of [
   assert.ok(portalHtml.includes(`id="${id}"`), `portal.html must define #${id}`);
 }
 assert.ok(portalHtml.includes('assets/fox-mesh-hero.jpg'), 'portal.html must render fox-mesh-hero.jpg on Landing Page');
+assert.ok(portalHtml.includes('assets/fox-grading-sprite.png'), 'portal.html must render fox-grading-sprite.png in Grading Modal');
 assert.ok(portalHtml.includes('HÃY CHỌN THIẾT BỊ GIẢ LẬP:'), 'portal.html Landing Page heading must be present');
 assert.equal(portalHtml.includes('id="hero-device-grid"'), false, 'Minimalist Hero Landing must hide extra device grid');
 assert.match(meshLabHtml, /KỆ 23 THIẾT BỊ:/, 'mesh-lab.html shelf heading must reflect 23 catalog devices');

@@ -91,11 +91,80 @@
       return headers;
     }
 
-    function meshLabFetch(path, options) {
-      const url = buildScopedMeshApiUrl(path);
-      const opts = Object.assign({ credentials: 'include' }, options || {});
-      opts.headers = getMeshLabRequestHeaders(opts.headers);
-      return fetch(url, opts);
+    function isMeshGrantTokenExpired(token) {
+      const raw = String(token || '').trim();
+      if (!raw) return true;
+      const dot = raw.indexOf('.');
+      if (dot <= 0) return false;
+      try {
+        let b64 = raw.slice(0, dot).replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const payload = JSON.parse(atob(b64));
+        if (!payload || typeof payload.exp !== 'number') return false;
+        return (Date.now() / 1000) >= (payload.exp - 60);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    let _meshGrantRefreshPromise = null;
+    async function refreshMeshLabGrantToken(forceRefresh = false) {
+      const labId = (typeof window !== 'undefined' && window._embeddedPortalLabId)
+        ? String(window._embeddedPortalLabId).trim()
+        : '';
+      if (!labId) return '';
+      if (!forceRefresh && window._meshLabGrant && !isMeshGrantTokenExpired(window._meshLabGrant)) {
+        return String(window._meshLabGrant).trim();
+      }
+      if (_meshGrantRefreshPromise) return _meshGrantRefreshPromise;
+      _meshGrantRefreshPromise = (async () => {
+        try {
+          let token = '';
+          if (window.parent && window.parent !== window && typeof window.parent._ftcRefreshMeshGrant === 'function') {
+            token = await window.parent._ftcRefreshMeshGrant(labId);
+          } else {
+            const res = await fetch('/api/index.php/learning/mesh-grant?lab_id=' + encodeURIComponent(labId), {
+              credentials: 'include',
+              cache: 'no-store'
+            });
+            if (res && res.ok) {
+              const data = await res.json().catch(() => ({}));
+              if (data && data.grant) token = String(data.grant);
+            }
+          }
+          if (token) {
+            window._meshLabGrant = String(token).trim();
+            try { sessionStorage.setItem('ftc_mesh_grant:' + labId, window._meshLabGrant); } catch (_) {}
+          }
+          return window._meshLabGrant || '';
+        } catch (_) {
+          return window._meshLabGrant || '';
+        } finally {
+          _meshGrantRefreshPromise = null;
+        }
+      })();
+      return _meshGrantRefreshPromise;
+    }
+    window.refreshMeshLabGrantToken = refreshMeshLabGrantToken;
+
+    async function meshLabFetch(path, options) {
+      const extraHeaders = (options && options.headers) ? Object.assign({}, options.headers) : {};
+      if (window._isEmbeddedPortalLesson && window._embeddedPortalLabId && (!window._meshLabGrant || isMeshGrantTokenExpired(window._meshLabGrant))) {
+        await refreshMeshLabGrantToken(false);
+      }
+      const buildOpts = () => {
+        const opts = Object.assign({ credentials: 'include' }, options || {});
+        opts.headers = getMeshLabRequestHeaders(extraHeaders);
+        return opts;
+      };
+      let res = await fetch(buildScopedMeshApiUrl(path), buildOpts());
+      if (res && res.status === 403 && window._isEmbeddedPortalLesson && window._embeddedPortalLabId) {
+        const renewed = await refreshMeshLabGrantToken(true);
+        if (renewed) {
+          res = await fetch(buildScopedMeshApiUrl(path), buildOpts());
+        }
+      }
+      return res;
     }
 
     function serializeNodeForBackend(n) {
@@ -260,6 +329,47 @@
       return false;
     }
 
+    function injectMobileSimTouchHelpers(targetDoc) {
+      if (!targetDoc || !targetDoc.documentElement) return;
+      try {
+        const isMob = typeof isMobileMeshViewport === 'function' && isMobileMeshViewport();
+        targetDoc.documentElement.classList.toggle('ftc-mesh-mobile-doc', Boolean(isMob));
+        if (!targetDoc.getElementById('ftc-mesh-mobile-sim-css')) {
+          const st = targetDoc.createElement('style');
+          st.id = 'ftc-mesh-mobile-sim-css';
+          st.textContent = [
+            '@media (pointer: coarse) {',
+            '  input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]), select, textarea { font-size: 16px !important; }',
+            '}',
+            'html.ftc-mesh-mobile-doc input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),',
+            'html.ftc-mesh-mobile-doc select,',
+            'html.ftc-mesh-mobile-doc textarea { font-size: 16px !important; }'
+          ].join('\n');
+          (targetDoc.head || targetDoc.documentElement).appendChild(st);
+        }
+        if (targetDoc.body && targetDoc.body.dataset.fptMobileKbHooked !== '1') {
+          targetDoc.body.dataset.fptMobileKbHooked = '1';
+          targetDoc.addEventListener('focusin', (ev) => {
+            const t = ev && ev.target;
+            if (!t || (!/^(INPUT|TEXTAREA|SELECT)$/i.test(t.tagName) && !t.isContentEditable)) return;
+            const inputType = String(t.type || '').toLowerCase();
+            if (inputType === 'button' || inputType === 'submit' || inputType === 'reset' || inputType === 'checkbox' || inputType === 'radio') return;
+            if (typeof window.__syncMeshMobileKeyboardState === 'function') {
+              window.__syncMeshMobileKeyboardState(true);
+            }
+            setTimeout(() => {
+              try { t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+            }, 140);
+          }, true);
+          targetDoc.addEventListener('focusout', () => {
+            if (typeof window.__syncMeshMobileKeyboardState === 'function') {
+              setTimeout(() => window.__syncMeshMobileKeyboardState(false), 120);
+            }
+          }, true);
+        }
+      } catch (_) {}
+    }
+
     function bindBridgeToDoc(targetDoc, node) {
       if (!targetDoc || !targetDoc.body) return;
       if (targetDoc.body.tagName === 'FRAMESET' || targetDoc.querySelectorAll('frame').length > 0) {
@@ -285,6 +395,7 @@
         });
         return;
       }
+      injectMobileSimTouchHelpers(targetDoc);
       injectLinkedStateIntoFirmwareDom(targetDoc, node);
 
       // Attach MutationObserver so dynamic forms (Vue in AX3000C, loadView in AX3000S, WebFig in MikroTik, etc.)
@@ -2080,6 +2191,7 @@
       win.classList.remove('maximized', 'split-left', 'split-right');
       win.classList.toggle('minimized');
       if (Number(slot) === 2) win.classList.add('window-slot-2');
+      if (typeof syncMeshWindowSpecUiState === 'function') syncMeshWindowSpecUiState();
     }
     function toggleCompactDeviceWindow(slot = 1) {
       const win = getSlotEl('cisco-device-window', slot);
@@ -2103,6 +2215,7 @@
           studioState.activeWindowSlots = { 1: null, 2: null };
           studioState.activeDeviceWindowNodeId = null;
         }
+        if (typeof syncMeshWindowSpecUiState === 'function') syncMeshWindowSpecUiState();
         if (typeof notifyParentTopologyChanged === 'function') notifyParentTopologyChanged();
         return;
       }
@@ -2112,11 +2225,13 @@
         win.classList.remove('split-left', 'split-right');
       }
       if (window.studioState && studioState.activeWindowSlots) {
+        const closingNodeId = studioState.activeWindowSlots[slot];
         studioState.activeWindowSlots[slot] = null;
-        if (studioState.activeDeviceWindowNodeId === studioState.activeWindowSlots[slot]) {
+        if (closingNodeId && studioState.activeDeviceWindowNodeId === closingNodeId) {
           studioState.activeDeviceWindowNodeId = studioState.activeWindowSlots[Number(slot) === 1 ? 2 : 1];
         }
       }
+      if (typeof syncMeshWindowSpecUiState === 'function') syncMeshWindowSpecUiState();
       if (typeof notifyParentTopologyChanged === 'function') notifyParentTopologyChanged();
     }
 

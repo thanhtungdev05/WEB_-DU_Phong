@@ -2159,6 +2159,10 @@
         item.setAttribute('data-device', k);
         item.ondragstart = e => { e.dataTransfer.setData('text/plain', k); };
         item.onclick = () => {
+          if (window._meshLabInitInProgress) {
+            if (typeof showToast === 'function') showToast('⏳ Đang khởi tạo bài học...', 1200);
+            return;
+          }
           const pos = computeSmartSpawnPosition();
           spawnNode(k, pos.x, pos.y);
           renderCanvas();
@@ -2191,6 +2195,10 @@
     function handleCanvasDragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
     function handleCanvasDrop(e) {
       e.preventDefault();
+      if (window._meshLabInitInProgress) {
+        if (typeof showToast === 'function') showToast('⏳ Đang khởi tạo bài học...', 1200);
+        return;
+      }
       const k = e.dataTransfer.getData('text/plain');
       if (!k || !FPT_CATALOG[k]) return;
       const rect = document.getElementById('net-canvas').getBoundingClientRect();

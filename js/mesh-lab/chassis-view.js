@@ -10,8 +10,8 @@
       const w1 = document.getElementById('cisco-device-window');
       const w2 = document.getElementById('cisco-device-window-2');
       if (s === 2) {
-        if (w2) w2.style.zIndex = '205';
-        if (w1) w1.style.zIndex = '200';
+        if (w2) w2.style.zIndex = '505';
+        if (w1) w1.style.zIndex = '500';
         if (window.studioState) {
           studioState.lastFocusedSlot = 2;
           if (studioState.activeWindowSlots && studioState.activeWindowSlots[2]) {
@@ -19,8 +19,8 @@
           }
         }
       } else {
-        if (w1) w1.style.zIndex = '205';
-        if (w2) w2.style.zIndex = '200';
+        if (w1) w1.style.zIndex = '505';
+        if (w2) w2.style.zIndex = '500';
         if (window.studioState) {
           studioState.lastFocusedSlot = 1;
           if (studioState.activeWindowSlots && studioState.activeWindowSlots[1]) {
@@ -145,11 +145,19 @@
         targetUrl = `/mesh-node/${encodeURIComponent(node.id)}/${encodeURIComponent(simFolder)}/${rel}`;
       }
       const ktvParam = getMeshLabKtvParam();
-      if (ktvParam) {
+      const needsMobileParam = Boolean(
+        typeof isMobileMeshViewport === 'function' &&
+        isMobileMeshViewport() &&
+        (dev.key === 'ax3000hv2' || simFolder === 'sim_ax3000hv2')
+      );
+      if (ktvParam || needsMobileParam) {
         try {
           const u = new URL(targetUrl, window.location.origin);
-          if (!u.searchParams.has('_ktv')) {
+          if (ktvParam && !u.searchParams.has('_ktv')) {
             u.searchParams.set('_ktv', ktvParam);
+          }
+          if (needsMobileParam && !u.searchParams.has('mobile')) {
+            u.searchParams.set('mobile', '1');
           }
           return u.pathname + u.search + u.hash;
         } catch (_) {}
@@ -229,8 +237,12 @@
         switcher.innerHTML = nodes.map((n, idx) => {
           const isAct = String(n.id) === String(activeNodeId);
           const dot = idx === 0 ? '🔵' : (idx === 1 ? '🟣' : '🟢');
-          const shortLabel = `Trạm ${idx + 1}: ${n.name}`;
-          return `<button type="button" class="mobile-dev-pill ${isAct ? 'active' : ''}" onclick="openDeviceWindow('${n.id}', null, ${slot})">${dot} ${shortLabel}</button>`;
+          const cleanName = String(n.name || '')
+            .replace(/^(ONT|AP|ROUTER)\s+/i, '')
+            .replace(/^ZXHN\s+/i, '')
+            .trim();
+          const shortLabel = `T${idx + 1}: ${cleanName || n.name}`;
+          return `<button type="button" class="mobile-dev-pill ${isAct ? 'active' : ''}" onclick="openDeviceWindow('${n.id}', null, ${slot})" title="${n.name}">${dot} ${shortLabel}</button>`;
         }).join('');
       });
     }
@@ -415,6 +427,7 @@
         }
         win.style.display = 'flex';
       }
+      if (typeof syncMeshWindowSpecUiState === 'function') syncMeshWindowSpecUiState();
       if (isMobileMeshViewport()) {
         const fwOverlay = getSlotEl('fw-link-sync-overlay', slot);
         if (fwOverlay) fwOverlay.classList.add('minimized');

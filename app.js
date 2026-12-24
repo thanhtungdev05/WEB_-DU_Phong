@@ -133,11 +133,11 @@
     return _meshGrantsPromise;
   }
 
-  function ensureMeshLessonGrant(labId) {
+  function ensureMeshLessonGrant(labId, forceRefresh = false) {
     const lid = String(labId || '').trim();
     if (!lid) return Promise.resolve('');
     const existing = _meshGrantsByLab[lid];
-    if (existing && !isMeshGrantExpired(existing)) return Promise.resolve(existing);
+    if (!forceRefresh && existing && !isMeshGrantExpired(existing)) return Promise.resolve(existing);
     delete _meshGrantsByLab[lid];
     return fetch('/api/index.php/learning/mesh-grant?lab_id=' + encodeURIComponent(lid), {
       credentials: 'include',
@@ -151,6 +151,11 @@
         return token;
       })
       .catch(function () { return ''; });
+  }
+  if (typeof window !== 'undefined') {
+    window._ftcRefreshMeshGrant = function (labId) {
+      return ensureMeshLessonGrant(labId || currentLessonId, true);
+    };
   }
 
   // ── State ────────────────────────────────────────────────────────
@@ -215,6 +220,7 @@
 
   let _wasMeshLabViewport = false;
   let _unexpectedBlankRecoverCount = 0;
+  let _resetVisualViewportBaselineFn = null;
 
   function syncPortalViewportForMeshLab(isMeshLab) {
     try {
@@ -223,14 +229,28 @@
       if (isMeshLab && isMobileOrTouch()) {
         _wasMeshLabViewport = true;
         vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover');
+        if (typeof _resetVisualViewportBaselineFn === 'function') {
+          _resetVisualViewportBaselineFn();
+          if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(_resetVisualViewportBaselineFn);
+          } else {
+            setTimeout(_resetVisualViewportBaselineFn, 0);
+          }
+        }
       } else if (_wasMeshLabViewport) {
         _wasMeshLabViewport = false;
         vp.setAttribute('content', 'width=1280, initial-scale=0.1, user-scalable=yes');
+        if (typeof _resetVisualViewportBaselineFn === 'function') {
+          _resetVisualViewportBaselineFn();
+        }
         const finalizeViewport = function () {
           try {
             vp.setAttribute('content', 'width=1280, user-scalable=yes');
             if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
               window.scrollTo(0, 0);
+            }
+            if (typeof _resetVisualViewportBaselineFn === 'function') {
+              _resetVisualViewportBaselineFn();
             }
           } catch (_) { }
         };
@@ -680,6 +700,7 @@
       }
 
       let baselineHeight = typeof window.innerHeight === 'number' ? window.innerHeight : 0;
+      let lastLayoutWidth = typeof window.innerWidth === 'number' ? window.innerWidth : 0;
       let _vvRafId = null;
       const syncVisualViewport = function () {
         if (_vvRafId) return;
@@ -693,6 +714,11 @@
 
             const currentScale = (vv && typeof vv.scale === 'number') ? vv.scale : 1;
             const isZooming = currentScale > 1.05;
+            const layoutW = typeof window.innerWidth === 'number' ? window.innerWidth : lastLayoutWidth;
+            if (layoutW && lastLayoutWidth && Math.abs(layoutW - lastLayoutWidth) > 80) {
+              baselineHeight = currentH;
+            }
+            if (layoutW) lastLayoutWidth = layoutW;
 
             if (!isZooming && currentH > baselineHeight) baselineHeight = currentH;
             const layoutH = typeof window.innerHeight === 'number' ? window.innerHeight : baselineHeight;
@@ -731,8 +757,17 @@
       window.addEventListener('resize', syncVisualViewport, { passive: true });
       window.addEventListener('orientationchange', function () {
         baselineHeight = 0;
+        lastLayoutWidth = typeof window.innerWidth === 'number' ? window.innerWidth : 0;
         setTimeout(syncVisualViewport, 150);
       });
+      _resetVisualViewportBaselineFn = function () {
+        baselineHeight = 0;
+        lastLayoutWidth = typeof window.innerWidth === 'number' ? window.innerWidth : 0;
+        if (document.body && document.body.classList) {
+          document.body.classList.remove('keyboard-open');
+        }
+        syncVisualViewport();
+      };
       syncVisualViewport();
 
       window.addEventListener('offline', function () {
@@ -1365,6 +1400,15 @@
     setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
   }
 
+  function buildSidebarEmptyFoxHtml() {
+    const gmImg = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector('#gm-fox-mascot img')
+      : null;
+    const rawSrc = (gmImg && typeof gmImg.getAttribute === 'function' && gmImg.getAttribute('src')) || 'assets/fox-grading-sprite.png';
+    const safeSrc = typeof escapeHTML === 'function' ? escapeHTML(rawSrc) : rawSrc;
+    return `<div class="empty-fox-sad-wrap" aria-hidden="true"><img class="empty-fox-sad-img" src="${safeSrc}" alt="" decoding="async"></div>`;
+  }
+
   function selectInitialCatalogDevice(visibleDevices) {
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -1421,7 +1465,7 @@
       return;
     }
     currentDeviceId = null;
-    navList.innerHTML = '<div class="empty-state"><p>Chưa có thiết bị luyện tập đang hoạt động.</p></div>';
+    navList.innerHTML = `<div class="empty-state">${buildSidebarEmptyFoxHtml()}<p>Chưa có thiết bị luyện tập đang hoạt động.</p></div>`;
     showHero();
     setBreadcrumb(['Chưa có bài luyện tập']);
   }
@@ -1528,7 +1572,7 @@
         deviceSelect.disabled = true;
       }
       if (navList) {
-        navList.innerHTML = '<div class="empty-state"><p>Không tải được dữ liệu thiết bị. Vui lòng bấm F5 để tải lại trang.</p><div class="nav-f5-actions"><button type="button" id="btn-empty-f5-reload" class="nav-f5-reload-btn">🔄 Bấm F5 tải lại trang</button></div></div>';
+        navList.innerHTML = `<div class="empty-state">${buildSidebarEmptyFoxHtml()}<p>Không tải được dữ liệu thiết bị. Vui lòng bấm F5 để tải lại trang.</p><div class="nav-f5-actions"><button type="button" id="btn-empty-f5-reload" class="nav-f5-reload-btn">🔄 Bấm F5 tải lại trang</button></div></div>`;
         const emptyF5Btn = document.getElementById('btn-empty-f5-reload');
         if (emptyF5Btn) {
           emptyF5Btn.addEventListener('click', () => {
@@ -4127,7 +4171,7 @@
     if (!entries.length) {
       const emptyBox = document.createElement('div');
       emptyBox.className = 'empty-state';
-      emptyBox.innerHTML = '<div class="empty-icon">🕸️</div><p>Chưa có bài học vận dụng đang hoạt động trong chuyên đề này.</p>';
+      emptyBox.innerHTML = `${buildSidebarEmptyFoxHtml()}<p>Chưa có bài học vận dụng đang hoạt động trong chuyên đề này.</p>`;
       const switchBtn = document.createElement('button');
       switchBtn.type = 'button';
       switchBtn.className = 'nav-quick-switch-btn';
@@ -4188,7 +4232,7 @@
     if (!device || !device.categories || device.categories.length === 0) {
       navList.innerHTML = `
         <div class="empty-state">
-          <div class="empty-icon">📁</div>
+          ${buildSidebarEmptyFoxHtml()}
           <p>Chưa có bài học nào<br>cho thiết bị này.</p>
         </div>`;
       return;
@@ -4247,7 +4291,7 @@
     if (renderedConfigCount === 0) {
       const emptyBox = document.createElement('div');
       emptyBox.className = 'empty-state';
-      emptyBox.innerHTML = '<div class="empty-icon">📁</div><p>Thiết bị này chưa có bài cấu hình đơn lẻ.</p>';
+      emptyBox.innerHTML = `${buildSidebarEmptyFoxHtml()}<p>Thiết bị này chưa có bài cấu hình đơn lẻ.</p>`;
       if (hasAppliedForDevice) {
         const switchBtn = document.createElement('button');
         switchBtn.type = 'button';
@@ -5350,9 +5394,6 @@
     }
     if (devResetUrl && normDev !== 'mikrotik_hexs') {
       resetEndpoints.add(devResetUrl);
-    }
-    if ((typeof currentLessonId !== 'undefined' && currentLessonId === 'LAB_AX3000CV2_07') || (window._currentLesson && window._currentLesson.isMeshTopologyLab)) {
-      resetEndpoints.add('/api/mesh-lab/reset');
     }
 
     const doFetch = (typeof fetchWithTimeout === 'function')
@@ -6555,6 +6596,7 @@
 
     // Dừng đồng hồ và lấy thời gian chính xác
     const durationSec = stopPracticeTimer();
+    let meshGradePreSynced = false;
 
     const finalizeSubmission = function () {
       _submitInFlight = false;
@@ -6562,8 +6604,8 @@
         btnSubmitLab.disabled = false;
       }
 
-      // Chấm điểm (Luôn buộc chấm tươi 100% từ Backend đối với bài học Mesh khi bấm Nộp bài)
-      if (typeof window !== 'undefined') window._forceFreshMeshGrade = true;
+      // Chấm điểm (chỉ buộc XHR đồng bộ nếu async syncMeshGradingStateForSubmit chưa nạp kết quả tươi cho lượt nộp này)
+      if (typeof window !== 'undefined') window._forceFreshMeshGrade = !meshGradePreSynced;
       let evalResult = null;
       try {
         evalResult = evaluateLesson(device, lesson);
@@ -6606,6 +6648,29 @@
       }
     };
 
+    if (
+      lesson &&
+      lesson.isMeshTopologyLab &&
+      deviceIframe &&
+      deviceIframe.contentWindow &&
+      typeof deviceIframe.contentWindow.syncMeshGradingStateForSubmit === 'function'
+    ) {
+      _submitInFlight = true;
+      if (btnSubmitLab) btnSubmitLab.disabled = true;
+      Promise.resolve()
+        .then(function () {
+          return deviceIframe.contentWindow.syncMeshGradingStateForSubmit(lesson.id);
+        })
+        .then(function (ok) {
+          meshGradePreSynced = Boolean(ok);
+        })
+        .catch(function (err) {
+          console.warn('[Grading] syncMeshGradingStateForSubmit fallback:', err);
+        })
+        .finally(finalizeSubmission);
+      return;
+    }
+
     if (typeof lesson.syncStateForGrading === 'function') {
       _submitInFlight = true;
       if (btnSubmitLab) btnSubmitLab.disabled = true;
@@ -6635,7 +6700,17 @@
     if (gmMetaMode) gmMetaMode.textContent = (mode === 'guide' ? '💡 Hướng dẫn' : '⚡ Thực hành');
     if (gmMetaTime) gmMetaTime.textContent = timeStr;
 
+    const gmHeaderEl = typeof document.getElementById === 'function' ? document.getElementById('gm-header') : null;
+    const gmFoxMascot = typeof document.getElementById === 'function' ? document.getElementById('gm-fox-mascot') : null;
     if (res.passed) {
+      if (gmHeaderEl && gmHeaderEl.classList) {
+        gmHeaderEl.classList.add('is-pass');
+        gmHeaderEl.classList.remove('is-retry');
+      }
+      if (gmFoxMascot && gmFoxMascot.classList) {
+        gmFoxMascot.classList.add('is-pass');
+        gmFoxMascot.classList.remove('is-retry');
+      }
       if (gmIcon) gmIcon.textContent = '🎉';
       if (gmTitle) gmTitle.textContent = isNoConfigDevice() ? 'KẾT QUẢ: HOÀN THÀNH' : 'KẾT QUẢ: ĐẠT';
       if (isNoConfigDevice()) {
@@ -6654,6 +6729,14 @@
       if (btnModalClose) btnModalClose.style.display = '';
       if (btnModalRetry) btnModalRetry.style.display = 'none';
     } else {
+      if (gmHeaderEl && gmHeaderEl.classList) {
+        gmHeaderEl.classList.add('is-retry');
+        gmHeaderEl.classList.remove('is-pass');
+      }
+      if (gmFoxMascot && gmFoxMascot.classList) {
+        gmFoxMascot.classList.add('is-retry');
+        gmFoxMascot.classList.remove('is-pass');
+      }
       if (gmIcon) gmIcon.textContent = '⚠️';
       if (gmTitle) gmTitle.textContent = 'KẾT QUẢ: CHƯA ĐẠT';
       if (gmSubtitle) gmSubtitle.textContent = 'Một số thông số cấu hình chưa đúng với yêu cầu đề bài.';

@@ -904,7 +904,40 @@ class F6201BHandler(BaseHTTPRequestHandler):
 
         # 7. Cac route giao dien LuCI (/cgi-bin/luci/...)
         if path == "/cgi-bin/luci" or path == "/cgi-bin/luci/" or path.startswith("/cgi-bin/luci/"):
+            qs_get = urllib.parse.parse_qs(parsed.query)
+            autologin_req = qs_get.get("autologin", [""])[0] == "1"
             sid, sess = self._get_session(client_key)
+            extra_autologin_headers = []
+            if not sess and autologin_req:
+                now = time.time()
+                new_sid = secrets.token_hex(16)
+                new_tok = secrets.token_hex(16)
+                try:
+                    idle_s = int((KHO.uci_get("luci", "sauth", "sessiontime") or {}).get("value") or 1800)
+                except Exception:
+                    idle_s = 1800
+                with _SESS_LOCK:
+                    _prune_gzv3_sessions_unlocked(now)
+                    _PHIEN[new_sid] = {
+                        "user": "admin",
+                        "token": new_tok,
+                        "client_key": client_key,
+                        "created": now,
+                        "last_seen": now,
+                        "timeout": max(1800, idle_s),
+                    }
+                    _PHIEN.move_to_end(new_sid)
+                    sid, sess = new_sid, dict(_PHIEN[new_sid])
+                extra_autologin_headers = [
+                    ("Set-Cookie", "sysauth_http=; path=/cgi-bin/luci; Max-Age=0"),
+                    ("Set-Cookie", "sysauth_http=; path=/cgi-bin/luci/; Max-Age=0"),
+                    ("Set-Cookie", f"sysauth_http={new_sid}; Path=/; SameSite=Lax; HttpOnly"),
+                ]
+                if sim_prefix:
+                    extra_autologin_headers.extend([
+                        ("Set-Cookie", f"sysauth_http=; path={sim_prefix}/cgi-bin/luci; Max-Age=0"),
+                        ("Set-Cookie", f"sysauth_http=; path={sim_prefix}/cgi-bin/luci/; Max-Age=0"),
+                    ])
             if not sess:
                 fail_key = f"{client_key}:{self.client_address[0]}"
                 html = _render_unauth_html(fail_key, sim_prefix=sim_prefix).encode("utf-8")
@@ -918,6 +951,8 @@ class F6201BHandler(BaseHTTPRequestHandler):
 
             if path == "/cgi-bin/luci":
                 self.send_response(302)
+                for hk, hv in extra_autologin_headers:
+                    self.send_header(hk, hv)
                 self.send_header("Location", f"{sim_prefix}/cgi-bin/luci/")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -932,7 +967,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 rendered.encode("utf-8"),
                 "text/html; charset=UTF-8",
                 status=200,
-                extra_headers=[("x-frame-options", "SAMEORIGIN")]
+                extra_headers=[("x-frame-options", "SAMEORIGIN")] + extra_autologin_headers
             )
             return
 
