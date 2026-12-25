@@ -157,13 +157,18 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
     def test_result_modal_waits_for_tracking_save(self):
         portal = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertIn("if (trackingSaveInFlight) return;", portal)
+        self.assertIn("if (trackingSaveInFlight || (practiceScreen", portal)
         self.assertRegex(
             portal,
             re.compile(
-                r"const savePromise = sendTrackingTimer.*?Promise\.resolve\(savePromise\)\.finally.*?showGradingModal",
+                r"const savePromise = sendTrackingTimer\(evalResult, durationSec\);\s*showGradingModal\(evalResult, device, lesson, currentMode, durationSec\);",
                 re.S,
             ),
         )
+        send_block = portal[portal.index("function sendTrackingTimer"):portal.index("function startPracticeTimer")]
+        self.assertIn("trackingSaveInFlight = true;", send_block)
+        self.assertIn("setTrackingActionsDisabled(true);", send_block)
+        self.assertIn("setTrackingActionsDisabled(false);", send_block)
 
     def test_reports_only_include_submitted_sessions(self):
         api = (ROOT / "api" / "index.php").read_text(encoding="utf-8")

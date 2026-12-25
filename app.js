@@ -587,6 +587,8 @@
   // Track current iframe URL
   let currentIframeUrl = '';
   let trackingSaveInFlight = false;
+  let _trackingLastAuthCheckAt = 0;
+  const TRACKING_AUTH_FRESH_MS = 10 * 60 * 1000;
   let currentUserRequest = null;
   let sessionHeartbeatInterval = null;
   const SESSION_HEARTBEAT_INTERVAL_MS = 20 * 60 * 1000;
@@ -1735,9 +1737,9 @@
       });
     }
     window.addEventListener('beforeunload', (e) => {
-      if (practiceScreen && practiceScreen.classList.contains('visible') &&
+      if (trackingSaveInFlight || (practiceScreen && practiceScreen.classList.contains('visible') &&
           currentMode === 'practice' &&
-          _trackingSession && !_trackingSession.finalized) {
+          _trackingSession && !_trackingSession.finalized)) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -3785,6 +3787,7 @@
       permissions: u.permissions || null,
       job_title: u.job_title || u.jobTitle || ''
     } : null;
+    _trackingLastAuthCheckAt = _currentUser ? Date.now() : 0;
     renderUserProfile();
     const btnMeshLab = document.getElementById('btn-mesh-lab');
     if (btnMeshLab) {
@@ -3866,6 +3869,24 @@
     return databaseAvailabilityRequest;
   }
 
+  function isLocalPortalHost() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    const h = String(window.location.hostname || '').toLowerCase();
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+  }
+
+  let _localGuestAuthClearPromise = null;
+  function clearStaleLocalGuestAuthCookie() {
+    if (!isLocalPortalHost() || typeof fetch !== 'function') return Promise.resolve();
+    if (_localGuestAuthClearPromise) return _localGuestAuthClearPromise;
+    _localGuestAuthClearPromise = fetch('/api/index.php/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store'
+    }).catch(function () { return null; });
+    return _localGuestAuthClearPromise;
+  }
+
   function activateGuestGuideMode() {
     if (_guestGuideMode) return;
     _guestGuideMode = true;
@@ -3878,6 +3899,7 @@
     if (btnMeshLab) {
       btnMeshLab.style.display = 'none';
     }
+    clearStaleLocalGuestAuthCookie();
     renderUserProfile();
     if (statusText) statusText.textContent = 'Guest Guide Mode · Không lưu tiến độ';
     loadStaticGuestGuideCatalog();
@@ -4431,6 +4453,47 @@
   }
 
   // ── Render Lesson Card ───────────────────────────────────────────
+  const LESSON_DIAGRAM_HASHES = {
+    'assets/mesh_ax3000cv2_pair_diagram.jpg': '/assets/mesh_ax3000cv2_pair_diagram.jpg?v=5e330828098037dd',
+    'assets/mesh_ax3000hv2_cv2_diagram.jpg': '/assets/mesh_ax3000hv2_cv2_diagram.jpg?v=416b064ea73cadc2',
+    'assets/mesh_ax3000hv2_ap_ax3000s_diagram.jpg': '/assets/mesh_ax3000hv2_ap_ax3000s_diagram.jpg?v=634274b5bee3f1d4',
+    'assets/mesh_be12000_be15000_diagram.jpg': '/assets/mesh_be12000_be15000_diagram.jpg?v=bc2ea4a59d17a1c1',
+    'assets/mesh_ont_be6500c_ap_be6500c_diagram.jpg': '/assets/mesh_ont_be6500c_ap_be6500c_diagram.jpg?v=b687cd02e52e9d22',
+    'assets/mesh_ax3000s_ap_diagram.jpg': '/assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83',
+    'assets/mesh_ax3000gzv3_cv2_diagram.jpg': '/assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf',
+  };
+
+  function formatLessonInstructionHtml(instr) {
+    let renderedInstr = String(instr || '');
+    Object.keys(LESSON_DIAGRAM_HASHES).forEach(relPath => {
+      const versionedUrl = LESSON_DIAGRAM_HASHES[relPath];
+      renderedInstr = renderedInstr.split('/' + relPath + '?v=1').join(versionedUrl);
+      renderedInstr = renderedInstr.split(relPath + '?v=1').join(versionedUrl);
+    });
+    return renderedInstr;
+  }
+
+  function appendLessonInstructions(containerEl, instructions) {
+    instructions.forEach(instr => {
+      const div = document.createElement('div');
+      div.className = 'instruction-item';
+      div.innerHTML = formatLessonInstructionHtml(instr);
+      if (typeof div.querySelectorAll === 'function') {
+        div.querySelectorAll('img').forEach(img => {
+          img.addEventListener('error', () => {
+            if (img.dataset && img.dataset.ftcImgRetried) return;
+            if (img.dataset) img.dataset.ftcImgRetried = '1';
+            const rawSrc = img.getAttribute('src') || '';
+            if (!rawSrc) return;
+            const sep = rawSrc.includes('?') ? '&' : '?';
+            img.setAttribute('src', rawSrc + sep + '_r=' + Date.now());
+          }, { once: true });
+        });
+      }
+      containerEl.appendChild(div);
+    });
+  }
+
   function renderLessonCard(lesson, explicitDevice) {
     const shownTitle = lesson.displayTitle || lesson.title;
     lcTitle.textContent = shownTitle.toUpperCase();
@@ -4438,12 +4501,7 @@
 
     // Build instruction list
     lcInstr.innerHTML = '';
-    lesson.instructions.forEach(instr => {
-      const div = document.createElement('div');
-      div.className = 'instruction-item';
-      div.innerHTML = instr;
-      lcInstr.appendChild(div);
-    });
+    appendLessonInstructions(lcInstr, Array.isArray(lesson.instructions) ? lesson.instructions : []);
 
     const device = explicitDevice || DEVICES.find(d => d.id === currentDeviceId);
     if (device && device.id) {
@@ -4478,6 +4536,12 @@
       currentDeviceId = device.id;
       currentLessonId = lesson.id;
       currentMode = modeName;
+      if (lesson && lesson.isMeshTopologyLab && _guestGuideMode && isLocalPortalHost()) {
+        clearStaleLocalGuestAuthCookie().then(function () {
+          openInFrame(device, lesson, buildLessonLaunchUrl(modeName), modeLabel, enableGuide);
+        });
+        return;
+      }
       if (
         lesson
         && lesson.isMeshTopologyLab
@@ -5253,12 +5317,16 @@
     if (practiceBubbleContent) {
       practiceBubbleContent.innerHTML = '';
       if (lesson.instructions && Array.isArray(lesson.instructions) && lesson.instructions.length > 0) {
-        lesson.instructions.forEach(instr => {
-          const div = document.createElement('div');
-          div.className = 'instruction-item';
-          div.innerHTML = instr;
-          practiceBubbleContent.appendChild(div);
-        });
+        if (typeof appendLessonInstructions === 'function') {
+          appendLessonInstructions(practiceBubbleContent, lesson.instructions);
+        } else {
+          lesson.instructions.forEach(instr => {
+            const div = document.createElement('div');
+            div.className = 'instruction-item';
+            div.innerHTML = instr;
+            practiceBubbleContent.appendChild(div);
+          });
+        }
       } else {
         const div = document.createElement('div');
         div.className = 'instruction-item';
@@ -6669,11 +6737,29 @@
     const durationSec = stopPracticeTimer();
     let meshGradePreSynced = false;
 
+    const setSubmitBtnBusy = function (busy) {
+      if (!btnSubmitLab) return;
+      if (busy) {
+        btnSubmitLab.disabled = true;
+        if ('textContent' in btnSubmitLab) {
+          if (!btnSubmitLab._ftcOrigLabel) {
+            btnSubmitLab._ftcOrigLabel = btnSubmitLab.textContent;
+          }
+          btnSubmitLab.textContent = '⏳ Đang chấm...';
+        }
+      } else {
+        if (currentMode === 'practice') {
+          btnSubmitLab.disabled = false;
+        }
+        if ('textContent' in btnSubmitLab && btnSubmitLab._ftcOrigLabel) {
+          btnSubmitLab.textContent = btnSubmitLab._origLabel || btnSubmitLab._ftcOrigLabel;
+        }
+      }
+    };
+
     const finalizeSubmission = function () {
       _submitInFlight = false;
-      if (btnSubmitLab && currentMode === 'practice') {
-        btnSubmitLab.disabled = false;
-      }
+      setSubmitBtnBusy(false);
 
       // Chấm điểm (chỉ buộc XHR đồng bộ nếu async syncMeshGradingStateForSubmit chưa nạp kết quả tươi cho lượt nộp này)
       if (typeof window !== 'undefined') window._forceFreshMeshGrade = !meshGradePreSynced;
@@ -6709,10 +6795,10 @@
         return;
       }
       if (currentMode === 'practice' || (currentMode === 'guide' && evalResult.passed)) {
+        // Bắt đầu lưu song song (khóa nút đóng/làm lại cho đến khi lưu xong hoặc vào outbox) và mở bảng điểm ngay lập tức
         const savePromise = sendTrackingTimer(evalResult, durationSec);
-        Promise.resolve(savePromise).finally(function () {
-          showGradingModal(evalResult, device, lesson, currentMode, durationSec);
-        });
+        showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+        Promise.resolve(savePromise).catch(function () { return false; });
       } else {
         setTrackingSaveStatus('warning', 'Lần thử ở chế độ Hướng dẫn chưa đạt nên không được ghi vào tiến độ.');
         showGradingModal(evalResult, device, lesson, currentMode, durationSec);
@@ -6727,7 +6813,7 @@
       typeof deviceIframe.contentWindow.syncMeshGradingStateForSubmit === 'function'
     ) {
       _submitInFlight = true;
-      if (btnSubmitLab) btnSubmitLab.disabled = true;
+      setSubmitBtnBusy(true);
       Promise.resolve()
         .then(function () {
           return deviceIframe.contentWindow.syncMeshGradingStateForSubmit(lesson.id);
@@ -6744,7 +6830,7 @@
 
     if (typeof lesson.syncStateForGrading === 'function') {
       _submitInFlight = true;
-      if (btnSubmitLab) btnSubmitLab.disabled = true;
+      setSubmitBtnBusy(true);
       Promise.resolve()
         .then(function () {
           return lesson.syncStateForGrading(device, lesson, currentMode);
@@ -6922,7 +7008,7 @@
         mode: session.mode,
         started_at: session.startedAt
       })
-    }, 10000, 2, { exponential: true, baseDelayMs: 500 })
+    }, 5000, 1, { exponential: true, baseDelayMs: 400 })
       .then(function (res) {
         if (!res.ok) {
           return res.json().catch(function () { return {}; }).then(function (err) {
@@ -7178,23 +7264,43 @@
     if (_guestGuideMode) return Promise.resolve(false);
     if (!_trackingSession) return; // Chưa có phiên nào được bắt đầu
     const session = _trackingSession;
+    if (trackingSaveInFlight) return;
+    const authRecentlyVerified = Boolean(
+      !authenticationChecked &&
+      !retryPayload &&
+      _currentUser &&
+      _trackingLastAuthCheckAt &&
+      (Date.now() - _trackingLastAuthCheckAt < TRACKING_AUTH_FRESH_MS)
+    );
     if (session.startPromise && !session.startSettled) {
-      return session.startPromise.then(function () {
-        return sendTrackingTimer(evalResult, durationSec, retryPayload, authenticationChecked);
+      trackingSaveInFlight = true;
+      setTrackingActionsDisabled(true);
+      setTrackingSaveStatus('saving', 'Đang lưu kết quả và cập nhật tiến độ...');
+      return Promise.race([
+        Promise.resolve(session.startPromise).catch(function () { return false; }),
+        new Promise(function (resolve) { setTimeout(resolve, 1200); })
+      ]).then(function () {
+        trackingSaveInFlight = false;
+        return sendTrackingTimer(evalResult, durationSec, retryPayload, authenticationChecked || authRecentlyVerified);
       });
     }
-    if (trackingSaveInFlight) return;
-    if (!authenticationChecked) {
+    if (!authenticationChecked && !authRecentlyVerified) {
+      trackingSaveInFlight = true;
+      setTrackingActionsDisabled(true);
       setTrackingSaveStatus('saving', 'Đang kiểm tra phiên đăng nhập trước khi lưu kết quả...');
       return requestCurrentUserSession()
         .then(function (user) {
+          trackingSaveInFlight = false;
           if (!user) {
+            setTrackingActionsDisabled(false);
             setTrackingSaveStatus('error', 'Phiên đăng nhập đã hết hạn. Kết quả chưa được lưu; vui lòng đăng nhập lại.', 'login');
             return false;
           }
           return sendTrackingTimer(evalResult, durationSec, retryPayload, true);
         })
         .catch(function (error) {
+          trackingSaveInFlight = false;
+          setTrackingActionsDisabled(false);
           console.warn('[Tracking] Không thể kiểm tra phiên đăng nhập:', error);
           if (isTransientTrackingError(error) && _currentUser
             && enqueueTrackingResult(buildTrackingPayload(session, evalResult, durationSec, retryPayload, _currentUser))) {
@@ -7206,6 +7312,7 @@
         });
     }
     if (!_currentUser) {
+      setTrackingActionsDisabled(false);
       setTrackingSaveStatus('error', 'Phiên đăng nhập đã hết hạn. Kết quả chưa được lưu; vui lòng đăng nhập lại.', 'login');
       return Promise.resolve(false);
     }
@@ -7222,11 +7329,11 @@
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
-    }, 10000, 4, {
+    }, 6000, 2, {
       exponential: true,
-      baseDelayMs: 600,
-      jitterMs: 900,
-      maxDelayMs: 7000,
+      baseDelayMs: 450,
+      jitterMs: 450,
+      maxDelayMs: 3500,
       retry500: true
     })
       .then(function (res) {
@@ -7261,6 +7368,7 @@
       .catch(function (err) {
         console.warn('[Tracking] Không thể gửi dữ liệu tracking:', err);
         if (err.status === 401 || err.code === 'auth/unauthenticated') {
+          _trackingLastAuthCheckAt = 0;
           applyCurrentUser(null);
           setTrackingSaveStatus('error', 'Phiên đăng nhập đã hết hạn. Kết quả chưa được lưu; vui lòng đăng nhập lại.', 'login');
         } else {

@@ -109,6 +109,7 @@
 
     let _meshGrantRefreshPromise = null;
     async function refreshMeshLabGrantToken(forceRefresh = false) {
+      if (typeof window !== 'undefined' && window._meshLocalGuestMode) return '';
       const labId = (typeof window !== 'undefined' && window._embeddedPortalLabId)
         ? String(window._embeddedPortalLabId).trim()
         : '';
@@ -1887,11 +1888,18 @@
       );
       const syncSrcId = (gwNode && gwNode.id) || (activeNode ? activeNode.id : null);
 
+      const isSubmitSync = (reason === 'submit_grade');
       await syncTopologyNodesToBackend(syncSrcId, preferBackend);
       const syncedCount = propagateFirmwareStateAcrossLinks(true);
-      await syncZteBackend();
+      const hasZtePair = studioState.nodes.some(n => n.catalogKey === 'be12000') &&
+                         studioState.nodes.some(n => n.catalogKey === 'be15000');
+      if (!isSubmitSync || hasZtePair) {
+        await syncZteBackend({ skipTopologyFallback: true, skipMissions: isSubmitSync });
+      }
 
-      renderCanvas();
+      if (!isSubmitSync) {
+        renderCanvas();
+      }
       try {
         if (window.parent && window.parent !== window) {
           window.parent.postMessage({

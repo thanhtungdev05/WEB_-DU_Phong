@@ -1237,7 +1237,11 @@
           }
         };
 
-        el.ondblclick = () => { openDeviceWindow(node.id); };
+        el.ondblclick = (e) => {
+          if (e && e.target && e.target.closest && e.target.closest('.nq-btn')) return;
+          if (studioState.currentTool && studioState.currentTool !== 'select') return;
+          openDeviceWindow(node.id);
+        };
 
         const devCatalog = FPT_CATALOG[node.catalogKey] || {};
         const portsList = devCatalog.ports || [];
@@ -1329,6 +1333,23 @@
     let activeDragNodeEl = null;
     let dragWireRaf = 0;
     let dragOffset = { x: 0, y: 0 };
+    let dragStartClient = { x: 0, y: 0 };
+    let didMouseDragMove = false;
+    const NODE_MOUSE_DRAG_THRESHOLD_PX = 5;
+
+    function selectCanvasNodeInPlace(nodeId) {
+      studioState.selectedNodeId = nodeId;
+      studioState.selectedLinkId = null;
+      const container = document.getElementById('canvas-nodes');
+      if (container) {
+        container.querySelectorAll('.canvas-node').forEach(nodeEl => {
+          nodeEl.classList.toggle('selected', nodeEl.id === nodeId);
+        });
+      }
+      if (typeof updateFloatingHud === 'function') {
+        updateFloatingHud();
+      }
+    }
 
     function getCanvasZoom() {
       const z = parseFloat(window.__canvasZoom || 1.0);
@@ -1336,20 +1357,29 @@
     }
 
     function startNodeDrag(nodeId, e, nodeEl) {
+      if (e && typeof e.button === 'number' && e.button !== 0) return;
       closeCiscoPortPopup();
       activeDragNode = studioState.nodes.find(n => n.id === nodeId);
       if (!activeDragNode) return;
       activeDragNodeEl = nodeEl || document.getElementById(nodeId) || null;
-      studioState.selectedNodeId = nodeId;
+      dragStartClient = { x: e ? e.clientX : 0, y: e ? e.clientY : 0 };
+      didMouseDragMove = false;
       const z = getCanvasZoom();
       dragOffset.x = (e.clientX / z) - activeDragNode.x;
       dragOffset.y = (e.clientY / z) - activeDragNode.y;
       window.addEventListener('mousemove', onNodeMouseMove);
       window.addEventListener('mouseup', onNodeMouseUp);
+      window.addEventListener('blur', onNodeMouseUp);
     }
 
     function onNodeMouseMove(e) {
       if (!activeDragNode) return;
+      if (!didMouseDragMove) {
+        const dist = Math.hypot((e.clientX || 0) - dragStartClient.x, (e.clientY || 0) - dragStartClient.y);
+        if (dist < NODE_MOUSE_DRAG_THRESHOLD_PX) return;
+        didMouseDragMove = true;
+        studioState.selectedNodeId = activeDragNode.id;
+      }
       const z = getCanvasZoom();
       const canvas = document.getElementById('net-canvas');
       const maxW = canvas ? (canvas.clientWidth / z) : (window.innerWidth / z);
@@ -1375,13 +1405,19 @@
         cancelAnimationFrame(dragWireRaf);
         dragWireRaf = 0;
       }
-      const hadElDrag = Boolean(activeDragNodeEl);
+      const moved = didMouseDragMove;
+      const releasedNodeId = activeDragNode ? activeDragNode.id : null;
       activeDragNode = null;
       activeDragNodeEl = null;
+      didMouseDragMove = false;
       window.removeEventListener('mousemove', onNodeMouseMove);
       window.removeEventListener('mouseup', onNodeMouseUp);
-      if (hadElDrag) {
+      window.removeEventListener('blur', onNodeMouseUp);
+      if (moved) {
         renderCanvas();
+      } else if (releasedNodeId) {
+        // Preserve clicked DOM element across click #1 and click #2 so native dblclick always fires.
+        selectCanvasNodeInPlace(releasedNodeId);
       }
     }
 
@@ -1486,8 +1522,7 @@
         return;
       }
       lastTouchTapInfo = { nodeId: nodeId, time: now };
-      studioState.selectedNodeId = nodeId;
-      renderCanvas();
+      selectCanvasNodeInPlace(nodeId);
     }
 
     function handleCanvasMouseMove(e) {

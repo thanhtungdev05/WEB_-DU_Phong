@@ -584,6 +584,56 @@ class Phase4BrowserMobileSmokeTests(IsolatedMeshWorkspaceMixin, unittest.TestCas
             self.assertEqual(js_err2, [], f"Mesh iframe runtime JS errors: {js_err2}")
             self.assertEqual(http_err2, [], f"Mesh iframe asset errors: {http_err2}")
 
+    def test_3_mesh_lab_desktop_mouse_double_click_and_drag(self):
+        """Real mouse double-click (with realistic 2px micro-jitter) must open device UI window."""
+        self.cdp.call("Emulation.setTouchEmulationEnabled", {"enabled": False})
+        self.cdp.call(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": False},
+        )
+        self._navigate_and_settle(f"http://127.0.0.1:{self.port}/mesh-lab.html", settle_ms=900)
+        self.cdp.events.clear()
+
+        spawn = self.cdp.eval_js("""(() => {
+          const n = spawnNode('ax3000c', 220, 175);
+          renderCanvas();
+          const r = document.getElementById(n.id).getBoundingClientRect();
+          return { nodeId: n.id, cx: r.left + r.width / 2, cy: r.top + r.height / 2, origX: n.x };
+        })()""")
+
+        x, y = float(spawn["cx"]), float(spawn["cy"])
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1})
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x, "y": y, "button": "left", "buttons": 0, "clickCount": 1})
+        time.sleep(0.06)
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x + 2, "y": y + 1})
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x + 2, "y": y + 1, "button": "left", "buttons": 1, "clickCount": 2})
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x + 2, "y": y + 1, "button": "left", "buttons": 0, "clickCount": 2})
+        time.sleep(0.5)
+
+        opened = self.cdp.eval_js("""(() => {
+          const winEl = document.getElementById('cisco-device-window');
+          return {
+            display: winEl ? winEl.style.display : null,
+            activeNode: studioState.activeDeviceWindowNodeId,
+          };
+        })()""")
+        self.assertEqual(opened["display"], "flex", f"Double-click failed to open device window: {opened}")
+        self.assertEqual(opened["activeNode"], spawn["nodeId"])
+
+        self.cdp.eval_js("closeDeviceWindow('all')")
+        time.sleep(0.2)
+
+        # Real mouse drag >= 5px moves node on canvas
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1})
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x + 55, "y": y + 20, "button": "left", "buttons": 1})
+        self.cdp.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x + 55, "y": y + 20, "button": "left", "buttons": 0, "clickCount": 1})
+        time.sleep(0.2)
+
+        after_drag_x = self.cdp.eval_js(f"(() => {{ const n = studioState.nodes.find(v => v.id === {json.dumps(spawn['nodeId'])}); return n ? n.x : null; }})()")
+        self.assertGreater(after_drag_x, spawn["origX"] + 30)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -335,6 +335,60 @@ class Phase1MeshScaleAndIsolationTests(IsolatedMeshWorkspaceMixin, unittest.Test
             else:
                 os.environ["APP_ENV"] = orig_app_env
 
+    def test_dualstack_ipv4_mapped_loopback_allows_local_guest_and_blocks_remote_or_prod(self):
+        orig_app_env = os.environ.get("APP_ENV")
+        orig_trust = os.environ.get("TRUST_UPSTREAM_PROXY")
+        dual_srv = run_all.DualStackServer(("::", 0), run_all.MasterDispatcher)
+        dual_thread = threading.Thread(target=dual_srv.serve_forever, daemon=True)
+        dual_thread.start()
+        dual_port = dual_srv.server_address[1]
+        try:
+            def dual_req(path, headers=None):
+                conn = http.client.HTTPConnection("127.0.0.1", dual_port, timeout=5)
+                try:
+                    conn.request("GET", path, headers=headers or {})
+                    resp = conn.getresponse()
+                    raw = resp.read()
+                    return resp.status, raw
+                finally:
+                    conn.close()
+
+            os.environ["APP_ENV"] = "local"
+            os.environ.pop("TRUST_UPSTREAM_PROXY", None)
+
+            st_html, body_html = dual_req("/mesh-lab.html?embed=1&lab=LAB_AX3000CV2_07&scenario=p3_mesh_ax3000cv2")
+            self.assertEqual(st_html, 200, f"DualStack loopback 127.0.0.1 must allow local Mesh Lab, got {st_html}: {body_html[:200]!r}")
+
+            st_api, _ = dual_req("/api/mesh-lab/status")
+            self.assertEqual(st_api, 200)
+
+            st_node, _ = dual_req("/mesh-node/node-1/sim_ax3000c/")
+            self.assertEqual(st_node, 200)
+
+            st_cookie_unverified, _ = dual_req("/mesh-lab.html?embed=1", headers={"Cookie": "ftc_session=stale_local_cookie"})
+            self.assertEqual(st_cookie_unverified, 403, "Unverified ftc_session cookie must still be rejected 403")
+
+            os.environ["TRUST_UPSTREAM_PROXY"] = "1"
+            st_remote, _ = dual_req("/mesh-lab.html?embed=1", headers={"X-Forwarded-For": "203.0.113.5"})
+            self.assertEqual(st_remote, 403, "Non-loopback forwarded IP must be rejected 403")
+
+            os.environ["APP_ENV"] = "production"
+            os.environ.pop("TRUST_UPSTREAM_PROXY", None)
+            st_prod, _ = dual_req("/mesh-lab.html?embed=1")
+            self.assertEqual(st_prod, 403, "Production must reject anonymous Mesh Lab access even on loopback")
+        finally:
+            dual_srv.shutdown()
+            dual_srv.server_close()
+            dual_thread.join(timeout=5)
+            if orig_app_env is None:
+                os.environ.pop("APP_ENV", None)
+            else:
+                os.environ["APP_ENV"] = orig_app_env
+            if orig_trust is None:
+                os.environ.pop("TRUST_UPSTREAM_PROXY", None)
+            else:
+                os.environ["TRUST_UPSTREAM_PROXY"] = orig_trust
+
     def test_mesh_engine_multi_ktv_session_isolation_across_actions(self):
         ktv_a = "ktv_p1_iso_alpha"
         ktv_b = "ktv_p1_iso_beta"

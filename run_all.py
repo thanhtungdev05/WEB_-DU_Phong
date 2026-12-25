@@ -57,6 +57,31 @@ def _sanitize_ktv_id_fallback(raw_id: str) -> str:
     cleaned = re.sub(r'[^A-Za-z0-9_-]', '', str(raw_id or ''))
     return cleaned[:64] or 'default'
 
+
+def _normalize_client_ip(raw_ip: str) -> str:
+    """Normalize IPv4-mapped IPv6 addresses (e.g. ::ffff:127.0.0.1 -> 127.0.0.1)."""
+    text = str(raw_ip or '').strip()
+    if not text:
+        return ''
+    try:
+        ip_obj = ipaddress.ip_address(text)
+        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+            return str(ip_obj.ipv4_mapped)
+        return str(ip_obj)
+    except ValueError:
+        return text
+
+
+def _is_loopback_client_ip(raw_ip: str) -> bool:
+    """Return True when the normalized client IP is loopback/local."""
+    norm = _normalize_client_ip(raw_ip)
+    if norm in ('127.0.0.1', '::1', 'localhost', ''):
+        return True
+    try:
+        return bool(ipaddress.ip_address(norm).is_loopback)
+    except ValueError:
+        return False
+
 def _log_dispatcher_event(level: str, event: str, **fields):
     """Emit structured 1-line JSON diagnostics for anomalies without noisy access logs."""
     try:
@@ -1235,12 +1260,12 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         return None
 
     def _trusted_client_ip(self):
-        remote_ip = str(self.client_address[0]) if getattr(self, 'client_address', None) else ''
+        remote_ip = _normalize_client_ip(self.client_address[0]) if getattr(self, 'client_address', None) else ''
         if os.environ.get('TRUST_UPSTREAM_PROXY', '0') == '1':
             forwarded_ip = self.headers.get('X-Forwarded-For', '').split(',', 1)[0].strip()
             try:
                 ipaddress.ip_address(forwarded_ip)
-                return forwarded_ip
+                return _normalize_client_ip(forwarded_ip)
             except ValueError:
                 pass
         return remote_ip
@@ -1739,7 +1764,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         """Authenticate request session via PHP/cache without trusting client role/embed hints."""
         is_prod = os.environ.get('APP_ENV', '').strip().lower() == 'production'
         client_ip = self._trusted_client_ip()
-        is_local = client_ip in ('127.0.0.1', '::1', 'localhost', '')
+        is_local = _is_loopback_client_ip(client_ip)
 
         if not is_prod and 'X-Mock-User-Role' in self.headers:
             mock_role = self.headers.get('X-Mock-User-Role', '').strip().upper()

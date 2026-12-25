@@ -236,4 +236,101 @@ assert.ok(
   assert.strictEqual(localMap.has('ktv_client_id'), false, 'ktv_client_id must be removed from localStorage');
 }
 
+// 7. Verify desktop mouse single-click preserves DOM element for native dblclick (only drags >= 5px)
+//    and Practice Bubble rewrites diagram ?v=1 URLs via LESSON_DIAGRAM_HASHES
+{
+  const startIdx = canvasJs.indexOf('    let activeDragNode = null;');
+  const endIdx = canvasJs.indexOf('    // Hỗ trợ cảm ứng ngón tay');
+  assert.ok(startIdx > 0 && endIdx > startIdx, 'canvas.js mouse drag block must exist');
+  const dragSlice = canvasJs.slice(startIdx, endIdx);
+
+  let renderCalls = 0;
+  let hudCalls = 0;
+  const winListeners = {};
+  const nodeDom1 = {
+    id: 'node-1',
+    style: {},
+    classList: {
+      set: new Set(['canvas-node']),
+      toggle(cls, on) {
+        if (on) this.set.add(cls);
+        else this.set.delete(cls);
+      }
+    }
+  };
+  const nodeDom2 = {
+    id: 'node-2',
+    style: {},
+    classList: {
+      set: new Set(['canvas-node', 'selected']),
+      toggle(cls, on) {
+        if (on) this.set.add(cls);
+        else this.set.delete(cls);
+      }
+    }
+  };
+  const canvasSandbox = {
+    studioState: {
+      nodes: [
+        { id: 'node-1', x: 200, y: 150 },
+        { id: 'node-2', x: 400, y: 150 }
+      ],
+      selectedNodeId: 'node-2',
+      selectedLinkId: 'link-1'
+    },
+    window: {
+      __canvasZoom: 1.0,
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener(ev, fn) { winListeners[ev] = fn; },
+      removeEventListener(ev, fn) { if (winListeners[ev] === fn) delete winListeners[ev]; }
+    },
+    document: {
+      getElementById(id) {
+        if (id === 'canvas-nodes') {
+          return { querySelectorAll: () => [nodeDom1, nodeDom2] };
+        }
+        if (id === 'net-canvas') return { clientWidth: 1200, clientHeight: 700 };
+        if (id === 'node-1') return nodeDom1;
+        return null;
+      }
+    },
+    Math,
+    requestAnimationFrame: (fn) => 1,
+    cancelAnimationFrame: () => {},
+    closeCiscoPortPopup: () => {},
+    renderSvgWires: () => {},
+    updateFloatingHud: () => { hudCalls += 1; },
+    renderCanvas: () => { renderCalls += 1; }
+  };
+
+  vm.runInNewContext(dragSlice, canvasSandbox);
+
+  // Click #1 with 2px micro-jitter (below 5px threshold) must NOT call renderCanvas()
+  canvasSandbox.startNodeDrag('node-1', { button: 0, clientX: 250, clientY: 200 }, nodeDom1);
+  canvasSandbox.onNodeMouseMove({ clientX: 252, clientY: 201 });
+  canvasSandbox.onNodeMouseUp();
+  assert.strictEqual(renderCalls, 0, 'Plain click (< 5px movement) must NOT rebuild canvas DOM via renderCanvas()');
+  assert.strictEqual(canvasSandbox.studioState.selectedNodeId, 'node-1');
+  assert.strictEqual(nodeDom1.classList.set.has('selected'), true, 'Clicked node must gain .selected class in-place');
+  assert.strictEqual(nodeDom2.classList.set.has('selected'), false, 'Previous node must lose .selected class in-place');
+  assert.strictEqual(canvasSandbox.studioState.nodes[0].x, 200, 'Node X must stay unchanged below 5px drag threshold');
+
+  // Drag >= 5px moves node and commits via renderCanvas() on mouseup
+  canvasSandbox.startNodeDrag('node-1', { button: 0, clientX: 250, clientY: 200 }, nodeDom1);
+  canvasSandbox.onNodeMouseMove({ clientX: 300, clientY: 225 });
+  canvasSandbox.onNodeMouseUp();
+  assert.strictEqual(renderCalls, 1, 'Real drag (>= 5px) must commit with renderCanvas() on mouseup');
+  assert.strictEqual(canvasSandbox.studioState.nodes[0].x, 250, 'Node X must move +50px');
+  assert.strictEqual(canvasSandbox.studioState.nodes[0].y, 175, 'Node Y must move +25px');
+
+  const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  assert.ok(appJs.includes('function formatLessonInstructionHtml('), 'app.js must share diagram hash helper');
+  assert.ok(appJs.includes('appendLessonInstructions(practiceBubbleContent'), 'Practice bubble must also rewrite ?v=1 diagram hashes');
+  assert.ok(
+    mainJs.includes("!hasPendingSync &&") && mainJs.includes("!window.__grading4StepDirty"),
+    'syncMeshGradingStateForSubmit must reuse fresh grading_4step without redundant network round-trips'
+  );
+}
+
 console.log('Phase 2 mobile UI & touch contract tests passed!');

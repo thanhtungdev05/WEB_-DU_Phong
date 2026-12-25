@@ -57,14 +57,16 @@
       } catch (_) {}
     })();
 
-    async function syncZteBackend() {
+    async function syncZteBackend(options = {}) {
+      const skipTopologyFallback = Boolean(options && options.skipTopologyFallback);
+      const skipMissions = Boolean(options && options.skipMissions);
       const ontNode = studioState.nodes.find(n => n.catalogKey === 'be12000' && n.category === 'gateway') ||
                       studioState.nodes.find(n => n.catalogKey === 'be12000');
       const apNode = studioState.nodes.find(n => n.catalogKey === 'be15000');
       if (!ontNode || !apNode) {
-        if (typeof syncTopologyNodesToBackend === 'function') {
+        if (!skipTopologyFallback && typeof syncTopologyNodesToBackend === 'function') {
           await syncTopologyNodesToBackend(null, true);
-        } else {
+        } else if (!skipMissions) {
           fetchMissions();
         }
         return;
@@ -153,7 +155,7 @@
           }
         }
         updateHudTelemetry();
-        fetchMissions();
+        if (!skipMissions) fetchMissions();
       } catch (e) {}
     }
 
@@ -394,13 +396,35 @@
       const targetLabId = String(labId || window._embeddedPortalLabId || 'LAB_AX300CV2_07').trim();
       const scenario = (typeof getCurrentScenarioKey === 'function') ? getCurrentScenarioKey() : 'p3_mesh';
       try {
-        if (window._isEmbeddedPortalLesson && typeof refreshMeshLabGrantToken === 'function') {
+        const hasPendingSync = (typeof hasPendingTopologySync === 'function') ? hasPendingTopologySync() : false;
+        if (
+          !hasPendingSync &&
+          !window.__grading4StepDirty &&
+          window.__lastGrading4Step &&
+          Array.isArray(window.__lastGrading4Step.rules)
+        ) {
+          return true;
+        }
+        const grantStale = !window._meshLabGrant ||
+          (typeof isMeshGrantExpired === 'function' && isMeshGrantExpired(window._meshLabGrant));
+        if (window._isEmbeddedPortalLesson && grantStale && typeof refreshMeshLabGrantToken === 'function') {
           await refreshMeshLabGrantToken(false);
         }
         if (typeof triggerAutoCrossDeviceSync === 'function') {
-          await triggerAutoCrossDeviceSync(false, 'manual');
+          await triggerAutoCrossDeviceSync(false, 'submit_grade');
         } else if (typeof syncTopologyNodesToBackend === 'function') {
           await syncTopologyNodesToBackend(null, true);
+        }
+        const hasZtePair = (typeof studioState !== 'undefined' && Array.isArray(studioState.nodes))
+          ? (studioState.nodes.some(n => n.catalogKey === 'be12000') && studioState.nodes.some(n => n.catalogKey === 'be15000'))
+          : false;
+        if (
+          !hasZtePair &&
+          !window.__grading4StepDirty &&
+          window.__lastGrading4Step &&
+          Array.isArray(window.__lastGrading4Step.rules)
+        ) {
+          return true;
         }
         const wsPayload = (typeof studioState !== 'undefined') ? {
           nodes: studioState.nodes.map(n => (typeof serializeNodeForBackend === 'function') ? serializeNodeForBackend(n) : n),
@@ -973,6 +997,23 @@
         }
         const user = data && data.user;
         if (!user) {
+          const isDbUnavailable = !res.ok && res.status >= 500 && data && data.error && data.error.code === 'db-connect-error';
+          if (isDbUnavailable) {
+            const probeUrl = (typeof buildScopedMeshApiUrl === 'function')
+              ? buildScopedMeshApiUrl('/api/mesh-lab/status')
+              : '/api/mesh-lab/status';
+            const localProbe = await fetch(probeUrl, { credentials: 'include', cache: 'no-store' }).catch(() => null);
+            if (localProbe && localProbe.ok) {
+              window._meshLocalGuestMode = true;
+              showAuthorizedBadge({ role: 'LOCAL GUEST' });
+              await initWorkspaceAfterAuth();
+              return;
+            }
+            window._meshLabInitInProgress = false;
+            if (document.body && document.body.classList) document.body.classList.remove('mesh-dock-loading');
+            showAccessRestrictedScreen({ displayName: 'Chưa kết nối Database (Local)', role: 'GUEST' });
+            return;
+          }
           window._meshLabInitInProgress = false;
           if (document.body && document.body.classList) document.body.classList.remove('mesh-dock-loading');
           window.location.replace('/login/index.html?redirect=' + encodeURIComponent(window.location.pathname));
@@ -1112,16 +1153,16 @@
         ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Tách tần số:</span> <span class="mesh-spec-val" style="color:#f59e0b;">Tắt "Use separate network"</span></div>'
         : (isCv2 ? '<div class="mesh-spec-row"><span class="mesh-spec-key">Tách tần số:</span> <span class="mesh-spec-val" style="color:#f59e0b;">Tắt "Use separate SSID"</span></div>' : '');
       const diagramSrc = isOntBe6500c
-        ? 'assets/mesh_ont_be6500c_ap_be6500c_diagram.jpg?v=1'
+        ? '/assets/mesh_ont_be6500c_ap_be6500c_diagram.jpg?v=b687cd02e52e9d22'
         : (isBe12k
-          ? 'assets/mesh_be12000_be15000_diagram.jpg?v=1'
+          ? '/assets/mesh_be12000_be15000_diagram.jpg?v=bc2ea4a59d17a1c1'
           : (isHv2Sap
-            ? 'assets/mesh_ax3000hv2_ap_ax3000s_diagram.jpg?v=1'
+            ? '/assets/mesh_ax3000hv2_ap_ax3000s_diagram.jpg?v=634274b5bee3f1d4'
             : (isSap
-              ? 'assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83'
+              ? '/assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83'
               : (isGzv3
-                ? 'assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf'
-                : (isHv2 ? 'assets/mesh_ax3000hv2_cv2_diagram.jpg?v=1' : 'assets/mesh_ax3000cv2_pair_diagram.jpg?v=1')))));
+                ? '/assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf'
+                : (isHv2 ? '/assets/mesh_ax3000hv2_cv2_diagram.jpg?v=416b064ea73cadc2' : '/assets/mesh_ax3000cv2_pair_diagram.jpg?v=5e330828098037dd')))));
       const wiringPortsText = isOntBe6500c
         ? 'LAN 1/2/3 (ONT BE6500C) ➔ LAN 1 (AP BE6500C)'
         : (isBe12k

@@ -340,7 +340,13 @@ function initialize_session(string $root, bool $readOnly = false): void
     ini_set('session.gc_maxlifetime', (string)$ttlSeconds);
     // Expired rows are cleaned by deploy/maintenance jobs, not random GETs.
     ini_set('session.gc_probability', '0');
-    session_name(env_value('SESSION_COOKIE_NAME', 'ftc_session'));
+    $sessionCookieName = env_value('SESSION_COOKIE_NAME', 'ftc_session');
+    session_name($sessionCookieName);
+
+    if ($readOnly && empty($_COOKIE[$sessionCookieName])) {
+        $_SESSION = [];
+        return;
+    }
 
     $driver = strtolower(is_local_request()
         ? env_value('SESSION_DRIVER_LOCAL', 'files')
@@ -1351,31 +1357,43 @@ function handle_auth(array $segments, string $method): void
 
     if ($action === 'logout' && $method === 'POST') {
         $user = null;
-        if (is_dev_bypass_session()) {
-            $user = null;
-        } elseif (current_user_id()) {
-            $user = find_user_by_id((string)current_user_id());
-        } elseif (current_email()) {
-            $user = find_user((string)current_email());
-        }
-        if ($user) {
-            record_login_log($user, 'logout');
+        try {
+            if (is_dev_bypass_session()) {
+                $user = null;
+            } elseif (current_user_id()) {
+                $user = find_user_by_id((string)current_user_id());
+            } elseif (current_email()) {
+                $user = find_user((string)current_email());
+            }
+            if ($user) {
+                record_login_log($user, 'logout');
+            }
+        } catch (Throwable $_) {
+            // Ensure logout still clears stale auth cookies when database is unavailable.
         }
         $_SESSION = [];
+        $secureCookie = should_use_secure_session_cookie();
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();
             setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
         }
         if (!headers_sent()) {
-            setcookie('ktv_client_id', '', [
-                'expires' => time() - 42000,
-                'path' => '/',
-                'httponly' => true,
-                'samesite' => 'Lax',
-                'secure' => should_use_secure_session_cookie(),
-            ]);
+            foreach ([session_name(), 'PHPSESSID', 'ktv_client_id'] as $clearCookieName) {
+                if (!$clearCookieName) {
+                    continue;
+                }
+                setcookie($clearCookieName, '', [
+                    'expires' => time() - 42000,
+                    'path' => '/',
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                    'secure' => $secureCookie,
+                ]);
+            }
         }
-        session_destroy();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
         respond(['ok' => true]);
     }
 
