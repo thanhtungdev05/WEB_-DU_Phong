@@ -46,7 +46,7 @@ ROOT = str(WWW_DIR)
 SESSIONS: dict[str, dict] = {}
 SESSION_LOCK = threading.RLock()
 _SESSION_TTL_SECONDS = 1800
-_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000S_AP_MAX_SESSIONS", "1000") or 1000))
+_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000S_AP_MAX_SESSIONS", "2000") or 2000))
 
 
 def _prune_sessions_unlocked(now: float | None = None) -> int:
@@ -714,6 +714,33 @@ class AX3000SHandler(BaseHTTPRequestHandler):
             }
             return new_sid, SESSIONS[new_sid]
 
+    def _maybe_autologin_session(
+        self, sid: str, sess: dict, client_key: str, parsed
+    ) -> tuple[str, dict, list[tuple[str, str]]]:
+        """Auto-mint an isolated authenticated session only when ?autologin=1 is explicitly requested."""
+        if sess.get("logged_in"):
+            return sid, sess, []
+        qs = parse_qs(parsed.query)
+        if qs.get("autologin", [""])[0] != "1":
+            return sid, sess, []
+        new_sid = _new_hex_sid()
+        now = time.time()
+        with SESSION_LOCK:
+            SESSIONS.pop(sid, None)
+            _prune_sessions_unlocked(now)
+            SESSIONS[new_sid] = {
+                "logged_in": True,
+                "ifkey": sess.get("ifkey") or STORE.get_ifkey(),
+                "client_key": client_key,
+                "created_at": now,
+                "last_seen": now,
+            }
+            new_sess = dict(SESSIONS[new_sid])
+        return new_sid, new_sess, [
+            ("Set-Cookie", "sysauth=; path=/cgi-bin/luci/; Max-Age=0"),
+            ("Set-Cookie", f"sysauth={new_sid}; Path=/; SameSite=Lax; HttpOnly"),
+        ]
+
     def _send_bytes(
         self,
         data: bytes,
@@ -772,6 +799,8 @@ class AX3000SHandler(BaseHTTPRequestHandler):
         if view_name:
             html = html.replace('loadView("devinfo");', f'loadView("{view_name}");')
         if template_name in ("main.html", "wizard.html"):
+            if template_name == "main.html":
+                html = html.replace("sk_gateway.js?v=ncgnJcv1lU", "sk_gateway.js?v=14f1f06bbebae7ca")
             if "</body>" in html:
                 html = html.replace("</body>", _PORTAL_SHIM_HTML + "\n</body>", 1)
             else:
@@ -916,6 +945,7 @@ class AX3000SHandler(BaseHTTPRequestHandler):
             return
 
         if path in ("/cgi-bin/luci", "/cgi-bin/luci/"):
+            sid, sess, auto_headers = self._maybe_autologin_session(sid, sess, client_key, parsed)
             if not sess.get("logged_in"):
                 body = self._render_login_html(sess)
                 self._send_bytes(
@@ -925,7 +955,7 @@ class AX3000SHandler(BaseHTTPRequestHandler):
                 )
                 return
             body = self._render_main_or_wizard("main.html", sid, sess)
-            self._send_bytes(body, "text/html; charset=utf-8")
+            self._send_bytes(body, "text/html; charset=utf-8", extra_headers=auto_headers or None)
             return
 
         if path == "/cgi-bin/luci/admin/wizard":
@@ -940,6 +970,7 @@ class AX3000SHandler(BaseHTTPRequestHandler):
             return
 
         if path.startswith("/cgi-bin/luci/admin/"):
+            sid, sess, auto_headers = self._maybe_autologin_session(sid, sess, client_key, parsed)
             if not sess.get("logged_in"):
                 body = self._render_login_html(sess)
                 self._send_bytes(
@@ -957,7 +988,7 @@ class AX3000SHandler(BaseHTTPRequestHandler):
                         view = rview
                         break
             body = self._render_main_or_wizard("main.html", sid, sess, view_name=view or "devinfo")
-            self._send_bytes(body, "text/html; charset=utf-8")
+            self._send_bytes(body, "text/html; charset=utf-8", extra_headers=auto_headers or None)
             return
 
         self._serve_static(path)

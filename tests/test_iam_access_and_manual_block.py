@@ -99,7 +99,7 @@ class IamAccessAndManualBlockTests(unittest.TestCase):
 function role_definition(mixed $role): array {{
     $code = normalize_role_code($role) ?? 'KTV';
     return match ($code) {{
-        'DEV' => ['role_code' => 'DEV', 'role_name' => 'Nhà phát triển', 'is_admin' => true, 'can_export_reports' => true, 'sort_order' => 1],
+        'SUPER_ADMIN', 'DEV' => ['role_code' => 'SUPER_ADMIN', 'role_name' => 'SuperAdmin', 'is_admin' => true, 'can_export_reports' => true, 'sort_order' => 1],
         'ADMIN' => ['role_code' => 'ADMIN', 'role_name' => 'Quản trị', 'is_admin' => true, 'can_export_reports' => false, 'sort_order' => 2],
         default => ['role_code' => 'KTV', 'role_name' => 'KTV', 'is_admin' => false, 'can_export_reports' => false, 'sort_order' => 3],
     }};
@@ -236,7 +236,7 @@ function fail(int $status, string $code, string $message): never {{
 function role_definition(mixed $role): array {{
     $code = normalize_role_code($role) ?? 'KTV';
     return match ($code) {{
-        'DEV' => ['role_code' => 'DEV', 'role_name' => 'Nhà phát triển', 'is_admin' => true, 'can_export_reports' => true, 'sort_order' => 1],
+        'SUPER_ADMIN', 'DEV' => ['role_code' => 'SUPER_ADMIN', 'role_name' => 'SuperAdmin', 'is_admin' => true, 'can_export_reports' => true, 'sort_order' => 1],
         'ADMIN' => ['role_code' => 'ADMIN', 'role_name' => 'Quản trị', 'is_admin' => true, 'can_export_reports' => false, 'sort_order' => 2],
         default => ['role_code' => 'KTV', 'role_name' => 'KTV', 'is_admin' => false, 'can_export_reports' => false, 'sort_order' => 3],
     }};

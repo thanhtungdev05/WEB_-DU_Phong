@@ -194,6 +194,9 @@ class Dispatcher:
         bo_qua = {"IF_ACTION", "_InstID", "_sessionTOKEN"}
         gia_tri = {k: v for k, v in tham_so.items()
                    if k not in bo_qua and not k.startswith("Btn_")}
+        if data_tag == "wan_internet_lua.lua" and gia_tri.get("Password") == "\t\t\t\t\t\t":
+            gia_tri.pop("Password", None)
+        self._danh_dau_webgui(data_tag)
 
         # dataTag KIEU JSON co cay luu tru rieng (jsonDataTags), khong dung
         # chung doi_tuong_cua()/ghi()/xml_ghi_thanhcong() cua nhanh XML.
@@ -342,6 +345,10 @@ class Dispatcher:
             # config_store.chi_so_ghi_mac_dinh() (2026-08-07, OBJ_PORT_BINDING_ID).
             # Object khong khai bao "chonTheoTruong" van tra ve 0 nhu cu.
             vi_tri = self.store.chi_so_ghi_mac_dinh(ten_obj, tham_so)
+            if ten_obj == "OBJ_WLANPSK_ID" and tham_so.get("_InstID_PSK"):
+                idx_psk = self.store.chi_so_theo_instid(ten_obj, tham_so["_InstID_PSK"])
+                if idx_psk is not None:
+                    vi_tri = idx_psk
             da_doi, khong_biet = self.store.ghi(ten_obj, thuoc_obj, inst=vi_tri)
             # MLO Wi-Fi 7: Tự động map cấu hình từ AP1 (2.4GHz) sang AP5 (5GHz)
             if vi_tri == 0 and ("wlan" in data_tag.lower() or "ssid" in data_tag.lower()):
@@ -404,6 +411,13 @@ class Dispatcher:
         return du_lieu, kieu
 
     # ---------- 404 giong that ----------
+
+    def _danh_dau_webgui(self, data_tag):
+        st = getattr(self.store, "_state", None)
+        if isinstance(st, dict):
+            st["_webgui_touched"] = True
+            if data_tag == "Localnet_NetSphere_Mode_lua.lua":
+                st["_mesh_setting_saved"] = True
 
     def _trang_404(self):
         return ("<html>\n    <head>\n        <title>404 Not Found</title>\n"

@@ -455,7 +455,7 @@ class DashboardUnifiedControlsContractTests(unittest.TestCase):
     def test_yellow_data_notices_are_visible_only_to_dev_role(self):
         self.assertEqual(self.html.count("data-dev-only-notice"), 2)
         self.assertIn("isDeveloper: false", self.javascript)
-        self.assertIn("state.isDeveloper = role === 'DEV'", self.javascript)
+        self.assertIn("state.isDeveloper = Boolean(perms.manageDatabase || role === 'SUPER_ADMIN' || role === 'DEV')", self.javascript)
         self.assertIn("function setDeveloperDiagnosticNotice", self.javascript)
         self.assertIn("if (!state.isDeveloper)", self.javascript)
 

@@ -34,6 +34,7 @@ Quy tac khi phien KHONG hop le (do that):
 MOI GIA TRI TRA VE deu lay tu KHO CAU HINH, khong hardcode trong ham
 (CLAUDE.md muc 2.5).
 """
+from collections import OrderedDict
 import fnmatch
 import json
 import os
@@ -61,9 +62,19 @@ SID_TRONG = "0" * 32
 # Tai khoan THAT cua thiet bi sau khi anh Huynn reset (xem CLAUDE.md muc 1)
 TAI_KHOAN = {"admin": "6455147589"}
 
-_phien = {}          # sid -> {"user":..., "luc":...}
+_MAX_PHIEN_ENTRIES = max(2500, int(os.environ.get("FTC_SIM_MAX_SESSIONS", "3000") or 3000))
+_phien = OrderedDict()          # sid -> {"user":..., "luc":...}
 THOI_HAN_PHIEN = 300  # giay — DO THAT: "timeout":300 trong goi login + phep do het phien
 _LUC_KHOI_DONG = time.time()
+
+
+def _prune_phien(now=None):
+    cur = time.time() if now is None else now
+    expired = [k for k, v in _phien.items() if (cur - v.get("luc", cur)) > THOI_HAN_PHIEN]
+    for k in expired:
+        _phien.pop(k, None)
+    while len(_phien) >= _MAX_PHIEN_ENTRIES:
+        _phien.popitem(last=False)
 
 # ---- KHOI DONG LAI: DO THAT 2026-09-25 (reference/api/hop_dong_reboot_nhom8.json) ----
 # system reboot -> [0] (199 ms) roi thiet bi SAP: moi ket noi loi (trinh duyet bao
@@ -93,10 +104,14 @@ def _mat_khau_dung(u, m):
 
 def _phien_song(sid):
     """Phien con song (va lam moi moc) — dung cho cgi-backup/cgi-upload."""
+    now = time.time()
     ph = _phien.get(sid)
-    if ph is None or time.time() - ph["luc"] > THOI_HAN_PHIEN:
+    if ph is None or now - ph["luc"] > THOI_HAN_PHIEN:
+        if ph is not None:
+            _phien.pop(sid, None)
         return False
-    ph["luc"] = time.time()
+    ph["luc"] = now
+    _phien.move_to_end(sid)
     return True
 
 
@@ -774,8 +789,11 @@ def _xu_ly_ubus(than):
             return _loi(*LOI_TU_CHOI)
         if not _mat_khau_dung(u, m):
             return _ket_qua(6)
+        now = time.time()
+        _prune_phien(now)
         moi = uuid.uuid4().hex
-        _phien[moi] = {"user": u, "luc": time.time(), "client_key": KHO.current_key()}
+        _phien[moi] = {"user": u, "luc": now, "client_key": KHO.current_key()}
+        _phien.move_to_end(moi)
         # DO THAT: khoa dung thu tu ubus_rpc_session, timeout, acls, data — KHONG co
         # "expires" (truoc day tu them "expires":300 — bia). Goi tin trung tung byte
         # (tru sid): 3916 ky tu, fnv 49f74fa3 khi thay sid bang "<SID>".
@@ -788,10 +806,12 @@ def _xu_ly_ubus(than):
     # 305 s -> -32002. Trang giu phien song nho heartbeat 15 s (session.access).
     ph = _phien.get(sid)
     if ph is not None:
-        if time.time() - ph["luc"] > THOI_HAN_PHIEN:
+        now = time.time()
+        if now - ph["luc"] > THOI_HAN_PHIEN:
             _phien.pop(sid, None)
         else:
-            ph["luc"] = time.time()
+            ph["luc"] = now
+            _phien.move_to_end(sid)
 
     # ---- phien khong hop le ----
     # Do that: data_repo.* thi rpcd khong cho thay -> -32000;

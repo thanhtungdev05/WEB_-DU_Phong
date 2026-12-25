@@ -95,7 +95,7 @@ function training_class_actor_user_id(PDO $pdo, array $actor): ?string
     return $lookup->fetchColumn() !== false ? $userId : null;
 }
 
-function training_class_fetch_users(PDO $pdo, array $userIds): array
+function training_class_fetch_users(PDO $pdo, array $userIds, ?array $scope = null): array
 {
     if (!$userIds) {
         return [];
@@ -110,17 +110,30 @@ function training_class_fetch_users(PDO $pdo, array $userIds): array
         $placeholders[] = ':' . $key;
         $params[$key] = $userId;
     }
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasBusinessDomain = !empty($flags['has_region_business_domain']);
+    $domainSelect = $hasBusinessDomain ? ', r.business_domain AS org_business_domain' : '';
     $stmt = $pdo->prepare(
-        'SELECT user_id, employee_id, email, display_name, region_id
-           FROM users
-          WHERE user_id IN (' . implode(',', $placeholders) . ")
-            AND role = 'KTV'
-            AND is_terminated = FALSE"
+        'SELECT u.user_id, u.employee_id, u.email, u.display_name, u.region_id, u.unit_id,
+                ou.region_id AS org_region_id, r.region_code AS org_region_code' . $domainSelect . '
+           FROM users u
+           LEFT JOIN org_units ou ON ou.unit_id = u.unit_id AND ou.is_active = TRUE
+           LEFT JOIN regions r ON r.region_id = ou.region_id AND r.is_active = TRUE
+          WHERE u.user_id IN (' . implode(',', $placeholders) . ")
+            AND u.role = 'KTV'
+            AND u.is_terminated = FALSE"
     );
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
     if (count($rows) !== count($userIds)) {
         fail(422, 'invalid-members', 'One or more selected technicians do not exist or are inactive.');
+    }
+    if ($scope !== null && function_exists('rbac_user_in_scope')) {
+        foreach ($rows as $row) {
+            if (!rbac_user_in_scope($row, $scope, $hasBusinessDomain)) {
+                fail(403, 'permission-denied', 'Một hoặc nhiều KTV được chọn nằm ngoài phạm vi đơn vị của bạn.');
+            }
+        }
     }
     return $rows;
 }
@@ -182,26 +195,119 @@ function training_class_member_import_rows(array $input): array
     return $rows;
 }
 
-function training_class_materialize_imported_users(PDO $pdo, array $rows): array
+function training_class_can_create_member_from_import(?array $actor): bool
 {
+    if ($actor === null || !function_exists('rbac_user_can')) {
+        return true;
+    }
+    return rbac_user_can($actor, 'createRoster')
+        || rbac_user_can($actor, 'createClasses')
+        || rbac_user_can($actor, 'editClasses');
+}
+
+function training_class_resolve_provisional_branch_unit(PDO $pdo, ?array $scope): ?array
+{
+    if ($scope === null || strtoupper((string)($scope['data_scope'] ?? 'ALL')) !== 'BRANCH') {
+        return null;
+    }
+    $directUnitIds = function_exists('rbac_normalize_uuid_list')
+        ? rbac_normalize_uuid_list($scope['direct_unit_ids'] ?? [])
+        : [];
+    $allUnitIds = function_exists('rbac_normalize_uuid_list')
+        ? rbac_normalize_uuid_list($scope['unit_ids'] ?? [])
+        : [];
+    if (!$directUnitIds && !$allUnitIds) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare(
+        <<<'SQL'
+        SELECT ou.unit_id,
+               ou.unit_code,
+               ou.unit_name,
+               r.region_id,
+               r.region_code,
+               COALESCE(r.dashboard_group, r.region_name) AS dashboard_region
+          FROM org_units ou
+          JOIN regions r ON r.region_id = ou.region_id
+         WHERE ou.unit_id IN (
+                   SELECT CAST(value AS uuid)
+                     FROM jsonb_array_elements_text(CAST(:unit_ids AS jsonb)) AS u(value)
+               )
+           AND ou.is_active = TRUE
+           AND r.is_active = TRUE
+         ORDER BY LENGTH(ou.unit_code) ASC, ou.unit_code ASC
+         LIMIT 1
+        SQL
+    );
+
+    foreach ([$directUnitIds, $allUnitIds] as $candidateUnitIds) {
+        if (!$candidateUnitIds) {
+            continue;
+        }
+        $stmt->execute([
+            'unit_ids' => json_encode($candidateUnitIds, JSON_THROW_ON_ERROR),
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (is_array($row) && !empty($row['unit_id']) && !empty($row['region_id'])) {
+            return $row;
+        }
+    }
+
+    return null;
+}
+
+function training_class_materialize_imported_users(
+    PDO $pdo,
+    array $rows,
+    ?array $actor = null,
+    ?array $scope = null
+): array {
     if (!$rows) {
         return [];
     }
-    $validated = validate_training_class_member_preview($pdo, ['members'=>$rows, 'errors'=>[]]);
+    $validated = validate_training_class_member_preview($pdo, ['members'=>$rows, 'errors'=>[]], $actor, $scope);
     if ($validated['errors']) {
-        fail(422, 'invalid-members', 'Imported KTV data changed or conflicts with the current employee database. Preview the file again.');
+        $firstMsg = trim((string)($validated['errors'][0]['message'] ?? ''));
+        fail(
+            422,
+            'invalid-members',
+            $firstMsg !== ''
+                ? $firstMsg
+                : 'Imported KTV data changed or conflicts with the current employee database. Preview the file again.'
+        );
+    }
+    $canCreateMember = training_class_can_create_member_from_import($actor);
+    $isBranchScope = $scope !== null && strtoupper((string)($scope['data_scope'] ?? '')) === 'BRANCH';
+    $hasCreate = false;
+    foreach ($validated['members'] as $member) {
+        if (($member['action'] ?? '') === 'create') {
+            $hasCreate = true;
+            if (!$canCreateMember) {
+                fail(403, 'permission-denied', 'Tài khoản không có quyền tạo mới KTV từ danh sách lớp.');
+            }
+        }
+    }
+    $branchUnit = null;
+    if ($hasCreate && $isBranchScope) {
+        $branchUnit = training_class_resolve_provisional_branch_unit($pdo, $scope);
+        if ($branchUnit === null) {
+            fail(403, 'permission-denied', 'Tài khoản Admin Chi nhánh chưa được gán phạm vi chi nhánh/đơn vị nên không thể tạo mới KTV.');
+        }
     }
     $insert = $pdo->prepare(
         <<<'SQL'
         INSERT INTO users (
             email, display_name, role, iam_profile, employee_id,
+            unit_id, unit_code, unit_name, region_code, dashboard_region, region_id,
             is_terminated, employee_source, employee_synced_at,
             created_at, updated_at
         ) VALUES (
             :email, :display_name, 'KTV', '{}'::jsonb, :employee_id,
+            CAST(:unit_id AS uuid), :unit_code, :unit_name, :region_code, :dashboard_region, CAST(:region_id AS uuid),
             FALSE, 'class-member-import', NOW(), NOW(), NOW()
         )
-        RETURNING user_id, employee_id, email, display_name, region_id
+        RETURNING user_id, employee_id, email, display_name, region_id, unit_id
         SQL
     );
     $backfillEmployeeId = $pdo->prepare(
@@ -219,6 +325,12 @@ function training_class_materialize_imported_users(PDO $pdo, array $rows): array
                     'email'=>$member['email'],
                     'display_name'=>$member['display_name'],
                     'employee_id'=>$member['employee_id'],
+                    'unit_id'=>$branchUnit['unit_id'] ?? null,
+                    'unit_code'=>$branchUnit['unit_code'] ?? null,
+                    'unit_name'=>$branchUnit['unit_name'] ?? null,
+                    'region_code'=>$branchUnit['region_code'] ?? null,
+                    'dashboard_region'=>$branchUnit['dashboard_region'] ?? null,
+                    'region_id'=>$branchUnit['region_id'] ?? null,
                 ]);
             } catch (PDOException $exception) {
                 if ($exception->getCode() === '23505') {
@@ -307,6 +419,10 @@ function training_class_add_members(
                NOW()
           FROM class_lab_assignments class_assignment
           JOIN training_classes training ON training.class_id = class_assignment.class_id
+          JOIN curriculum_labs curriculum_lab
+            ON curriculum_lab.curriculum_lab_id = class_assignment.curriculum_lab_id
+          JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
+          JOIN device_catalog device ON device.device_id = lab.device_id
           JOIN class_enrollments enrollment
             ON enrollment.enrollment_id IN (
                 SELECT CAST(value AS bigint)
@@ -315,6 +431,8 @@ function training_class_add_members(
           JOIN users roster ON roster.user_id = enrollment.user_id
          WHERE class_assignment.class_id = CAST(:class_id AS uuid)
            AND class_assignment.status IN ('assigned', 'active')
+           AND lab.is_active = TRUE
+           AND device.is_active = TRUE
         ON CONFLICT (enrollment_id, curriculum_lab_id) DO NOTHING
         SQL
     );
@@ -363,10 +481,12 @@ function training_class_add_devices(
                'active', :source, FALSE, NOW(), NOW()
           FROM curriculum_labs curriculum_lab
           JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
+          JOIN device_catalog device ON device.device_id = lab.device_id
          WHERE curriculum_lab.curriculum_id = CAST(:curriculum_id AS uuid)
            AND curriculum_lab.required_mode IN ('practice', 'both')
            AND lab.device_id = :device_id
            AND lab.is_active = TRUE
+           AND device.is_active = TRUE
         ON CONFLICT (class_id, curriculum_lab_id) DO UPDATE SET
             assigned_at = EXCLUDED.assigned_at,
             due_at = EXCLUDED.due_at,
@@ -393,10 +513,13 @@ function training_class_add_devices(
           JOIN curriculum_labs curriculum_lab
             ON curriculum_lab.curriculum_lab_id = class_assignment.curriculum_lab_id
           JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
+          JOIN device_catalog device ON device.device_id = lab.device_id
          WHERE enrollment.class_id = CAST(:class_id AS uuid)
            AND enrollment.status = 'active'
            AND class_assignment.status IN ('assigned', 'active')
            AND lab.device_id = :device_id
+           AND lab.is_active = TRUE
+           AND device.is_active = TRUE
         ON CONFLICT (enrollment_id, curriculum_lab_id) DO NOTHING
         SQL
     );
@@ -457,7 +580,59 @@ function training_class_add_devices(
     return $count;
 }
 
-function training_class_create(PDO $pdo, array $input, array $actor): array
+function training_class_resolve_owner_scope(PDO $pdo, ?array $scope, array $users): array
+{
+    $dataScope = strtoupper((string)($scope['data_scope'] ?? 'ALL'));
+    $ownerDomain = in_array($dataScope, ['ALL', 'TINPNC', 'BRANCH'], true) ? $dataScope : 'ALL';
+    $ownerRegionId = null;
+    $ownerUnitId = null;
+
+    if ($ownerDomain === 'BRANCH' && $scope !== null) {
+        $unitCounts = [];
+        foreach ($users as $user) {
+            $uid = function_exists('rbac_normalize_uuid') ? rbac_normalize_uuid($user['unit_id'] ?? null) : null;
+            if ($uid !== null) {
+                $unitCounts[$uid] = true;
+            }
+        }
+        $directUnits = $scope['direct_unit_ids'] ?? [];
+        if (count($unitCounts) === 1) {
+            $ownerUnitId = array_key_first($unitCounts);
+        } elseif (count($directUnits) === 1) {
+            $ownerUnitId = $directUnits[0];
+        }
+        $regionIds = $scope['region_ids'] ?? [];
+        if ($ownerUnitId !== null) {
+            $rStmt = $pdo->prepare('SELECT region_id FROM org_units WHERE unit_id = CAST(:unit_id AS uuid)');
+            $rStmt->execute(['unit_id' => $ownerUnitId]);
+            $foundRegion = $rStmt->fetchColumn();
+            if ($foundRegion) {
+                $ownerRegionId = (string)$foundRegion;
+            }
+        } elseif (count($regionIds) === 1) {
+            $ownerRegionId = (string)$regionIds[0];
+        }
+    } elseif ($ownerDomain === 'TINPNC') {
+        $regCounts = [];
+        foreach ($users as $user) {
+            $rid = function_exists('rbac_normalize_uuid') ? rbac_normalize_uuid($user['org_region_id'] ?? $user['region_id'] ?? null) : null;
+            if ($rid !== null) {
+                $regCounts[$rid] = true;
+            }
+        }
+        if (count($regCounts) === 1) {
+            $ownerRegionId = array_key_first($regCounts);
+        }
+    }
+
+    return [
+        'owner_domain' => $ownerDomain,
+        'owner_region_id' => $ownerRegionId,
+        'owner_unit_id' => $ownerUnitId,
+    ];
+}
+
+function training_class_create(PDO $pdo, array $input, array $actor, ?array $scope = null): array
 {
     $name = optional_text($input, 'className', 200) ?? optional_text($input, 'class_name', 200);
     if ($name === null) {
@@ -475,8 +650,8 @@ function training_class_create(PDO $pdo, array $input, array $actor): array
         fail(400, 'bad-request', 'Select at least one assigned device.');
     }
 
-    $users = training_class_fetch_users($pdo, $memberIds);
-    $users = array_merge($users, training_class_materialize_imported_users($pdo, $memberImportRows));
+    $users = training_class_fetch_users($pdo, $memberIds, $scope);
+    $users = array_merge($users, training_class_materialize_imported_users($pdo, $memberImportRows, $actor, $scope));
     $usersById = [];
     foreach ($users as $user) {
         $usersById[(string)$user['user_id']] = $user;
@@ -489,8 +664,9 @@ function training_class_create(PDO $pdo, array $input, array $actor): array
     $regionId = null;
     $regionNames = [];
     foreach ($users as $user) {
-        if (!empty($user['region_id'])) {
-            $regionNames[(string)$user['region_id']] = true;
+        $rVal = $user['org_region_id'] ?? $user['region_id'] ?? null;
+        if (!empty($rVal)) {
+            $regionNames[(string)$rVal] = true;
         }
     }
     if (count($regionNames) === 1) {
@@ -503,39 +679,81 @@ function training_class_create(PDO $pdo, array $input, array $actor): array
         $regionName = (string)($lookup->fetchColumn() ?: $regionName);
     }
 
-    $insert = $pdo->prepare(
-        <<<'SQL'
-        INSERT INTO training_classes (
-            class_code, class_name, region_name, region_id, curriculum_id,
-            start_date, capacity, status, created_by,
-            is_mock, created_at, updated_at
-        ) VALUES (
-            :class_code, :class_name, :region_name, CAST(:region_id AS uuid),
-            CAST(:curriculum_id AS uuid), CAST(:start_date AS date),
-            :capacity, :status, CAST(:created_by AS uuid), FALSE, NOW(), NOW()
-        )
-        RETURNING class_id
-        SQL
-    );
-    $insert->execute([
-        'class_code' => $classCode,
-        'class_name' => $name,
-        'region_name' => $regionName,
-        'region_id' => $regionId,
-        'curriculum_id' => $curriculumId,
-        'start_date' => $validFrom,
-        'capacity' => count($users),
-        'status' => $status,
-        'created_by' => training_class_actor_user_id($pdo, $actor),
-    ]);
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasClassScope = !empty($flags['has_class_scope_columns']);
+    if ($hasClassScope) {
+        $owner = training_class_resolve_owner_scope($pdo, $scope, $users);
+        $insert = $pdo->prepare(
+            <<<'SQL'
+            INSERT INTO training_classes (
+                class_code, class_name, region_name, region_id, curriculum_id,
+                start_date, capacity, status, created_by,
+                owner_domain, owner_region_id, owner_unit_id,
+                is_mock, created_at, updated_at
+            ) VALUES (
+                :class_code, :class_name, :region_name, CAST(:region_id AS uuid),
+                CAST(:curriculum_id AS uuid), CAST(:start_date AS date),
+                :capacity, :status, CAST(:created_by AS uuid),
+                :owner_domain, CAST(:owner_region_id AS uuid), CAST(:owner_unit_id AS uuid),
+                FALSE, NOW(), NOW()
+            )
+            RETURNING class_id
+            SQL
+        );
+        $insert->execute([
+            'class_code' => $classCode,
+            'class_name' => $name,
+            'region_name' => $regionName,
+            'region_id' => $regionId,
+            'curriculum_id' => $curriculumId,
+            'start_date' => $validFrom,
+            'capacity' => count($users),
+            'status' => $status,
+            'created_by' => training_class_actor_user_id($pdo, $actor),
+            'owner_domain' => $owner['owner_domain'],
+            'owner_region_id' => $owner['owner_region_id'],
+            'owner_unit_id' => $owner['owner_unit_id'],
+        ]);
+    } else {
+        $insert = $pdo->prepare(
+            <<<'SQL'
+            INSERT INTO training_classes (
+                class_code, class_name, region_name, region_id, curriculum_id,
+                start_date, capacity, status, created_by,
+                is_mock, created_at, updated_at
+            ) VALUES (
+                :class_code, :class_name, :region_name, CAST(:region_id AS uuid),
+                CAST(:curriculum_id AS uuid), CAST(:start_date AS date),
+                :capacity, :status, CAST(:created_by AS uuid), FALSE, NOW(), NOW()
+            )
+            RETURNING class_id
+            SQL
+        );
+        $insert->execute([
+            'class_code' => $classCode,
+            'class_name' => $name,
+            'region_name' => $regionName,
+            'region_id' => $regionId,
+            'curriculum_id' => $curriculumId,
+            'start_date' => $validFrom,
+            'capacity' => count($users),
+            'status' => $status,
+            'created_by' => training_class_actor_user_id($pdo, $actor),
+        ]);
+    }
     $classId = (string)$insert->fetchColumn();
     training_class_add_members($pdo, $classId, $users, $validFrom);
     training_class_add_devices($pdo, $classId, $curriculumId, $devices, $validFrom);
-    return training_class_detail($pdo, $classId);
+    return training_class_detail($pdo, $classId, $actor, $scope);
 }
 
-function training_class_update(PDO $pdo, string $classId, array $input): array
-{
+function training_class_update(
+    PDO $pdo,
+    string $classId,
+    array $input,
+    ?array $actor = null,
+    ?array $scope = null
+): array {
     $name = optional_text($input, 'className', 200) ?? optional_text($input, 'class_name', 200);
     if ($name === null) {
         fail(400, 'bad-request', 'className is required.');
@@ -561,9 +779,33 @@ function training_class_update(PDO $pdo, string $classId, array $input): array
     if (!$deviceIds) {
         fail(400, 'bad-request', 'Select at least one assigned device.');
     }
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasClassScope = !empty($flags['has_class_scope_columns']);
+    $scopeSelect = $hasClassScope
+        ? ', owner_domain, owner_region_id, owner_unit_id, deleted_at'
+        : '';
+    $lock = $pdo->prepare(
+        'SELECT class_id, class_code, curriculum_id, start_date, updated_at, created_by,
+                (SELECT u_cr.role FROM users u_cr WHERE u_cr.user_id = training_classes.created_by) AS creator_role' . $scopeSelect . '
+           FROM training_classes
+          WHERE class_id = CAST(:class_id AS uuid)
+          FOR UPDATE'
+    );
+    $lock->execute(['class_id' => $classId]);
+    $current = $lock->fetch();
+    if (!$current || ($hasClassScope && !empty($current['deleted_at']))) {
+        fail(404, 'class-not-found', 'Training class was not found.');
+    }
+    if ($actor !== null && $scope !== null && function_exists('rbac_evaluate_class_access')) {
+        $access = rbac_evaluate_class_access($pdo, $actor, $scope, $current, $flags);
+        if (!$access['can_manage']) {
+            fail(403, 'permission-denied', $access['readonly_reason'] ?: 'Bạn không có quyền chỉnh sửa lớp đào tạo này.');
+        }
+    }
+
     $users = array_merge(
-        training_class_fetch_users($pdo, $memberIds),
-        training_class_materialize_imported_users($pdo, $memberImportRows)
+        training_class_fetch_users($pdo, $memberIds, $scope),
+        training_class_materialize_imported_users($pdo, $memberImportRows, $actor, $scope)
     );
     $usersById = [];
     foreach ($users as $user) {
@@ -571,18 +813,6 @@ function training_class_update(PDO $pdo, string $classId, array $input): array
     }
     $users = array_values($usersById);
     $devices = training_class_fetch_devices($pdo, $deviceIds);
-
-    $lock = $pdo->prepare(
-        'SELECT class_id, class_code, curriculum_id, start_date, updated_at
-           FROM training_classes
-          WHERE class_id = CAST(:class_id AS uuid)
-          FOR UPDATE'
-    );
-    $lock->execute(['class_id' => $classId]);
-    $current = $lock->fetch();
-    if (!$current) {
-        fail(404, 'class-not-found', 'Training class was not found.');
-    }
     training_class_assert_dates($validFrom);
     $sameVersion = $pdo->prepare(
         'SELECT CAST(:expected_updated_at AS timestamptz) = CAST(:actual_updated_at AS timestamptz)'
@@ -745,6 +975,7 @@ function training_class_update(PDO $pdo, string $classId, array $input): array
            FROM class_lab_assignments class_assignment
            JOIN curriculum_labs curriculum_lab ON curriculum_lab.curriculum_lab_id = class_assignment.curriculum_lab_id
            JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
+           JOIN device_catalog device ON device.device_id = lab.device_id
            JOIN class_enrollments enrollment ON enrollment.class_id = class_assignment.class_id
           WHERE individual.enrollment_id = enrollment.enrollment_id
             AND individual.curriculum_lab_id = class_assignment.curriculum_lab_id
@@ -752,31 +983,137 @@ function training_class_update(PDO $pdo, string $classId, array $input): array
             AND enrollment.status = 'active'
             AND class_assignment.status IN ('assigned', 'active')
             AND lab.device_id = :device_id
+            AND lab.is_active = TRUE
+            AND device.is_active = TRUE
             AND individual.status <> 'passed'"
     );
     foreach (array_keys($selectedDeviceIds) as $deviceId) {
         $syncIndividualAssignments->execute(['class_id' => $classId, 'device_id' => $deviceId]);
     }
 
-    return training_class_detail($pdo, $classId);
+    return training_class_detail($pdo, $classId, $actor, $scope);
 }
 
-function training_class_detail(PDO $pdo, string $classId): array
+function training_class_soft_delete(PDO $pdo, string $classId, array $actor, array $scope): array
 {
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasClassScope = !empty($flags['has_class_scope_columns']);
+    $scopeSelect = $hasClassScope
+        ? ', owner_domain, owner_region_id, owner_unit_id, deleted_at'
+        : '';
+    $lock = $pdo->prepare(
+        'SELECT class_id, class_code, class_name, status, created_by,
+                (SELECT u_cr.role FROM users u_cr WHERE u_cr.user_id = training_classes.created_by) AS creator_role' . $scopeSelect . '
+           FROM training_classes
+          WHERE class_id = CAST(:class_id AS uuid)
+          FOR UPDATE'
+    );
+    $lock->execute(['class_id' => $classId]);
+    $current = $lock->fetch();
+    if (!$current || ($hasClassScope && !empty($current['deleted_at']))) {
+        fail(404, 'class-not-found', 'Training class was not found.');
+    }
+    if (function_exists('rbac_evaluate_class_access')) {
+        $access = rbac_evaluate_class_access($pdo, $actor, $scope, $current, $flags);
+        if (!$access['can_delete']) {
+            fail(403, 'permission-denied', $access['readonly_reason'] ?: 'Bạn không có quyền xóa lớp đào tạo này.');
+        }
+    }
+
+    if ($hasClassScope) {
+        $updateClass = $pdo->prepare(
+            "UPDATE training_classes
+                SET status = 'archived',
+                    deleted_at = NOW(),
+                    deleted_by = CAST(:deleted_by AS uuid),
+                    updated_at = NOW()
+              WHERE class_id = CAST(:class_id AS uuid)"
+        );
+        $updateClass->execute([
+            'deleted_by' => training_class_actor_user_id($pdo, $actor),
+            'class_id' => $classId,
+        ]);
+    } else {
+        $updateClass = $pdo->prepare(
+            "UPDATE training_classes
+                SET status = 'archived',
+                    updated_at = NOW()
+              WHERE class_id = CAST(:class_id AS uuid)"
+        );
+        $updateClass->execute(['class_id' => $classId]);
+    }
+
+    $closeClassAssignments = $pdo->prepare(
+        "UPDATE class_lab_assignments
+            SET status = 'closed',
+                updated_at = NOW()
+          WHERE class_id = CAST(:class_id AS uuid)
+            AND status IN ('assigned', 'active')"
+    );
+    $closeClassAssignments->execute(['class_id' => $classId]);
+
+    $waiveUnpassed = $pdo->prepare(
+        "UPDATE lab_assignments
+            SET status = 'waived',
+                updated_at = NOW()
+          WHERE class_id_snapshot = CAST(:class_id AS uuid)
+            AND status NOT IN ('passed', 'waived')"
+    );
+    $waiveUnpassed->execute(['class_id' => $classId]);
+
+    return [
+        'class_id' => (string)$current['class_id'],
+        'class_code' => (string)$current['class_code'],
+        'class_name' => (string)$current['class_name'],
+        'deleted' => true,
+        'soft_delete' => true,
+    ];
+}
+
+function training_class_detail(
+    PDO $pdo,
+    string $classId,
+    ?array $actor = null,
+    ?array $scope = null
+): array {
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasClassScope = !empty($flags['has_class_scope_columns']);
+    $scopeSelect = $hasClassScope
+        ? ', training.owner_domain, training.owner_region_id, training.owner_unit_id, training.deleted_at'
+        : '';
     $stmt = $pdo->prepare(
-        <<<'SQL'
+        <<<SQL
         SELECT training.class_id, training.class_code, training.class_name,
                training.start_date, training.status,
-               training.region_name, training.created_at, training.updated_at
+               training.region_name, training.created_by,
+               (SELECT u_cr.role FROM users u_cr WHERE u_cr.user_id = training.created_by) AS creator_role,
+               training.created_at, training.updated_at{$scopeSelect}
           FROM training_classes training
          WHERE training.class_id = CAST(:class_id AS uuid)
         SQL
     );
     $stmt->execute(['class_id' => $classId]);
     $class = $stmt->fetch();
-    if (!$class) {
+    if (!$class || ($hasClassScope && !empty($class['deleted_at']))) {
         fail(404, 'class-not-found', 'Training class was not found.');
     }
+    $access = [
+        'can_view' => true,
+        'can_manage' => true,
+        'can_delete' => true,
+        'readonly_reason' => null,
+        'owner_domain' => $class['owner_domain'] ?? 'ALL',
+    ];
+    if ($actor !== null && $scope !== null && function_exists('rbac_evaluate_class_access')) {
+        $access = rbac_evaluate_class_access($pdo, $actor, $scope, $class, $flags);
+        if (!$access['can_view']) {
+            fail(403, 'permission-denied', 'Lớp đào tạo này nằm ngoài phạm vi quản lý của bạn.');
+        }
+    }
+    $class['can_manage'] = $access['can_manage'];
+    $class['can_delete'] = $access['can_delete'];
+    $class['readonly_reason'] = $access['readonly_reason'];
+    $class['owner_domain'] = $access['owner_domain'];
     $members = $pdo->prepare(
         <<<'SQL'
         SELECT enrollment.enrollment_id, enrollment.valid_from, enrollment.valid_to,
@@ -800,6 +1137,8 @@ function training_class_detail(PDO $pdo, string $classId): array
           JOIN device_catalog device ON device.device_id = lab.device_id
          WHERE assignment.class_id = CAST(:class_id AS uuid)
            AND assignment.status IN ('assigned', 'active')
+           AND lab.is_active = TRUE
+           AND device.is_active = TRUE
          GROUP BY device.device_id, device.device_name, device.sort_order
          ORDER BY device.sort_order, device.device_name
         SQL
@@ -810,13 +1149,22 @@ function training_class_detail(PDO $pdo, string $classId): array
     return $class;
 }
 
-function training_class_list(PDO $pdo): array
+function training_class_list(PDO $pdo, ?array $actor = null, ?array $scope = null): array
 {
-    return $pdo->query(
-        <<<'SQL'
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasClassScope = !empty($flags['has_class_scope_columns']);
+    $scopeSelect = $hasClassScope
+        ? ', training.owner_domain, training.owner_region_id, training.owner_unit_id'
+        : '';
+    $params = [];
+    $visibilitySql = ($scope !== null && function_exists('rbac_training_class_visibility_sql'))
+        ? rbac_training_class_visibility_sql($scope, $params, 'training', 'cls_list', $flags)
+        : ($hasClassScope ? 'training.deleted_at IS NULL' : '1 = 1');
+    $sql = <<<SQL
         SELECT training.class_id, training.class_code, training.class_name,
                training.start_date, training.status,
-               training.region_name,
+               training.region_name, training.created_by,
+               (SELECT u_cr.role FROM users u_cr WHERE u_cr.user_id = training.created_by) AS creator_role{$scopeSelect},
                COALESCE(member_counts.member_count, 0) AS member_count,
                COALESCE(device_counts.device_count, 0) AS device_count,
                training.created_at, training.updated_at
@@ -834,24 +1182,75 @@ function training_class_list(PDO $pdo): array
                 JOIN curriculum_labs curriculum_lab
                   ON curriculum_lab.curriculum_lab_id = class_assignment.curriculum_lab_id
                 JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
+                JOIN device_catalog device ON device.device_id = lab.device_id
                WHERE class_assignment.status IN ('assigned', 'active')
+                 AND lab.is_active = TRUE
+                 AND device.is_active = TRUE
                GROUP BY class_assignment.class_id
           ) device_counts ON device_counts.class_id = training.class_id
          WHERE training.is_mock = FALSE
+           AND ($visibilitySql)
          ORDER BY training.start_date DESC, training.class_code DESC
-        SQL
-    )->fetchAll();
+    SQL;
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+
+    if ($actor !== null && $scope !== null && function_exists('rbac_evaluate_class_access')) {
+        $summaries = function_exists('rbac_class_membership_summaries_batch')
+            ? rbac_class_membership_summaries_batch(
+                $pdo,
+                array_map(static fn ($r) => (string)($r['class_id'] ?? ''), $rows),
+                $scope,
+                $flags
+            )
+            : [];
+        $filtered = [];
+        foreach ($rows as $row) {
+            $cid = function_exists('rbac_normalize_uuid') ? rbac_normalize_uuid($row['class_id'] ?? null) : null;
+            $access = rbac_evaluate_class_access(
+                $pdo,
+                $actor,
+                $scope,
+                $row,
+                $flags,
+                ($cid !== null && isset($summaries[$cid])) ? $summaries[$cid] : null
+            );
+            if (!$access['can_view']) {
+                continue;
+            }
+            $row['can_manage'] = $access['can_manage'];
+            $row['can_delete'] = $access['can_delete'];
+            $row['readonly_reason'] = $access['readonly_reason'];
+            $row['owner_domain'] = $access['owner_domain'];
+            $filtered[] = $row;
+        }
+        return $filtered;
+    }
+
+    return $rows;
 }
 
-function training_class_catalog(PDO $pdo): array
+function training_class_catalog(PDO $pdo, ?array $scope = null): array
 {
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasBusinessDomain = !empty($flags['has_region_business_domain']);
+    $params = [];
+    $memberFilter = ($scope !== null && function_exists('rbac_users_predicate'))
+        ? ' AND (' . rbac_users_predicate($scope, $params, 'u', 'r', 'cls_cat', $hasBusinessDomain) . ')'
+        : '';
+    $memberStmt = $pdo->prepare(
+        "SELECT u.user_id, u.employee_id, u.email, u.display_name, u.unit_id,
+                ou.unit_code, ou.unit_name, r.region_code, r.region_name
+           FROM users u
+           LEFT JOIN org_units ou ON ou.unit_id = u.unit_id AND ou.is_active = TRUE
+           LEFT JOIN regions r ON r.region_id = ou.region_id AND r.is_active = TRUE
+          WHERE u.role = 'KTV' AND u.is_terminated = FALSE{$memberFilter}
+          ORDER BY u.display_name NULLS LAST, u.employee_id"
+    );
+    $memberStmt->execute($params);
     return [
-        'members' => $pdo->query(
-            "SELECT user_id, employee_id, email, display_name
-               FROM users
-              WHERE role = 'KTV' AND is_terminated = FALSE
-              ORDER BY display_name NULLS LAST, employee_id"
-        )->fetchAll(),
+        'members' => $memberStmt->fetchAll(),
         'devices' => $pdo->query(
             'SELECT device_id, device_name, model
                FROM device_catalog
@@ -864,7 +1263,23 @@ function training_class_catalog(PDO $pdo): array
 function training_class_learning_catalog(PDO $pdo, array $_user): array
 {
     static $memoryCache = null;
-    if ($memoryCache !== null) {
+    static $memoryCacheVersion = null;
+
+    $dataVersion = '';
+    try {
+        $canReadSeq = !$pdo->inTransaction()
+            || (bool)$pdo->query("SELECT to_regclass('public.dashboard_revision_seq') IS NOT NULL")->fetchColumn();
+        if ($canReadSeq) {
+            $ver = $pdo->query('SELECT last_value::text FROM dashboard_revision_seq')->fetchColumn();
+            if (is_string($ver) || is_int($ver)) {
+                $dataVersion = (string)$ver;
+            }
+        }
+    } catch (Throwable) {
+        $dataVersion = '';
+    }
+
+    if ($memoryCache !== null && ($dataVersion === '' || $memoryCacheVersion === $dataVersion)) {
         return $memoryCache;
     }
 
@@ -877,8 +1292,12 @@ function training_class_learning_catalog(PDO $pdo, array $_user): array
         $raw = @file_get_contents($cacheFile);
         if ($raw) {
             $decoded = json_decode($raw, true);
-            if (is_array($decoded)) {
-                $memoryCache = $decoded;
+            if (is_array($decoded)
+                && isset($decoded['devices'])
+                && is_array($decoded['devices'])
+                && ($dataVersion === '' || (string)($decoded['version'] ?? '') === $dataVersion)) {
+                $memoryCache = $decoded['devices'];
+                $memoryCacheVersion = $dataVersion;
                 return $memoryCache;
             }
         }
@@ -912,10 +1331,25 @@ function training_class_learning_catalog(PDO $pdo, array $_user): array
     }
     $result = array_values($devices);
     $memoryCache = $result;
+    $memoryCacheVersion = $dataVersion;
     if (!is_dir($cacheDir)) {
         @mkdir($cacheDir, 0700, true);
     }
-    @file_put_contents($cacheFile, json_encode($result, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    if (is_dir($cacheDir)) {
+        $payload = json_encode(['version' => $dataVersion, 'devices' => $result], JSON_UNESCAPED_UNICODE);
+        if ($payload !== false) {
+            $tmpFile = $cacheFile . '.tmp.' . getmypid();
+            if (@file_put_contents($tmpFile, $payload, LOCK_EX) !== false) {
+                @chmod($tmpFile, 0600);
+                if (!@rename($tmpFile, $cacheFile)) {
+                    @file_put_contents($cacheFile, $payload, LOCK_EX);
+                    @unlink($tmpFile);
+                }
+            } else {
+                @unlink($tmpFile);
+            }
+        }
+    }
     return $result;
 }
 
@@ -1074,27 +1508,84 @@ function training_class_normalize_person_name(string $value): string
     return mb_strtolower(preg_replace('/\s+/u', ' ', trim($value)) ?? '', 'UTF-8');
 }
 
+function training_class_employee_id_key(string $employeeId): string
+{
+    $trimmed = trim($employeeId);
+    if ($trimmed === '') {
+        return '';
+    }
+    if (preg_match('/^\d+$/', $trimmed) === 1) {
+        $unpadded = ltrim($trimmed, '0');
+        return '#' . ($unpadded !== '' ? $unpadded : '0');
+    }
+    return strtoupper($trimmed);
+}
+
+function training_class_same_employee_id(string $left, string $right): bool
+{
+    $l = trim($left);
+    $r = trim($right);
+    if ($l === $r) {
+        return true;
+    }
+    if ($l === '' || $r === '') {
+        return false;
+    }
+    return training_class_employee_id_key($l) === training_class_employee_id_key($r);
+}
+
+function training_class_employee_id_lookup_variants(string $employeeId): array
+{
+    $trimmed = trim($employeeId);
+    if ($trimmed === '') {
+        return [];
+    }
+    $variants = [$trimmed];
+    if (preg_match('/^\d+$/', $trimmed) === 1) {
+        $unpadded = ltrim($trimmed, '0');
+        $unpadded = $unpadded !== '' ? $unpadded : '0';
+        $variants[] = $unpadded;
+        if (strlen($unpadded) < 8) {
+            $variants[] = str_pad($unpadded, 8, '0', STR_PAD_LEFT);
+        }
+    }
+    return array_values(array_unique($variants));
+}
+
 function training_class_batch_lookup_users(PDO $pdo, array $employeeIds, array $emails): array
 {
     $byEmp = [];
+    $byEmpKey = [];
     $byEmail = [];
-    $uniqueEmpIds = array_values(array_unique(array_filter($employeeIds, static fn(string $v): bool => $v !== '')));
+    $expandedEmpIds = [];
+    foreach ($employeeIds as $value) {
+        foreach (training_class_employee_id_lookup_variants((string)$value) as $variant) {
+            $expandedEmpIds[] = $variant;
+        }
+    }
+    $uniqueEmpIds = array_values(array_unique($expandedEmpIds));
     $uniqueEmails = array_values(array_unique(array_filter($emails, static fn(string $v): bool => $v !== '')));
     if (!$uniqueEmpIds && !$uniqueEmails) {
-        return ['by_employee_id' => $byEmp, 'by_email' => $byEmail];
+        return ['by_employee_id' => $byEmp, 'by_employee_key' => $byEmpKey, 'by_email' => $byEmail];
     }
 
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $domainSelect = !empty($flags['has_region_business_domain']) ? ', r.business_domain AS org_business_domain' : '';
     $stmt = $pdo->prepare(
-        <<<'SQL'
-        SELECT user_id, employee_id, email, display_name, role, is_terminated, region_id
-          FROM users
-         WHERE employee_id IN (
+        <<<SQL
+        SELECT u.user_id, u.employee_id, u.email, u.display_name, u.role, u.is_terminated,
+               u.region_id, u.unit_id,
+               ou.region_id AS org_region_id, r.region_code AS org_region_code{$domainSelect}
+          FROM users u
+          LEFT JOIN org_units ou ON ou.unit_id = u.unit_id AND ou.is_active = TRUE
+          LEFT JOIN regions r ON r.region_id = ou.region_id AND r.is_active = TRUE
+         WHERE u.employee_id IN (
                    SELECT value FROM jsonb_array_elements_text(CAST(:employee_ids AS jsonb)) AS e(value)
                )
-            OR LOWER(email) IN (
+            OR LOWER(u.email) IN (
                    SELECT value FROM jsonb_array_elements_text(CAST(:emails AS jsonb)) AS m(value)
                )
-         ORDER BY user_id
+         ORDER BY u.user_id
         SQL
     );
     $empChunks = $uniqueEmpIds ? array_chunk($uniqueEmpIds, 500) : [[]];
@@ -1110,22 +1601,36 @@ function training_class_batch_lookup_users(PDO $pdo, array $employeeIds, array $
             $mail = strtolower(trim((string)($row['email'] ?? '')));
             if ($emp !== '') {
                 $byEmp[$emp] = $row;
+                $empKey = training_class_employee_id_key($emp);
+                if ($empKey !== '' && !isset($byEmpKey[$empKey])) {
+                    $byEmpKey[$empKey] = $row;
+                }
             }
             if ($mail !== '') {
                 $byEmail[$mail] = $row;
             }
         }
     }
-    return ['by_employee_id' => $byEmp, 'by_email' => $byEmail];
+    return ['by_employee_id' => $byEmp, 'by_employee_key' => $byEmpKey, 'by_email' => $byEmail];
 }
 
-function validate_training_class_member_preview(PDO $pdo, array $parsed): array
-{
+function validate_training_class_member_preview(
+    PDO $pdo,
+    array $parsed,
+    ?array $actor = null,
+    ?array $scope = null
+): array {
     $errors = $parsed['errors'] ?? [];
     $warnings = [];
     $members = [];
     $seenEmployeeIds = [];
     $seenEmails = [];
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasBusinessDomain = !empty($flags['has_region_business_domain']);
+    $canCreateMember = training_class_can_create_member_from_import($actor);
+    $isBranchScope = $scope !== null && strtoupper((string)($scope['data_scope'] ?? '')) === 'BRANCH';
+    $branchUnitResolved = false;
+    $branchUnit = null;
 
     $empIdsToFetch = [];
     $emailsToFetch = [];
@@ -1151,17 +1656,18 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
             $errors[] = ['sheet'=>$sheet, 'row'=>$rowNumber, 'message'=>'Mã NV, tên KTV hoặc email không hợp lệ.'];
             continue;
         }
-        if (isset($seenEmployeeIds[$employeeId]) || isset($seenEmails[$email])) {
+        $empKey = training_class_employee_id_key($employeeId);
+        if (isset($seenEmployeeIds[$empKey]) || isset($seenEmails[$email])) {
             $errors[] = ['sheet'=>$sheet, 'row'=>$rowNumber, 'message'=>'Mã NV hoặc email bị lặp trong file.'];
             continue;
         }
-        $seenEmployeeIds[$employeeId] = true;
+        $seenEmployeeIds[$empKey] = true;
         $seenEmails[$email] = true;
 
         $matchesById = [];
-        if (isset($prefetched['by_employee_id'][$employeeId])) {
-            $m = $prefetched['by_employee_id'][$employeeId];
-            $matchesById[(string)$m['user_id']] = $m;
+        $userByEmp = $prefetched['by_employee_id'][$employeeId] ?? ($prefetched['by_employee_key'][$empKey] ?? null);
+        if ($userByEmp !== null) {
+            $matchesById[(string)$userByEmp['user_id']] = $userByEmp;
         }
         if (isset($prefetched['by_email'][$email])) {
             $m = $prefetched['by_email'][$email];
@@ -1170,6 +1676,26 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
         $matches = array_values($matchesById);
 
         if (count($matches) === 0) {
+            if (!$canCreateMember) {
+                $errors[] = [
+                    'sheet' => $sheet,
+                    'row' => $rowNumber,
+                    'message' => "KTV chưa có trong danh sách Nhân sự (Mã NV: {$employeeId}, Email: {$email}). Tài khoản của bạn không có quyền tạo mới KTV.",
+                ];
+                continue;
+            }
+            if ($isBranchScope && !$branchUnitResolved) {
+                $branchUnit = training_class_resolve_provisional_branch_unit($pdo, $scope);
+                $branchUnitResolved = true;
+            }
+            if ($isBranchScope && $branchUnit === null) {
+                $errors[] = [
+                    'sheet' => $sheet,
+                    'row' => $rowNumber,
+                    'message' => "KTV chưa có trong danh sách Nhân sự (Mã NV: {$employeeId}, Email: {$email}). Tài khoản Admin Chi nhánh chưa được gán phạm vi chi nhánh/đơn vị nên không thể tạo mới KTV.",
+                ];
+                continue;
+            }
             $members[] = [
                 'source_row'=>$rowNumber,
                 'user_id'=>null,
@@ -1177,14 +1703,14 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
                 'display_name'=>$displayName,
                 'email'=>$email,
                 'imported_display_name'=>$displayName,
-                'region_id'=>null,
+                'region_id'=>$branchUnit['region_id'] ?? null,
+                'unit_id'=>$branchUnit['unit_id'] ?? null,
                 'action'=>'create',
                 'warnings'=>[],
             ];
             continue;
         }
         if (count($matches) > 1) {
-            $userByEmp = $prefetched['by_employee_id'][$employeeId] ?? null;
             $userByEmail = $prefetched['by_email'][$email] ?? null;
             $empOwner = $userByEmp ? (string)$userByEmp['email'] : 'người dùng khác';
             $mailEmpId = $userByEmail && !empty($userByEmail['employee_id']) ? (string)$userByEmail['employee_id'] : '(chưa có)';
@@ -1198,7 +1724,7 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
         $matched = $matches[0];
         $matchedEmpId = trim((string)($matched['employee_id'] ?? ''));
         $matchedEmail = strtolower(trim((string)($matched['email'] ?? '')));
-        if ($matchedEmpId !== '' && $matchedEmpId !== $employeeId) {
+        if ($matchedEmpId !== '' && !training_class_same_employee_id($matchedEmpId, $employeeId)) {
             $errors[] = [
                 'sheet' => $sheet,
                 'row' => $rowNumber,
@@ -1224,6 +1750,10 @@ function validate_training_class_member_preview(PDO $pdo, array $parsed): array
         $isTerminated = in_array(strtolower(trim((string)($matched['is_terminated'] ?? ''))), ['1', 't', 'true', 'yes', 'on'], true);
         if (strtoupper((string)($matched['role'] ?? '')) !== 'KTV' || $isTerminated) {
             $errors[] = ['sheet'=>$sheet, 'row'=>$rowNumber, 'message'=>'Người dùng đã tồn tại nhưng không phải KTV đang hoạt động.'];
+            continue;
+        }
+        if ($scope !== null && function_exists('rbac_user_in_scope') && !rbac_user_in_scope($matched, $scope, $hasBusinessDomain)) {
+            $errors[] = ['sheet'=>$sheet, 'row'=>$rowNumber, 'message'=>'KTV này nằm ngoài phạm vi đơn vị/khối bạn được phân quyền.'];
             continue;
         }
         $memberWarnings = [];
@@ -1330,11 +1860,21 @@ function stream_training_class_import_template(): never
     exit;
 }
 
-function validate_training_class_import(PDO $pdo, array $parsed): array
-{
+function validate_training_class_import(
+    PDO $pdo,
+    array $parsed,
+    ?array $actor = null,
+    ?array $scope = null
+): array {
     $errors = $parsed['errors'] ?? [];
     $classes = [];
     $seen = [];
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasClassScope = !empty($flags['has_class_scope_columns']);
+    $hasBusinessDomain = !empty($flags['has_region_business_domain']);
+    $scopeSelect = $hasClassScope
+        ? ', owner_domain, owner_region_id, owner_unit_id, deleted_at'
+        : '';
 
     $classCodes = array_values(array_unique(array_filter(array_map(
         static fn(array $row): string => strtoupper(trim((string)($row['class_code'] ?? ''))),
@@ -1343,7 +1883,7 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
     $classesByCode = [];
     if ($classCodes) {
         $classLookup = $pdo->prepare(
-            'SELECT class_id, UPPER(class_code) AS class_code, curriculum_id
+            'SELECT class_id, UPPER(class_code) AS class_code, curriculum_id, created_by' . $scopeSelect . '
                FROM training_classes
               WHERE UPPER(class_code) IN (
                   SELECT value FROM jsonb_array_elements_text(CAST(:codes AS jsonb)) AS c(value)
@@ -1351,6 +1891,9 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
         );
         $classLookup->execute(['codes' => json_encode($classCodes, JSON_THROW_ON_ERROR)]);
         foreach ($classLookup->fetchAll() as $existingClass) {
+            if ($hasClassScope && !empty($existingClass['deleted_at'])) {
+                continue;
+            }
             $classesByCode[(string)$existingClass['class_code']] = $existingClass;
         }
     }
@@ -1372,6 +1915,17 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
         if (!$existing) {
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>"Không tìm thấy lớp $code."];
             continue;
+        }
+        if ($actor !== null && $scope !== null && function_exists('rbac_evaluate_class_access')) {
+            $access = rbac_evaluate_class_access($pdo, $actor, $scope, $existing, $flags);
+            if (!$access['can_manage']) {
+                $errors[] = [
+                    'sheet'=>$row['source_sheet'],
+                    'row'=>$row['source_row'],
+                    'message'=>$access['readonly_reason'] ?: "Bạn không có quyền cập nhật lớp $code.",
+                ];
+                continue;
+            }
         }
         $seen[$code] = true;
         $curriculumId = (string)($existing['curriculum_id'] ?? '');
@@ -1414,7 +1968,8 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>'Mã lớp, mã NV hoặc email không hợp lệ.'];
             continue;
         }
-        $empCandidate = $prefetchedUsers['by_employee_id'][$employeeId] ?? null;
+        $empKey = training_class_employee_id_key($employeeId);
+        $empCandidate = $prefetchedUsers['by_employee_id'][$employeeId] ?? ($prefetchedUsers['by_employee_key'][$empKey] ?? null);
         $mailCandidate = $prefetchedUsers['by_email'][$email] ?? null;
         $user = null;
         if ($isActiveKtv($empCandidate)) {
@@ -1445,6 +2000,10 @@ function validate_training_class_import(PDO $pdo, array $parsed): array
         $importedName = preg_replace('/\s+/u', ' ', mb_strtolower($displayName, 'UTF-8'));
         if ($canonicalName !== '' && $canonicalName !== $importedName) {
             $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>"Tên KTV không khớp hồ sơ của mã NV $employeeId."];
+            continue;
+        }
+        if ($scope !== null && function_exists('rbac_user_in_scope') && !rbac_user_in_scope($user, $scope, $hasBusinessDomain)) {
+            $errors[] = ['sheet'=>$row['source_sheet'], 'row'=>$row['source_row'], 'message'=>"KTV $employeeId nằm ngoài phạm vi đơn vị/khối bạn được phân quyền."];
             continue;
         }
         $key = $code . '|' . $user['user_id'];
@@ -1561,19 +2120,28 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
         fail(401, 'auth/unauthenticated', 'Sign in to access personal dashboard.');
     }
 
-    // 1. User profile and region
+    $flags = function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+    $hasClassScope = !empty($flags['has_class_scope_columns']);
+    $classDeletedJoinC = $hasClassScope ? "\n           AND c.deleted_at IS NULL" : '';
+    $classDeletedJoinT = $hasClassScope ? "\n           AND training.deleted_at IS NULL" : '';
+
+    // 1. User profile and region (supports all 6 roles, not just KTV)
     $userQuery = $pdo->prepare(
-        'SELECT user_id, employee_id, display_name, email, role, job_title,
-                unit_id, unit_code, unit_name, region_id, region_code, region_name, branch_name
-           FROM v_ktv_directory
-          WHERE user_id = CAST(:user_id AS uuid)'
+        'SELECT u.user_id, u.employee_id, u.display_name, u.email, u.role, u.job_title,
+                unit.unit_id, unit.unit_code, unit.unit_name,
+                region.region_id, region.region_code, region.region_name,
+                unit.unit_name AS branch_name
+           FROM users u
+           LEFT JOIN org_units unit ON unit.unit_id = u.unit_id AND unit.is_active = TRUE
+           LEFT JOIN regions region ON region.region_id = unit.region_id AND region.is_active = TRUE
+          WHERE u.user_id = CAST(:user_id AS uuid)'
     );
     $userQuery->execute(['user_id' => $userId]);
     $userInfo = $userQuery->fetch(PDO::FETCH_ASSOC) ?: $user;
 
     // 2. Active class enrollments
     $enrollmentsQuery = $pdo->prepare(
-        <<<'SQL'
+        <<<SQL
         SELECT e.enrollment_id, e.status AS enrollment_status, e.valid_from, e.valid_to,
                c.class_id, c.class_code, c.class_name, c.start_date, c.status AS class_status
           FROM class_enrollments e
@@ -1583,7 +2151,7 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
            AND e.valid_from <= CURRENT_DATE
            AND (e.valid_to IS NULL OR e.valid_to >= CURRENT_DATE)
            AND c.status IN ('planned', 'active')
-           AND c.start_date <= CURRENT_DATE
+           AND c.start_date <= CURRENT_DATE{$classDeletedJoinC}
          ORDER BY c.start_date DESC
         SQL
     );
@@ -1592,7 +2160,7 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
 
     // 3. Assigned labs from v_lab_assignment_progress
     $assignmentsQuery = $pdo->prepare(
-        <<<'SQL'
+        <<<SQL
         SELECT progress.assignment_id,
                progress.class_code,
                progress.class_name,
@@ -1656,11 +2224,13 @@ function training_class_personal_dashboard_payload(PDO $pdo, array $user): array
           ) official ON TRUE
          WHERE progress.user_id = CAST(:user_id AS uuid)
            AND progress.assignment_status <> 'waived'
+           AND lab.is_active = TRUE
+           AND device.is_active = TRUE
            AND enrollment.status = 'active'
            AND enrollment.valid_from <= CURRENT_DATE
            AND (enrollment.valid_to IS NULL OR enrollment.valid_to >= CURRENT_DATE)
            AND training.status IN ('planned', 'active')
-           AND training.start_date <= CURRENT_DATE
+           AND training.start_date <= CURRENT_DATE{$classDeletedJoinT}
          ORDER BY device.sort_order, progress.device_name, lab.sort_order, progress.lab_name
         SQL
     );

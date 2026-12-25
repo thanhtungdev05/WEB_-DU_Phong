@@ -632,7 +632,7 @@
           dnsServers: dns4Auto ? [] : [
             giaTri('ipv4Settings.dns.dnsServers.primary'),
             giaTri('ipv4Settings.dns.dnsServers.secondary')
-          ]
+          ].map(function (s) { return String(s || '').trim(); }).filter(Boolean)
         };
       }
       if (bg.ipv6Settings) {
@@ -652,7 +652,7 @@
             dnsServers: dns6Auto ? [] : [
               giaTri('ipv6Settings.dns.dnsServers.primary'),
               giaTri('ipv6Settings.dns.dnsServers.secondary')
-            ]
+            ].map(function (s) { return String(s || '').trim(); }).filter(Boolean)
           };
         }
         var tat = JSON.parse(JSON.stringify(bg));
@@ -691,6 +691,11 @@
         try { window.parent.onSimulatorSave(window); } catch (e) { }
       }
       try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'fpt_mesh_fw_saved', url: location.pathname }, window.location.origin);
+        }
+      } catch (e) { }
+      try {
         if (window.top && window.top !== window) {
           window.top._hasClickedSaveInGuide = true;
           if (typeof window.top.onSimulatorSave === 'function') {
@@ -721,6 +726,7 @@
       || document.querySelector('form.css-1w5zf2q')
       || document.getElementById('root');
     if (!neo) return;
+    document.querySelectorAll('[data-sim-save="1"]').forEach(function (el) { if (el && el.parentNode) el.parentNode.removeChild(el); });
     var w = document.createElement('div');
     w.className = 'MuiStack-root alternative-layout css-den97n';
     w.setAttribute('data-sim-save', '1');

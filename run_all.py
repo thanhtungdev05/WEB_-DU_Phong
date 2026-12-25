@@ -6,11 +6,14 @@ Master Server (Port 8080) cho Hệ thống giả lập mạng FPT.
 và proxy /api/* sang PHP nội bộ — toàn bộ chạy trên 1 cổng duy nhất (8080).
 """
 import atexit
+import base64
 import hashlib
+import hmac
 import importlib
 import os
 import posixpath
 import re
+import secrets
 import signal
 import sys
 import tempfile
@@ -54,6 +57,31 @@ def _sanitize_ktv_id_fallback(raw_id: str) -> str:
     cleaned = re.sub(r'[^A-Za-z0-9_-]', '', str(raw_id or ''))
     return cleaned[:64] or 'default'
 
+
+def _normalize_client_ip(raw_ip: str) -> str:
+    """Normalize IPv4-mapped IPv6 addresses (e.g. ::ffff:127.0.0.1 -> 127.0.0.1)."""
+    text = str(raw_ip or '').strip()
+    if not text:
+        return ''
+    try:
+        ip_obj = ipaddress.ip_address(text)
+        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+            return str(ip_obj.ipv4_mapped)
+        return str(ip_obj)
+    except ValueError:
+        return text
+
+
+def _is_loopback_client_ip(raw_ip: str) -> bool:
+    """Return True when the normalized client IP is loopback/local."""
+    norm = _normalize_client_ip(raw_ip)
+    if norm in ('127.0.0.1', '::1', 'localhost', ''):
+        return True
+    try:
+        return bool(ipaddress.ip_address(norm).is_loopback)
+    except ValueError:
+        return False
+
 def _log_dispatcher_event(level: str, event: str, **fields):
     """Emit structured 1-line JSON diagnostics for anomalies without noisy access logs."""
     try:
@@ -78,7 +106,7 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
     script = (
         f'<script data-fpt-mesh-node="1">(function(){{'
         f'var N={nid_js},S={sid_js},P="/mesh-node/"+N+"/"+S;'
-        f'window.__FPT_MESH_NODE_ID=N;window.__FPT_SIM_ID=S;'
+        f'var K=(function(){{try{{var q=new URLSearchParams(location.search).get("_ktv");if(q)return q;return (window.sessionStorage&&sessionStorage.getItem("ktv_client_id"))||"";}}catch(_){{return "";}}}})();window.__FPT_MESH_NODE_ID=N;window.__FPT_SIM_ID=S;if(K)window.__FPT_KTV_ID=K;'
         f'function rw(u){{'
         f'if(typeof u!=="string")return u;'
         f'if(!u||u[0]==="#"||/^(?:https?:|javascript:|data:|mailto:|blob:)/i.test(u)){{'
@@ -89,19 +117,19 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'return u;}}'
         f'function notifySave(url){{'
         f'try{{var msg={{type:"fpt_mesh_fw_saved",nodeId:N,simId:S,url:String(url||""),ts:Date.now()}};'
-        f'if(window.top&&window.top!==window)window.top.postMessage(msg,window.location.origin);'
-        f'else if(window.parent&&window.parent!==window)window.parent.postMessage(msg,window.location.origin);'
-        f'}}catch(_e){{}}}}'
+        f'var w=window,d=0;while(w&&w.parent&&w.parent!==w&&d<8){{w=w.parent;d++;try{{w.postMessage(msg,window.location.origin);}}catch(_p){{}}}}}}catch(_e){{}}}}'
+
+
         f'function isCfgWrite(method,url,bodyStr){{'
         f'var m=String(method||"GET").toUpperCase(),u=String(url||""),b=String(bodyStr||"");'
         f'if(m!=="POST"&&m!=="PUT"&&m!=="PATCH")return false;'
         f'if(/login|logout|session_status/i.test(u))return false;'
-        f'if(/\\/ubus/i.test(u)){{if(!b)return false;return /(?:lan_set|wifi_set|wifiadv_set|wan_set|\\.set"|commit|apply|save)/i.test(b);}}'
+        f'if(/\\/ubus/i.test(u)){{if(!b)return false;return /(?:lan_set|wifi_set|wifiadv_set|wan_set|portfwd_set|dmz_set|upnpd_set|firewall_set|dhcp_reservation_set|parentctrl_set|websitefilter_set|webagent_set_|wlanMeshSet|wlanBasicSet|setWanCfg|setLanCfg|\\.set"|"network\\.wireless\\.easymesh"\\s*,\\s*"set"|"data_repo\\.cigext"\\s*,\\s*"set"|"uci"\\s*,\\s*"(?:set|apply|confirm)"|commit|apply|save)/i.test(b);}}'
         f'return /_type=menuData|_type=hiddenData|\\/cgi-bin\\/|\\/api\\/|GponForm|\\.cgi|sim-state|live-sync/i.test(u);}}'
-        f'if(window.fetch){{var _of=window.fetch;window.fetch=function(input,init){{'
+        f'if(!window.__FPT_PATCHED_NET){{window.__FPT_PATCHED_NET=1;if(window.fetch){{var _of=window.fetch;window.fetch=function(input,init){{'
         f'var u=(typeof input==="string")?input:(input&&input.url)||"";var ru=rw(u);'
         f'var opts=init?Object.assign({{}},init):{{}};'
-        f'try{{var h=new Headers(opts.headers||(input&&input.headers)||{{}});h.set("X-Mesh-Node-ID",N);opts.headers=h;}}catch(_){{}}'
+        f'try{{var h=new Headers(opts.headers||(input&&input.headers)||{{}});h.set("X-Mesh-Node-ID",N);if(K&&typeof ru==="string"&&ru[0]==="/"&&!h.has("X-KTV-Session-ID"))h.set("X-KTV-Session-ID",K);opts.headers=h;}}catch(_){{}}'
         f'var m=(opts.method||(input&&input.method)||"GET");var b=opts.body||"";'
         f'var arg=(typeof input==="string")?ru:(new Request(ru,input));'
         f'var p=_of.call(this,arg,opts);'
@@ -111,32 +139,89 @@ def _build_mesh_node_shim(node_id: str, sim_id: str) -> bytes:
         f'var X=window.XMLHttpRequest.prototype,_oo=X.open,_os=X.send,_oh=X.setRequestHeader;'
         f'X.open=function(m,u){{this.__fptM=m;this.__fptU=rw(String(u||""));'
         f'var args=Array.prototype.slice.call(arguments);args[1]=this.__fptU;return _oo.apply(this,args);}};'
-        f'X.send=function(b){{var self=this;try{{_oh.call(this,"X-Mesh-Node-ID",N);}}catch(_){{}}'
+        f'X.send=function(b){{var self=this;if(!self.__fptHdrDone){{self.__fptHdrDone=1;try{{_oh.call(this,"X-Mesh-Node-ID",N);if(K&&typeof self.__fptU==="string"&&self.__fptU[0]==="/")_oh.call(this,"X-KTV-Session-ID",K);}}catch(_){{}}}}'
         f'if(isCfgWrite(self.__fptM,self.__fptU,typeof b==="string"?b:"")){{this.addEventListener("loadend",function(){{'
         f'if(self.status>=200&&self.status<400)notifySave(self.__fptU);}});}}'
-        f'return _os.apply(this,arguments);}};}}'
-        f'function fixDom(){{'
-        f'var els=document.querySelectorAll("frame[src],iframe[src],form[action],a[href],script[src],link[href],img[src]");'
+        f'return _os.apply(this,arguments);}};}}}}'
+        f'function patchLuciEnv(){{if(window.L&&window.L.env){{try{{["media","resource","scriptname","ubuspath","base_url"].forEach(function(k){{if(typeof L.env[k]==="string"&&L.env[k][0]==="/")L.env[k]=rw(L.env[k]);}});}}catch(_le){{}}}}}}'
+        f'function fixDom(root){{patchLuciEnv();'
+        f'var scope=(root&&root.querySelectorAll)?root:document;'
+        f'var els=scope.querySelectorAll("frame[src],iframe[src],form[action],a[href],script[src],link[href],img[src]");'
         f'for(var i=0;i<els.length;i++){{var el=els[i];'
         f'var attr=el.hasAttribute("src")?"src":(el.hasAttribute("action")?"action":"href");'
         f'var v=el.getAttribute(attr);if(!v||v[0]!=="/")continue;'
         f'var nv=rw(v);if(nv!==v)el.setAttribute(attr,nv);}}'
         f'}}'
-        f'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fixDom);else fixDom();'
+        f'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){{fixDom(document);}});else fixDom(document);'
+        f'if(typeof MutationObserver!=="undefined"){{try{{var _mo=new MutationObserver(function(muts){{patchLuciEnv();for(var i=0;i<muts.length;i++){{var ad=muts[i].addedNodes;for(var j=0;j<ad.length;j++){{if(ad[j]&&ad[j].nodeType===1)fixDom(ad[j]);}}}}}});_mo.observe(document.documentElement||document,{{childList:true,subtree:true}});}}catch(_me){{}}}}'
         f'document.addEventListener("submit",function(ev){{'
         f'var f=ev.target;if(!f||!f.tagName)return;'
         f'var act=f.getAttribute("action");if(act&&act[0]==="/")f.setAttribute("action",rw(act));'
         f'var m=(f.getAttribute("method")||"GET").toUpperCase();'
         f'if(m==="POST"&&!/login|wlogin/i.test(act||location.pathname))setTimeout(function(){{notifySave(act||location.pathname);}},350);'
         f'}},true);'
+        f'if(window.HTMLFormElement&&HTMLFormElement.prototype&&!HTMLFormElement.prototype.__fptSubHook){{var _ofs=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.__fptSubHook=1;HTMLFormElement.prototype.submit=function(){{try{{var a=this.getAttribute("action");if(a&&a[0]==="/")this.setAttribute("action",rw(a));}}catch(_s){{}}return _ofs.apply(this,arguments);}};}}'
+        f'if(location.search&&location.search.indexOf("save_success=1")!==-1){{notifySave(location.pathname+location.search);if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){{notifySave(location.pathname+location.search);}});}}'
         f'}})();</script>'
     )
     return script.encode('utf-8')
 
 
+_MESH_NODE_HTML_ATTR_RE = re.compile(
+    rb'(?<![A-Za-z0-9_.-])((?:src|href|action)\s*=\s*)(["\'])(/[^"\']*)\2',
+    re.IGNORECASE,
+)
+
+
 def _inject_mesh_node_shim(html_bytes: bytes, node_id: str, sim_id: str) -> bytes:
     if not html_bytes or b'data-fpt-mesh-node="1"' in html_bytes:
         return html_bytes
+    sim_b = sim_id.encode('ascii')
+    nid_b = node_id.encode('ascii')
+    prefix_b = b'/mesh-node/' + nid_b + b'/' + sim_b + b'/'
+    esc_prefix_b = b'\\/mesh-node\\/' + nid_b + b'\\/' + sim_b + b'\\/'
+    # Keep both normal '/' and JSON-escaped '\/' sim paths under /mesh-node/<node_id>/<sim_id>/
+    html_bytes = re.sub(
+        rb'(?<!/mesh-node/' + re.escape(nid_b) + rb')/' + re.escape(sim_b) + rb'/',
+        prefix_b,
+        html_bytes,
+    )
+    html_bytes = re.sub(
+        rb'(?<!\\/mesh-node\\/' + re.escape(nid_b) + rb')\\/' + re.escape(sim_b) + rb'\\/',
+        esc_prefix_b,
+        html_bytes,
+    )
+    html_bytes = re.sub(
+        rb'(?<!/mesh-node/' + re.escape(nid_b) + rb')(?<!\\/mesh-node\\/' + re.escape(nid_b) + rb')\\/' + re.escape(sim_b) + rb'/',
+        b'\\/mesh-node\\/' + nid_b + b'/' + sim_b + b'/',
+        html_bytes,
+    )
+
+    def _rewrite_html_attr(match: re.Match[bytes]) -> bytes:
+        attr_eq = match.group(1)
+        quote = match.group(2)
+        url_val = match.group(3)
+        if url_val.startswith(b'//'):
+            return match.group(0)
+        if (
+            url_val == b'/mesh-node'
+            or url_val.startswith(b'/mesh-node/')
+            or url_val == b'/api/mesh-lab'
+            or url_val.startswith(b'/api/mesh-lab/')
+            or url_val == b'/api/index.php'
+            or url_val.startswith(b'/api/index.php/')
+        ):
+            return match.group(0)
+        if (
+            url_val == b'/' + sim_b
+            or url_val.startswith(b'/' + sim_b + b'/')
+            or url_val.startswith(b'/' + sim_b + b'?')
+        ):
+            return attr_eq + quote + b'/mesh-node/' + nid_b + url_val + quote
+        return attr_eq + quote + prefix_b + url_val.lstrip(b'/') + quote
+
+    # Rewrite root-relative src/href/action BEFORE browser HTML preload scanner caches bare '/<asset>' across sims.
+    html_bytes = _MESH_NODE_HTML_ATTR_RE.sub(_rewrite_html_attr, html_bytes)
     shim = _build_mesh_node_shim(node_id, sim_id)
     lower = html_bytes.lower()
     m_head = re.search(br'<head(?:\s[^>]*)?>', lower)
@@ -192,7 +277,7 @@ try:
 except ValueError:
     API_PROXY_TIMEOUT_SECONDS = 25
 API_PROXY_TIMEOUT_SECONDS = max(10, min(API_PROXY_TIMEOUT_SECONDS, 300))
-API_EXPORT_PROXY_TIMEOUT_SECONDS = max(API_PROXY_TIMEOUT_SECONDS, 65)
+API_EXPORT_PROXY_TIMEOUT_SECONDS = max(API_PROXY_TIMEOUT_SECONDS, 95)
 
 try:
     DISPATCHER_SOCKET_TIMEOUT = max(5, min(int(os.environ.get('DISPATCHER_SOCKET_TIMEOUT', '15') or '15'), 120))
@@ -309,16 +394,19 @@ PORTAL_PATHS = {'/', '/index.html', '/styles.css', '/app.js', '/data.js', '/port
                 '/personal-dashboard.html', '/mesh-lab.html',
                 '/favicon.ico', '/login', '/login/index.html', '/api',
                 '/dashboard', '/dashboard/', '/dashboard-authen', '/dashboard-authen/',
-                '/admin', '/admin/', '/templates/Mau_Import_KTV.xlsx'}
+                '/admin', '/admin/', '/templates/Mau_Import_KTV.xlsx',
+                '/templates/Mau_Import_DanhBa_AdminCN.xlsx'}
 PORTAL_PREFIXES = ('/devices/', '/assets/', '/login/', '/api/',
                    '/dashboard/', '/dashboard-authen/', '/admin/', '/admin-static/', '/js/mesh-lab/')
 
 PUBLIC_ROOT_FILES = {
     '/index.html', '/portal.html', '/personal-dashboard.html', '/mesh-lab.html', '/styles.css', '/app.js', '/data.js', '/favicon.ico',
-    '/templates/Mau_Import_KTV.xlsx'
+    '/templates/Mau_Import_KTV.xlsx',
+    '/templates/Mau_Import_DanhBa_AdminCN.xlsx'
 }
 DOWNLOADABLE_ROOT_FILES = {
     '/templates/Mau_Import_KTV.xlsx': 'Mau_Import_KTV.xlsx',
+    '/templates/Mau_Import_DanhBa_AdminCN.xlsx': 'Mau_Import_DanhBa_AdminCN.xlsx',
 }
 PUBLIC_ROOT_PREFIXES = ('/devices/', '/assets/', '/login/', '/js/mesh-lab/')
 DASHBOARD_PUBLIC_PATHS = {
@@ -362,6 +450,250 @@ _NO_KTV_COOKIE_PATHS = {'/health/live', '/healthz', '/admin', '/api'}
 _NO_KTV_COOKIE_PREFIXES = ('/api/', '/admin/', '/admin-static/', '/health/')
 MAX_PROXY_REQUEST_BODY_BYTES = 32 * 1024 * 1024
 _PROXY_STREAM_CHUNK_BYTES = 65536
+
+_AUTH_SESSION_COOKIE_NAMES = None
+
+
+def _get_auth_session_cookie_names():
+    global _AUTH_SESSION_COOKIE_NAMES
+    if _AUTH_SESSION_COOKIE_NAMES is None:
+        configured = (os.environ.get('SESSION_COOKIE_NAME') or 'ftc_session').strip().lower()
+        names = {'ftc_session', 'phpsessid'}
+        if configured:
+            names.add(configured)
+        _AUTH_SESSION_COOKIE_NAMES = frozenset(names)
+    return _AUTH_SESSION_COOKIE_NAMES
+
+
+PORTAL_KTV_MESH_LAB_SCENARIOS = {
+    'LAB_AX3000CV2_07': 'p3_mesh_ax3000cv2',
+    'LAB_AX3000HV2_07': 'p3_mesh_ax3000hv2',
+    'LAB_AX3000HV2_08': 'p3_mesh_ax3000hv2_ap',
+    'LAB_AX3000S_07': 'p3_mesh_ax3000s_ap',
+    'LAB_AX3000S_08': 'p3_mesh_ax3000s_ap',
+    'LAB_AX3000GZV3_07': 'p3_mesh_ax3000gzv3',
+    'LAB_BE12000_07': 'p3_mesh_zte',
+    'LAB_ONT_BE6500C_07': 'p3_mesh_ont_be6500c',
+}
+DEV_ONLY_SANDBOX_SCENARIOS = frozenset({'p3_mesh', 'p3_dhcp', 'p3_bridge', 'p3_static'})
+_EPHEMERAL_MESH_GRANT_SECRET = None
+
+
+def _base64url_encode(raw_bytes: bytes) -> str:
+    return base64.urlsafe_b64encode(raw_bytes).rstrip(b'=').decode('ascii')
+
+
+def _base64url_decode(encoded_str: str) -> bytes:
+    s = str(encoded_str or '').strip()
+    if not s:
+        return b''
+    pad = (-len(s)) % 4
+    return base64.urlsafe_b64decode(s + ('=' * pad))
+
+
+def _get_mesh_grant_signing_secret() -> str:
+    global _EPHEMERAL_MESH_GRANT_SECRET
+    explicit = (os.environ.get('MESH_GRANT_SECRET') or '').strip()
+    if explicit:
+        return explicit
+    for env_key in ('DJANGO_SECRET_KEY', 'IAM_CLIENT_SECRET', 'TRACKING_API_KEY'):
+        candidate = (os.environ.get(env_key) or '').strip()
+        if candidate and not candidate.startswith('change-me-') and candidate != 'your_client_secret':
+            return hmac.new(candidate.encode('utf-8'), b'ftc_mesh_grant_v1', hashlib.sha256).hexdigest()
+    if not _EPHEMERAL_MESH_GRANT_SECRET:
+        _EPHEMERAL_MESH_GRANT_SECRET = secrets.token_hex(32)
+        os.environ['MESH_GRANT_SECRET'] = _EPHEMERAL_MESH_GRANT_SECRET
+    return _EPHEMERAL_MESH_GRANT_SECRET
+
+
+def _hash_session_ktv_id(raw_sess: str) -> str:
+    digest = hashlib.sha256(('ktv:' + str(raw_sess or '')).encode('utf-8', 'ignore')).hexdigest()[:16]
+    return f'ktv_{digest}'
+
+
+def _hash_session_bind_hash(raw_sess: str) -> str:
+    return hashlib.sha256(('sid:' + str(raw_sess or '')).encode('utf-8', 'ignore')).hexdigest()[:16]
+
+
+def issue_mesh_lab_grant(
+    lab_id: str,
+    user_id: str = '',
+    raw_auth_session: str = '',
+    role: str = 'KTV',
+    ttl_seconds: int = 3600,
+) -> str:
+    scenario = PORTAL_KTV_MESH_LAB_SCENARIOS.get(str(lab_id or '').strip(), '')
+    if not scenario:
+        raise ValueError(f'Unsupported Portal KTV Mesh lab: {lab_id!r}')
+    secret = _get_mesh_grant_signing_secret()
+    payload = {
+        'uid': str(user_id or ''),
+        'sh': _hash_session_bind_hash(raw_auth_session) if raw_auth_session else '',
+        'lab': str(lab_id).strip(),
+        'sc': scenario,
+        'role': str(role or 'KTV').upper(),
+        'exp': int(time.time()) + max(60, min(86400, int(ttl_seconds))),
+    }
+    encoded = _base64url_encode(_json_mod.dumps(payload, separators=(',', ':'), sort_keys=False).encode('utf-8'))
+    sig_raw = hmac.new(secret.encode('utf-8'), encoded.encode('ascii'), hashlib.sha256).digest()
+    return f'{encoded}.{_base64url_encode(sig_raw)}'
+
+
+def verify_mesh_lab_grant(
+    token: str,
+    expected_uid: str = '',
+    expected_sh: str = '',
+    expected_lab: str = '',
+    expected_scenario: str = '',
+) -> dict | None:
+    token_str = str(token or '').strip()
+    if not token_str or '.' not in token_str or len(token_str) > 2048:
+        return None
+    parts = token_str.split('.', 1)
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        return None
+    encoded, sig_b64 = parts
+    secret = _get_mesh_grant_signing_secret()
+    if not secret:
+        return None
+    expected_sig = _base64url_encode(
+        hmac.new(secret.encode('utf-8'), encoded.encode('ascii'), hashlib.sha256).digest()
+    )
+    if not hmac.compare_digest(sig_b64, expected_sig):
+        return None
+    try:
+        payload = _json_mod.loads(_base64url_decode(encoded).decode('utf-8'))
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    try:
+        exp = int(payload.get('exp') or 0)
+    except (TypeError, ValueError):
+        return None
+    if exp <= int(time.time()):
+        return None
+    grant_lab = str(payload.get('lab') or '').strip()
+    grant_sc = str(payload.get('sc') or '').strip()
+    if grant_lab not in PORTAL_KTV_MESH_LAB_SCENARIOS:
+        return None
+    if PORTAL_KTV_MESH_LAB_SCENARIOS[grant_lab] != grant_sc:
+        return None
+    grant_uid = str(payload.get('uid') or '').strip()
+    if expected_uid and grant_uid and grant_uid != str(expected_uid).strip():
+        return None
+    grant_sh = str(payload.get('sh') or '').strip()
+    if expected_sh and (not grant_sh or not hmac.compare_digest(grant_sh, str(expected_sh).strip())):
+        return None
+    if expected_lab and expected_lab != grant_lab:
+        return None
+    if expected_scenario:
+        if expected_scenario in DEV_ONLY_SANDBOX_SCENARIOS or expected_scenario != grant_sc:
+            return None
+    return payload
+
+
+def _extract_auth_cookies(cookie_header: str):
+    """Extract only explicit PHP/FTC auth session cookies and prefer ftc_session for hashing."""
+    if not cookie_header:
+        return [], ''
+    auth_names = _get_auth_session_cookie_names()
+    configured_primary = (os.environ.get('SESSION_COOKIE_NAME') or 'ftc_session').strip().lower()
+    auth_parts = []
+    values_by_name = {}
+    for raw_pair in str(cookie_header).split(';'):
+        part = raw_pair.strip()
+        if not part or '=' not in part:
+            continue
+        name, val = part.split('=', 1)
+        lname = name.strip().lower()
+        val_clean = val.strip()
+        if not lname or not val_clean or lname not in auth_names:
+            continue
+        auth_parts.append(f'{lname}={val_clean}')
+        values_by_name[lname] = val_clean
+    auth_parts.sort()
+    raw_primary = (
+        values_by_name.get(configured_primary)
+        or values_by_name.get('ftc_session')
+        or values_by_name.get('phpsessid')
+        or ''
+    )
+    return auth_parts, raw_primary
+
+
+_MESH_AUTH_CACHE_LOCK = threading.RLock()
+_MESH_AUTH_CACHE = OrderedDict()  # (auth_cookie_sha256, client_ip) -> (role, user_id, manage_database, expires_at)
+_MESH_AUTH_CACHE_TTL_SECONDS = max(
+    2.0, min(60.0, float(os.environ.get('FTC_MESH_AUTH_CACHE_TTL', '15') or 15))
+)
+_MESH_AUTH_CACHE_MAX_ENTRIES = 4096
+
+
+def _is_mesh_super_admin_ctx(role: str = '', manage_database: bool = False) -> bool:
+    return bool(manage_database) or str(role or '').strip().upper() in ('SUPER_ADMIN', 'DEV')
+
+
+def _mesh_auth_cache_key(cookie_header, client_ip):
+    """Build a bounded SHA-256 cache key scoped strictly to session auth cookies + client IP."""
+    auth_parts, _ = _extract_auth_cookies(cookie_header)
+    if not auth_parts:
+        return None
+    digest = hashlib.sha256(';'.join(auth_parts).encode('utf-8', 'ignore')).hexdigest()
+    return (digest, str(client_ip or ''))
+
+
+def _get_cached_mesh_auth_identity(cache_key):
+    if not cache_key:
+        return None
+    now = time.monotonic()
+    with _MESH_AUTH_CACHE_LOCK:
+        entry = _MESH_AUTH_CACHE.get(cache_key)
+        if not entry:
+            return None
+        if len(entry) == 2:
+            role, expires_at = entry
+            user_id = ''
+            manage_database = _is_mesh_super_admin_ctx(role, False)
+        elif len(entry) == 3:
+            role, user_id, expires_at = entry
+            manage_database = _is_mesh_super_admin_ctx(role, False)
+        else:
+            role, user_id, manage_database, expires_at = entry
+        if expires_at <= now:
+            _MESH_AUTH_CACHE.pop(cache_key, None)
+            return None
+        _MESH_AUTH_CACHE.move_to_end(cache_key)
+        return (role, user_id, bool(manage_database))
+
+
+def _get_cached_mesh_auth_role(cache_key):
+    ident = _get_cached_mesh_auth_identity(cache_key)
+    return ident[0] if ident else None
+
+
+def _set_cached_mesh_auth_role(cache_key, role, user_id='', manage_database=None):
+    if not cache_key or not role:
+        return
+    mdb = _is_mesh_super_admin_ctx(role, False) if manage_database is None else bool(manage_database)
+    now = time.monotonic()
+    with _MESH_AUTH_CACHE_LOCK:
+        if len(_MESH_AUTH_CACHE) >= _MESH_AUTH_CACHE_MAX_ENTRIES and cache_key not in _MESH_AUTH_CACHE:
+            expired = [k for k, v in _MESH_AUTH_CACHE.items() if v[-1] <= now]
+            for k in expired:
+                _MESH_AUTH_CACHE.pop(k, None)
+            while len(_MESH_AUTH_CACHE) >= _MESH_AUTH_CACHE_MAX_ENTRIES:
+                _MESH_AUTH_CACHE.popitem(last=False)
+        _MESH_AUTH_CACHE[cache_key] = (role, str(user_id or ''), mdb, now + _MESH_AUTH_CACHE_TTL_SECONDS)
+        _MESH_AUTH_CACHE.move_to_end(cache_key)
+
+
+def _invalidate_mesh_auth_cache(cookie_header, client_ip):
+    key = _mesh_auth_cache_key(cookie_header, client_ip)
+    if not key:
+        return
+    with _MESH_AUTH_CACHE_LOCK:
+        _MESH_AUTH_CACHE.pop(key, None)
 
 
 def get_compressed_static_asset(file_path, st_mtime, st_size):
@@ -915,7 +1247,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         )
         if not skip_ktv_cookie:
             if getattr(self, '_ktv_id', None) and 'ktv_client_id=' not in self.headers.get('Cookie', ''):
-                self.send_header('Set-Cookie', f'ktv_client_id={self._ktv_id}; Path=/; SameSite=Lax')
+                http_only = '; HttpOnly' if getattr(self, '_ktv_from_auth_session', False) else ''
+                self.send_header('Set-Cookie', f'ktv_client_id={self._ktv_id}; Path=/; SameSite=Lax{http_only}')
         if _should_shed_keepalive():
             self.close_connection = True
             if b'connection' not in existing_headers:
@@ -927,12 +1260,12 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         return None
 
     def _trusted_client_ip(self):
-        remote_ip = str(self.client_address[0]) if getattr(self, 'client_address', None) else ''
+        remote_ip = _normalize_client_ip(self.client_address[0]) if getattr(self, 'client_address', None) else ''
         if os.environ.get('TRUST_UPSTREAM_PROXY', '0') == '1':
             forwarded_ip = self.headers.get('X-Forwarded-For', '').split(',', 1)[0].strip()
             try:
                 ipaddress.ip_address(forwarded_ip)
-                return forwarded_ip
+                return _normalize_client_ip(forwarded_ip)
             except ValueError:
                 pass
         return remote_ip
@@ -1027,6 +1360,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 # Ho tro khi referer chua ten simulator trong query hoac duong dan long nhau
                 if ('/' + sim_id + '/') in referer or ('/' + sim_id + '?') in referer or referer.endswith('/' + sim_id):
                     return sim_id
+            if ref_path == '/webfig' or ref_path.startswith('/webfig/'):
+                return 'sim_mikrotik_hexs'
 
         # 2b. Ưu tiên các simulator LuCI + /ubus dùng chung prefix path (AP AX3000S, ONT AX3000GZV3)
         # khi cookie/Referer đang trỏ tới chúng, trước các fallback cứng của sim_ax3000c (/ubus) và sim_ax3000s (/luci-static/*)
@@ -1110,6 +1445,16 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         ):
             return 'sim_ax3000s'
 
+        # Fallback an toan cho tai nguyen doc nhat cua MikroTik hEX S (/webfig, /jsproxy, logo/winbox assets)
+        if (
+            path == '/webfig'
+            or path.startswith('/webfig/')
+            or path == '/jsproxy'
+            or path.startswith('/jsproxy/')
+            or path in ('/winbox.png', '/license.png', '/mikrotik_logo.png', '/progress.gif')
+        ):
+            return 'sim_mikrotik_hexs'
+
         # 3. Kiểm tra Cookie (Fallback an toàn nhất)
         cookie = self.headers.get('Cookie', '')
         if cookie:
@@ -1144,6 +1489,9 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             headers['X-Forwarded-For'] = client_ip
             headers['X-FTC-Client-IP'] = client_ip
         headers['Connection'] = 'close'
+        req_path_only = self.path.split('?')[0]
+        if req_path_only.endswith('/auth/logout') or req_path_only.endswith('/auth/login'):
+            _invalidate_mesh_auth_cache(self.headers.get('Cookie', ''), client_ip)
 
         body = b''
         if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
@@ -1168,6 +1516,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             conn.request(method, self.path, body=body, headers=headers)
             resp = conn.getresponse()
             response_status = resp.status
+            if (req_path_only.endswith('/auth/logout') or req_path_only.endswith('/auth/login')) and response_status < 400:
+                _invalidate_mesh_auth_cache(self.headers.get('Cookie', ''), client_ip)
             response_headers = resp.getheaders()
             response_header_map = {key.lower(): value for key, value in response_headers}
             upstream_content_length = response_header_map.get('content-length')
@@ -1266,6 +1616,10 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             headers['X-Forwarded-For'] = client_ip
             headers['X-FTC-Client-IP'] = client_ip
         headers['Connection'] = 'close'
+        req_path_only = self.path.split('?')[0]
+        _auth_invalidate_suffixes = ('/auth/logout', '/auth/login', '/dev/preview-role', '/dev/bypass', '/iam/callback')
+        if req_path_only.endswith(_auth_invalidate_suffixes):
+            _invalidate_mesh_auth_cache(self.headers.get('Cookie', ''), client_ip)
 
         body = b''
         if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
@@ -1287,7 +1641,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         try:
             proxy_timeout = (
                 API_EXPORT_PROXY_TIMEOUT_SECONDS
-                if '/reports' in self.path
+                if any(p in self.path for p in ('/reports', '/roster/import', '/directory/import'))
                 else API_PROXY_TIMEOUT_SECONDS
             )
             conn = http.client.HTTPConnection(
@@ -1298,6 +1652,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             conn.request(method, self.path, body=body, headers=headers)
             resp = conn.getresponse()
             response_status = resp.status
+            if req_path_only.endswith(_auth_invalidate_suffixes) and response_status < 400:
+                _invalidate_mesh_auth_cache(self.headers.get('Cookie', ''), client_ip)
             response_headers = resp.getheaders()
             response_header_map = {key.lower(): value for key, value in response_headers}
             upstream_content_length = response_header_map.get('content-length')
@@ -1370,79 +1726,290 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
 
-    def _is_mesh_lab_authorized(self):
-        """Check if request is authorized for Mesh Lab (DEV only)."""
-        is_prod = os.environ.get('APP_ENV', '') == 'production'
-
-        # Test hook for automated test suites in non-production environments
-        if not is_prod and 'X-Mock-User-Role' in self.headers:
-            mock_role = self.headers.get('X-Mock-User-Role', '').strip().upper()
-            return mock_role == 'DEV'
-
-        cookie = self.headers.get('Cookie', '')
-        client_ip = self._trusted_client_ip()
-        is_local = client_ip in ('127.0.0.1', '::1', 'localhost', '')
-
-        # If a session cookie is present, check with PHP session endpoint
-        if cookie:
-            conn = None
+    def _extract_mesh_grant_from_request(self):
+        hdr_grant = (self.headers.get('X-Mesh-Grant') or '').strip()
+        if hdr_grant:
+            return hdr_grant
+        from urllib.parse import parse_qs
+        if '?' in self.path:
             try:
-                conn = http.client.HTTPConnection('127.0.0.1', API_PORT, timeout=2)
-                req_headers = {
-                    'Host': self.headers.get('Host', f'127.0.0.1:{PORT}'),
-                    'Cookie': cookie,
-                }
-                if client_ip:
-                    req_headers['X-FTC-Client-IP'] = client_ip
-                    req_headers['X-Forwarded-For'] = client_ip
-                conn.request('GET', '/api/index.php/auth/session', headers=req_headers)
-                resp = conn.getresponse()
-                if resp.status == 200:
-                    import json
-                    body = resp.read()
-                    data = json.loads(body.decode('utf-8'))
-                    user = data.get('user')
-                    if user:
-                        role = str(user.get('role') or '').upper()
-                        return role == 'DEV'
+                q = parse_qs(self.path.split('?', 1)[1])
+                if q.get('grant') and q['grant'][0]:
+                    return q['grant'][0].strip()
             except Exception:
                 pass
-            finally:
-                if conn is not None:
-                    conn.close()
-            return False
+        referer = self.headers.get('Referer', '')
+        if referer and 'grant=' in referer:
+            try:
+                ref_parsed = urlparse(referer)
+                allowed_hosts = {
+                    h.strip().lower()
+                    for h in (
+                        self.headers.get('Host'),
+                        self.headers.get('X-Forwarded-Host'),
+                        urlparse(self.headers.get('Origin') or '').netloc,
+                    )
+                    if h and str(h).strip()
+                }
+                ref_host = (ref_parsed.netloc or '').strip().lower()
+                if not allowed_hosts or not ref_host or ref_host in allowed_hosts:
+                    ref_q = parse_qs(ref_parsed.query)
+                    if ref_q.get('grant') and ref_q['grant'][0]:
+                        return ref_q['grant'][0].strip()
+            except Exception:
+                pass
+        return ''
 
-        # If no cookie provided, allow local developer / automated test runners when not in production
-        if is_local and not is_prod:
+    def _resolve_mesh_auth_context(self):
+        """Authenticate request session via PHP/cache without trusting client role/embed hints."""
+        is_prod = os.environ.get('APP_ENV', '').strip().lower() == 'production'
+        client_ip = self._trusted_client_ip()
+        is_local = _is_loopback_client_ip(client_ip)
+
+        if not is_prod and 'X-Mock-User-Role' in self.headers:
+            mock_role = self.headers.get('X-Mock-User-Role', '').strip().upper()
+            return {
+                'authenticated': False,
+                'is_mock': True,
+                'mock_role': mock_role,
+                'role': mock_role,
+                'manage_database': mock_role in ('SUPER_ADMIN', 'DEV'),
+                'user_id': '',
+                'raw_auth_sess': '',
+                'session_hash': '',
+                'session_ktv_id': '',
+                'is_prod': is_prod,
+                'is_local': is_local,
+            }
+
+        cookie = self.headers.get('Cookie', '')
+        auth_parts, raw_auth_sess = _extract_auth_cookies(cookie)
+        if auth_parts:
+            cache_key = _mesh_auth_cache_key(cookie, client_ip)
+            cached = _get_cached_mesh_auth_identity(cache_key)
+            if cached is not None:
+                role, user_id, manage_database = cached
+            else:
+                role, user_id, manage_database = '', '', False
+                conn = None
+                try:
+                    conn = http.client.HTTPConnection('127.0.0.1', API_PORT, timeout=2)
+                    req_headers = {
+                        'Host': self.headers.get('Host', f'127.0.0.1:{PORT}'),
+                        'Cookie': cookie,
+                    }
+                    if client_ip:
+                        req_headers['X-FTC-Client-IP'] = client_ip
+                        req_headers['X-Forwarded-For'] = client_ip
+                    conn.request('GET', '/api/index.php/auth/session', headers=req_headers)
+                    resp = conn.getresponse()
+                    if resp.status == 200:
+                        body = resp.read()
+                        data = _json_mod.loads(body.decode('utf-8'))
+                        user = data.get('user')
+                        if isinstance(user, dict):
+                            role = str(user.get('role') or '').upper()
+                            perms = user.get('permissions') if isinstance(user.get('permissions'), dict) else {}
+                            manage_database = _is_mesh_super_admin_ctx(role, bool(perms.get('manageDatabase')))
+                            user_id = str(user.get('user_id') or user.get('id') or '').strip()
+                            # Never cache local dev_preview sessions across preview-role switches on the same cookie.
+                            if cache_key and role and not bool(user.get('is_dev_preview')):
+                                _set_cached_mesh_auth_role(cache_key, role, user_id, manage_database=manage_database)
+                except Exception:
+                    role, user_id, manage_database = '', '', False
+                finally:
+                    if conn is not None:
+                        conn.close()
+
+            if not role:
+                return {
+                    'authenticated': False,
+                    'is_mock': False,
+                    'role': '',
+                    'manage_database': False,
+                    'user_id': '',
+                    'raw_auth_sess': '',
+                    'session_hash': '',
+                    'session_ktv_id': '',
+                    'is_prod': is_prod,
+                    'is_local': is_local,
+                }
+            return {
+                'authenticated': True,
+                'is_mock': False,
+                'role': role,
+                'manage_database': bool(manage_database),
+                'user_id': user_id,
+                'raw_auth_sess': raw_auth_sess,
+                'session_hash': _hash_session_bind_hash(raw_auth_sess) if raw_auth_sess else '',
+                'session_ktv_id': _hash_session_ktv_id(raw_auth_sess) if raw_auth_sess else '',
+                'is_prod': is_prod,
+                'is_local': is_local,
+            }
+
+        return {
+            'authenticated': False,
+            'is_mock': False,
+            'role': '',
+            'manage_database': False,
+            'user_id': '',
+            'raw_auth_sess': '',
+            'session_hash': '',
+            'session_ktv_id': '',
+            'is_prod': is_prod,
+            'is_local': is_local,
+        }
+
+    def _detect_ktv_idor_mismatch(self, auth_ctx: dict) -> bool:
+        """Prevent authenticated non-SuperAdmin users from reading or mutating another KTV's workspace/nodes."""
+        if not auth_ctx or not auth_ctx.get('authenticated'):
+            return False
+        if _is_mesh_super_admin_ctx(auth_ctx.get('role', ''), auth_ctx.get('manage_database', False)):
+            return False
+        expected_ktv = str(auth_ctx.get('session_ktv_id') or '').strip()
+        if not expected_ktv:
             return True
 
+        candidates = []
+        hdr_ktv = (self.headers.get('X-KTV-Session-ID') or '').strip()
+        if hdr_ktv:
+            candidates.append(hdr_ktv)
+        from urllib.parse import parse_qs
+        if '?' in self.path:
+            try:
+                q = parse_qs(self.path.split('?', 1)[1])
+                if q.get('_ktv') and q['_ktv'][0]:
+                    candidates.append(q['_ktv'][0].strip())
+            except Exception:
+                pass
+        referer = self.headers.get('Referer', '')
+        if referer and '_ktv=' in referer:
+            try:
+                ref_parsed = urlparse(referer)
+                allowed_hosts = {
+                    h.strip().lower()
+                    for h in (
+                        self.headers.get('Host'),
+                        self.headers.get('X-Forwarded-Host'),
+                        urlparse(self.headers.get('Origin') or '').netloc,
+                    )
+                    if h and str(h).strip()
+                }
+                ref_host = (ref_parsed.netloc or '').strip().lower()
+                if not allowed_hosts or not ref_host or ref_host in allowed_hosts:
+                    ref_q = parse_qs(ref_parsed.query)
+                    if ref_q.get('_ktv') and ref_q['_ktv'][0]:
+                        candidates.append(ref_q['_ktv'][0].strip())
+            except Exception:
+                pass
+        cookie = self.headers.get('Cookie', '')
+        if cookie:
+            m_ktv = re.search(r'(?:^|;\s*)ktv_client_id=([a-zA-Z0-9_-]+)', cookie)
+            if m_ktv:
+                candidates.append(m_ktv.group(1).strip())
+
+        for cand in candidates:
+            if _sanitize_ktv_id_fallback(cand) != expected_ktv:
+                return True
         return False
+
+    def _evaluate_mesh_lab_auth(self, target_lab: str = '', target_scenario: str = ''):
+        """Evaluate RBAC, HMAC Portal grant, and anti-IDOR binding for Mesh Lab."""
+        auth_ctx = self._resolve_mesh_auth_context()
+        if auth_ctx.get('is_mock'):
+            allowed = auth_ctx.get('mock_role') in ('SUPER_ADMIN', 'DEV')
+            return allowed, auth_ctx, ('mesh_lab_beta_restricted' if not allowed else '')
+
+        if not auth_ctx.get('authenticated'):
+            if auth_ctx.get('is_local') and not auth_ctx.get('is_prod') and not _extract_auth_cookies(self.headers.get('Cookie', ''))[0]:
+                if target_scenario and target_scenario in DEV_ONLY_SANDBOX_SCENARIOS:
+                    return True, auth_ctx, ''
+                return True, auth_ctx, ''
+            return False, auth_ctx, 'mesh_lab_beta_restricted'
+
+        if self._detect_ktv_idor_mismatch(auth_ctx):
+            return False, auth_ctx, 'ktv_session_mismatch'
+
+        is_super_admin = _is_mesh_super_admin_ctx(auth_ctx.get('role', ''), auth_ctx.get('manage_database', False))
+        session_ktv_id = auth_ctx.get('session_ktv_id') or ''
+        if not is_super_admin and session_ktv_id:
+            self._base_ktv_id = session_ktv_id
+            self._ktv_id = session_ktv_id
+            self._ktv_from_auth_session = True
+
+        if is_super_admin:
+            return True, auth_ctx, ''
+
+        # Non-DEV user (KTV, etc.): require valid server-signed HMAC grant bound to user/session & whitelisted lab.
+        grant_token = self._extract_mesh_grant_from_request()
+        from urllib.parse import parse_qs
+        req_lab = str(target_lab or '').strip()
+        req_sc = str(target_scenario or '').strip()
+        if '?' in self.path:
+            try:
+                q = parse_qs(self.path.split('?', 1)[1])
+                if not req_lab:
+                    req_lab = (q.get('lab_id', [''])[0] or q.get('lab', [''])[0] or '').strip()
+                if not req_sc:
+                    req_sc = (q.get('scenario', [''])[0] or '').strip()
+            except Exception:
+                pass
+        hdr_lab = (self.headers.get('X-Mesh-Portal-Lab') or '').strip()
+        if not req_lab and hdr_lab and hdr_lab != 'embed':
+            req_lab = hdr_lab
+
+        grant_payload = verify_mesh_lab_grant(
+            grant_token,
+            expected_uid=auth_ctx.get('user_id', ''),
+            expected_sh=auth_ctx.get('session_hash', ''),
+            expected_lab=req_lab,
+            expected_scenario=req_sc,
+        )
+        if grant_payload is None:
+            return False, auth_ctx, 'mesh_lab_beta_restricted'
+        auth_ctx['grant'] = grant_payload
+        return True, auth_ctx, ''
+
+    def _is_mesh_lab_authorized(self):
+        """Check if request is authorized for Mesh Lab (SuperAdmin or server-signed Portal Mesh grant)."""
+        allowed, _, _ = self._evaluate_mesh_lab_auth()
+        return allowed
+
+    def _send_mesh_forbidden_json(self, code: str = 'mesh_lab_beta_restricted', message: str = ''):
+        msg = message or (
+            'Phiên thực hành không hợp lệ hoặc không có quyền truy cập workspace của KTV khác.'
+            if code == 'ktv_session_mismatch'
+            else 'Tính năng Lab Đấu Nối (Mesh) hiện đang thử nghiệm, chỉ dành riêng cho tài khoản SuperAdmin hoặc bài học Mesh hợp lệ từ Portal.'
+        )
+        payload = _json_mod.dumps({
+            'error': 'forbidden',
+            'code': code,
+            'message': msg,
+        }, ensure_ascii=False).encode('utf-8')
+        self.close_connection = True
+        self.send_response(403)
+        self.send_header('Connection', 'close')
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        if getattr(self, 'command', 'GET') != 'HEAD':
+            self.wfile.write(payload)
 
     def _handle_mesh_lab_api(self, method):
         import json
         import mesh_zte_engine
 
-        if not self._is_mesh_lab_authorized():
-            payload = json.dumps({
-                "error": "forbidden",
-                "code": "mesh_lab_beta_restricted",
-                "message": "Tính năng Lab Đấu Nối (Mesh) hiện đang thử nghiệm, chỉ dành riêng cho tài khoản DEV."
-            }, ensure_ascii=False).encode('utf-8')
-            self.close_connection = True
-            self.send_response(403)
-            self.send_header('Connection', 'close')
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(payload)))
-            self.end_headers()
-            if method != 'HEAD':
-                self.wfile.write(payload)
+        allowed, auth_ctx, err_code = self._evaluate_mesh_lab_auth()
+        if not allowed:
+            self._send_mesh_forbidden_json(err_code or 'mesh_lab_beta_restricted')
             return
 
         path_only = self.path.split('?')[0]
         action = path_only.replace('/api/mesh-lab/', '').replace('/api/mesh-lab', '').strip('/')
 
         base_ktv_id = getattr(self, '_base_ktv_id', None) or _sanitize_ktv_id_fallback(getattr(self, '_ktv_id', 'default'))
+        mesh_engine_sid = base_ktv_id
 
         if method in ('GET', 'HEAD'):
             status_code = 200
@@ -1461,27 +2028,42 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     cfg = mesh_sync_adapter.read_node_backend_config(sim_id, skey)
                     st = {"status": "ok", "node_id": node_id, "sim_id": sim_id, "config": cfg}
             elif action in ('status', ''):
-                st = mesh_zte_engine.get_state()
+                st = mesh_zte_engine.get_state(session_id=mesh_engine_sid)
             elif action == 'grade':
                 from urllib.parse import parse_qs
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 scenario = (q.get('scenario', [''])[0] or '').strip()
-                st = mesh_zte_engine.evaluate_grading(scenario_key=scenario, session_id=base_ktv_id)
+                lab_id = (q.get('lab_id', [''])[0] or q.get('lab', [''])[0] or '').strip()
+                g_mode = (q.get('grading_mode', [''])[0] or '').strip()
+                st = mesh_zte_engine.evaluate_grading(
+                    scenario_key=scenario,
+                    session_id=mesh_engine_sid,
+                    lab_id=lab_id or None,
+                    grading_mode=g_mode or None,
+                )
             elif action == 'missions':
                 from urllib.parse import parse_qs
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 scenario = (q.get('scenario', [''])[0] or '').strip()
-                st = mesh_zte_engine.get_missions(scenario_key=scenario, session_id=base_ktv_id)
+                lab_id = (q.get('lab_id', [''])[0] or q.get('lab', [''])[0] or '').strip()
+                g_mode = (q.get('grading_mode', [''])[0] or '').strip()
+                st = mesh_zte_engine.get_missions(
+                    scenario_key=scenario,
+                    session_id=mesh_engine_sid,
+                    lab_id=lab_id or None,
+                    grading_mode=g_mode or None,
+                )
             elif action == 'ports':
                 st = {"ont_ports": mesh_zte_engine.ONT_PORTS, "ap_ports": mesh_zte_engine.AP_PORTS}
             else:
-                st = mesh_zte_engine.get_state()
+                st = mesh_zte_engine.get_state(session_id=mesh_engine_sid)
             payload = json.dumps(st, ensure_ascii=False).encode('utf-8')
             self.send_response(status_code)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
             if getattr(self, '_ktv_id', None) and 'ktv_client_id=' not in self.headers.get('Cookie', ''):
-                self.send_header('Set-Cookie', f'ktv_client_id={base_ktv_id}; Path=/; SameSite=Lax')
+                http_only = '; HttpOnly' if getattr(self, '_ktv_from_auth_session', False) else ''
+                self.send_header('Set-Cookie', f'ktv_client_id={base_ktv_id}; Path=/; SameSite=Lax{http_only}')
             self.send_header('Content-Length', str(len(payload)))
             self.end_headers()
             if method != 'HEAD':
@@ -1501,30 +2083,42 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 data = json.loads(body)
             except Exception:
                 data = {}
+            if not isinstance(data, dict):
+                data = {}
+
+            grant_payload = auth_ctx.get('grant')
+            if isinstance(grant_payload, dict) and auth_ctx.get('authenticated') and auth_ctx.get('role') != 'DEV':
+                body_lab = str(data.get('lab_id') or data.get('lab') or '').strip()
+                body_sc = str(data.get('scenario') or '').strip()
+                if (body_lab and body_lab != grant_payload.get('lab')) or (
+                    body_sc and (body_sc in DEV_ONLY_SANDBOX_SCENARIOS or body_sc != grant_payload.get('sc'))
+                ):
+                    self._send_mesh_forbidden_json('mesh_lab_beta_restricted')
+                    return
 
             if action == 'workspace':
                 saved_ws = mesh_sync_adapter.save_workspace(base_ktv_id, data)
                 st = {"status": "ok", "workspace": saved_ws}
             elif action == 'link':
                 link_type = data.get('link_type', 'ETH')
-                st = mesh_zte_engine.set_link_type(link_type)
+                st = mesh_zte_engine.set_link_type(link_type, session_id=mesh_engine_sid)
             elif action == 'connect-ports':
                 ont_port = data.get('ont_port', 'LAN1_10GE')
                 ap_port = data.get('ap_port', 'WAN_25GE')
                 cable_type = data.get('cable_type', 'CAT6A')
-                st = mesh_zte_engine.connect_ports(ont_port, ap_port, cable_type)
+                st = mesh_zte_engine.connect_ports(ont_port, ap_port, cable_type, session_id=mesh_engine_sid)
             elif action == 'power':
                 pwr = data.get('power', True)
-                st = mesh_zte_engine.set_ap_power(pwr)
+                st = mesh_zte_engine.set_ap_power(pwr, session_id=mesh_engine_sid)
             elif action == 'ont-power':
                 pwr = data.get('power', True)
-                st = mesh_zte_engine.set_ont_power(pwr)
+                st = mesh_zte_engine.set_ont_power(pwr, session_id=mesh_engine_sid)
             elif action == 'wps':
-                st = mesh_zte_engine.trigger_wps()
+                st = mesh_zte_engine.trigger_wps(session_id=mesh_engine_sid)
             elif action == 'wifi':
-                st = mesh_zte_engine.update_ont_wifi(data.get('ssid'), data.get('key'), session_id=base_ktv_id)
+                st = mesh_zte_engine.update_ont_wifi(data.get('ssid'), data.get('key'), session_id=mesh_engine_sid)
             elif action == 'lan-dhcp':
-                st = mesh_zte_engine.update_ont_lan_dhcp(data, session_id=base_ktv_id)
+                st = mesh_zte_engine.update_ont_lan_dhcp(data, session_id=mesh_engine_sid)
             elif action == 'sync-topology':
                 adapter_sync = None
                 if isinstance(data.get('nodes'), list):
@@ -1534,6 +2128,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                         data.get('links') or [],
                         source_node_id=data.get('source_node_id'),
                         prefer_backend_source=bool(data.get('prefer_backend_source', False)),
+                        sync_seq=data.get('sync_seq'),
                     )
                 st = mesh_zte_engine.sync_topology_nodes(
                     slaves=data.get('slaves'),
@@ -1545,37 +2140,63 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     security=data.get('security'),
                     channel=data.get('channel'),
                     bandwidth=data.get('bandwidth'),
-                    session_id=base_ktv_id if isinstance(data.get('nodes'), list) else None,
+                    session_id=mesh_engine_sid if isinstance(data.get('nodes'), list) else mesh_engine_sid,
                 )
                 if adapter_sync is not None and isinstance(st, dict):
                     st = dict(st)
                     st['adapter_sync'] = adapter_sync
+                    try:
+                        st['grading_4step'] = mesh_zte_engine.evaluate_mesh_4step_grading(
+                            scenario_key=(data.get('scenario') or '').strip() or None,
+                            session_id=mesh_engine_sid,
+                            workspace={'nodes': data.get('nodes') or [], 'links': data.get('links') or []},
+                            lab_id=(data.get('lab_id') or '').strip() or None,
+                            sync_backend=False,
+                        )
+                    except Exception:
+                        pass
             elif action == 'reset':
                 ws_reset = mesh_sync_adapter.reset_workspace(base_ktv_id, extra_nodes=data.get('nodes') if isinstance(data, dict) else None)
-                st = mesh_zte_engine.reset_lab()
+                st = mesh_zte_engine.reset_lab(session_id=mesh_engine_sid)
                 if isinstance(st, dict):
                     st = dict(st)
                     st['workspace_reset'] = ws_reset
             elif action == 'grade':
                 scenario = (data.get('scenario') or '').strip()
+                lab_id = (data.get('lab_id') or data.get('lab') or '').strip()
+                g_mode = (data.get('grading_mode') or '').strip()
                 ws_data = data.get('workspace')
-                st = mesh_zte_engine.evaluate_grading(scenario_key=scenario, session_id=base_ktv_id, workspace=ws_data)
+                st = mesh_zte_engine.evaluate_grading(
+                    scenario_key=scenario,
+                    session_id=mesh_engine_sid,
+                    workspace=ws_data,
+                    lab_id=lab_id or None,
+                    grading_mode=g_mode or None,
+                )
             elif action == 'missions':
                 scenario = (data.get('scenario') or '').strip()
+                lab_id = (data.get('lab_id') or data.get('lab') or '').strip()
+                g_mode = (data.get('grading_mode') or '').strip()
                 ws_data = data.get('workspace')
-                st = mesh_zte_engine.get_missions(scenario_key=scenario, session_id=base_ktv_id, workspace=ws_data)
+                st = mesh_zte_engine.get_missions(
+                    scenario_key=scenario,
+                    session_id=mesh_engine_sid,
+                    workspace=ws_data,
+                    lab_id=lab_id or None,
+                    grading_mode=g_mode or None,
+                )
             elif action == 'ping':
                 target = data.get('target', '192.168.1.1')
-                st = mesh_zte_engine.run_ping(target)
+                st = mesh_zte_engine.run_ping(target, session_id=mesh_engine_sid)
             elif action == 'speedtest':
-                st = mesh_zte_engine.run_speedtest()
+                st = mesh_zte_engine.run_speedtest(session_id=mesh_engine_sid)
             elif action == 'arp':
-                st = mesh_zte_engine.run_arp()
+                st = mesh_zte_engine.run_arp(session_id=mesh_engine_sid)
             elif action == 'traceroute':
                 target = data.get('target', '8.8.8.8')
-                st = mesh_zte_engine.run_traceroute(target)
+                st = mesh_zte_engine.run_traceroute(target, session_id=mesh_engine_sid)
             else:
-                st = mesh_zte_engine.get_state()
+                st = mesh_zte_engine.get_state(session_id=mesh_engine_sid)
 
             payload = json.dumps(st, ensure_ascii=False).encode('utf-8')
             self.send_response(200)
@@ -1588,36 +2209,65 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
 
         self.send_error(405, 'Method Not Allowed')
 
-    def _get_or_create_ktv_id(self):
+    def _resolve_ktv_id(self):
+        self._ktv_from_auth_session = False
         ktv_id = (self.headers.get('X-KTV-Session-ID') or '').strip()
         if ktv_id:
-            return ktv_id
+            return ktv_id, True
         if '?_ktv=' in self.path or '&_ktv=' in self.path:
             try:
                 from urllib.parse import parse_qs
                 query = self.path.split('?', 1)[1] if '?' in self.path else ''
                 q = parse_qs(query)
                 if '_ktv' in q and q['_ktv'][0]:
-                    return q['_ktv'][0].strip()
+                    return q['_ktv'][0].strip(), True
             except Exception:
                 pass
-        cookie = self.headers.get('Cookie', '')
-        if cookie:
-            import re
-            m = re.search(r'(?:ktv_client_id|ftc_session|PHPSESSID)=([a-zA-Z0-9_-]+)', cookie)
-            if m:
-                return m.group(1).strip()
         referer = self.headers.get('Referer', '')
         if referer and '_ktv=' in referer:
             try:
                 from urllib.parse import parse_qs
-                ref_q = parse_qs(urlparse(referer).query)
-                if '_ktv' in ref_q and ref_q['_ktv'][0]:
-                    return ref_q['_ktv'][0].strip()
+                ref_parsed = urlparse(referer)
+                allowed_hosts = {
+                    h.strip().lower()
+                    for h in (
+                        self.headers.get('Host'),
+                        self.headers.get('X-Forwarded-Host'),
+                        urlparse(self.headers.get('Origin') or '').netloc,
+                    )
+                    if h and str(h).strip()
+                }
+                ref_host = (ref_parsed.netloc or '').strip().lower()
+                if not allowed_hosts or not ref_host or ref_host in allowed_hosts:
+                    ref_q = parse_qs(ref_parsed.query)
+                    if '_ktv' in ref_q and ref_q['_ktv'][0]:
+                        ref_ktv = ref_q['_ktv'][0].strip()
+                        if re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', ref_ktv):
+                            return ref_ktv, True
             except Exception:
                 pass
-        import uuid
-        return f"ktv_{uuid.uuid4().hex[:16]}"
+        cookie = self.headers.get('Cookie', '')
+        if cookie:
+            m_ktv = re.search(r'(?:^|;\s*)ktv_client_id=([a-zA-Z0-9_-]+)', cookie)
+            if m_ktv:
+                return m_ktv.group(1).strip(), True
+            _, raw_auth_sess = _extract_auth_cookies(cookie)
+            if raw_auth_sess:
+                self._ktv_from_auth_session = True
+                return _hash_session_ktv_id(raw_auth_sess), True
+        client_ip = ''
+        try:
+            client_ip = self._trusted_client_ip()
+        except Exception:
+            pass
+        ua = (self.headers.get('User-Agent') or '')[:120]
+        anon_digest = hashlib.sha256(f'anon:{client_ip}:{ua}'.encode('utf-8', 'ignore')).hexdigest()[:16]
+        return f'ktv_{anon_digest}', False
+
+    def _get_or_create_ktv_id(self):
+        ktv_id, is_explicit = self._resolve_ktv_id()
+        self._has_explicit_ktv_id = is_explicit
+        return ktv_id
 
     def _set_ktv_header(self, val):
         while 'X-KTV-Session-ID' in self.headers:
@@ -1626,6 +2276,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
 
     def dispatch(self, method):
         # Đảm bảo định danh phiên KTV độc lập theo từng trình duyệt (chống đụng độ IP NAT phòng đào tạo)
+        self._has_explicit_ktv_id = False
         raw_ktv_id = self._get_or_create_ktv_id()
         self._base_ktv_id = _sanitize_ktv_id_fallback(raw_ktv_id)
         self._ktv_id = self._base_ktv_id
@@ -1663,6 +2314,31 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
+        if path_only == '/mesh-lab.html' and method in ('GET', 'HEAD'):
+            allowed, _, err_code = self._evaluate_mesh_lab_auth()
+            if not allowed:
+                msg = (
+                    'Phiên Mesh Lab không khớp người dùng hiện tại.'
+                    if err_code == 'ktv_session_mismatch'
+                    else 'Trang Lab Đấu Nối (Mesh) chỉ dành cho tài khoản DEV hoặc bài học Mesh hợp lệ từ Portal.'
+                )
+                body = (
+                    '<!doctype html><html lang="vi"><head><meta charset="utf-8">'
+                    '<title>403 Forbidden - Mesh Lab</title></head>'
+                    '<body style="background:#020617;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;">'
+                    f'<div><h2>403 Forbidden</h2><p>{msg}</p></div></body></html>'
+                ).encode('utf-8')
+                self.close_connection = True
+                self.send_response(403)
+                self.send_header('Connection', 'close')
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                if method != 'HEAD':
+                    self.wfile.write(body)
+                return
+
         if path_only == '/api/mesh-lab' or path_only.startswith('/api/mesh-lab/'):
             return self._handle_mesh_lab_api(method)
 
@@ -1670,6 +2346,23 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             if not _MESH_NODE_PREFIX_RE.match(path_only):
                 self.send_error(400, 'Invalid mesh node id')
                 return
+            is_static_mesh_asset = method in ('GET', 'HEAD') and os.path.splitext(path_only.lower())[1] in (
+                '.js', '.css', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico', '.webp', '.woff', '.woff2', '.ttf', '.eot'
+            )
+            if not is_static_mesh_asset:
+                auth_ctx = self._resolve_mesh_auth_context()
+                if not auth_ctx.get('is_mock'):
+                    if not auth_ctx.get('authenticated'):
+                        if auth_ctx.get('is_prod') or not auth_ctx.get('is_local') or _extract_auth_cookies(self.headers.get('Cookie', ''))[0]:
+                            self._send_mesh_forbidden_json('mesh_lab_beta_restricted')
+                            return
+                    elif self._detect_ktv_idor_mismatch(auth_ctx):
+                        self._send_mesh_forbidden_json('ktv_session_mismatch')
+                        return
+                    elif auth_ctx.get('role') != 'DEV' and auth_ctx.get('session_ktv_id'):
+                        self._base_ktv_id = auth_ctx['session_ktv_id']
+                        self._ktv_id = auth_ctx['session_ktv_id']
+                        self._ktv_from_auth_session = True
 
         if (path_only == '/api' or path_only.startswith('/api/')) and not path_only.startswith('/api/v1/data/') and not path_only.startswith('/mesh-node/'):
             return self._proxy_api(method)
@@ -1841,7 +2534,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                             original_send_header('Set-Cookie', f'current_sim={sim_id}; Path=/; SameSite=Lax')
                         base_cookie_id = getattr(self, '_base_ktv_id', None) or getattr(self, '_ktv_id', None)
                         if base_cookie_id and 'ktv_client_id=' not in self.headers.get('Cookie', ''):
-                            original_send_header('Set-Cookie', f'ktv_client_id={base_cookie_id}; Path=/; SameSite=Lax')
+                            http_only = '; HttpOnly' if getattr(self, '_ktv_from_auth_session', False) else ''
+                            original_send_header('Set-Cookie', f'ktv_client_id={base_cookie_id}; Path=/; SameSite=Lax{http_only}')
                     if not cache_control_sent:
                         if is_static:
                             filename = os.path.basename(response_path)
@@ -1893,6 +2587,15 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     self.send_error(501, 'Unsupported method')
                     return
                 res = handler_method()
+                if active_node_id and method == 'POST' and sim_id == 'sim_ax3000hv2' and 'reset' not in self.path.lower():
+                    try:
+                        _hv2_st = mod.get_client_state(self._ktv_id)
+                        if isinstance(_hv2_st, dict):
+                            _hv2_st['_webgui_touched'] = True
+                            if 'mesh_basic_setting' in self.path.lower() or 'mesh_basic_setting' in (self.headers.get('Referer') or '').lower():
+                                _hv2_st['_mesh_setting_saved'] = True
+                    except Exception:
+                        pass
                 if capturing_html and capture_buf is not None:
                     self.wfile = real_wfile
                     raw_html = capture_buf.getvalue()
@@ -2202,6 +2905,8 @@ def start_php_api():
     try:
         log_path = os.path.join(BASE_DIR, 'php_api.log')
         env = dict(os.environ)
+        if not (env.get('MESH_GRANT_SECRET') or '').strip():
+            env['MESH_GRANT_SECRET'] = _get_mesh_grant_signing_secret()
         workers = env.get('PHP_API_WORKERS') or str(max(8, (os.cpu_count() or 4) * 2))
         env.setdefault('PHP_CLI_SERVER_WORKERS', workers)
         with open(log_path, 'a', encoding='utf-8', errors='replace') as log_file:
@@ -2364,6 +3069,12 @@ def start_server():
                 signal.signal(_sig, _handle_shutdown_signal)
             except (ValueError, OSError):
                 pass
+
+    # Pre-warm portal devices bundle before serving concurrent user bursts
+    try:
+        get_portal_bundle_state()
+    except Exception:
+        pass
 
     try:
         srv.serve_forever()

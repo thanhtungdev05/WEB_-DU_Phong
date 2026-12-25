@@ -22,9 +22,10 @@ class RosterImportAuditContractTests(unittest.TestCase):
 
     def test_sync_uses_all_active_ktv_as_snapshot_scope(self):
         source = (ROOT / "api" / "lib" / "ktv_roster_import.php").read_text(encoding="utf-8")
-        self.assertIn("WHERE UPPER(BTRIM(role)) = :role", source)
+        self.assertIn(r"UPPER(BTRIM(role)) IN (\'KTV\', \'USER\')", source)
         self.assertIn("$result['unchanged']++", source)
-        self.assertIn("ktv_roster_field_changes($existing, $row, $unit)", source)
+        self.assertIn("ktv_roster_field_changes(", source)
+        self.assertIn("$targetRole,", source)
         self.assertNotIn("WHERE employee_source = :employee_source", source)
 
     def test_audit_schema_and_history_expose_status_errors_and_changes(self):

@@ -107,12 +107,12 @@ function ftc_report_xlsx_safe_filename(string $base, DateTimeImmutable $generate
 
 function ftc_report_xlsx_actor_label(array $actor): string
 {
-    $name = trim((string)($actor['display_name'] ?? $actor['full_name'] ?? $actor['email'] ?? 'DEV'));
+    $name = trim((string)($actor['display_name'] ?? $actor['full_name'] ?? $actor['email'] ?? 'SuperAdmin'));
     $email = trim((string)($actor['email'] ?? ''));
     if ($email !== '' && strcasecmp($name, $email) !== 0) {
         return $name . ' (' . $email . ')';
     }
-    return $name !== '' ? $name : 'DEV';
+    return $name !== '' ? $name : 'SuperAdmin';
 }
 
 function ftc_report_xlsx_normalize_descriptor(

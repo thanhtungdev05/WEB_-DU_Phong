@@ -10,6 +10,7 @@ Hỗ trợ chuẩn 4 mức độ:
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 import copy
 import datetime as dt
 import hashlib
@@ -37,8 +38,18 @@ PORT = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) el
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
 STARTED = time.monotonic()
-SESSIONS: dict[str, dict] = {}
+_SESSION_TTL_SEC = max(300, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
+_MAX_SESSIONS = max(2500, int(os.environ.get("FTC_SIM_MAX_SESSIONS", "3000") or 3000))
+SESSIONS: OrderedDict[str, dict] = OrderedDict()
 LOCK = threading.RLock()
+
+
+def _prune_sessions_unlocked(now: float) -> None:
+    expired = [k for k, v in SESSIONS.items() if (now - v.get("last_seen", now)) > _SESSION_TTL_SEC]
+    for k in expired:
+        SESSIONS.pop(k, None)
+    while len(SESSIONS) >= _MAX_SESSIONS:
+        SESSIONS.popitem(last=False)
 ALNUM = string.ascii_letters + string.digits
 
 
@@ -130,8 +141,12 @@ class RouterHandler(BaseHTTPRequestHandler):
                 if m:
                     sid = m.group(1)
 
+        now = time.monotonic()
         with LOCK:
+            _prune_sessions_unlocked(now)
             if sid and sid in SESSIONS:
+                SESSIONS[sid]["last_seen"] = now
+                SESSIONS.move_to_end(sid)
                 return sid, SESSIONS[sid]
 
             new_sid = hashlib.sha256(token(32).encode()).hexdigest()
@@ -140,6 +155,7 @@ class RouterHandler(BaseHTTPRequestHandler):
                 "sess_token": token(24),
                 "salt": str(secrets.randbelow(90000000) + 10000000),
                 "active_menu": "homePage",
+                "last_seen": now,
             }
             return new_sid, SESSIONS[new_sid]
 
@@ -351,6 +367,9 @@ class RouterHandler(BaseHTTPRequestHandler):
 
         # Main index page
         if parsed.path == "/" and not q_type:
+            if qs.get("autologin", [None])[0] == "1" and not sess["logged_in"]:
+                with LOCK:
+                    sess["logged_in"] = True
             if not sess["logged_in"]:
                 # Serve login page
                 login_path = os.path.join(WWW, "login_page.html")
@@ -367,6 +386,16 @@ class RouterHandler(BaseHTTPRequestHandler):
                 token_hex = "".join(f"\\x{ord(c):02x}" for c in sess["sess_token"])
                 html = re.sub(r'var _sessionTmpToken = ".*?";',
                               lambda _: f'var _sessionTmpToken = "{token_hex}";', html)
+                view = (qs.get("view", [None])[0] or "").strip()
+                if view and re.fullmatch(r"[A-Za-z0-9_]+", view) and "</body>" in html:
+                    hook = (
+                        f'<script>(function(){{var v="{view}",done=false;'
+                        'function go(){if(done)return;if(typeof openLink==="function"){done=true;try{openLink(v+"&Menu3Location=0");}catch(e){}}}'
+                        'if(window.jQuery){jQuery(function(){jQuery(document).one("ajaxStop",function(){setTimeout(go,50);});setTimeout(go,600);});}'
+                        'else{window.addEventListener("load",function(){setTimeout(go,400);});}'
+                        '})();</script></body>'
+                    )
+                    html = html.replace("</body>", hook, 1)
                 self.send_html(html, sid)
                 return
 

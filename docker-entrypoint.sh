@@ -89,8 +89,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 DJANGO_LAZY_START="${DJANGO_LAZY_START:-1}"
-FTC_SIM_LIGHT_MAX_SESSIONS="${FTC_SIM_LIGHT_MAX_SESSIONS:-1500}"
-FTC_SIM_MAX_SESSIONS="${FTC_SIM_MAX_SESSIONS:-100}"
+FTC_SIM_LIGHT_MAX_SESSIONS="${FTC_SIM_LIGHT_MAX_SESSIONS:-3000}"
+FTC_SIM_MAX_SESSIONS="${FTC_SIM_MAX_SESSIONS:-3000}"
 FTC_SIM_SESSION_TTL="${FTC_SIM_SESSION_TTL:-1800}"
 export FTC_SIM_LIGHT_MAX_SESSIONS FTC_SIM_MAX_SESSIONS FTC_SIM_SESSION_TTL
 
@@ -101,6 +101,12 @@ django_lazy_enabled() {
     esac
 }
 
+# Share a strong per-boot HMAC signing secret between PHP API and Python dispatcher when unconfigured.
+if [ -z "${MESH_GRANT_SECRET:-}" ]; then
+    MESH_GRANT_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+fi
+export MESH_GRANT_SECRET
+
 # 2. PHP API server (built-in, PATH_INFO routing: /api/index.php/<resource>).
 #    Lang nghe theo API_BIND_HOST (127.0.0.1 hoac 0.0.0.0 trong container network).
 #    Enable OPcache for CLI SAPI and stream logs to container stdout/stderr.
@@ -110,7 +116,7 @@ start_php_server() {
         -d post_max_size=30M \
         -d upload_max_filesize=30M \
         -d memory_limit="${PHP_MEMORY_LIMIT:-192M}" \
-        -d max_execution_time="${PHP_MAX_EXECUTION_TIME:-60}" \
+        -d max_execution_time="${PHP_MAX_EXECUTION_TIME:-90}" \
         -d opcache.enable_cli="${PHP_OPCACHE_ENABLE_CLI:-0}" \
         -d opcache.memory_consumption=32 \
         -d opcache.max_accelerated_files=4000 \

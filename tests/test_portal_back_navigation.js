@@ -10,7 +10,7 @@ const appJs = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 
 // 1. Extract SPA history & view switcher functions directly from app.js
 const histStart = appJs.indexOf('  // ── In-App Browser Back History (Hero <-> Lesson <-> Practice)');
-const histEnd = appJs.indexOf('  function isAx3000gzV2Active()');
+const histEnd = appJs.indexOf('  // Trên màn hình điện thoại (<= 640px)');
 assert.ok(histStart >= 0 && histEnd > histStart, 'Must locate SPA Back History & View Switchers in app.js');
 const historySection = appJs.slice(histStart, histEnd);
 

@@ -66,7 +66,23 @@ function tracking_timer_response(array $timer): array
 function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
 {
     static $memoryCache = null;
-    if ($memoryCache !== null) {
+    static $memoryCacheVersion = null;
+
+    $dataVersion = '';
+    try {
+        $canReadSeq = !$pdo->inTransaction()
+            || (bool)$pdo->query("SELECT to_regclass('public.dashboard_revision_seq') IS NOT NULL")->fetchColumn();
+        if ($canReadSeq) {
+            $ver = $pdo->query('SELECT last_value::text FROM dashboard_revision_seq')->fetchColumn();
+            if (is_string($ver) || is_int($ver)) {
+                $dataVersion = (string)$ver;
+            }
+        }
+    } catch (Throwable) {
+        $dataVersion = '';
+    }
+
+    if ($memoryCache !== null && ($dataVersion === '' || $memoryCacheVersion === $dataVersion)) {
         return $memoryCache[$labId] ?? null;
     }
 
@@ -79,8 +95,12 @@ function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
         $raw = @file_get_contents($cacheFile);
         if ($raw) {
             $decoded = json_decode($raw, true);
-            if (is_array($decoded)) {
-                $memoryCache = $decoded;
+            if (is_array($decoded)
+                && isset($decoded['labs'])
+                && is_array($decoded['labs'])
+                && ($dataVersion === '' || (string)($decoded['version'] ?? '') === $dataVersion)) {
+                $memoryCache = $decoded['labs'];
+                $memoryCacheVersion = $dataVersion;
                 return $memoryCache[$labId] ?? null;
             }
         }
@@ -98,20 +118,68 @@ function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
     foreach ($rows as $row) {
         $memoryCache[(string)$row['lab_id']] = $row;
     }
+    $memoryCacheVersion = $dataVersion;
     if (!is_dir($cacheDir)) {
         @mkdir($cacheDir, 0700, true);
     }
     if (is_dir($cacheDir)) {
-        $tmpFile = $cacheFile . '.tmp.' . getmypid();
-        if (@file_put_contents($tmpFile, json_encode($memoryCache, JSON_UNESCAPED_UNICODE), LOCK_EX) !== false) {
-            @chmod($tmpFile, 0600);
-            @rename($tmpFile, $cacheFile);
-        } else {
-            @unlink($tmpFile);
+        $payload = json_encode(['version' => $dataVersion, 'labs' => $memoryCache], JSON_UNESCAPED_UNICODE);
+        if ($payload !== false) {
+            $tmpFile = $cacheFile . '.tmp.' . getmypid();
+            if (@file_put_contents($tmpFile, $payload, LOCK_EX) !== false) {
+                @chmod($tmpFile, 0600);
+                if (!@rename($tmpFile, $cacheFile)) {
+                    @file_put_contents($cacheFile, $payload, LOCK_EX);
+                    @unlink($tmpFile);
+                }
+            } else {
+                @unlink($tmpFile);
+            }
         }
     }
 
     return $memoryCache[$labId] ?? null;
+}
+
+function tracking_resolve_actor_user_id(PDO $pdo, array $trackingActor): ?string
+{
+    $userId = trim((string)($trackingActor['user_id'] ?? ''));
+    if ($userId === '') {
+        return null;
+    }
+    $isSyntheticBypassUser = ($userId === '00000000-0000-0000-0000-000000000001')
+        || !array_key_exists('created_at', $trackingActor);
+    if ($isSyntheticBypassUser) {
+        $actorExists = (bool)$pdo->query('SELECT 1 FROM users WHERE user_id = ' . $pdo->quote($userId))->fetchColumn();
+        return $actorExists ? $userId : null;
+    }
+    return $userId;
+}
+
+function tracking_next_practice_attempt_no(PDO $pdo, ?string $validUserId, string $email, string $employeeId, string $labId): int
+{
+    $attemptBranches = [];
+    $attemptParams = ['lab_id' => $labId];
+    if ($validUserId !== null && $validUserId !== '') {
+        $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE user_id = CAST(:user_id AS uuid) AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+        $attemptParams['user_id'] = $validUserId;
+    }
+    if ($email !== '') {
+        $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE LOWER(email) = LOWER(:email) AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+        $attemptParams['email'] = $email;
+    }
+    if ($employeeId !== '') {
+        $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE technician_id = :technician_id AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+        $attemptParams['technician_id'] = $employeeId;
+    }
+    if (!$attemptBranches) {
+        return 1;
+    }
+    $nextAttempt = $pdo->prepare(
+        'SELECT COALESCE(MAX(practice_attempt_no), 0) + 1 FROM (' . implode(' UNION ALL ', $attemptBranches) . ') attempts'
+    );
+    $nextAttempt->execute($attemptParams);
+    return (int)$nextAttempt->fetchColumn();
 }
 
 /**
@@ -265,14 +333,7 @@ function reserve_tracking_timer_start(array $trackingActor, array $input): array
     $email = (string)($trackingActor['email'] ?? '');
     $name = (string)($trackingActor['display_name'] ?? '');
 
-    $isSyntheticBypassUser = ($userId === '00000000-0000-0000-0000-000000000001')
-        || !array_key_exists('created_at', $trackingActor);
-    if ($isSyntheticBypassUser) {
-        $actorExists = $userId !== '' && (bool)$pdo->query('SELECT 1 FROM users WHERE user_id = ' . $pdo->quote($userId))->fetchColumn();
-        $validUserId = $actorExists ? $userId : null;
-    } else {
-        $validUserId = $userId !== '' ? $userId : null;
-    }
+    $validUserId = tracking_resolve_actor_user_id($pdo, $trackingActor);
 
     try {
         $pdo->beginTransaction();
@@ -310,29 +371,7 @@ function reserve_tracking_timer_start(array $trackingActor, array $input): array
             $lockKey = strtolower($userId . '|' . $labId);
             $lock = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))');
             $lock->execute(['lock_key' => $lockKey]);
-            $attemptBranches = [];
-            $attemptParams = ['lab_id' => $labId];
-            if ($validUserId !== null) {
-                $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE user_id = CAST(:user_id AS uuid) AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
-                $attemptParams['user_id'] = $validUserId;
-            }
-            if ($email !== '') {
-                $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE LOWER(email) = LOWER(:email) AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
-                $attemptParams['email'] = $email;
-            }
-            if ($employeeId !== '') {
-                $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE technician_id = :technician_id AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
-                $attemptParams['technician_id'] = $employeeId;
-            }
-            if ($attemptBranches) {
-                $nextAttempt = $pdo->prepare(
-                    'SELECT COALESCE(MAX(practice_attempt_no), 0) + 1 FROM (' . implode(' UNION ALL ', $attemptBranches) . ') attempts'
-                );
-                $nextAttempt->execute($attemptParams);
-                $practiceAttemptNo = (int)$nextAttempt->fetchColumn();
-            } else {
-                $practiceAttemptNo = 1;
-            }
+            $practiceAttemptNo = tracking_next_practice_attempt_no($pdo, $validUserId, $email, $employeeId, $labId);
         }
 
         $insert = $pdo->prepare(
@@ -729,7 +768,11 @@ function handle_tracking(array $segments, string $method): void
         }
 
         $resolvedUserId = is_array($trackingActor) ? (string)($trackingActor['user_id'] ?? '') : null;
-        if ($timer['technician_id'] !== '' || $timer['email'] !== '') {
+        $actorAlreadyCanonical = is_array($trackingActor)
+            && array_key_exists('created_at', $trackingActor)
+            && ($timer['technician_id'] === '' || $timer['technician_id'] === (string)($trackingActor['employee_id'] ?? ''))
+            && ($timer['email'] === '' || strcasecmp($timer['email'], (string)($trackingActor['email'] ?? '')) === 0);
+        if (!$actorAlreadyCanonical && ($timer['technician_id'] !== '' || $timer['email'] !== '')) {
             $resolve = $pdo->prepare(
                 <<<'SQL'
                 WITH input AS (
@@ -794,9 +837,7 @@ function handle_tracking(array $segments, string $method): void
             }
         }
         if (is_array($trackingActor)) {
-            $actorId = (string)($trackingActor['user_id'] ?? '');
-            $actorExists = $actorId !== '' && (bool)$pdo->query('SELECT 1 FROM users WHERE user_id = ' . $pdo->quote($actorId))->fetchColumn();
-            $resolvedUserId = $actorExists ? $actorId : null;
+            $resolvedUserId = tracking_resolve_actor_user_id($pdo, $trackingActor);
             $timer['technician_id'] = (string)(($trackingActor['employee_id'] ?? null) ?: $timer['technician_id']);
             $timer['email'] = (string)(($trackingActor['email'] ?? null) ?: $timer['email']);
             $timer['name'] = (string)(($trackingActor['display_name'] ?? null) ?: $timer['name']);
@@ -929,26 +970,13 @@ function handle_tracking(array $segments, string $method): void
                     $identityKey = strtolower((string)($resolvedUserId ?: $timer['email'] ?: $timer['technician_id']) . '|' . $timer['lab_id']);
                     $attemptLock = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))');
                     $attemptLock->execute(['lock_key' => 'attempt|' . $identityKey]);
-                    $nextAttempt = $pdo->prepare(
-                        <<<'SQL'
-                        SELECT COALESCE(MAX(practice_attempt_no), 0) + 1
-                          FROM timer_sessions
-                         WHERE lab_id = :lab_id
-                           AND mode IN ('Thực hành', 'practice')
-                           AND (
-                               (:user_id IS NOT NULL AND user_id = CAST(:user_id AS uuid))
-                               OR (NULLIF(:email, '') IS NOT NULL AND LOWER(email) = LOWER(:email))
-                               OR (NULLIF(:technician_id, '') IS NOT NULL AND technician_id = :technician_id)
-                           )
-                        SQL
+                    $practiceAttemptNo = tracking_next_practice_attempt_no(
+                        $pdo,
+                        $resolvedUserId,
+                        (string)$timer['email'],
+                        (string)$timer['technician_id'],
+                        (string)$timer['lab_id']
                     );
-                    $nextAttempt->execute([
-                        'lab_id' => $timer['lab_id'],
-                        'user_id' => $resolvedUserId ?: null,
-                        'email' => $timer['email'],
-                        'technician_id' => $timer['technician_id'],
-                    ]);
-                    $practiceAttemptNo = (int)$nextAttempt->fetchColumn();
                 }
                 $timer['practice_attempt_no'] = $practiceAttemptNo;
                 $timer['completed_first_try'] = $timer['is_passed'] === true

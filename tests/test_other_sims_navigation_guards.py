@@ -186,6 +186,12 @@ console.log('OK_AX3000S_GUARD');
         m_hi = re.search(r'<script data-achi-guard="1">([\s\S]*?)</script>', hi_wizard_html)
         self.assertIsNotNone(m_hi)
 
+        # Also verify autologin + ?page= deep-link for Mesh Lab works cleanly with guard intact
+        st_hi_auto, hi_auto_html = self.get('/sim_ac1000HI/cgi-bin/index.asp?autologin=1&page=home_lan.asp', 'sim_ac1000HI')
+        self.assertEqual(st_hi_auto, 200)
+        self.assertIn('/cgi-bin/home_lan.asp', hi_auto_html)
+        self.assertIn('_ftcAcHiNavGuard', hi_auto_html)
+
         # sim_ax3000hv2: multi-ap pages no longer keep target=_top or :window.parent fallback
         hv2_server_src = (ROOT / 'simulators/sim_ax3000hv2/server2.py').read_text(encoding='utf-8')
         self.assertNotIn(':window.parent', hv2_server_src)

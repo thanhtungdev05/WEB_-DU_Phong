@@ -21,9 +21,81 @@ function dashboard_report_parse_date(?string $value, DateTimeImmutable $fallback
     return $parsed;
 }
 
-function dashboard_report_common_cte(): string
+function dashboard_report_execute(PDO $pdo, string $sql, array $params = []): PDOStatement
 {
-    return <<<'SQL'
+    $stmt = $pdo->prepare($sql);
+    foreach ($params as $key => $value) {
+        $bindKey = str_starts_with((string)$key, ':') ? (string)$key : ':' . (string)$key;
+        if (is_int($value)) {
+            $stmt->bindValue($bindKey, $value, PDO::PARAM_INT);
+        } elseif ($value === null) {
+            $stmt->bindValue($bindKey, null, PDO::PARAM_NULL);
+        } elseif (is_bool($value)) {
+            $stmt->bindValue($bindKey, $value, PDO::PARAM_BOOL);
+        } else {
+            $stmt->bindValue($bindKey, (string)$value, PDO::PARAM_STR);
+        }
+    }
+    $stmt->execute();
+    return $stmt;
+}
+
+function dashboard_report_schema_flags(PDO $pdo): array
+{
+    return function_exists('rbac_schema_flags') ? rbac_schema_flags($pdo) : [];
+}
+
+function dashboard_report_common_cte(
+    ?array $scope = null,
+    array &$params = [],
+    array $schemaFlags = []
+): string {
+    $isScoped = $scope !== null && strtoupper((string)($scope['data_scope'] ?? 'ALL')) !== 'ALL';
+    $hasBusinessDomain = !empty($schemaFlags['has_region_business_domain']);
+    $hasClassScope = !empty($schemaFlags['has_class_scope_columns']);
+    $assignUnitJoins = $isScoped
+        ? "\n      LEFT JOIN org_units rbac_ou_a ON rbac_ou_a.unit_id = roster.unit_id AND rbac_ou_a.is_active = TRUE\n      LEFT JOIN regions rbac_reg_a ON rbac_reg_a.region_id = rbac_ou_a.region_id AND rbac_reg_a.is_active = TRUE"
+        : '';
+    $assignScopeFilter = $isScoped && function_exists('rbac_users_predicate')
+        ? "\n       AND (" . rbac_users_predicate($scope, $params, 'roster', 'rbac_reg_a', 'dr_assign', $hasBusinessDomain) . ")"
+        : '';
+    if ($isScoped && function_exists('rbac_training_class_visibility_sql')) {
+        $classActiveFilter = "\n       AND (" . rbac_training_class_visibility_sql($scope, $params, 'training', 'dr_assign_cls', $schemaFlags) . ")";
+    } else {
+        $classActiveFilter = $hasClassScope ? "\n       AND training.deleted_at IS NULL" : '';
+    }
+
+    $peopleUnitJoins = $isScoped
+        ? "\n      LEFT JOIN org_units rbac_ou_p ON rbac_ou_p.unit_id = roster.unit_id AND rbac_ou_p.is_active = TRUE\n      LEFT JOIN regions rbac_reg_p ON rbac_reg_p.region_id = rbac_ou_p.region_id AND rbac_reg_p.is_active = TRUE"
+        : '';
+    $peopleScopeFilter = $isScoped && function_exists('rbac_users_predicate')
+        ? "\n       AND (" . rbac_users_predicate($scope, $params, 'roster', 'rbac_reg_p', 'dr_people', $hasBusinessDomain) . ")"
+        : '';
+    $includeFirebase = $scope === null || !empty($scope['include_unassigned_ftc']);
+    $firebaseBranch = $includeFirebase ? <<<'SQL'
+
+    UNION ALL
+    SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
+           NULL::uuid AS user_id,
+           NULL::varchar AS employee_id,
+           LOWER(event.normalized_email) AS email
+      FROM firebase_legacy_import_events event
+      JOIN timer_sessions timer ON timer.id = event.timer_session_id
+     WHERE event.account_group = 'KTV'
+       AND event.resolution_status = 'imported'
+       AND NULLIF(event.normalized_email, '') IS NOT NULL
+       AND NOT COALESCE(timer.is_mock, FALSE)
+       AND NOT EXISTS (
+           SELECT 1
+             FROM users roster
+            WHERE roster.role = 'KTV'
+              AND roster.is_terminated = FALSE
+              AND LOWER(roster.email) = LOWER(event.normalized_email)
+       )
+     GROUP BY LOWER(event.normalized_email)
+SQL : '';
+
+    return <<<SQL
 WITH assignment_pairs AS (
     SELECT DISTINCT
            roster.user_id::text AS person_id,
@@ -47,14 +119,14 @@ WITH assignment_pairs AS (
       JOIN training_classes training ON training.class_id = assignment.class_id_snapshot
       LEFT JOIN class_lab_assignments class_assignment
         ON class_assignment.class_lab_assignment_id = assignment.class_lab_assignment_id
-      JOIN users roster ON roster.user_id = enrollment.user_id
+      JOIN users roster ON roster.user_id = enrollment.user_id{$assignUnitJoins}
       JOIN curriculum_labs curriculum_lab ON curriculum_lab.curriculum_lab_id = assignment.curriculum_lab_id
       JOIN lab_catalog lab ON lab.lab_id = curriculum_lab.lab_id
       JOIN device_catalog device ON device.device_id = lab.device_id
      WHERE roster.role = 'KTV'
        AND roster.is_terminated = FALSE
        AND enrollment.is_mock = FALSE
-       AND training.is_mock = FALSE
+       AND training.is_mock = FALSE{$classActiveFilter}{$assignScopeFilter}
        AND (
            enrollment.status <> 'withdrawn'
            OR enrollment.updated_at::date >= enrollment.valid_from
@@ -72,28 +144,9 @@ reportable_people AS (
            roster.user_id,
            roster.employee_id,
            roster.email
-      FROM users roster
+      FROM users roster{$peopleUnitJoins}
      WHERE roster.role = 'KTV'
-       AND roster.is_terminated = FALSE
-    UNION ALL
-    SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
-           NULL::uuid AS user_id,
-           NULL::varchar AS employee_id,
-           LOWER(event.normalized_email) AS email
-      FROM firebase_legacy_import_events event
-      JOIN timer_sessions timer ON timer.id = event.timer_session_id
-     WHERE event.account_group = 'KTV'
-       AND event.resolution_status = 'imported'
-       AND NULLIF(event.normalized_email, '') IS NOT NULL
-       AND NOT COALESCE(timer.is_mock, FALSE)
-       AND NOT EXISTS (
-           SELECT 1
-             FROM users roster
-            WHERE roster.role = 'KTV'
-              AND roster.is_terminated = FALSE
-              AND LOWER(roster.email) = LOWER(event.normalized_email)
-       )
-     GROUP BY LOWER(event.normalized_email)
+       AND roster.is_terminated = FALSE{$peopleScopeFilter}{$firebaseBranch}
 ),
 reportable_identities AS (
     SELECT person_id, 'user:' || user_id::text AS identity_key
@@ -186,7 +239,7 @@ numbered_sessions AS (
 SQL;
 }
 
-function dashboard_report_metric(PDO $pdo, ?string $from, ?string $to): array
+function dashboard_report_metric(PDO $pdo, ?string $from, ?string $to, ?array $scope = null): array
 {
     $where = [];
     $params = [];
@@ -211,7 +264,8 @@ function dashboard_report_metric(PDO $pdo, ?string $from, ?string $to): array
         $params['cohort_to_date'] = $to;
     }
 
-    $sql = dashboard_report_common_cte() . ",\n" . <<<SQL
+    $schemaFlags = dashboard_report_schema_flags($pdo);
+    $sql = dashboard_report_common_cte($scope, $params, $schemaFlags) . ",\n" . <<<SQL
 cohort_pairs AS (
     SELECT DISTINCT person_id, lab_id
       FROM assignment_pairs pair
@@ -347,8 +401,7 @@ SELECT (SELECT COUNT(*) FROM cohort_pairs) AS assigned_count,
         ), 0), 2) AS duration_coverage_rate
   FROM activity_scoped
 SQL;
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
+    $stmt = dashboard_report_execute($pdo, $sql, $params);
     return $stmt->fetch() ?: [];
 }
 
@@ -362,9 +415,17 @@ function dashboard_report_summary_metrics(
     string $from,
     string $to,
     string $compareFrom,
-    string $compareTo
+    string $compareTo,
+    ?array $scope = null
 ): array {
-    $sql = dashboard_report_common_cte() . ",\n" . <<<'SQL'
+    $params = [
+        'current_from' => $from,
+        'current_to' => $to,
+        'previous_from' => $compareFrom,
+        'previous_to' => $compareTo,
+    ];
+    $schemaFlags = dashboard_report_schema_flags($pdo);
+    $sql = dashboard_report_common_cte($scope, $params, $schemaFlags) . ",\n" . <<<'SQL'
 periods (period_key, from_date, to_date) AS (
     VALUES
         ('current',  CAST(:current_from AS date),  CAST(:current_to AS date)),
@@ -529,13 +590,7 @@ SELECT p.period_key,
   LEFT JOIN pair_summary pair ON pair.period_key = p.period_key
   LEFT JOIN activity_summary act ON act.period_key = p.period_key
 SQL;
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([
-        'current_from' => $from,
-        'current_to' => $to,
-        'previous_from' => $compareFrom,
-        'previous_to' => $compareTo,
-    ]);
+    $stmt = dashboard_report_execute($pdo, $sql, $params);
     $byKey = ['current' => [], 'previous' => [], 'lifetime' => []];
     foreach ($stmt->fetchAll() as $row) {
         $key = (string)($row['period_key'] ?? '');
@@ -547,10 +602,15 @@ SQL;
     return $byKey;
 }
 
-function dashboard_report_monthly(PDO $pdo, int $startYear, ?int $endYear = null): array
+function dashboard_report_monthly(PDO $pdo, int $startYear, ?int $endYear = null, ?array $scope = null): array
 {
     $endYear ??= $startYear;
-    $sql = dashboard_report_common_cte() . ",\n" . <<<'SQL'
+    $params = [
+        'year_start' => sprintf('%04d-01-01', $startYear),
+        'year_end' => sprintf('%04d-01-01', $endYear),
+    ];
+    $schemaFlags = dashboard_report_schema_flags($pdo);
+    $sql = dashboard_report_common_cte($scope, $params, $schemaFlags) . ",\n" . <<<'SQL'
 months AS (
     SELECT month,
            LEAST(month + INTERVAL '1 month', CURRENT_DATE + INTERVAL '1 day') AS cutoff
@@ -707,11 +767,7 @@ SELECT TO_CHAR(months.month, 'YYYY-MM') AS month,
   LEFT JOIN pair_metrics pair ON pair.month = months.month
  ORDER BY months.month
 SQL;
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([
-        'year_start' => sprintf('%04d-01-01', $startYear),
-        'year_end' => sprintf('%04d-01-01', $endYear),
-    ]);
+    $stmt = dashboard_report_execute($pdo, $sql, $params);
     return $stmt->fetchAll();
 }
 
@@ -720,9 +776,24 @@ SQL;
  * assignments. Every active technician is in scope for every active lab and
  * every valid session is considered, including sessions without an assignment.
  */
-function dashboard_report_region_common_cte(): string
-{
-    return <<<'SQL'
+function dashboard_report_region_common_cte(
+    ?array $scope = null,
+    array &$params = [],
+    array $schemaFlags = []
+): string {
+    $isScoped = $scope !== null && strtoupper((string)($scope['data_scope'] ?? 'ALL')) !== 'ALL';
+    $hasVktvDomain = !empty($schemaFlags['has_v_ktv_business_domain']);
+    $hasReportableKtv = !empty($schemaFlags['has_is_reportable_ktv']);
+    $reportableFilter = $hasReportableKtv
+        ? "\n       AND roster.is_reportable_ktv = TRUE"
+        : '';
+    $rosterScopeFilter = $isScoped && function_exists('rbac_ktv_directory_predicate')
+        ? "\n       AND (" . rbac_ktv_directory_predicate($scope, $params, 'roster', 'dr_reg', $hasVktvDomain) . ")"
+        : '';
+    $includeFirebase = $scope === null || !empty($scope['include_unassigned_ftc']);
+    $firebaseGuard = $includeFirebase ? '' : "\n       AND FALSE";
+
+    return <<<SQL
 WITH roster_people AS (
     SELECT roster.user_id::text AS person_id,
            roster.user_id,
@@ -737,8 +808,8 @@ WITH roster_people AS (
            COALESCE(NULLIF(roster.unit_code, ''), 'FTC') AS unit_code,
            COALESCE(NULLIF(roster.branch_name, ''), NULLIF(roster.unit_name, ''), 'FTC') AS branch_name
       FROM v_ktv_directory roster
-     WHERE roster.is_terminated = FALSE
-       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'
+     WHERE roster.is_terminated = FALSE{$reportableFilter}
+       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'{$rosterScopeFilter}
 ),
 firebase_ktv_people AS (
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
@@ -758,7 +829,7 @@ firebase_ktv_people AS (
      WHERE event.account_group = 'KTV'
        AND event.resolution_status = 'imported'
        AND NULLIF(event.normalized_email, '') IS NOT NULL
-       AND NOT COALESCE(timer.is_mock, FALSE)
+       AND NOT COALESCE(timer.is_mock, FALSE){$firebaseGuard}
        AND NOT EXISTS (
            SELECT 1
              FROM v_ktv_directory roster
@@ -830,7 +901,7 @@ SQL;
  * are not requested. This keeps personal rows inside Neon and transfers only
  * the aggregate result to PHP.
  */
-function dashboard_report_region_summary_rows(PDO $pdo, ?string $from, ?string $to): array
+function dashboard_report_region_summary_rows(PDO $pdo, ?string $from, ?string $to, ?array $scope = null): array
 {
     $activityWhere = [];
     $progressWhere = [];
@@ -847,54 +918,87 @@ function dashboard_report_region_summary_rows(PDO $pdo, ?string $from, ?string $
     }
     $activityPredicate = $activityWhere ? 'WHERE ' . implode(' AND ', $activityWhere) : '';
     $progressPredicate = $progressWhere ? 'WHERE ' . implode(' AND ', $progressWhere) : '';
-    $sql = dashboard_report_region_common_cte() . ",\n" . <<<SQL
-activity AS (
-    SELECT session.person_id,
-           session.lab_id,
-           COUNT(session.id) FILTER (WHERE session.mode IN ('Thực hành', 'practice')) AS submitted_attempt_count,
-           COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
-                 AND session.is_passed IS NOT NULL
-                 AND session.attempt_sequence_complete IS TRUE
-           ) AS attempt_count,
-           COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
-                 AND ((session.is_passed IS NOT NULL AND session.attempt_sequence_complete IS TRUE)
-                      OR session.is_historical_pass)
-           ) AS recorded_practice_count,
-           COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice') AND session.is_historical_pass
-           ) AS historical_pass_count,
-           COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
-                 AND session.is_passed IS TRUE
-                 AND session.attempt_sequence_complete IS TRUE
-           ) AS pass_count,
-           COUNT(session.id) FILTER (
-               WHERE session.mode IN ('Thực hành', 'practice')
-                 AND session.attempt_sequence_complete IS FALSE
-           ) AS incomplete_attempt_count
-      FROM numbered_sessions session
-     $activityPredicate
-     GROUP BY session.person_id, session.lab_id
+    $schemaFlags = dashboard_report_schema_flags($pdo);
+    $dataScope = strtoupper((string)($scope['data_scope'] ?? 'ALL'));
+    $isScoped = $scope !== null && $dataScope !== 'ALL';
+    $isBranchScope = $isScoped && $dataScope === 'BRANCH';
+    $hasBusinessDomain = !empty($schemaFlags['has_region_business_domain']);
+    $configuredRegionFilter = $isScoped && function_exists('rbac_region_org_predicate')
+        ? "\n       AND (" . rbac_region_org_predicate($scope, $params, 'region', 'unit', 'dr_cfg', $hasBusinessDomain) . ")"
+        : '';
+    if ($isBranchScope) {
+        $configuredBlock = <<<SQL
+configured_regions AS (
+    SELECT unit.unit_id AS region_id,
+           unit.unit_code AS region_code,
+           unit.unit_name AS region_name,
+           NULL::varchar AS dashboard_group,
+           unit.unit_name AS branch_name,
+           0 AS scope_order
+      FROM regions region
+      JOIN org_units unit
+        ON unit.region_id = region.region_id
+       AND unit.is_active = TRUE
+     WHERE region.is_active = TRUE{$configuredRegionFilter}
+     GROUP BY unit.unit_id, unit.unit_code, unit.unit_name
 ),
-progress AS (
-    SELECT session.person_id,
-           session.lab_id,
-           BOOL_OR(
-               session.mode IN ('Thực hành', 'practice')
-               AND session.is_passed IS TRUE
-               AND (session.attempt_sequence_complete IS TRUE OR session.is_historical_pass)
-           ) AS completed
-      FROM numbered_sessions session
-     $progressPredicate
-     GROUP BY session.person_id, session.lab_id
+unconfigured_regions AS (
+    SELECT person.unit_id AS region_id,
+           person.unit_code AS region_code,
+           COALESCE(NULLIF(person.branch_name, ''), NULLIF(person.unit_code, ''), 'Chi nhánh') AS region_name,
+           NULL::varchar AS dashboard_group,
+           COALESCE(NULLIF(person.branch_name, ''), NULLIF(person.unit_code, ''), 'Chi nhánh') AS branch_name,
+           1 AS scope_order
+      FROM regional_people person
+     WHERE NOT EXISTS (
+         SELECT 1 FROM configured_regions configured
+          WHERE configured.region_id IS NOT DISTINCT FROM person.unit_id
+            AND configured.region_code = person.unit_code
+     )
+     GROUP BY person.unit_id, person.unit_code, COALESCE(NULLIF(person.branch_name, ''), NULLIF(person.unit_code, ''), 'Chi nhánh')
 ),
-metric_pairs AS (
-    SELECT person_id, lab_id FROM activity
-    UNION
-    SELECT person_id, lab_id FROM progress WHERE completed IS TRUE
+region_scopes AS (
+    SELECT * FROM configured_regions
+    UNION ALL
+    SELECT * FROM unconfigured_regions
 ),
+region_population AS (
+    SELECT scope.region_id,
+           scope.region_code,
+           scope.region_name,
+           scope.dashboard_group,
+           scope.branch_name,
+           scope.scope_order,
+           COUNT(DISTINCT person.person_id)::bigint AS population_count
+      FROM region_scopes scope
+      LEFT JOIN regional_people person
+        ON person.unit_id IS NOT DISTINCT FROM scope.region_id
+       AND person.unit_code = scope.region_code
+     GROUP BY scope.region_id, scope.region_code, scope.region_name, scope.dashboard_group, scope.branch_name, scope.scope_order
+),
+region_metrics AS (
+    SELECT person.unit_id AS region_id,
+           person.unit_code AS region_code,
+           COALESCE(NULLIF(person.branch_name, ''), NULLIF(person.unit_code, ''), 'Chi nhánh') AS region_name,
+           NULL::varchar AS dashboard_group,
+           metric.lab_id,
+           COUNT(*) FILTER (WHERE COALESCE(activity.recorded_practice_count, 0) > 0)::bigint AS attempted_count,
+           COUNT(*) FILTER (WHERE progress.completed IS TRUE)::bigint AS completed_count,
+           COALESCE(SUM(activity.submitted_attempt_count), 0)::bigint AS submitted_attempt_count,
+           COALESCE(SUM(activity.attempt_count), 0)::bigint AS attempt_count,
+           COALESCE(SUM(activity.recorded_practice_count), 0)::bigint AS recorded_practice_count,
+           COALESCE(SUM(activity.historical_pass_count), 0)::bigint AS historical_pass_count,
+           COALESCE(SUM(activity.pass_count), 0)::bigint AS pass_count,
+           COALESCE(SUM(activity.incomplete_attempt_count), 0)::bigint AS incomplete_attempt_count
+      FROM metric_pairs metric
+      JOIN regional_people person USING (person_id)
+      LEFT JOIN activity USING (person_id, lab_id)
+      LEFT JOIN progress USING (person_id, lab_id)
+     GROUP BY person.unit_id, person.unit_code, COALESCE(NULLIF(person.branch_name, ''), NULLIF(person.unit_code, ''), 'Chi nhánh'), metric.lab_id
+)
+SQL;
+    } else {
+        $configuredBlock = <<<SQL
 configured_regions AS (
     SELECT region.region_id,
            region.region_code,
@@ -906,7 +1010,7 @@ configured_regions AS (
       LEFT JOIN org_units unit
         ON unit.region_id = region.region_id
        AND unit.is_active = TRUE
-     WHERE region.is_active = TRUE
+     WHERE region.is_active = TRUE{$configuredRegionFilter}
      GROUP BY region.region_id, region.region_code, region.region_name, region.dashboard_group
 ),
 unconfigured_regions AS (
@@ -963,6 +1067,57 @@ region_metrics AS (
       LEFT JOIN progress USING (person_id, lab_id)
      GROUP BY person.region_id, person.region_code, person.region_name, person.dashboard_group, metric.lab_id
 )
+SQL;
+    }
+    $sql = dashboard_report_region_common_cte($scope, $params, $schemaFlags) . ",\n" . <<<SQL
+activity AS (
+    SELECT session.person_id,
+           session.lab_id,
+           COUNT(session.id) FILTER (WHERE session.mode IN ('Thực hành', 'practice')) AS submitted_attempt_count,
+           COUNT(session.id) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS NOT NULL
+                 AND session.attempt_sequence_complete IS TRUE
+           ) AS attempt_count,
+           COUNT(session.id) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND ((session.is_passed IS NOT NULL AND session.attempt_sequence_complete IS TRUE)
+                      OR session.is_historical_pass)
+           ) AS recorded_practice_count,
+           COUNT(session.id) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice') AND session.is_historical_pass
+           ) AS historical_pass_count,
+           COUNT(session.id) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.is_passed IS TRUE
+                 AND session.attempt_sequence_complete IS TRUE
+           ) AS pass_count,
+           COUNT(session.id) FILTER (
+               WHERE session.mode IN ('Thực hành', 'practice')
+                 AND session.attempt_sequence_complete IS FALSE
+           ) AS incomplete_attempt_count
+      FROM numbered_sessions session
+     $activityPredicate
+     GROUP BY session.person_id, session.lab_id
+),
+progress AS (
+    SELECT session.person_id,
+           session.lab_id,
+           BOOL_OR(
+               session.mode IN ('Thực hành', 'practice')
+               AND session.is_passed IS TRUE
+               AND (session.attempt_sequence_complete IS TRUE OR session.is_historical_pass)
+           ) AS completed
+      FROM numbered_sessions session
+     $progressPredicate
+     GROUP BY session.person_id, session.lab_id
+),
+metric_pairs AS (
+    SELECT person_id, lab_id FROM activity
+    UNION
+    SELECT person_id, lab_id FROM progress WHERE completed IS TRUE
+),
+{$configuredBlock}
 SELECT population.region_id,
        population.region_code,
        population.region_name,
@@ -995,8 +1150,7 @@ SELECT population.region_id,
  ORDER BY population.scope_order, COALESCE(population.dashboard_group, population.region_name), population.region_name,
           lab.device_sort_order, lab.lab_sort_order, lab.lab_id
 SQL;
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
+    $stmt = dashboard_report_execute($pdo, $sql, $params);
     return $stmt->fetchAll();
 }
 
@@ -1004,21 +1158,34 @@ SQL;
  * Compact monthly activity by the technician's current dashboard region.
  * This replaces downloading raw session rows just to draw the overview chart.
  */
-function dashboard_report_monthly_regions(PDO $pdo, int $startYear, ?int $endYear = null): array
+function dashboard_report_monthly_regions(PDO $pdo, int $startYear, ?int $endYear = null, ?array $scope = null): array
 {
     $endYear ??= $startYear;
-    $sql = dashboard_report_common_cte() . ",\n" . <<<'SQL'
+    $params = [
+        'year_start' => sprintf('%04d-01-01', $startYear),
+        'year_end' => sprintf('%04d-01-01', $endYear),
+    ];
+    $schemaFlags = dashboard_report_schema_flags($pdo);
+    $dataScope = strtoupper((string)($scope['data_scope'] ?? 'ALL'));
+    $isScoped = $scope !== null && $dataScope !== 'ALL';
+    $isBranchScope = $isScoped && $dataScope === 'BRANCH';
+    $hasVktvDomain = !empty($schemaFlags['has_v_ktv_business_domain']);
+    $rosterScopeFilter = $isScoped && function_exists('rbac_ktv_directory_predicate')
+        ? "\n       AND (" . rbac_ktv_directory_predicate($scope, $params, 'roster', 'dr_mr', $hasVktvDomain) . ")"
+        : '';
+    $includeFirebase = $scope === null || !empty($scope['include_unassigned_ftc']);
+    $firebaseGuard = $includeFirebase ? '' : "\n       AND FALSE";
+    $locationExpr = $isBranchScope
+        ? "COALESCE(\n               NULLIF(roster.branch_name, ''),\n               NULLIF(roster.unit_name, ''),\n               NULLIF(roster.unit_code, ''),\n               'Chi nhánh'\n           )"
+        : "COALESCE(\n               NULLIF(roster.dashboard_region, ''),\n               NULLIF(roster.region_name, ''),\n               NULLIF(roster.region_code, ''),\n               'FTC'\n           )";
+
+    $sql = dashboard_report_common_cte($scope, $params, $schemaFlags) . ",\n" . <<<SQL
 people_locations AS (
     SELECT roster.user_id::text AS person_id,
-           COALESCE(
-               NULLIF(roster.dashboard_region, ''),
-               NULLIF(roster.region_name, ''),
-               NULLIF(roster.region_code, ''),
-               'FTC'
-           ) AS region
+           {$locationExpr} AS region
       FROM v_ktv_directory roster
      WHERE roster.is_terminated = FALSE
-       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'
+       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'{$rosterScopeFilter}
     UNION ALL
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
            'FTC' AS region
@@ -1027,7 +1194,7 @@ people_locations AS (
      WHERE event.account_group = 'KTV'
        AND event.resolution_status = 'imported'
        AND NULLIF(event.normalized_email, '') IS NOT NULL
-       AND NOT COALESCE(timer.is_mock, FALSE)
+       AND NOT COALESCE(timer.is_mock, FALSE){$firebaseGuard}
        AND NOT EXISTS (
            SELECT 1
              FROM v_ktv_directory roster
@@ -1103,28 +1270,37 @@ SELECT TO_CHAR(months.month, 'YYYY-MM') AS month,
    AND activity.region = population.region
  ORDER BY months.month, population.region
 SQL;
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([
-        'year_start' => sprintf('%04d-01-01', $startYear),
-        'year_end' => sprintf('%04d-01-01', $endYear),
-    ]);
+    $stmt = dashboard_report_execute($pdo, $sql, $params);
     return $stmt->fetchAll();
 }
 
-function dashboard_report_daily_regions(PDO $pdo, string $from, string $to): array
+function dashboard_report_daily_regions(PDO $pdo, string $from, string $to, ?array $scope = null): array
 {
-    $sql = dashboard_report_common_cte() . ",\n" . <<<'SQL'
+    $params = [
+        'range_start' => $from,
+        'range_end' => $to,
+    ];
+    $schemaFlags = dashboard_report_schema_flags($pdo);
+    $dataScope = strtoupper((string)($scope['data_scope'] ?? 'ALL'));
+    $isScoped = $scope !== null && $dataScope !== 'ALL';
+    $isBranchScope = $isScoped && $dataScope === 'BRANCH';
+    $hasVktvDomain = !empty($schemaFlags['has_v_ktv_business_domain']);
+    $rosterScopeFilter = $isScoped && function_exists('rbac_ktv_directory_predicate')
+        ? "\n       AND (" . rbac_ktv_directory_predicate($scope, $params, 'roster', 'dr_dr', $hasVktvDomain) . ")"
+        : '';
+    $includeFirebase = $scope === null || !empty($scope['include_unassigned_ftc']);
+    $firebaseGuard = $includeFirebase ? '' : "\n       AND FALSE";
+    $locationExpr = $isBranchScope
+        ? "COALESCE(\n               NULLIF(roster.branch_name, ''),\n               NULLIF(roster.unit_name, ''),\n               NULLIF(roster.unit_code, ''),\n               'Chi nhánh'\n           )"
+        : "COALESCE(\n               NULLIF(roster.dashboard_region, ''),\n               NULLIF(roster.region_name, ''),\n               NULLIF(roster.region_code, ''),\n               'FTC'\n           )";
+
+    $sql = dashboard_report_common_cte($scope, $params, $schemaFlags) . ",\n" . <<<SQL
 people_locations AS (
     SELECT roster.user_id::text AS person_id,
-           COALESCE(
-               NULLIF(roster.dashboard_region, ''),
-               NULLIF(roster.region_name, ''),
-               NULLIF(roster.region_code, ''),
-               'FTC'
-           ) AS region
+           {$locationExpr} AS region
       FROM v_ktv_directory roster
      WHERE roster.is_terminated = FALSE
-       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'
+       AND COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'{$rosterScopeFilter}
     UNION ALL
     SELECT 'firebase:' || LOWER(event.normalized_email) AS person_id,
            'FTC' AS region
@@ -1133,7 +1309,7 @@ people_locations AS (
      WHERE event.account_group = 'KTV'
        AND event.resolution_status = 'imported'
        AND NULLIF(event.normalized_email, '') IS NOT NULL
-       AND NOT COALESCE(timer.is_mock, FALSE)
+       AND NOT COALESCE(timer.is_mock, FALSE){$firebaseGuard}
        AND NOT EXISTS (
            SELECT 1
              FROM v_ktv_directory roster
@@ -1243,24 +1419,21 @@ SELECT TO_CHAR(days.day, 'YYYY-MM-DD') AS day,
     ON period_activity.region = population.region
  ORDER BY days.day, population.region
 SQL;
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([
-        'range_start' => $from,
-        'range_end' => $to,
-    ]);
+    $stmt = dashboard_report_execute($pdo, $sql, $params);
     return $stmt->fetchAll();
 }
 
-function dashboard_report_weekly_regions(PDO $pdo, string $monday, string $sunday): array
+function dashboard_report_weekly_regions(PDO $pdo, string $monday, string $sunday, ?array $scope = null): array
 {
-    return dashboard_report_daily_regions($pdo, $monday, $sunday);
+    return dashboard_report_daily_regions($pdo, $monday, $sunday, $scope);
 }
 
 function dashboard_report_branch_drilldown(
     PDO $pdo,
     ?string $from,
     ?string $to,
-    ?array $activeLabIds = null
+    ?array $activeLabIds = null,
+    ?array $scope = null
 ): array {
     $progressWhere = [];
     $params = [];
@@ -1274,7 +1447,8 @@ function dashboard_report_branch_drilldown(
         $params['progress_to_date'] = $to;
     }
     $progressPredicate = $progressWhere ? 'WHERE ' . implode(' AND ', $progressWhere) : '';
-    $sql = dashboard_report_region_common_cte() . ",\n" . <<<SQL
+    $schemaFlags = dashboard_report_schema_flags($pdo);
+    $sql = dashboard_report_region_common_cte($scope, $params, $schemaFlags) . ",\n" . <<<SQL
 pair_stats AS (
     SELECT session.person_id,
            session.lab_id,
@@ -1377,19 +1551,26 @@ SELECT person.*,
           person.branch_name, person.display_name, person.employee_id,
           lab.device_sort_order, lab.lab_sort_order, lab.lab_id
 SQL;
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
+    $stmt = dashboard_report_execute($pdo, $sql, $params);
 
     $regions = [];
-    $organizationRows = $pdo->query(
+    $isScoped = $scope !== null && strtoupper((string)($scope['data_scope'] ?? 'ALL')) !== 'ALL';
+    $hasBusinessDomain = !empty($schemaFlags['has_region_business_domain']);
+    $orgParams = [];
+    $orgFilter = $isScoped && function_exists('rbac_region_org_predicate')
+        ? "\n           AND (" . rbac_region_org_predicate($scope, $orgParams, 'region', 'unit', 'dr_bd_org', $hasBusinessDomain) . ")"
+        : '';
+    $organizationRows = dashboard_report_execute(
+        $pdo,
         "SELECT region.region_id, region.region_code, region.region_name, region.dashboard_group,
                 unit.unit_id, unit.unit_code, unit.unit_name
            FROM regions region
            LEFT JOIN org_units unit
              ON unit.region_id = region.region_id
             AND unit.is_active = TRUE
-          WHERE region.is_active = TRUE
-          ORDER BY COALESCE(region.dashboard_group, region.region_name), region.region_name, unit.unit_name, unit.unit_code"
+          WHERE region.is_active = TRUE{$orgFilter}
+          ORDER BY COALESCE(region.dashboard_group, region.region_name), region.region_name, unit.unit_name, unit.unit_code",
+        $orgParams
     )->fetchAll();
     foreach ($organizationRows as $organization) {
         $regionKey = (string)$organization['region_id'] . '|' . (string)$organization['region_code'];
@@ -1416,14 +1597,17 @@ SQL;
             ];
         }
     }
-    $rosterRows = $pdo->query(
-        dashboard_report_region_common_cte() . "\n"
+    $rosterParams = [];
+    $rosterRows = dashboard_report_execute(
+        $pdo,
+        dashboard_report_region_common_cte($scope, $rosterParams, $schemaFlags) . "\n"
         . "SELECT person_id, user_id, employee_id, display_name, email,
                   region_id, region_code, region_name, dashboard_group,
                   unit_id, unit_code, branch_name
              FROM regional_people
             ORDER BY COALESCE(dashboard_group, region_name), region_name,
-                     branch_name, display_name, employee_id"
+                     branch_name, display_name, employee_id",
+        $rosterParams
     )->fetchAll();
     foreach ($rosterRows as $roster) {
         $regionKey = (string)$roster['region_id'] . '|' . (string)$roster['region_code'];
@@ -1613,7 +1797,7 @@ SQL;
     return ['regions' => array_values($regions)];
 }
 
-function dashboard_report_matrix(PDO $pdo, ?string $from, ?string $to, bool $includeBranchDrilldown = true): array
+function dashboard_report_matrix(PDO $pdo, ?string $from, ?string $to, bool $includeBranchDrilldown = true, ?array $scope = null): array
 {
     $branchDrilldown = ['regions' => []];
 
@@ -1642,10 +1826,11 @@ function dashboard_report_matrix(PDO $pdo, ?string $from, ?string $to, bool $inc
         $labMetadata[(string)$row['lab_id']] = $row;
     }
 
+    $isBranchScope = $scope !== null && strtoupper((string)($scope['data_scope'] ?? 'ALL')) === 'BRANCH';
     if ($includeBranchDrilldown) {
         // The analytics view needs technician details. Reuse its drill-down for
-        // region totals so the expensive detailed query still runs only once.
-        $branchDrilldown = dashboard_report_branch_drilldown($pdo, $from, $to, array_keys($labMetadata));
+        // region or branch totals so the expensive detailed query still runs only once.
+        $branchDrilldown = dashboard_report_branch_drilldown($pdo, $from, $to, array_keys($labMetadata), $scope);
         $rowsByRegionLab = [];
         foreach (($branchDrilldown['regions'] ?? []) as $region) {
             $regionMeta = $region['region'] ?? [];
@@ -1655,15 +1840,29 @@ function dashboard_report_matrix(PDO $pdo, ?string $from, ?string $to, bool $inc
                         continue;
                     }
                     $catalog = $labMetadata[(string)$labId];
-                    $key = (string)($regionMeta['region_id'] ?? '') . '|'
-                        . (string)($regionMeta['code'] ?? '') . '|'
-                        . (string)$labId;
+                    if ($isBranchScope) {
+                        $unitCode = (string)($branch['unit_code'] ?? 'FTC');
+                        $unitLabel = trim((string)($branch['name'] ?? '')) ?: $unitCode;
+                        $key = (string)($branch['unit_id'] ?? '') . '|' . $unitCode . '|' . (string)$labId;
+                        $rowRegionId = $branch['unit_id'] ?? null;
+                        $rowRegionCode = $unitCode;
+                        $rowRegionName = $unitLabel;
+                        $rowDashboardGroup = null;
+                    } else {
+                        $key = (string)($regionMeta['region_id'] ?? '') . '|'
+                            . (string)($regionMeta['code'] ?? '') . '|'
+                            . (string)$labId;
+                        $rowRegionId = $regionMeta['region_id'] ?? null;
+                        $rowRegionCode = (string)($regionMeta['code'] ?? 'FTC');
+                        $rowRegionName = (string)($regionMeta['name'] ?? 'FTC');
+                        $rowDashboardGroup = $regionMeta['dashboard_group'] ?? null;
+                    }
                     if (!isset($rowsByRegionLab[$key])) {
                         $rowsByRegionLab[$key] = [
-                            'region_id' => $regionMeta['region_id'] ?? null,
-                            'region_code' => (string)($regionMeta['code'] ?? 'FTC'),
-                            'region_name' => (string)($regionMeta['name'] ?? 'FTC'),
-                            'dashboard_group' => $regionMeta['dashboard_group'] ?? null,
+                            'region_id' => $rowRegionId,
+                            'region_code' => $rowRegionCode,
+                            'region_name' => $rowRegionName,
+                            'dashboard_group' => $rowDashboardGroup,
                             'branch_names' => [],
                             'device_id' => (string)$catalog['device_id'],
                             'device_name' => (string)$catalog['device_name'],
@@ -1709,7 +1908,7 @@ function dashboard_report_matrix(PDO $pdo, ?string $from, ?string $to, bool $inc
             $rows[] = $aggregate;
         }
     } else {
-        $rows = dashboard_report_region_summary_rows($pdo, $from, $to);
+        $rows = dashboard_report_region_summary_rows($pdo, $from, $to, $scope);
         foreach ($rows as &$row) {
             $population = (int)($row['population_count'] ?? 0);
             $row['completion_rate'] = $population
@@ -1723,7 +1922,7 @@ function dashboard_report_matrix(PDO $pdo, ?string $from, ?string $to, bool $inc
     $grandCells = [];
     $grandTotal = ['population_count' => 0, 'attempted_count' => 0, 'completed_count' => 0, 'submitted_attempt_count' => 0, 'attempt_count' => 0, 'rate_eligible_attempt_count' => 0, 'recorded_practice_count' => 0, 'historical_pass_count' => 0, 'pass_count' => 0, 'passed_eligible_attempt_count' => 0, 'incomplete_attempt_count' => 0, 'legacy_incomplete_attempt_count' => 0];
     foreach ($rows as $row) {
-        $regionKey = (string)($row['region_id'] ?? '') . '|' . (string)$row['region_name'];
+        $regionKey = (string)($row['region_id'] ?? '') . '|' . (string)($row['region_code'] ?? '') . '|' . (string)$row['region_name'];
         if (!isset($regionRows[$regionKey])) {
             $regionRows[$regionKey] = [
                 'region' => [
@@ -1797,7 +1996,7 @@ function dashboard_report_matrix(PDO $pdo, ?string $from, ?string $to, bool $inc
     ];
 }
 
-function dashboard_report_payload(PDO $pdo, array $query): array
+function dashboard_report_payload(PDO $pdo, array $query, ?array $rbacScope = null): array
 {
     $cohort = trim((string)($query['cohort'] ?? 'assigned_as_of_period_end'));
     if ($cohort !== 'assigned_as_of_period_end') {
@@ -1860,7 +2059,7 @@ function dashboard_report_payload(PDO $pdo, array $query): array
     $lifetime = null;
     if ($includeSummary) {
         if ($scope === 'lifetime') {
-            $current = dashboard_report_metric($pdo, null, null);
+            $current = dashboard_report_metric($pdo, null, null, $rbacScope);
             $previous = $current;
             $lifetime = $current;
         } else {
@@ -1874,15 +2073,16 @@ function dashboard_report_payload(PDO $pdo, array $query): array
                 $from->format('Y-m-d'),
                 $to->format('Y-m-d'),
                 $compareFrom->format('Y-m-d'),
-                $compareTo->format('Y-m-d')
+                $compareTo->format('Y-m-d'),
+                $rbacScope
             );
             $current = $summaryMetrics['current'];
             $previous = $summaryMetrics['previous'];
             $lifetime = $summaryMetrics['lifetime'];
         }
     }
-    $monthly = $includeTrends ? dashboard_report_monthly($pdo, $trendStartYear, $trendEndYear) : [];
-    $monthlyRegions = $includeTrends ? dashboard_report_monthly_regions($pdo, $trendStartYear, $trendEndYear) : [];
+    $monthly = $includeTrends ? dashboard_report_monthly($pdo, $trendStartYear, $trendEndYear, $rbacScope) : [];
+    $monthlyRegions = $includeTrends ? dashboard_report_monthly_regions($pdo, $trendStartYear, $trendEndYear, $rbacScope) : [];
     $weeklyMondayStr = trim((string)($query['week_monday'] ?? ''));
     if ($weeklyMondayStr !== '') {
         $weekMondayDate = dashboard_report_parse_date($weeklyMondayStr, $today->modify('monday this week'));
@@ -1902,7 +2102,8 @@ function dashboard_report_payload(PDO $pdo, array $query): array
             $dailyRegions = dashboard_report_daily_regions(
                 $pdo,
                 $from->format('Y-m-d'),
-                $to->format('Y-m-d')
+                $to->format('Y-m-d'),
+                $rbacScope
             );
             $dailyPeriod = [
                 'from' => $from->format('Y-m-d'),
@@ -1912,7 +2113,8 @@ function dashboard_report_payload(PDO $pdo, array $query): array
             $weeklyRegions = dashboard_report_weekly_regions(
                 $pdo,
                 $weekMondayDate->format('Y-m-d'),
-                $weekSundayDate->format('Y-m-d')
+                $weekSundayDate->format('Y-m-d'),
+                $rbacScope
             );
             $dailyRegions = $weeklyRegions;
             $dailyPeriod = [
@@ -1926,7 +2128,8 @@ function dashboard_report_payload(PDO $pdo, array $query): array
             $pdo,
             $from?->format('Y-m-d'),
             $to?->format('Y-m-d'),
-            $includeBranchDrilldown
+            $includeBranchDrilldown,
+            $rbacScope
         )
         : null;
 
@@ -1935,6 +2138,14 @@ function dashboard_report_payload(PDO $pdo, array $query): array
             'source' => 'database',
             'section' => $section,
             'scope' => $scope,
+            'scope_info' => $rbacScope !== null ? [
+                'role_code' => $rbacScope['role_code'] ?? null,
+                'data_scope' => $rbacScope['data_scope'] ?? 'ALL',
+                'grouping' => strtoupper((string)($rbacScope['data_scope'] ?? 'ALL')) === 'BRANCH' ? 'branch' : 'region',
+                'label' => $rbacScope['label'] ?? 'Toàn quốc (TINPNC + SOC + FTC)',
+                'region_codes' => $rbacScope['region_codes'] ?? [],
+                'unit_codes' => $rbacScope['unit_codes'] ?? [],
+            ] : null,
             'period_mode' => $periodMode !== '' ? $periodMode : 'month',
             'trend_year' => $trendYear,
             'cohort' => 'assigned_as_of_period_end',
