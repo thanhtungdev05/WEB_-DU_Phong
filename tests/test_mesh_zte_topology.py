@@ -649,12 +649,12 @@ class TestMeshZteDispatcherApi(unittest.TestCase):
                 calls_after_preview = sum(1 for c in session_calls if "sess_preview" in c)
                 self.assertEqual(calls_after_preview - calls_before_preview, 2)
 
-                # 4. API enforces IAM-only auth (no passwordless direct email login)
+                # 4. API enables direct email login (@gmail.com, @fpt.net, @fpt.com) while keeping password register/reset disabled
                 api_php = (pathlib.Path(__file__).resolve().parents[1] / "api" / "index.php").read_text(encoding="utf-8")
-                self.assertNotIn("login_or_register_fpt_user", api_php)
-                self.assertNotIn("fpt_direct_login", api_php)
+                self.assertIn("login_or_register_fpt_user", api_php)
+                self.assertIn("fpt_direct_login", api_php)
                 self.assertIn("auth/iam-only", api_php)
-                self.assertIn("['register', 'login', 'send-verification', 'verify', 'password-reset', 'reset-password']", api_php)
+                self.assertIn("['register', 'send-verification', 'verify', 'password-reset', 'reset-password']", api_php)
         finally:
             run_all._MESH_AUTH_CACHE.clear()
             mock_api.shutdown()

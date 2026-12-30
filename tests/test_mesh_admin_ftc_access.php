@@ -38,13 +38,13 @@ assert_true(
     'Access-blocked SUPER_ADMIN must NOT access Mesh Lab'
 );
 
-// 3. Static contract checks on api/index.php (IAM-only auth + server-side mesh-grant gate)
+// 3. Static contract checks on api/index.php (direct email login + server-side mesh-grant gate)
 $apiPhp = (string)file_get_contents(dirname(__DIR__) . '/api/index.php');
-assert_true(!str_contains($apiPhp, 'login_or_register_fpt_user'), 'Direct email login helper must be removed');
-assert_true(!str_contains($apiPhp, 'fpt_direct_login'), 'Direct email login event must be removed');
+assert_true(str_contains($apiPhp, 'login_or_register_fpt_user'), 'Direct email login helper must be enabled');
+assert_true(str_contains($apiPhp, 'fpt_direct_login'), 'Direct email login event must be recorded');
 assert_true(
-    str_contains($apiPhp, "in_array(\$action, ['register', 'login', 'send-verification', 'verify', 'password-reset', 'reset-password'], true)"),
-    'POST /auth/login must remain blocked with 410 auth/iam-only'
+    str_contains($apiPhp, "in_array(\$action, ['register', 'send-verification', 'verify', 'password-reset', 'reset-password'], true)"),
+    'Password register/reset must remain blocked with 410 auth/iam-only'
 );
 assert_true(
     str_contains($apiPhp, "if (!rbac_user_can_access_mesh_lab(\$user))"),

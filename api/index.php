@@ -1222,6 +1222,69 @@ function record_login_log(array $user, string $eventType = 'iam_callback_success
     ]);
 }
 
+function login_or_register_fpt_user(string $email, ?string $displayName = null): array
+{
+    $email = normalize_email($email);
+    if (!preg_match('/^[a-zA-Z0-9._%+-]+@(gmail\.com|fpt\.net|fpt\.com)$/i', $email)) {
+        fail(400, 'auth/invalid-email', 'Chỉ chấp nhận email có đuôi @gmail.com, @fpt.net hoặc @fpt.com.');
+    }
+
+    $cleanDisplayName = null;
+    if ($displayName !== null) {
+        $trimmed = trim(preg_replace('/\s+/u', ' ', $displayName) ?? '');
+        if ($trimmed !== '') {
+            $cleanDisplayName = mb_substr($trimmed, 0, 120);
+        }
+    }
+
+    $existing = find_user($email);
+    if ($existing) {
+        if (database_boolean($existing['is_terminated'] ?? false)) {
+            fail(403, 'auth/account-inactive', 'Tài khoản nhân viên này đã bị ngừng kích hoạt.');
+        }
+        if (user_is_access_blocked($existing)) {
+            fail(403, 'auth/account-inactive', 'Tài khoản này đã bị quản trị viên khóa quyền truy cập.');
+        }
+
+        $stmt = db()->prepare(
+            'UPDATE users
+             SET last_login_at = NOW(),
+                 updated_at = NOW(),
+                 display_name = CASE
+                     WHEN employee_source IS NOT NULL THEN COALESCE(display_name, NULLIF(:roster_display_name, \'\'))
+                     ELSE COALESCE(NULLIF(:direct_display_name, \'\'), display_name)
+                 END
+             WHERE user_id = :user_id
+             RETURNING ' . USER_COLUMNS
+        );
+        $stmt->execute([
+            'user_id' => $existing['user_id'],
+            'roster_display_name' => $cleanDisplayName ?? '',
+            'direct_display_name' => $cleanDisplayName ?? '',
+        ]);
+        $updated = $stmt->fetch() ?: $existing;
+        return find_user($email) ?: $updated;
+    }
+
+    $fallbackName = $cleanDisplayName ?? explode('@', $email)[0];
+    $stmt = db()->prepare(
+        'INSERT INTO users
+         (email, role, display_name, iam_profile, last_login_at, created_at, updated_at)
+         VALUES
+         (:email, \'KTV\', :display_name, \'{}\'::jsonb, NOW(), NOW(), NOW())
+         RETURNING ' . USER_COLUMNS
+    );
+    $stmt->execute([
+        'email' => $email,
+        'display_name' => $fallbackName,
+    ]);
+    $user = $stmt->fetch();
+    if (!$user) {
+        fail(500, 'auth/insert-failed', 'Không thể tạo tài khoản người dùng.');
+    }
+    return find_user($email) ?: $user;
+}
+
 function mesh_lab_ktv_whitelist(): array
 {
     return [
@@ -1314,6 +1377,49 @@ function handle_auth(array $segments, string $method): void
 {
     $action = $segments[1] ?? '';
 
+    if ($action === 'login' && $method === 'POST') {
+        $body = json_body();
+        $email = (string)($body['email'] ?? '');
+        $displayName = isset($body['display_name']) ? (string)$body['display_name'] : null;
+
+        if (trim($email) === '') {
+            fail(400, 'auth/missing-email', 'Vui lòng nhập email @gmail.com, @fpt.net hoặc @fpt.com.');
+        }
+
+        $user = login_or_register_fpt_user($email, $displayName);
+
+        unset($_SESSION['iam_subject'], $_SESSION['dev_preview_role'], $_SESSION['oauth2state']);
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = $user['user_id'];
+        $_SESSION['user_email'] = $user['email'];
+        record_login_log($user, 'fpt_direct_login');
+        $ktvId = mesh_lab_session_ktv_id();
+        if ($ktvId !== '') {
+            mesh_lab_sync_ktv_cookie($ktvId);
+        }
+
+        $resolvedScope = rbac_resolve_actor_scope(db(), $user);
+        $scopeSummary = [
+            'role_code' => $resolvedScope['role_code'],
+            'data_scope' => $resolvedScope['data_scope'],
+            'label' => $resolvedScope['label'],
+            'cache_key' => $resolvedScope['cache_key'],
+            'direct_region_ids' => $resolvedScope['direct_region_ids'],
+            'direct_unit_ids' => $resolvedScope['direct_unit_ids'],
+            'region_ids' => $resolvedScope['region_ids'],
+            'unit_ids' => $resolvedScope['unit_ids'],
+            'region_codes' => $resolvedScope['region_codes'],
+            'unit_codes' => $resolvedScope['unit_codes'],
+        ];
+
+        respond([
+            'ok' => true,
+            'redirect' => '/portal.html',
+            'user' => user_response($user, $scopeSummary),
+            'ktv_id' => $ktvId !== '' ? $ktvId : null,
+        ]);
+    }
+
     if ($action === 'session' && $method === 'GET') {
         $user = null;
         if (is_dev_bypass_session()) {
@@ -1398,8 +1504,8 @@ function handle_auth(array $segments, string $method): void
         respond(['ok' => true]);
     }
 
-    if (in_array($action, ['register', 'login', 'send-verification', 'verify', 'password-reset', 'reset-password'], true)) {
-        fail(410, 'auth/iam-only', 'Password registration/login is disabled. Use IAM/Azure login.');
+    if (in_array($action, ['register', 'send-verification', 'verify', 'password-reset', 'reset-password'], true)) {
+        fail(410, 'auth/iam-only', 'Password registration/login is disabled. Use direct email login or IAM.');
     }
 
     fail(404, 'not-found', 'Auth endpoint not found.');
