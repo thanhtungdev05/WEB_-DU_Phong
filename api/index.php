@@ -13,6 +13,7 @@ require_once __DIR__ . '/lib/branch_admin_directory.php';
 require_once __DIR__ . '/lib/ktv_roster_import.php';
 require_once __DIR__ . '/lib/training_classes.php';
 require_once __DIR__ . '/lib/report_xlsx.php';
+require_once __DIR__ . '/lib/report_device_results.php';
 require_once __DIR__ . '/lib/dashboard_report.php';
 require_once __DIR__ . '/lib/dashboard_report_cache.php';
 require_once __DIR__ . '/lib/dashboard_technicians.php';
@@ -3258,8 +3259,20 @@ function build_roster_report_input(array $input = [], ?array $scope = null): arr
         'branch' => 'Chi nhánh',
         'className' => 'Lớp',
     ];
-    $scopeParts = [$statusLabel];
-    $metadata = [['Trạng thái', $statusLabel]];
+    $ktvScopeRaw = strtolower(trim((string)($filters['ktv_scope'] ?? $filters['ktvScope'] ?? 'reportable')));
+    if (!in_array($ktvScopeRaw, ['reportable', 'non_reportable', 'all'], true)) {
+        $ktvScopeRaw = 'reportable';
+    }
+    $ktvScopeLabel = match ($ktvScopeRaw) {
+        'non_reportable' => 'Nhân sự FTEL khối ngoài / Hạ tầng',
+        'all' => 'Tất cả nhân sự',
+        default => 'KTV báo cáo',
+    };
+    $scopeParts = [$ktvScopeLabel, $statusLabel];
+    $metadata = [
+        ['Nhóm nhân sự', $ktvScopeLabel],
+        ['Trạng thái', $statusLabel],
+    ];
     foreach ($filterLabels as $key => $label) {
         $rawValue = $filters[$key] ?? '';
         $values = is_array($rawValue) ? $rawValue : [$rawValue];
@@ -3327,6 +3340,39 @@ function handle_roster_export(array $actor, ?array $scope = null): void
 function handle_reports(array $segments, string $method): void
 {
     $action = $segments[1] ?? '';
+    if ($action === 'device-results-options') {
+        if ($method !== 'GET') {
+            fail(405, 'method-not-allowed', 'Device results options only supports GET.');
+        }
+        $actor = require_report_export();
+        $scope = api_actor_scope($actor);
+        respond(['data' => report_device_results_options(db(), $scope)]);
+    }
+
+    if ($action === 'device-results-preview') {
+        if ($method !== 'GET') {
+            fail(405, 'method-not-allowed', 'Device results preview only supports GET.');
+        }
+        $actor = require_report_export();
+        $scope = api_actor_scope($actor);
+        try {
+            $timezone = new DateTimeZone(normalize_app_timezone(env_value('APP_TIMEZONE')));
+            $preview = report_device_results_fetch(
+                db(),
+                $scope,
+                (string)($_GET['device_id'] ?? $_GET['deviceId'] ?? ''),
+                (string)($_GET['from'] ?? ''),
+                (string)($_GET['to'] ?? ''),
+                (string)($_GET['region_filter'] ?? $_GET['regionFilter'] ?? ''),
+                $timezone,
+                true
+            );
+            respond(['data' => $preview]);
+        } catch (InvalidArgumentException $exception) {
+            fail(400, 'invalid-report', $exception->getMessage());
+        }
+    }
+
     if ($action !== 'export') {
         fail(404, 'not-found', 'Report endpoint not found.');
     }
@@ -3345,6 +3391,13 @@ function handle_reports(array $segments, string $method): void
     $type = strtolower(trim($typeValue));
     if ($type === 'roster') {
         $input = build_roster_report_input($input, $scope);
+    } elseif ($type === 'device_results') {
+        try {
+            $timezone = new DateTimeZone(normalize_app_timezone(env_value('APP_TIMEZONE')));
+            $input = build_device_results_report_input(db(), $input, $scope, $timezone);
+        } catch (InvalidArgumentException $exception) {
+            fail(400, 'invalid-report', $exception->getMessage());
+        }
     }
     stream_report_input($input, $actor);
 }

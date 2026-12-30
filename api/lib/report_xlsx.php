@@ -43,6 +43,11 @@ function ftc_report_xlsx_catalog(): array
             'filename' => 'FTC_Danh_sach_KTV',
             'freeze' => 'D5',
         ],
+        'device_results' => [
+            'title' => 'FTC - BÁO CÁO KẾT QUẢ LÀM BÀI THEO THIẾT BỊ',
+            'filename' => 'FTC_Ket_qua_lam_bai_theo_thiet_bi',
+            'freeze' => 'D5',
+        ],
     ];
 }
 
@@ -180,6 +185,22 @@ function ftc_report_xlsx_normalize_descriptor(
         $columnTypes[] = $columnType;
     }
 
+    $allowedAlignments = ['left', 'center', 'right'];
+    $columnAlignmentsInput = $input['columnAlignments'] ?? [];
+    if ($columnAlignmentsInput !== [] && (!is_array($columnAlignmentsInput) || count($columnAlignmentsInput) !== count($headers))) {
+        throw new InvalidArgumentException('Khai báo căn lề cột không khớp với số cột báo cáo.');
+    }
+    $columnAlignments = [];
+    if ($columnAlignmentsInput !== []) {
+        foreach ($headers as $index => $_header) {
+            $align = strtolower(trim((string)($columnAlignmentsInput[$index] ?? '')));
+            if ($align !== '' && !in_array($align, $allowedAlignments, true)) {
+                throw new InvalidArgumentException("Căn lề cột không hợp lệ: $align.");
+            }
+            $columnAlignments[] = $align !== '' ? $align : null;
+        }
+    }
+
     $rows = [];
     foreach ($rowsInput as $rowIndex => $row) {
         if (!is_array($row) || count($row) !== count($headers)) {
@@ -215,6 +236,7 @@ function ftc_report_xlsx_normalize_descriptor(
         'scope' => ftc_report_xlsx_optional_text($input, 'scope', 1200, 'Toàn hệ thống'),
         'headers' => $headers,
         'columnTypes' => $columnTypes,
+        'columnAlignments' => $columnAlignments,
         'rows' => $rows,
         'metadata' => $metadata,
         'freeze' => $catalog[$type]['freeze'],
@@ -254,11 +276,52 @@ function ftc_report_xlsx_time_value(mixed $value): ?float
     return ($hours * 3600 + $minutes * 60 + $seconds) / 86400;
 }
 
+function ftc_report_xlsx_datetime_value(mixed $value, DateTimeZone $timezone): ?float
+{
+    $dt = null;
+    if ($value instanceof DateTimeInterface) {
+        $dt = DateTimeImmutable::createFromInterface($value)->setTimezone($timezone);
+    } else {
+        $text = trim((string)($value ?? ''));
+        if ($text === '') {
+            return null;
+        }
+        foreach (['!d/m/Y H:i:s', '!Y-m-d H:i:s'] as $format) {
+            $candidate = DateTimeImmutable::createFromFormat($format, $text, $timezone);
+            $errors = DateTimeImmutable::getLastErrors();
+            $valid = $candidate !== false
+                && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+                && $candidate->format(substr($format, 1)) === $text;
+            if ($valid) {
+                $dt = $candidate;
+                break;
+            }
+        }
+        if ($dt === null) {
+            try {
+                $dt = (new DateTimeImmutable($text, $timezone))->setTimezone($timezone);
+            } catch (Throwable) {
+                return null;
+            }
+        }
+    }
+
+    return ExcelDate::formattedPHPToExcel(
+        (int)$dt->format('Y'),
+        (int)$dt->format('m'),
+        (int)$dt->format('d'),
+        (int)$dt->format('H'),
+        (int)$dt->format('i'),
+        (int)$dt->format('s')
+    );
+}
+
 function ftc_report_xlsx_write_typed_cell(
     Worksheet $sheet,
     string $coordinate,
     mixed $value,
-    string $columnType
+    string $columnType,
+    ?DateTimeZone $timezone = null
 ): void {
     if ($value === null || $value === '') {
         $sheet->setCellValueExplicit($coordinate, '', DataType::TYPE_STRING);
@@ -278,12 +341,10 @@ function ftc_report_xlsx_write_typed_cell(
             return;
         }
     } elseif ($columnType === 'datetime') {
-        try {
-            $date = new DateTimeImmutable((string)$value);
-            $sheet->setCellValue($coordinate, ExcelDate::PHPToExcel($date));
+        $excelValue = ftc_report_xlsx_datetime_value($value, $timezone ?? new DateTimeZone('Asia/Ho_Chi_Minh'));
+        if ($excelValue !== null) {
+            $sheet->setCellValue($coordinate, $excelValue);
             return;
-        } catch (Throwable) {
-            // Keep malformed date values as explicit text below.
         }
     } elseif ($columnType === 'boolean') {
         $sheet->setCellValueExplicit($coordinate, (bool)$value, DataType::TYPE_BOOL);
@@ -319,11 +380,16 @@ function ftc_report_xlsx_column_width(string $header, string $columnType, array 
     $normalizedHeader = mb_strtolower($header, 'UTF-8');
     if ($columnType === 'date') return 13;
     if ($columnType === 'time') return 11;
+    if ($columnType === 'datetime') return 20;
     if ($header === 'STT') return 8;
     if (str_contains($normalizedHeader, 'email')) return max(28, min(38, $width));
-    if (str_contains($normalizedHeader, 'họ và tên')) return max(22, min(30, $width));
+    if (str_contains($normalizedHeader, 'họ và tên') || $normalizedHeader === 'ktv') return max(22, min(30, $width));
+    if (str_contains($normalizedHeader, 'khu vực')) return max(16, min(24, $width));
+    if (str_contains($normalizedHeader, 'thời gian hoàn tất')) return max(20, min(26, $width));
+    if ($normalizedHeader === 'thời gian') return 20;
+    if ($normalizedHeader === 'điểm tổng' || $normalizedHeader === 'số lượt') return max(11, min(14, $width));
     if (str_contains($normalizedHeader, 'hành động')) return 44;
-    if (str_contains($normalizedHeader, 'thiết bị') || str_contains($normalizedHeader, 'bài lab')) {
+    if (str_contains($normalizedHeader, 'thiết bị') || str_contains($normalizedHeader, 'bài lab') || str_starts_with($normalizedHeader, 'bài ')) {
         return max(18, min(28, $width));
     }
     if ($columnType === 'integer' || $columnType === 'number' || $columnType === 'percent') {
@@ -389,6 +455,9 @@ function ftc_report_xlsx_build(array $report): Spreadsheet
     ]);
     $reportSheet->getRowDimension(4)->setRowHeight(38);
 
+    $cellTimezone = ($report['generatedAt'] ?? null) instanceof DateTimeInterface
+        ? $report['generatedAt']->getTimezone()
+        : new DateTimeZone('Asia/Ho_Chi_Minh');
     foreach ($report['rows'] as $rowIndex => $row) {
         $excelRow = $rowIndex + 5;
         foreach ($row as $columnIndex => $value) {
@@ -397,7 +466,8 @@ function ftc_report_xlsx_build(array $report): Spreadsheet
                 $reportSheet,
                 "{$column}{$excelRow}",
                 $value,
-                $report['columnTypes'][$columnIndex]
+                $report['columnTypes'][$columnIndex],
+                $cellTimezone
             );
         }
     }
@@ -443,11 +513,17 @@ function ftc_report_xlsx_build(array $report): Spreadsheet
         if ($report['rows'] !== []) {
             $columnRange = "{$column}5:{$column}{$lastRow}";
             $columnStyle = $reportSheet->getStyle($columnRange);
-            $alignment = in_array($columnType, ['integer', 'number', 'percent'], true)
-                ? Alignment::HORIZONTAL_RIGHT
-                : (in_array($columnType, ['date', 'time', 'datetime', 'boolean'], true)
-                    ? Alignment::HORIZONTAL_CENTER
-                    : Alignment::HORIZONTAL_LEFT);
+            $requestedAlign = $report['columnAlignments'][$index] ?? null;
+            $alignment = match ($requestedAlign) {
+                'left' => Alignment::HORIZONTAL_LEFT,
+                'center' => Alignment::HORIZONTAL_CENTER,
+                'right' => Alignment::HORIZONTAL_RIGHT,
+                default => in_array($columnType, ['integer', 'number', 'percent'], true)
+                    ? Alignment::HORIZONTAL_RIGHT
+                    : (in_array($columnType, ['date', 'time', 'datetime', 'boolean'], true)
+                        ? Alignment::HORIZONTAL_CENTER
+                        : Alignment::HORIZONTAL_LEFT),
+            };
             $columnStyle->getAlignment()->setHorizontal($alignment);
             if (isset($columnNumberFormats[$columnType])) {
                 $columnStyle->getNumberFormat()->setFormatCode($columnNumberFormats[$columnType]);
@@ -462,7 +538,8 @@ function ftc_report_xlsx_build(array $report): Spreadsheet
         ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
         ->setPaperSize(PageSetup::PAPERSIZE_A4)
         ->setFitToWidth(1)
-        ->setFitToHeight(0);
+        ->setFitToHeight(0)
+        ->setRowsToRepeatAtTopByStartAndEnd(1, 4);
     $reportSheet->getPageMargins()
         ->setTop(0.45)
         ->setRight(0.3)

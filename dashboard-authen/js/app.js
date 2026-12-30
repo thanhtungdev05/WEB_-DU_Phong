@@ -8147,7 +8147,7 @@ function enhanceSearchableFilterSelect(select) {
 function initUnifiedDashboardControls() {
     enhanceDashboardTables();
     searchableFilterSelectIds.forEach(id => enhanceSearchableFilterSelect(document.getElementById(id)));
-    document.querySelectorAll('#appPage select:not(.searchable-select-source), .sub-modal-backdrop select:not(.searchable-select-source)')
+    document.querySelectorAll('#appPage select:not(.searchable-select-source), .sub-modal-backdrop select:not(.searchable-select-source), .report-export-backdrop select:not(.searchable-select-source)')
         .forEach(select => enhanceSearchableFilterSelect(select));
     document.getElementById('learnerColumnWidthReset')?.addEventListener('click', () => {
         resetDashboardTableColumnWidths(document.getElementById('technicianSessionsTable'));
@@ -10730,6 +10730,8 @@ function initBranchReportPeriodFilter() {
 }
 
 const REPORT_EXPORT_TEMPLATE_VERSION = 'FTC-XLSX-1.0';
+const REPORT_EXPORT_MAX_ACTIVITY_ROWS = 10000;
+const REPORT_EXPORT_MAX_DEVICE_DAYS = 366;
 const REPORT_EXPORT_DEFAULT_BY_VIEW = {
     overview: 'activity',
     technicians: 'activity',
@@ -10738,6 +10740,115 @@ const REPORT_EXPORT_DEFAULT_BY_VIEW = {
     class_matrix: 'class_matrix',
     roster: 'roster'
 };
+
+const reportDeviceExportState = {
+    optionsLoaded: false,
+    optionsLoading: false,
+    optionsScopeKey: '',
+    optionsError: '',
+    devices: [],
+    canFilterRegion: false,
+    regionFilters: [],
+    deviceId: '',
+    from: '',
+    to: '',
+    regionFilter: '',
+    preview: null,
+    previewLoading: false,
+    previewError: '',
+    previewAbortController: null,
+    previewTimer: null
+};
+
+function getReportExportScopeKey() {
+    return `${state.currentUser?.role || ''}|${state.scopeSummary?.label || ''}`;
+}
+
+function getDefaultDeviceExportDates() {
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+    return {
+        from: toDateKey(start),
+        to: toDateKey(today)
+    };
+}
+
+function computeReportDatePreset(preset) {
+    const today = new Date();
+    const y = today.getFullYear();
+    const m = today.getMonth();
+    const d = today.getDate();
+    if (preset === 'today') {
+        const key = toDateKey(today);
+        return { from: key, to: key };
+    }
+    if (preset === '3d') {
+        return { from: toDateKey(new Date(y, m, d - 2)), to: toDateKey(today) };
+    }
+    if (preset === '7d') {
+        return { from: toDateKey(new Date(y, m, d - 6)), to: toDateKey(today) };
+    }
+    if (preset === 'this_month') {
+        return { from: toDateKey(new Date(y, m, 1)), to: toDateKey(today) };
+    }
+    if (preset === 'last_month') {
+        return { from: toDateKey(new Date(y, m - 1, 1)), to: toDateKey(new Date(y, m, 0)) };
+    }
+    return getDefaultDeviceExportDates();
+}
+
+function syncReportExportPresetButtons() {
+    document.querySelectorAll('.report-export-preset-btn').forEach(button => {
+        const range = computeReportDatePreset(button.dataset.exportPreset);
+        const active = reportDeviceExportState.from === range.from && reportDeviceExportState.to === range.to;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+}
+
+function formatViDateFromKey(dateKey) {
+    const match = String(dateKey || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : (dateKey || '—');
+}
+
+function getSelectedDeviceOption() {
+    return reportDeviceExportState.devices.find(item => item.device_id === reportDeviceExportState.deviceId) || null;
+}
+
+function getSelectedRegionFilterOption() {
+    return reportDeviceExportState.regionFilters.find(item => item.value === reportDeviceExportState.regionFilter) || null;
+}
+
+function validateDeviceResultsSelection() {
+    const { deviceId, from, to } = reportDeviceExportState;
+    if (reportDeviceExportState.optionsLoading) {
+        return { valid: false, message: 'Đang tải danh sách thiết bị…' };
+    }
+    if (reportDeviceExportState.optionsError) {
+        return { valid: false, message: reportDeviceExportState.optionsError };
+    }
+    if (!deviceId) {
+        return { valid: false, message: 'Vui lòng chọn thiết bị.' };
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        return { valid: false, message: 'Vui lòng chọn đầy đủ ngày bắt đầu và ngày kết thúc.' };
+    }
+    if (from > to) {
+        return { valid: false, message: 'Ngày bắt đầu không được lớn hơn ngày kết thúc.' };
+    }
+    const startMs = Date.parse(`${from}T00:00:00Z`);
+    const endMs = Date.parse(`${to}T00:00:00Z`);
+    const days = Math.floor((endMs - startMs) / 86400000) + 1;
+    if (!Number.isFinite(days) || days > REPORT_EXPORT_MAX_DEVICE_DAYS) {
+        return { valid: false, message: `Khoảng thời gian xuất tối đa là ${REPORT_EXPORT_MAX_DEVICE_DAYS} ngày.` };
+    }
+    return { valid: true, days };
+}
+
+function buildDeviceResultsFilename(deviceName, from, to) {
+    const slug = normalizeReportFilenamePart(deviceName || 'Thiet_bi', 'Thiet_bi').slice(0, 48);
+    return `FTC_Ket_qua_${slug}_${from}_den_${to}.xlsx`;
+}
 
 function getDefaultReportExportType() {
     return REPORT_EXPORT_DEFAULT_BY_VIEW[activeDashboardView] || 'activity';
@@ -10788,13 +10899,30 @@ function buildReportExportPayload(type, descriptor) {
         return {
             ...base,
             filters: {
+                ktv_scope: state.rosterKtvScope || 'reportable',
                 status: getRosterStatusRequestValues(),
                 ...state.rosterColumnFilters
             }
         };
     }
+    if (type === 'device_results') {
+        const validation = validateDeviceResultsSelection();
+        if (!validation.valid) {
+            throw new Error(validation.message);
+        }
+        return {
+            ...base,
+            device_id: reportDeviceExportState.deviceId,
+            from: reportDeviceExportState.from,
+            to: reportDeviceExportState.to,
+            region_filter: reportDeviceExportState.canFilterRegion ? reportDeviceExportState.regionFilter : ''
+        };
+    }
     if (!Array.isArray(descriptor.rows) || !descriptor.rows.length) {
         throw new Error('Không có dữ liệu phù hợp để xuất báo cáo.');
+    }
+    if (type === 'activity' && descriptor.rows.length > REPORT_EXPORT_MAX_ACTIVITY_ROWS) {
+        throw new Error(`Báo cáo vượt giới hạn ${formatNumber.format(REPORT_EXPORT_MAX_ACTIVITY_ROWS)} dòng/lần xuất. Vui lòng thu hẹp khoảng ngày hoặc bộ lọc.`);
     }
     if (!Array.isArray(descriptor.headers) || !descriptor.headers.length) {
         throw new Error('Báo cáo chưa có cột dữ liệu để xuất.');
@@ -10809,15 +10937,23 @@ function buildReportExportPayload(type, descriptor) {
 }
 
 async function downloadXlsxReport(type, descriptor) {
-    const response = await fetch(`${API_BASE_URL}/reports/export`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-            'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(buildReportExportPayload(type, descriptor))
-    });
+    let response;
+    try {
+        response = await fetchWithTimeout(`${API_BASE_URL}/reports/export`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(buildReportExportPayload(type, descriptor))
+        }, 65_000);
+    } catch (error) {
+        if (error?.name === 'AbortError') {
+            throw new Error('Yêu cầu xuất file quá thời gian chờ. Vui lòng thử thu hẹp khoảng thời gian và thử lại.');
+        }
+        throw error;
+    }
     if (!response.ok) throw new Error(await getReportResponseError(response));
 
     const blob = await response.blob();
@@ -10860,14 +10996,18 @@ function buildActivityReportDescriptor() {
     const scope = activeDashboardView === 'technicians'
         ? 'Các bộ lọc đang áp dụng tại trang Thống kê kỹ thuật viên'
         : 'Tất cả phiên hoạt động trong kỳ đã chọn';
+    const exceedsRowLimit = orderedRows.length > REPORT_EXPORT_MAX_ACTIVITY_ROWS;
     return {
         type: 'activity',
         title: 'FTC - BÁO CÁO CHI TIẾT HOẠT ĐỘNG KTV',
         period,
         scope,
         filename: buildReportFilename('FTC_Chi_tiet_hoat_dong_KTV'),
-        countLabel: `${formatNumber.format(orderedRows.length)} phiên hoạt động`,
-        available: orderedRows.length > 0,
+        countLabel: exceedsRowLimit
+            ? `${formatNumber.format(orderedRows.length)} phiên (vượt giới hạn ${formatNumber.format(REPORT_EXPORT_MAX_ACTIVITY_ROWS)} dòng)`
+            : `${formatNumber.format(orderedRows.length)} phiên hoạt động`,
+        available: orderedRows.length > 0 && !exceedsRowLimit,
+        exceedsRowLimit,
         metadata: [
             ['Quy ước thời lượng', 'Giây và định dạng đọc nhanh'],
             ['Thứ tự dữ liệu', 'Mới nhất đến cũ nhất']
@@ -11067,6 +11207,12 @@ function buildClassMatrixReportDescriptor() {
 }
 
 function getRosterExportScope() {
+    const ktvScopeLabels = {
+        reportable: 'KTV báo cáo',
+        non_reportable: 'Nhân sự FTEL khối ngoài / Hạ tầng',
+        all: 'Tất cả nhân sự'
+    };
+    const ktvScopeLabel = ktvScopeLabels[state.rosterKtvScope || 'reportable'] || ktvScopeLabels.reportable;
     const statusLabels = { active: 'Đang công tác', terminated: 'Đã nghỉ', all: 'Tất cả trạng thái' };
     const selectedStatuses = state.rosterStatusFilter;
     const status = !Array.isArray(selectedStatuses)
@@ -11086,7 +11232,54 @@ function getRosterExportScope() {
     const activeFilters = Object.entries(state.rosterColumnFilters)
         .filter(([, value]) => Array.isArray(value))
         .map(([key, value]) => `${filterLabels[key]}: ${value.length ? value.join(', ') : 'Không chọn giá trị nào'}`);
-    return [status, ...activeFilters].join(' · ');
+    return [ktvScopeLabel, status, ...activeFilters].join(' · ');
+}
+
+function getDeviceResultsReportPreview() {
+    const device = getSelectedDeviceOption();
+    const regionOpt = getSelectedRegionFilterOption();
+    const validation = validateDeviceResultsSelection();
+    const period = (reportDeviceExportState.from && reportDeviceExportState.to)
+        ? `${formatViDateFromKey(reportDeviceExportState.from)} – ${formatViDateFromKey(reportDeviceExportState.to)}`
+        : '—';
+    const scopeParts = [];
+    if (device) scopeParts.push(`Thiết bị: ${device.device_name}`);
+    if (reportDeviceExportState.canFilterRegion) {
+        scopeParts.push(regionOpt?.label || 'Tất cả trong phạm vi');
+    } else {
+        scopeParts.push(state.scopeSummary?.label || 'Phạm vi được gán');
+    }
+    const filename = (device && reportDeviceExportState.from && reportDeviceExportState.to)
+        ? buildDeviceResultsFilename(device.device_name, reportDeviceExportState.from, reportDeviceExportState.to)
+        : 'FTC_Ket_qua_lam_bai_theo_thiet_bi.xlsx';
+
+    let countLabel = '—';
+    let available = false;
+    if (!validation.valid) {
+        countLabel = validation.message;
+    } else if (reportDeviceExportState.previewLoading) {
+        countLabel = 'Đang kiểm tra số liệu…';
+    } else if (reportDeviceExportState.previewError) {
+        countLabel = reportDeviceExportState.previewError;
+    } else if (reportDeviceExportState.preview) {
+        const p = reportDeviceExportState.preview;
+        if (p.ktv_count > 0) {
+            countLabel = `${formatNumber.format(p.ktv_count)} KTV · ${formatNumber.format(p.lab_count)} bài lab (${formatNumber.format(p.completed_ktv_count)} đạt đủ bài)`;
+            available = true;
+        } else {
+            countLabel = '0 KTV có lượt thực hành phù hợp';
+            available = false;
+        }
+    }
+
+    return {
+        type: 'device_results',
+        period,
+        scope: scopeParts.join(' · ') || '—',
+        filename,
+        countLabel,
+        available
+    };
 }
 
 function getRosterReportPreview() {
@@ -11127,6 +11320,7 @@ async function fetchTechnicianSessionsForExport() {
 }
 
 function getReportExportPreview(type) {
+    if (type === 'device_results') return getDeviceResultsReportPreview();
     if (type === 'region') return buildRegionReportDescriptor();
     if (type === 'class_matrix') return buildClassMatrixReportDescriptor();
     if (type === 'roster') return getRosterReportPreview();
@@ -11141,6 +11335,217 @@ function getReportExportPreview(type) {
         };
     }
     return buildActivityReportDescriptor();
+}
+
+function populateDeviceExportSelectControls() {
+    const deviceSelect = document.getElementById('reportExportDeviceSelect');
+    const regionWrap = document.getElementById('reportExportRegionWrap');
+    const regionSelect = document.getElementById('reportExportRegionSelect');
+    const fromInput = document.getElementById('reportExportDateFrom');
+    const toInput = document.getElementById('reportExportDateTo');
+
+    if (deviceSelect) {
+        if (!reportDeviceExportState.devices.length) {
+            deviceSelect.replaceChildren(new Option('Không có thiết bị đang hoạt động', ''));
+        } else {
+            deviceSelect.replaceChildren(...reportDeviceExportState.devices.map(device => (
+                new Option(`${device.device_name} (${device.active_lab_count} bài lab)`, device.device_id)
+            )));
+            deviceSelect.value = reportDeviceExportState.deviceId || reportDeviceExportState.devices[0].device_id;
+        }
+        deviceSelect.dispatchEvent(new Event('searchable-sync'));
+    }
+
+    if (regionWrap && regionSelect) {
+        regionWrap.hidden = !reportDeviceExportState.canFilterRegion;
+        if (reportDeviceExportState.canFilterRegion) {
+            regionSelect.replaceChildren(...reportDeviceExportState.regionFilters.map(item => (
+                new Option(item.label, item.value)
+            )));
+            regionSelect.value = reportDeviceExportState.regionFilter || '';
+            regionSelect.dispatchEvent(new Event('searchable-sync'));
+        }
+    }
+
+    if (fromInput) fromInput.value = reportDeviceExportState.from;
+    if (toInput) toInput.value = reportDeviceExportState.to;
+    syncReportExportPresetButtons();
+}
+
+async function ensureDeviceResultsOptionsLoaded({ force = false } = {}) {
+    const scopeKey = getReportExportScopeKey();
+    if (!force && reportDeviceExportState.optionsLoaded && reportDeviceExportState.optionsScopeKey === scopeKey) {
+        populateDeviceExportSelectControls();
+        return;
+    }
+    if (reportDeviceExportState.optionsLoading) return;
+
+    reportDeviceExportState.optionsLoading = true;
+    reportDeviceExportState.optionsError = '';
+    if (!reportDeviceExportState.from || !reportDeviceExportState.to) {
+        const defaults = getDefaultDeviceExportDates();
+        reportDeviceExportState.from = defaults.from;
+        reportDeviceExportState.to = defaults.to;
+    }
+    updateReportExportDialog();
+
+    try {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/reports/device-results-options`, {}, 20_000);
+        if (!response.ok) throw new Error(await getReportResponseError(response));
+        const payload = await response.json();
+        const data = payload?.data || {};
+        const devices = Array.isArray(data.devices) ? data.devices : [];
+        const regionFilters = Array.isArray(data.region_filters) ? data.region_filters : [];
+        reportDeviceExportState.devices = devices;
+        reportDeviceExportState.canFilterRegion = Boolean(data.can_filter_region);
+        reportDeviceExportState.regionFilters = regionFilters;
+        reportDeviceExportState.optionsLoaded = true;
+        reportDeviceExportState.optionsScopeKey = scopeKey;
+
+        if (!devices.some(d => d.device_id === reportDeviceExportState.deviceId)) {
+            const preferred = devices.find(d => d.device_id === 'DEV_AX3000CV2') || devices[0];
+            reportDeviceExportState.deviceId = preferred ? preferred.device_id : '';
+        }
+        if (!reportDeviceExportState.canFilterRegion || !regionFilters.some(r => r.value === reportDeviceExportState.regionFilter)) {
+            reportDeviceExportState.regionFilter = '';
+        }
+        populateDeviceExportSelectControls();
+    } catch (error) {
+        reportDeviceExportState.optionsError = error?.message || 'Không tải được danh sách thiết bị.';
+        if (getSelectedReportExportType() === 'device_results') {
+            setReportExportStatus(reportDeviceExportState.optionsError, 'error');
+        }
+    } finally {
+        reportDeviceExportState.optionsLoading = false;
+        updateReportExportDialog();
+    }
+}
+
+function scheduleDeviceResultsPreview({ immediate = false } = {}) {
+    if (reportDeviceExportState.previewTimer) {
+        window.clearTimeout(reportDeviceExportState.previewTimer);
+        reportDeviceExportState.previewTimer = null;
+    }
+    if (reportDeviceExportState.previewAbortController) {
+        reportDeviceExportState.previewAbortController.abort();
+        reportDeviceExportState.previewAbortController = null;
+    }
+    reportDeviceExportState.previewError = '';
+    reportDeviceExportState.preview = null;
+
+    const validation = validateDeviceResultsSelection();
+    if (!validation.valid) {
+        reportDeviceExportState.previewLoading = false;
+        if (getSelectedReportExportType() === 'device_results' && !reportDeviceExportState.optionsLoading) {
+            setReportExportStatus(validation.message, 'error');
+        }
+        updateReportExportDialog();
+        return;
+    }
+
+    reportDeviceExportState.previewLoading = true;
+    if (getSelectedReportExportType() === 'device_results') {
+        setReportExportStatus('Đang kiểm tra số lượng KTV và lượt thực hành…', 'info');
+    }
+    updateReportExportDialog();
+
+    const runPreview = async () => {
+        const controller = new AbortController();
+        reportDeviceExportState.previewAbortController = controller;
+        const query = new URLSearchParams({
+            device_id: reportDeviceExportState.deviceId,
+            from: reportDeviceExportState.from,
+            to: reportDeviceExportState.to
+        });
+        if (reportDeviceExportState.canFilterRegion && reportDeviceExportState.regionFilter) {
+            query.set('region_filter', reportDeviceExportState.regionFilter);
+        }
+        try {
+            const response = await fetch(`${API_BASE_URL}/reports/device-results-preview?${query}`, {
+                credentials: 'same-origin',
+                signal: controller.signal
+            });
+            if (!response.ok) throw new Error(await getReportResponseError(response));
+            const payload = await response.json();
+            if (controller.signal.aborted) return;
+            reportDeviceExportState.preview = payload?.data || null;
+            reportDeviceExportState.previewError = '';
+            if (getSelectedReportExportType() === 'device_results') {
+                if (reportDeviceExportState.preview?.ktv_count > 0) {
+                    setReportExportStatus();
+                } else {
+                    setReportExportStatus('Không có KTV nào thực hành thiết bị này trong khoảng ngày đã chọn.', 'info');
+                }
+            }
+        } catch (error) {
+            if (error?.name === 'AbortError') return;
+            reportDeviceExportState.previewError = error?.message || 'Không kiểm tra được dữ liệu xem trước.';
+            if (getSelectedReportExportType() === 'device_results') {
+                setReportExportStatus(reportDeviceExportState.previewError, 'error');
+            }
+        } finally {
+            if (reportDeviceExportState.previewAbortController === controller) {
+                reportDeviceExportState.previewAbortController = null;
+                reportDeviceExportState.previewLoading = false;
+                updateReportExportDialog();
+            }
+        }
+    };
+
+    if (immediate) {
+        void runPreview();
+    } else {
+        reportDeviceExportState.previewTimer = window.setTimeout(() => {
+            reportDeviceExportState.previewTimer = null;
+            void runPreview();
+        }, 220);
+    }
+}
+
+function ensureReportExportTypeReady(type) {
+    if (type === 'region' && (!dashboardReport?.matrix || !dashboardReportMatchesSelectedPeriod())) {
+        const regionNoun = isBranchScopedRole() ? 'chi nhánh' : 'khu vực';
+        setReportExportStatus(`Đang tải bảng tổng hợp theo ${regionNoun}…`, 'info');
+        ensureRegionMatrixForExport()
+            .then(() => {
+                if (getSelectedReportExportType() === 'region') {
+                    setReportExportStatus();
+                    updateReportExportDialog();
+                }
+            })
+            .catch(error => {
+                console.warn(`Không tải được bảng tổng hợp ${regionNoun} để xem trước xuất báo cáo.`, error);
+                if (getSelectedReportExportType() === 'region') {
+                    setReportExportStatus(`Không tải được dữ liệu theo ${regionNoun} cho kỳ đã chọn.`, 'error');
+                }
+            });
+        return;
+    }
+    if (type === 'class_matrix' && !state.assignmentsLoaded) {
+        setReportExportStatus('Đang tải dữ liệu phân lớp để lập báo cáo…', 'info');
+        ensureTrainingAssignmentsLoaded()
+            .then(() => {
+                if (getSelectedReportExportType() === 'class_matrix') {
+                    setReportExportStatus();
+                    updateReportExportDialog();
+                }
+            })
+            .catch(error => {
+                console.warn('Không tải được dữ liệu lớp để xem trước xuất báo cáo.', error);
+                if (getSelectedReportExportType() === 'class_matrix') {
+                    setReportExportStatus(error?.message || 'Không tải được dữ liệu lớp.', 'error');
+                }
+            });
+        return;
+    }
+    if (type === 'device_results') {
+        ensureDeviceResultsOptionsLoaded()
+            .then(() => {
+                if (getSelectedReportExportType() === 'device_results') {
+                    scheduleDeviceResultsPreview({ immediate: true });
+                }
+            });
+    }
 }
 
 let trainingAssignmentsRequest = null;
@@ -11244,6 +11649,8 @@ function setReportExportBusy(busy) {
     const cancel = document.getElementById('reportExportCancel');
     document.querySelectorAll('input[name="reportExportType"]').forEach(input => { input.disabled = busy; });
     document.querySelectorAll('.report-export-option').forEach(option => option.classList.toggle('is-disabled', busy));
+    document.querySelectorAll('#reportExportDeviceFilters input, #reportExportDeviceFilters select, #reportExportDeviceFilters button')
+        .forEach(control => { control.disabled = busy; });
     if (download) {
         download.disabled = busy;
         download.classList.toggle('is-busy', busy);
@@ -11259,6 +11666,8 @@ function updateReportExportDialog() {
     document.querySelectorAll('.report-export-option').forEach(option => {
         option.classList.toggle('is-selected', option.dataset.reportOption === type);
     });
+    const devicePanel = document.getElementById('reportExportDeviceFilters');
+    if (devicePanel) devicePanel.hidden = (type !== 'device_results');
     let preview;
     try {
         preview = getReportExportPreview(type);
@@ -11273,8 +11682,17 @@ function updateReportExportDialog() {
     };
     Object.entries(values).forEach(([id, value]) => {
         const element = document.getElementById(id);
-        if (element) element.textContent = value || '—';
+        if (element) {
+            element.textContent = value || '—';
+            element.title = value || '';
+        }
     });
+    if (type === 'activity' && preview.exceedsRowLimit && !reportExportBusy) {
+        setReportExportStatus(
+            `Dữ liệu có ${preview.countLabel}. Vui lòng thu hẹp khoảng ngày hoặc bộ lọc để xuất báo cáo.`,
+            'error'
+        );
+    }
     const download = document.getElementById('reportExportDownload');
     if (download && !reportExportBusy) download.disabled = preview.available === false;
 }
@@ -11288,17 +11706,31 @@ function openReportExportDialog() {
     const input = document.querySelector(`input[name="reportExportType"][value="${defaultType}"]`)
         || document.querySelector('input[name="reportExportType"]');
     if (input) input.checked = true;
+    if (reportDeviceExportState.optionsScopeKey && reportDeviceExportState.optionsScopeKey !== getReportExportScopeKey()) {
+        reportDeviceExportState.optionsLoaded = false;
+        reportDeviceExportState.optionsScopeKey = '';
+        reportDeviceExportState.preview = null;
+    }
     setReportExportStatus();
     setReportExportBusy(false);
     updateReportExportDialog();
     backdrop.hidden = false;
     backdrop.setAttribute('aria-hidden', 'false');
     document.body.classList.add('report-export-open');
+    ensureReportExportTypeReady(getSelectedReportExportType());
     window.setTimeout(() => document.getElementById('reportExportClose')?.focus(), 0);
 }
 
 function closeReportExportDialog() {
     if (reportExportBusy) return;
+    if (reportDeviceExportState.previewTimer) {
+        window.clearTimeout(reportDeviceExportState.previewTimer);
+        reportDeviceExportState.previewTimer = null;
+    }
+    if (reportDeviceExportState.previewAbortController) {
+        reportDeviceExportState.previewAbortController.abort();
+        reportDeviceExportState.previewAbortController = null;
+    }
     const backdrop = document.getElementById('reportExportBackdrop');
     if (!backdrop || backdrop.hidden) return;
     backdrop.hidden = true;
@@ -11316,7 +11748,9 @@ async function handleReportExportDownload() {
     setReportExportStatus(
         type === 'class_matrix'
             ? 'Đang đồng bộ dữ liệu lớp mới nhất…'
-            : (type === 'region' ? `Đang đồng bộ báo cáo ${exportNoun}…` : 'Đang chuẩn bị file báo cáo…'),
+            : (type === 'region'
+                ? `Đang đồng bộ báo cáo ${exportNoun}…`
+                : (type === 'device_results' ? 'Đang tạo báo cáo kết quả làm bài theo thiết bị…' : 'Đang chuẩn bị file báo cáo…')),
         'info'
     );
     try {
@@ -11348,25 +11782,42 @@ function initReportExport() {
         input.addEventListener('change', () => {
             setReportExportStatus();
             updateReportExportDialog();
-            if (input.checked && input.value === 'region' && (!dashboardReport?.matrix || !dashboardReportMatchesSelectedPeriod())) {
-                const regionNoun = isBranchScopedRole() ? 'chi nhánh' : 'khu vực';
-                setReportExportStatus(`Đang tải bảng tổng hợp theo ${regionNoun}…`, 'info');
-                ensureRegionMatrixForExport()
-                    .then(() => {
-                        if (getSelectedReportExportType() === 'region') {
-                            setReportExportStatus();
-                            updateReportExportDialog();
-                        }
-                    })
-                    .catch(error => {
-                        console.warn(`Không tải được bảng tổng hợp ${regionNoun} để xem trước xuất báo cáo.`, error);
-                        if (getSelectedReportExportType() === 'region') {
-                            setReportExportStatus(`Không tải được dữ liệu theo ${regionNoun} cho kỳ đã chọn.`, 'error');
-                        }
-                    });
-            }
+            if (input.checked) ensureReportExportTypeReady(input.value);
         });
     });
+
+    document.getElementById('reportExportDeviceSelect')?.addEventListener('change', event => {
+        reportDeviceExportState.deviceId = event.target.value || '';
+        scheduleDeviceResultsPreview({ immediate: true });
+    });
+    document.getElementById('reportExportRegionSelect')?.addEventListener('change', event => {
+        reportDeviceExportState.regionFilter = event.target.value || '';
+        scheduleDeviceResultsPreview({ immediate: true });
+    });
+    document.getElementById('reportExportDateFrom')?.addEventListener('change', event => {
+        reportDeviceExportState.from = event.target.value || '';
+        syncReportExportPresetButtons();
+        scheduleDeviceResultsPreview();
+    });
+    document.getElementById('reportExportDateTo')?.addEventListener('change', event => {
+        reportDeviceExportState.to = event.target.value || '';
+        syncReportExportPresetButtons();
+        scheduleDeviceResultsPreview();
+    });
+    document.querySelectorAll('.report-export-preset-btn').forEach(button => {
+        button.addEventListener('click', () => {
+            const range = computeReportDatePreset(button.dataset.exportPreset);
+            reportDeviceExportState.from = range.from;
+            reportDeviceExportState.to = range.to;
+            const fromInput = document.getElementById('reportExportDateFrom');
+            const toInput = document.getElementById('reportExportDateTo');
+            if (fromInput) fromInput.value = range.from;
+            if (toInput) toInput.value = range.to;
+            syncReportExportPresetButtons();
+            scheduleDeviceResultsPreview({ immediate: true });
+        });
+    });
+
     document.getElementById('reportExportBackdrop')?.addEventListener('click', event => {
         if (event.target === event.currentTarget) closeReportExportDialog();
     });
@@ -11374,6 +11825,17 @@ function initReportExport() {
         const backdrop = document.getElementById('reportExportBackdrop');
         if (backdrop?.hidden) return;
         if (event.key === 'Escape') {
+            const openSelect = document.querySelector('.searchable-select.open');
+            if (openSelect) {
+                event.preventDefault();
+                openSelect.classList.remove('open');
+                const trigger = openSelect.querySelector('.searchable-select-trigger');
+                trigger?.setAttribute('aria-expanded', 'false');
+                const popover = openSelect._searchablePopover || openSelect.querySelector('.searchable-select-popover');
+                if (popover) popover.hidden = true;
+                trigger?.focus();
+                return;
+            }
             event.preventDefault();
             closeReportExportDialog();
             return;

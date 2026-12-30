@@ -4629,6 +4629,81 @@ table[data-resizable-columns="colgroup"].column-widths-fixed {
     color: #6ee7b7;
 }
 
+:root[data-theme="dark"] .report-export-option-amber {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+}
+
+:root[data-theme="dark"] .report-export-option-badge {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fde68a;
+}
+
+:root[data-theme="dark"] .report-export-device-panel {
+    background: var(--ui-surface-soft);
+    border-color: var(--ui-border);
+}
+
+:root[data-theme="dark"] .report-export-field label {
+    color: #94a3b8;
+}
+
+:root[data-theme="dark"] .report-export-date-input {
+    background: #0f172a;
+    border-color: var(--ui-border-strong);
+    color: #f1f5f9;
+    color-scheme: dark;
+}
+
+:root[data-theme="dark"] .report-export-date-input:focus {
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2);
+}
+
+:root[data-theme="dark"] .report-export-date-presets {
+    border-top-color: var(--ui-border);
+}
+
+:root[data-theme="dark"] .report-export-presets-label {
+    color: #94a3b8;
+}
+
+:root[data-theme="dark"] .report-export-preset-btn {
+    background: #16233a;
+    border-color: var(--ui-border-strong);
+    color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .report-export-preset-btn:hover {
+    background: #1e3152;
+    border-color: #60a5fa;
+    color: #93c5fd;
+}
+
+:root[data-theme="dark"] .report-export-preset-btn.is-active {
+    background: linear-gradient(135deg, #d4377c, #914eae);
+    border-color: #ec4899;
+    color: #ffffff;
+}
+
+:root[data-theme="dark"] .report-export-status {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.35);
+    color: #6ee7b7;
+}
+
+:root[data-theme="dark"] .report-export-status.is-error {
+    background: rgba(225, 29, 72, 0.15);
+    border-color: rgba(244, 63, 94, 0.4);
+    color: #fda4af;
+}
+
+:root[data-theme="dark"] .report-export-status.is-info {
+    background: rgba(59, 130, 246, 0.14);
+    border-color: rgba(96, 165, 250, 0.38);
+    color: #93c5fd;
+}
+
 :root[data-theme="dark"] .report-export-summary {
     background: var(--ui-border);
     border-color: var(--ui-border);

@@ -27,8 +27,8 @@
             document.documentElement.style.colorScheme = resolved;
         })();
     </script>
-<link rel="stylesheet" href="css/styles.css?v=642088c3cbbbfd03">
-    <link rel="stylesheet" href="css/dashboard-professional.css?v=ef97643a48299b78">
+<link rel="stylesheet" href="css/styles.css?v=e2d7038cc60d035a">
+    <link rel="stylesheet" href="css/dashboard-professional.css?v=509dea10dbac420f">
 </head>
 
 <body>
@@ -1978,7 +1978,50 @@
                         </span>
                         <span><strong>Danh sách KTV</strong><small>Thông tin hồ sơ theo bộ lọc đang áp dụng.</small></span>
                     </label>
+                    <label class="report-export-option report-export-option-featured" data-report-option="device_results">
+                        <input type="radio" name="reportExportType" value="device_results">
+                        <span class="report-export-option-icon report-export-option-amber" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M7 16.5h.01M11 16.5h.01M8 13V9m8 4V9M5.5 6.5a9 9 0 0 1 13 0M8 9a5.5 5.5 0 0 1 8 0" /></svg>
+                        </span>
+                        <span>
+                            <strong>Kết quả làm bài theo thiết bị <span class="report-export-option-badge">Chọn ngày &amp; thiết bị</span></strong>
+                            <small>Thời lượng đạt đầu tiên từng bài lab, số lượt và điểm tổng theo khoảng ngày.</small>
+                        </span>
+                    </label>
                 </fieldset>
+
+                <div class="report-export-device-panel" id="reportExportDeviceFilters" hidden>
+                    <div class="report-export-device-grid">
+                        <div class="report-export-field">
+                            <label for="reportExportDeviceSelect">Thiết bị</label>
+                            <select id="reportExportDeviceSelect" aria-label="Chọn thiết bị xuất báo cáo">
+                                <option value="">Đang tải danh sách thiết bị…</option>
+                            </select>
+                        </div>
+                        <div class="report-export-field" id="reportExportRegionWrap" hidden>
+                            <label for="reportExportRegionSelect">Khối / khu vực</label>
+                            <select id="reportExportRegionSelect" aria-label="Chọn khối hoặc khu vực xuất báo cáo">
+                                <option value="">Tất cả trong phạm vi</option>
+                            </select>
+                        </div>
+                        <div class="report-export-field">
+                            <label for="reportExportDateFrom">Từ ngày</label>
+                            <input type="date" id="reportExportDateFrom" class="report-export-date-input" aria-label="Từ ngày">
+                        </div>
+                        <div class="report-export-field">
+                            <label for="reportExportDateTo">Đến ngày</label>
+                            <input type="date" id="reportExportDateTo" class="report-export-date-input" aria-label="Đến ngày">
+                        </div>
+                    </div>
+                    <div class="report-export-date-presets" role="group" aria-label="Chọn nhanh khoảng thời gian">
+                        <span class="report-export-presets-label">Chọn nhanh:</span>
+                        <button type="button" class="report-export-preset-btn" data-export-preset="today">Hôm nay</button>
+                        <button type="button" class="report-export-preset-btn" data-export-preset="3d">3 ngày</button>
+                        <button type="button" class="report-export-preset-btn" data-export-preset="7d">7 ngày</button>
+                        <button type="button" class="report-export-preset-btn" data-export-preset="this_month">Tháng này</button>
+                        <button type="button" class="report-export-preset-btn" data-export-preset="last_month">Tháng trước</button>
+                    </div>
+                </div>
 
                 <div class="report-export-summary" aria-label="Thông tin file xuất">
                     <div><span>Kỳ / phạm vi</span><strong id="reportExportPeriod">—</strong></div>
@@ -2010,7 +2053,7 @@
 
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-    <script src="js/app.js?v=eff030afd4950d95"></script>
+    <script src="js/app.js?v=9c5ef4ecc75b37ed"></script>
     <script src="js/system_monitor.js?v=5dbb150309298ee0"></script>
     <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 </body>

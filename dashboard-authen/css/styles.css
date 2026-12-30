@@ -3533,6 +3533,143 @@ body.report-export-open {
 .report-export-option-cyan { color: #168ba6; background: #e9f9fc; }
 .report-export-option-purple { color: #8a4bb0; background: #f6edfb; }
 .report-export-option-green { color: #27845d; background: #eaf8f1; }
+.report-export-option-amber { color: #b45309; background: #fef3c7; }
+
+.report-export-option-featured {
+    grid-column: 1 / -1;
+}
+
+.report-export-option-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #9a3412;
+    background: #ffedd5;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.35;
+    vertical-align: middle;
+}
+
+.report-export-device-panel[hidden],
+.report-export-field[hidden] {
+    display: none;
+}
+
+.report-export-device-panel {
+    margin-top: 16px;
+    padding: 15px 16px;
+    border: 1px solid #e3e8f2;
+    border-radius: 15px;
+    background: #f8faff;
+}
+
+.report-export-device-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 14px;
+}
+
+.report-export-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.report-export-field label {
+    color: #566176;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.report-export-field .searchable-select {
+    width: 100%;
+}
+
+.report-export-field .searchable-select-trigger {
+    width: 100%;
+    height: 38px;
+    min-height: 38px;
+    border-radius: 10px;
+    font-size: 13px;
+}
+
+.report-export-date-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid #d5dfec;
+    border-radius: 10px;
+    color: #1e293b;
+    background: #ffffff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.report-export-date-input:focus {
+    outline: none;
+    border-color: #2f6fed;
+    box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.14);
+}
+
+.report-export-date-input:disabled {
+    cursor: not-allowed;
+    opacity: 0.62;
+}
+
+.report-export-date-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    margin-top: 12px;
+    padding-top: 11px;
+    border-top: 1px dashed #dde4f0;
+}
+
+.report-export-presets-label {
+    color: #6b768a;
+    font-size: 11.5px;
+    font-weight: 700;
+    margin-right: 2px;
+}
+
+.report-export-preset-btn {
+    padding: 5px 11px;
+    border: 1px solid #d5dfec;
+    border-radius: 999px;
+    color: #334155;
+    background: #ffffff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.report-export-preset-btn:hover {
+    border-color: #93b4f5;
+    color: #1d4ed8;
+    background: #eff6ff;
+}
+
+.report-export-preset-btn.is-active {
+    border-color: #c9498a;
+    color: #ffffff;
+    background: linear-gradient(135deg, #d4377c, #914eae);
+}
+
+.report-export-preset-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.58;
+}
 
 .report-export-option strong,
 .report-export-option small {
@@ -3689,7 +3826,12 @@ body.report-export-open {
 }
 
 .report-export-download:disabled,
-.report-export-close:disabled,
+.report-export-close:disabled {
+    cursor: not-allowed;
+    opacity: 0.58;
+}
+
+.report-export-download.is-busy:disabled,
 .report-export-option.is-disabled {
     cursor: wait;
     opacity: 0.62;
@@ -3729,7 +3871,8 @@ body.report-export-open {
     }
 
     .report-export-options,
-    .report-export-summary {
+    .report-export-summary,
+    .report-export-device-grid {
         grid-template-columns: 1fr;
     }
 
