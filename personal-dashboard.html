@@ -6,11 +6,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Dashboard Tiến độ Cá nhân dành cho Kỹ thuật viên - FTC Network Simulator">
   <title>Tiến Độ Cá Nhân — FTC Network Simulator</title>
-  <link rel="icon" type="image/png" href="/assets/logoFPT.png?v=58a119fe563bd62a">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=4e6f944506590e28">
+  <link rel="apple-touch-icon" href="/assets/logoFPT.png?v=c4742bfa94dcca41">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/personal-dashboard.css?v=0c015fb2472b74d5">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
+  <link rel="stylesheet" href="assets/personal-dashboard.css?v=77ffe8f44705a920">
 </head>
 
 <body>
@@ -58,17 +61,30 @@
   <!-- ══════════════════════════════════════════════════════════════════════════
        LOADING STATE
        ══════════════════════════════════════════════════════════════════════════ -->
-  <div id="loading-state" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; gap: 16px;">
-    <div style="width: 44px; height: 44px; border: 4px solid #e2e8f0; border-top-color: #4f46e5; border-radius: 50%; animation: spin 0.8s linear infinite;"></div>
-    <div style="font-size: 14px; font-weight: 600; color: #475569;">Đang nạp dữ liệu tiến độ cá nhân...</div>
-    <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
+  <div id="loading-state" class="pd-loading-state">
+    <div class="fox-loader-card pd-fox-loader">
+      <div class="fox-runner-stage" aria-hidden="true">
+        <div class="fox-runner-track">
+          <div class="fox-runner-fill"></div>
+        </div>
+        <div class="fox-runner-actor">
+          <div class="fox-sprite-viewport">
+            <img class="fox-sprite-strip" src="assets/fox-runner-sprite.png?v=609a3819b2255077" alt="" decoding="sync" fetchpriority="high">
+          </div>
+        </div>
+        <span class="fox-runner-goal" title="Dashboard KTV">📊</span>
+      </div>
+      <div class="pd-loading-msg">Đang nạp dữ liệu tiến độ cá nhân...</div>
+    </div>
   </div>
 
   <!-- ══════════════════════════════════════════════════════════════════════════
        ERROR STATE
        ══════════════════════════════════════════════════════════════════════════ -->
   <div id="error-state" style="display: none; flex-direction: column; align-items: center; justify-content: center; min-height: 50vh; gap: 16px; padding: 32px; text-align: center;">
-    <div style="font-size: 44px;">⚠️</div>
+    <div class="pd-fox-sad-wrap pd-fox-sad-wrap--lg" aria-hidden="true">
+      <img id="pd-fox-sad-src" class="pd-fox-sad-img" src="assets/fox-grading-sprite.png?v=87c7ce70f072370c" alt="" decoding="async">
+    </div>
     <div id="error-message" style="font-size: 16px; font-weight: 700; color: #dc2626;">Không thể tải dữ liệu</div>
     <button type="button" class="btn-action-primary" onclick="location.reload()">Tải lại trang</button>
   </div>
@@ -92,7 +108,16 @@
         </div>
       </div>
       <div class="hero-right-art">
-        <div class="hero-illustration"></div>
+        <div class="hero-illustration" hidden aria-hidden="true"></div>
+        <div class="hero-fox-stage" id="hero-fox-stage" aria-hidden="true">
+          <div class="hero-fox-visual">
+            <img id="hero-fox-cheer-img" class="hero-fox-cheer-img" src="assets/fox-dashboard-cheer.png?v=a5747af499b36bb4" alt="" decoding="async">
+            <div class="hero-fox-celebrate-vp">
+              <img class="hero-fox-celebrate-img" src="assets/fox-grading-sprite.png?v=87c7ce70f072370c" alt="" decoding="async">
+            </div>
+          </div>
+          <span class="hero-fox-pill" id="hero-fox-pill">🚀 Sẵn sàng thực hành</span>
+        </div>
       </div>
     </section>
 
@@ -330,7 +355,8 @@
 
   </main>
 
-  <script src="assets/personal-dashboard.js?v=33af1bc0b82c7d5c"></script>
+  <script src="assets/personal-dashboard.js?v=f0d0e5c818701877"></script>
+  <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 </body>
 
 </html>

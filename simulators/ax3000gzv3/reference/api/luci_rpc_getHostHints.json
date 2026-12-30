@@ -1,0 +1,60 @@
+{
+  "00:D0:D0:61:62:00": {
+    "ipaddrs": [],
+    "ip6addrs": [
+      "fe80::2d0:d0ff:fe61:6200"
+    ]
+  },
+  "00:D0:D0:61:62:01": {
+    "ipaddrs": [],
+    "ip6addrs": [
+      "fe80::2d0:d0ff:fe61:6201"
+    ]
+  },
+  "00:D0:D0:81:82:83": {
+    "ipaddrs": [],
+    "ip6addrs": [
+      "fe80::2d0:d0ff:fe81:8283"
+    ]
+  },
+  "BC:EC:A0:05:5F:8D": {
+    "ipaddrs": [
+      "192.168.1.100"
+    ],
+    "ip6addrs": []
+  },
+  "D4:61:95:A4:B3:1F": {
+    "ipaddrs": [
+      "192.168.1.1"
+    ],
+    "ip6addrs": [
+      "fe80::1",
+      "fe80::d661:95ff:fea4:b31f"
+    ],
+    "name": "OpenWrt.lan"
+  },
+  "D4:61:95:A4:B3:20": {
+    "ipaddrs": [],
+    "ip6addrs": [
+      "fe80::d661:95ff:fea4:b320"
+    ]
+  },
+  "D6:61:95:34:B3:1F": {
+    "ipaddrs": [],
+    "ip6addrs": [
+      "fe80::d461:95ff:fe34:b31f"
+    ]
+  },
+  "D6:61:95:34:B3:20": {
+    "ipaddrs": [],
+    "ip6addrs": [
+      "fe80::d461:95ff:fe34:b320"
+    ]
+  },
+  "D6:61:95:44:B3:20": {
+    "ipaddrs": [],
+    "ip6addrs": [
+      "fe80::d461:95ff:fe44:b320"
+    ]
+  }
+}

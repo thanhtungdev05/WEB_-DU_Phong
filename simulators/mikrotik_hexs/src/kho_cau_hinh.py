@@ -79,6 +79,7 @@ class KhoCauHinh:
         self.bang = {}
         self.da_xoa = {}
         self.thu_tu = {}      # duong_dan -> [id, ...] thu tu hien tai
+        self.bang_cho = {}    # pending_id -> table_name (thuc hanh khong phu thuoc thu tu)
         if tu_dia:
             self.nap()
 
@@ -197,6 +198,28 @@ class KhoCauHinh:
             if dd in self.thu_tu and ma_dong in self.thu_tu[dd]:
                 self.thu_tu[dd].remove(ma_dong)
 
+    def dang_ky_bang_cho(self, ten):
+        """Cap id tam (0x40000001+) cho ten bang dinh tuyen nhap tay khi chua tao o Tables."""
+        ten_sach = str(ten or "").strip()
+        if not ten_sach:
+            return None
+        with self.khoa:
+            for ma, hien_tai in self.bang_cho.items():
+                if hien_tai == ten_sach:
+                    return ma
+            moc = max([0x40000000] + list(self.bang_cho.keys()))
+            ma_moi = moc + 1
+            self.bang_cho[ma_moi] = ten_sach
+            return ma_moi
+
+    def xoa_bang_cho(self, ma=None):
+        """Xoa 1 hoac toan bo anh xa bang dinh tuyen cho."""
+        with self.khoa:
+            if ma is None:
+                self.bang_cho.clear()
+            else:
+                self.bang_cho.pop(ma, None)
+
     # ------------------------------------------------------------- dia
 
     def _de_ghi(self):
@@ -208,6 +231,7 @@ class KhoCauHinh:
                      for k, d in self.bang.items()},
             "da_xoa": {"-".join(map(str, k)): sorted(v) for k, v in self.da_xoa.items()},
             "thu_tu": {"-".join(map(str, k)): list(v) for k, v in self.thu_tu.items()},
+            "bang_cho": {str(k): v for k, v in self.bang_cho.items()},
         }
 
     def luu(self):
@@ -232,6 +256,7 @@ class KhoCauHinh:
                          for k, x in d.get("bang", {}).items()}
             self.da_xoa = {_dd(k): set(v) for k, v in d.get("da_xoa", {}).items()}
             self.thu_tu = {_dd(k): list(v) for k, v in d.get("thu_tu", {}).items()}
+            self.bang_cho = {int(k): str(v) for k, v in d.get("bang_cho", {}).items()}
 
     def xoa_sach(self):
         """Dung cho bo kiem — dua kho ve rong."""
@@ -240,6 +265,7 @@ class KhoCauHinh:
             self.bang.clear()
             self.da_xoa.clear()
             self.thu_tu.clear()
+            self.bang_cho.clear()
         if os.path.exists(TEP_KHO):
             os.remove(TEP_KHO)
 

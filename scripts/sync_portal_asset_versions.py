@@ -16,6 +16,7 @@ DOCUMENTS = (
     ROOT / "index.html",
     ROOT / "portal.html",
     ROOT / "personal-dashboard.html",
+    ROOT / "mesh-lab.html",
     ROOT / "login" / "index.html",
     ROOT / "dashboard-authen" / "index.html",
 )
@@ -68,7 +69,7 @@ def catalog_fingerprint() -> str:
         raise SystemExit("Khong tim thay api/migrations/*.sql de tinh catalog fingerprint.")
     for path in sources:
         digest.update(path.name.encode("utf-8"))
-        digest.update(path.read_bytes())
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return digest.hexdigest()[:16]
 
 

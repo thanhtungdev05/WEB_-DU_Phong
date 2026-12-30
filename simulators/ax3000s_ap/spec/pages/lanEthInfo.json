@@ -1,0 +1,61 @@
+{
+  "view": "lanEthInfo",
+  "htm": "/luci-static/resources/view/skgwfpt/lanEthInfo.htm",
+  "js": "/luci-static/resources/view/skgwfpt/lanEthInfo.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/laninfo/lanEthInfo",
+      "route": "status/laninfo/lanEthInfo",
+      "title": "LAN Ethernet Info",
+      "view": "lanEthInfo",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "lanEthInfo"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 0,
+  "controls": [],
+  "ubus_reads": [
+    {
+      "object": "network.device",
+      "method": "status",
+      "args_expr": "{\"name\":\"br-lan\"}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanStats",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lanv6cfg",
+      "method": "get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.portinfo",
+      "method": "show_portinfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "network.device",
+      "method": "status",
+      "args_expr": "{\"name\":\"ae_wan\"}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "phystatus",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [],
+  "cgi_endpoints": []
+}

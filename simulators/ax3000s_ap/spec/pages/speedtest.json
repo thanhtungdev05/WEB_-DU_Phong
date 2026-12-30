@@ -1,0 +1,95 @@
+{
+  "view": "speedtest",
+  "htm": "/luci-static/resources/view/skgwfpt/speedtest.htm",
+  "js": "/luci-static/resources/view/skgwfpt/speedtest.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/speedtest",
+      "route": "system/Diagnostic/speedtest",
+      "title": "Speed Test",
+      "view": "speedtest",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "path": "speedtest",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 6,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_speedtest_interface",
+      "name": "diag_speedtest_interface"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_speedtest_direction",
+      "name": "diag_speedtest_direction"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "diag_speedtest_targeturl",
+      "name": "diag_speedtest_targeturl"
+    },
+    {
+      "tag": "textarea",
+      "type": "",
+      "id": "diag_speedtest_result",
+      "name": "diag_speedtest_result"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_start",
+      "name": "button_start"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_stop",
+      "name": "button_stop"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "diag.speedtest",
+      "method": "speedtest_status_get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "diag.speedtest",
+      "method": "speedtest_result_get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "diag.speedtest",
+      "method": "speedtest_urlcfg_get",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "diag.speedtest",
+      "method": "speedtest_start",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "diag.speedtest",
+      "method": "speedtest_stop",
+      "args_expr": "{}"
+    }
+  ],
+  "cgi_endpoints": []
+}

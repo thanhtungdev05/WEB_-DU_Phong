@@ -1,0 +1,21 @@
+{
+  "route": "admin/localnetwork/Routing/routingStatus",
+  "title": "Local Network > Routing > Routing",
+  "views": ["localnetwork/routeStatus"],
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "network.interface", "method": "dump"},
+    {"object": "file", "method": "exec", "command": "/sbin/ip", "params": ["-4", "neigh", "show"]},
+    {"object": "file", "method": "exec", "command": "/sbin/ip", "params": ["-4", "route", "show", "table", "all"]},
+    {"object": "file", "method": "exec", "command": "/sbin/ip", "params": ["-4", "rule", "show"]},
+    {"object": "file", "method": "exec", "command": "/sbin/ip", "params": ["-6", "neigh", "show"]},
+    {"object": "file", "method": "exec", "command": "/sbin/ip", "params": ["-6", "route", "show", "table", "all"]},
+    {"object": "file", "method": "exec", "command": "/sbin/ip", "params": ["-6", "rule", "show"]}
+  ],
+  "sync_from": [
+    "admin/localnetwork/Routing/routingRule",
+    "admin/localnetwork/lan/dhcpv4_status"
+  ],
+  "sync_notes": "Dynamically merges enabled network.route and network.route6 static routes plus network.lan subnet into exec_ip4_route and exec_ip6_route."
+}

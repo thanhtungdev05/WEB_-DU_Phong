@@ -1,0 +1,51 @@
+{
+  "view": "Tr069Inform",
+  "htm": "/luci-static/resources/view/skgwfpt/Tr069Inform.htm",
+  "js": "/luci-static/resources/view/skgwfpt/Tr069Inform.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/Tr069Inform",
+      "route": "system/Diagnostic/Tr069Inform",
+      "title": "TR069 Inform",
+      "view": "Tr069Inform",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "path": "Tr069Inform",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 2,
+  "controls": [
+    {
+      "tag": "textarea",
+      "type": "",
+      "id": "Ta_DiagInformResult",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "tr69InformStart_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.tr069",
+      "method": "get_tr069_status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "tr069",
+      "method": "inform",
+      "args_expr": "{\"event\":\"2 periodic\"}"
+    }
+  ],
+  "cgi_endpoints": []
+}

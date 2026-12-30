@@ -1,0 +1,141 @@
+{
+  "view": "HiddenPage",
+  "htm": "/luci-static/resources/view/skgwfpt/HiddenPage.htm",
+  "js": "/luci-static/resources/view/skgwfpt/HiddenPage.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/HiddenPage",
+      "route": "advanced/HiddenPage",
+      "title": "HiddenPage",
+      "view": "HiddenPage",
+      "hidden": true,
+      "order": 50,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "hidden": 1,
+        "path": "HiddenPage"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 11,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "ssh_enable",
+      "name": "ssh_enable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ssh_username",
+      "name": "ssh_username"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "ssh_upsd",
+      "name": "ssh_upsd"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "ssh_button_apply",
+      "name": "ssh_button_apply"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "telnet_enable",
+      "name": "telnet_enable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "telnet_username",
+      "name": "telnet_username"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "telnet_upsd",
+      "name": "telnet_upsd"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "telnet_button_apply",
+      "name": "telnet_button_apply"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_PSQLimit",
+      "name": "Sel_PSQLimit"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "psqlimit_enable",
+      "name": "psqlimit_enable"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "psq_apply",
+      "name": "psq_apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.hidepage",
+      "method": "getCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.account",
+      "method": "get_ssh",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.account",
+      "method": "get_telnet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanPSQLimitGet",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanPSQLimitSet",
+      "args_expr": "{\"bss\":Data}"
+    },
+    {
+      "object": "rtweb.hidepage",
+      "method": "setCfg",
+      "args_expr": "{\"ssh\":ssh}"
+    },
+    {
+      "object": "gwweb.account",
+      "method": "set_ssh",
+      "args_expr": "{\"newname\":ssh_user,\"newpwd\":ssh_password}"
+    },
+    {
+      "object": "rtweb.hidepage",
+      "method": "setCfg",
+      "args_expr": "{\"telnet\":telnet}"
+    },
+    {
+      "object": "gwweb.account",
+      "method": "set_telnet",
+      "args_expr": "{\"newname\":tel_user,\"newpwd\":tel_password}"
+    }
+  ],
+  "cgi_endpoints": []
+}

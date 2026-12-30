@@ -5,11 +5,13 @@ import unittest
 from http.server import ThreadingHTTPServer
 
 import run_all
+from tests.mesh_test_helpers import IsolatedMeshWorkspaceMixin
 
 
-class TestMeshAx1800GzAx3000Cv2(unittest.TestCase):
+class TestMeshAx1800GzAx3000Cv2(IsolatedMeshWorkspaceMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.enter_isolated_mesh_workspace()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), run_all.MasterDispatcher)
         cls.port = cls.server.server_address[1]
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -19,6 +21,7 @@ class TestMeshAx1800GzAx3000Cv2(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
+        cls.exit_isolated_mesh_workspace()
 
     def _req(self, method, path, body=None, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

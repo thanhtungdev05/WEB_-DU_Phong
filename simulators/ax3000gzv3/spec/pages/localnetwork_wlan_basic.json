@@ -1,0 +1,29 @@
+{
+  "route": "admin/localnetwork/WLAN/WLANbasic",
+  "title": "Local Network > WLAN > WLAN Basic",
+  "views": [
+    "localnetwork/basiceEnable",
+    "localnetwork/wlanbasicadconf",
+    "localnetwork/wlanssid"
+  ],
+  "mode": "read_write_usecmapi",
+  "level": 4,
+  "har_verified": true,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_wlanstateconfig"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_wlanstateconfig"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_wlantimerswitch"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_wlantimerswitch"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "get_wlan_info"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_countrychanel"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "globalconfig_set_wlaninfo"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_wlanssidconfig"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_wlanssidconfig"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_bandsteering"}
+  ],
+  "sync_to": [
+    "admin/home (WLANRadio)",
+    "admin/localnetwork/status (WLAN Status: Channel, RadioEnabled, SSID, Encryption)",
+    "uci.wireless (wifi0/wifi1 & wlan0..wlan8)"
+  ]
+}

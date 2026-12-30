@@ -1,0 +1,16 @@
+{
+  "route": "admin/internet/security/DMZ",
+  "title": "Internet > Security > DMZ",
+  "views": ["internet/dmz"],
+  "mode": "read_write_uci_and_usecmapi",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "firewall"},
+    {"object": "uci", "method": "set", "config": "firewall", "section": "dmzwan"},
+    {"object": "uci", "method": "delete", "config": "firewall", "section": "dmzwan", "option": "_name"},
+    {"object": "uci", "method": "apply"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_access_get_ipbymac"}
+  ],
+  "sync_from": ["webagent_access_dev_get"],
+  "sync_notes": "MAC input in LAN Host looks up live client IP from webagent_access_dev_get in KHO and writes firewall.dmzwan.dest_ip & _name."
+}

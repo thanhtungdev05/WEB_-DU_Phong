@@ -30,6 +30,9 @@ _STATE_FILE = os.path.join(_STATE_DIR, "state.json")
 _lock = threading.Lock()
 _SESSION_CTX = threading.local()
 _USER_CACHES = {}
+_USER_LAST_SEEN = {}
+_USER_TTL_SECONDS = 1800
+_MAX_USER_CACHES = max(60, int(os.environ.get("FTC_BE6500C_MAX_USER_CACHES", "2500") or 2500))
 _cache = None
 
 
@@ -53,6 +56,19 @@ def _seed():
     return {"ssids": d["ssids"], "easyMesh": d["easyMesh"]}
 
 
+def _evict_user_caches_unlocked(now, incoming_key=None):
+    stale = [k for k, seen_at in _USER_LAST_SEEN.items() if now - seen_at > _USER_TTL_SECONDS]
+    for k in stale:
+        _USER_CACHES.pop(k, None)
+        _USER_LAST_SEEN.pop(k, None)
+    if incoming_key and incoming_key not in _USER_CACHES and len(_USER_CACHES) >= _MAX_USER_CACHES:
+        excess = len(_USER_CACHES) - _MAX_USER_CACHES + 1
+        oldest = [k for k, _ in sorted(_USER_LAST_SEEN.items(), key=lambda kv: kv[1])[:excess]]
+        for k in oldest:
+            _USER_CACHES.pop(k, None)
+            _USER_LAST_SEEN.pop(k, None)
+
+
 def _tai():
     user_key = lay_nguoi_dung_hien_tai()
     global _cache
@@ -72,8 +88,11 @@ def _tai():
             _luu()
 
     if user_key:
+        now = time.time()
+        _evict_user_caches_unlocked(now, incoming_key=user_key)
         if user_key not in _USER_CACHES:
             _USER_CACHES[user_key] = copy.deepcopy(_cache)
+        _USER_LAST_SEEN[user_key] = now
         return _USER_CACHES[user_key]
 
     return _cache
@@ -205,8 +224,9 @@ def xoa(resource, du_lieu):
         d = _tai()
         if resource not in d or not isinstance(d[resource], list):
             return None
+        items = du_lieu.get("ids") if isinstance(du_lieu, dict) else du_lieu
         can_xoa = set()
-        for x in (du_lieu or []):
+        for x in (items or []):
             if isinstance(x, dict) and "id" in x:
                 can_xoa.add(x["id"])
             elif isinstance(x, str):
@@ -240,7 +260,10 @@ def dat_lai_factory():
     user_key = lay_nguoi_dung_hien_tai()
     with _lock:
         if user_key:
+            now = time.time()
+            _evict_user_caches_unlocked(now, incoming_key=user_key)
             _USER_CACHES[user_key] = copy.deepcopy(_seed())
+            _USER_LAST_SEEN[user_key] = now
             return _USER_CACHES[user_key]
         _cache = _seed()
         _luu()

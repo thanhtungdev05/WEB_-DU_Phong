@@ -38,4 +38,23 @@ $resolved = resolve_database_hostaddr(
 );
 assert_same(null, $resolved, 'Resolution without a valid IPv4 address should safely fall back to libpq.');
 
+$originalTimeout = getenv('PGCONNECT_TIMEOUT');
+putenv('PGCONNECT_TIMEOUT');
+unset($_ENV['PGCONNECT_TIMEOUT'], $_SERVER['PGCONNECT_TIMEOUT']);
+$defaultParams = parse_database_url_to_pdo_params('postgresql://u:p@ep-example.neon.tech/db?sslmode=require');
+assert_same('5', $defaultParams['connectTimeout'], 'Database URLs without connect_timeout must default to 5s.');
+
+$queryParams = parse_database_url_to_pdo_params('postgresql://u:p@ep-example.neon.tech/db?connect_timeout=12');
+assert_same('12', $queryParams['connectTimeout'], 'URL connect_timeout parameter must still override default.');
+
+putenv('PGCONNECT_TIMEOUT=8');
+$envParams = parse_database_url_to_pdo_params('postgresql://u:p@ep-example.neon.tech/db?connect_timeout=12');
+assert_same('8', $envParams['connectTimeout'], 'Explicit PGCONNECT_TIMEOUT environment variable must override URL.');
+
+if ($originalTimeout === false) {
+    putenv('PGCONNECT_TIMEOUT');
+} else {
+    putenv('PGCONNECT_TIMEOUT=' . $originalTimeout);
+}
+
 echo "Runtime database connection tests passed.\n";

@@ -1,0 +1,181 @@
+
+<!DOCTYPE html>
+<html lang="en" >
+	<head>
+		<meta charset="utf-8">
+		<title>F6201B</title>
+			<script>
+				var mediaQuery = window.matchMedia('(prefers-color-scheme: dark)'),
+				    rootElement = document.querySelector(':root'),
+				    setDarkMode = function(match) { rootElement.setAttribute('data-darkmode', match.matches) };
+
+				mediaQuery.addEventListener('change', setDarkMode);
+				setDarkMode(mediaQuery);
+			</script>
+		<meta name="viewport" content="initial-scale=1.0">
+		<link rel="stylesheet" href="/luci-static/bootstrap/cascade.css?v=25.254.11810~37b771f">
+		<link rel="stylesheet" media="only screen and (max-device-width: 854px)" href="/luci-static/bootstrap/mobile.css?v=25.254.11810~37b771f" />
+		<link rel="icon" href="/luci-static/bootstrap/favicon.ico" sizes="48x48">
+		
+		<script src="/cgi-bin/luci/admin/translations/en"></script>
+		<script src="/luci-static/resources/cbi.js?v=25.254.11810~37b771f"></script>
+	</head>
+
+	<body class="lang_en " data-page="">
+<script src="/luci-static/resources/luci.js?v=25.364.40505~f2cf351"></script>
+<script src="/luci-static/resources/jsencrypt.min.js?v=25.364.40505~f2cf351"></script>
+<script src="/luci-static/resources/crypto-js.min.js?v=25.364.40505~f2cf351"></script>
+<script>
+	L = new LuCI({ "media": "\/luci-static\/bootstrap", "resource": "\/luci-static\/resources", "scriptname": "\/cgi-bin\/luci", "pathinfo": null, "documentroot": "\/www", "requestpath": [ ], "dispatchpath": [ ], "pollinterval": 5, "ubuspath": "\/ubus\/", "sessionid": null, "token": null, "nodespec": { "satisfied": true, "action": { "type": "view", "path": "home\/home", "singleLevelMenu": "1" }, "order": 10, "title": "Home" }, "apply_rollback": 90, "apply_holdoff": 4, "apply_timeout": 5, "apply_display": 1.5, "rollback_token": null });
+</script>
+
+<section hidden>
+    <div id="page_container">
+        <div id="page_header" style="padding-bottom: 20px;">
+            <div id="banner">
+                <div id="logo_fpt" class="logo_fpt"></div>
+            </div>
+        </div>
+        <div id="page_content">
+            <div id="loginWrapper">
+                <div class="emFont loginTitle">Welcome to F6201B. Please login.</div>
+                <form method="post" class="cbi-map loginContainer" id="login-form">
+                    <div class="cbi-section">
+                        <div class="cbi-section-node">
+                            <div class="cbi-value">
+                                <label class="cbi-value-title" for="luci_username">Username</label>
+                                <div class="cbi-value-field">
+                                    <input name="luci_username" id="luci_username" type="text" style="width: 180px;" autocomplete="username"
+                                        value="">
+                                </div>
+                            </div>
+                            <div class="cbi-value">
+                                <label class="cbi-value-title" for="luci_password">Password</label>
+                                <div class="cbi-value-field">
+                                    <input name="luci_password" id="luci_password" type="password" style="width: 180px;"
+                                        autocomplete="current-password">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+
+                <div id="loginBtn" class="">
+                    <button id="login-button" class="btn button login">Log in</button>
+                </div>
+            </div>
+        </div>
+
+        <hr>
+
+    </div>
+</section>
+
+<div id="view">
+    <div class="spinning">Loading view…</div>
+    <script>
+        L.require('ui').then(function (ui) {
+            ui.instantiateView('bootstrap.sysauth');
+
+            // 获取DOM元素
+            var passwordInput = document.getElementById('luci_password');
+            var usernameInput = document.getElementById('luci_username');
+            var loginButton = document.getElementById('login-button');
+            var countdownTimer = document.getElementById('countdown-timer');
+            var countDiv = document.getElementById('countDiv');
+            var loginForm = document.getElementById('login-form');
+            var failCount = 0;
+            var loginBlocked =false;
+            var remainingLockTime = 0;
+            const maxAttempts = 5;
+
+            let rsaKey = null;
+
+            // 拉取公钥
+            fetch('/cgi-bin/luci/get_pubkey')
+                .then(r => r.json())
+                .then(data => { rsaKey = data.pubkey; })
+                .catch();
+    
+            // 如果被锁定，显示倒计时
+            if (loginBlocked) {
+                activateLockdown();
+            }
+
+            // 如果达到失败上限，激活锁定
+            if (failCount >= maxAttempts) {
+                activateLockdown();
+            }
+
+            loginButton.addEventListener('click', function (ev) {
+                ev.preventDefault();
+
+                if (loginButton.disabled) return;
+
+                const user = usernameInput.value.trim();
+                const pass = passwordInput.value;
+
+                if (!user || !pass) return;
+
+                // 如果拿到公钥，则用 RSA 加密；否则回退明文
+                let passwordToSend = pass;
+                if (rsaKey) {
+                    const encrypt = new JSEncrypt();
+                    encrypt.setPublicKey(rsaKey);
+                    const cipher = encrypt.encrypt(pass);
+                    if (cipher) {
+                        passwordToSend = cipher;
+                    }
+                }
+
+                // 构造隐藏域，替换原有字段
+                const u = document.createElement('input');
+                u.type = 'hidden'; u.name = 'luci_username'; u.value = user;
+                const p = document.createElement('input');
+                p.type = 'hidden'; p.name = 'luci_password'; p.value = passwordToSend;
+
+                // 清空旧值
+                loginForm.querySelectorAll('input[name="luci_username"], input[name="luci_password"]').forEach(el => el.remove());
+                loginForm.appendChild(u);
+                loginForm.appendChild(p);
+
+                loginForm.submit();
+            });
+
+            // 锁定功能
+            function activateLockdown() {
+                countDiv.style.display = "block";
+                let countdown = remainingLockTime || 60;
+                countdownTimer.textContent = countdown;
+
+                // 禁用登录表单
+                loginButton.disabled = true;
+                usernameInput.disabled = true;
+                passwordInput.disabled = true;
+
+                // 倒计时计时器
+                const timer = setInterval(function () {
+                    countdown--;
+                    countdownTimer.textContent = countdown;
+
+                    if (countdown <= 0) {
+                        clearInterval(timer);
+                        countDiv.style.display = "none";
+
+                        // 重新启用表单
+                        loginButton.disabled = false;
+                        usernameInput.disabled = false;
+                        passwordInput.disabled = false;
+                    }
+                }, 1000);
+            }
+        });
+    </script>
+</div>
+
+
+
+	</body>
+</html>
+
+<!-- Lua compatibility mode active: no -->

@@ -1,0 +1,22 @@
+{
+  "route": "admin/internet/parentCtrl",
+  "title": "Internet > Parental Controls",
+  "views": ["internet/parentctrl"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "firewall"},
+    {"object": "uci", "method": "get", "config": "dhcp"},
+    {"object": "uci", "method": "add", "config": "firewall", "type": "rule"},
+    {"object": "uci", "method": "add", "config": "firewall", "type": "ipset"},
+    {"object": "uci", "method": "add", "config": "dhcp", "type": "ipset"},
+    {"object": "uci", "method": "set", "config": "firewall"},
+    {"object": "uci", "method": "set", "config": "dhcp"},
+    {"object": "uci", "method": "delete", "config": "firewall"},
+    {"object": "uci", "method": "delete", "config": "dhcp"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_fwFlushUrl_set_conf"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_fwFlushUrl_del_conf"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "sync_notes": "Persists parent_control rules plus paired firewall.ipset and dhcp.ipset entries in NVRAM and serves HAR ret_code=0 for URL flush calls."
+}

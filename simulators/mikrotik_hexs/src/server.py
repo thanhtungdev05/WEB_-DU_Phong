@@ -24,6 +24,8 @@ TRANG THAI HIEN TAI: phat lai khung tra loi THAT da thu tu thiet bi
 (src/du_lieu_goc/), chi thay lai id phien va so hieu yeu cau. Day la MUC 3
 (dung hop dong giao tiep). Muc 4 (kho cau hinh) se noi o GD4.
 """
+import gzip
+import json
 import os
 import struct
 import sys
@@ -43,7 +45,7 @@ from urllib.parse import unquote  # noqa: E402
 _HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(_HERE, "www")
 DU_LIEU = os.path.join(_HERE, "du_lieu_goc")
-CONG = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+CONG = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8080
 
 # The he thong trong khung M2 (xac nhan tu ma goc + 46 khung that)
 T_PHIEN = 0xFF0001     # mang u32 — [id phien]  (trong YEU CAU: duong dan)
@@ -99,7 +101,18 @@ _KHO_LOCK = threading.RLock()
 _KHO_THEO_KTV = {}
 _KHO_LAST_SEEN = {}
 _KHO_CONTEXT = threading.local()
-_KHO_TTL_SECONDS = 6 * 60 * 60
+_KHO_TTL_SECONDS = max(60, int(os.environ.get("FTC_SIM_SESSION_TTL", "3600") or 3600))
+_KHO_MAX_SESSIONS = max(
+    50,
+    int(
+        os.environ.get(
+            "FTC_MIKROTIK_MAX_SESSIONS",
+            os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS", "1500"),
+        )
+        or 1500
+    ),
+)
+_PHIEN_MAX_SESSIONS = _KHO_MAX_SESSIONS
 
 
 def _kho_cua_ktv(key):
@@ -112,6 +125,12 @@ def _kho_cua_ktv(key):
             _KHO_THEO_KTV.pop(session_key, None)
             _KHO_LAST_SEEN.pop(session_key, None)
         if key not in _KHO_THEO_KTV:
+            if len(_KHO_THEO_KTV) >= _KHO_MAX_SESSIONS:
+                excess = len(_KHO_THEO_KTV) - _KHO_MAX_SESSIONS + 1
+                oldest_keys = [k for k, _ in sorted(_KHO_LAST_SEEN.items(), key=lambda kv: kv[1])[:excess]]
+                for old_key in oldest_keys:
+                    _KHO_THEO_KTV.pop(old_key, None)
+                    _KHO_LAST_SEEN.pop(old_key, None)
             # Never load the legacy shared cau_hinh.json: every KTV starts clean.
             _KHO_THEO_KTV[key] = kho_cau_hinh.KhoCauHinh(tu_dia=False)
             _KHO_THEO_KTV[key].sua_dong((20, 0), 9, {6: (33, b"fpt"), 5: (33, b"123")})
@@ -155,13 +174,62 @@ MIME = {
     ".png": "image/png", ".svg": "image/svg+xml", ".gif": "image/gif",
     ".jg": "text/plain", ".ttf": "font/ttf",
 }
+_COMPRESSIBLE_MIMES = {
+    "text/html", "application/javascript", "text/css", "text/plain", "image/svg+xml",
+}
+_WWW_CACHE_LOCK = threading.Lock()
+_WWW_STATIC_CACHE = {}  # p -> (raw_bytes, gzip_bytes_or_none, kieu)
+
+# Chan dieu huong ra lien ket ngoai (mikrotik.com, mt.lv, help.mikrotik.com) ben trong iframe
+# gia lap (dac biet khi KTV cham nham logo tren man hinh dien thoai/Zalo). Khong dung file
+# reference/root/index.html hay src/www/* de giu nguyen SHA256 goc.
+_FTC_MK_EXTERNAL_LINK_GUARD_JS = (
+    b'<script>(function(){try{'
+    b'if(window._ftcMkExternalGuard)return;window._ftcMkExternalGuard=true;'
+    b'var isExt=function(href){'
+    b'if(!href)return false;var s=String(href).trim();'
+    b'if(!s||s.charAt(0)==="#"||/^(?:javascript|mailto|tel|sms):/i.test(s))return false;'
+    b'try{var u=new URL(s,window.location.href);'
+    b'return u.origin!==window.location.origin||/(?:^|\\.)(?:mikrotik\\.com|mt\\.lv)$/i.test(u.hostname);'
+    b'}catch(_eu){return /^https?:/i.test(s);}};'
+    b'var neutralize=function(root){try{'
+    b'var list=(root||document).querySelectorAll("a[href],area[href]");'
+    b'for(var i=0;i<list.length;i++){var a=list[i],h=a.getAttribute("href");'
+    b'if(isExt(h)){a.setAttribute("data-ftc-blocked-href",h);a.setAttribute("href","javascript:void(0)");a.removeAttribute("target");a.style.cursor="default";}'
+    b'}}catch(_en){}};'
+    b'var stopExt=function(ev){try{'
+    b'var a=ev&&ev.target&&ev.target.closest?ev.target.closest("a[href],area[href]"):null;'
+    b'if(!a)return;var h=a.getAttribute("href");'
+    b'if(isExt(h)||a.hasAttribute("data-ftc-blocked-href")){'
+    b'ev.preventDefault();ev.stopPropagation();if(typeof ev.stopImmediatePropagation==="function")ev.stopImmediatePropagation();return false;'
+    b'}}catch(_es){}};'
+    b'document.addEventListener("click",stopExt,true);'
+    b'document.addEventListener("auxclick",stopExt,true);'
+    b'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){neutralize(document);});}else{neutralize(document);}'
+    b'if(typeof window.open==="function"&&!window._ftcMkOrigOpen){'
+    b'window._ftcMkOrigOpen=window.open;'
+    b'window.open=function(u){try{if(u&&isExt(u))return null;}catch(_eo){}return window._ftcMkOrigOpen.apply(window,arguments);};}'
+    b'}catch(_eg){}})();</script>\n'
+)
+
+
+def _inject_external_link_guard(raw_html):
+    """Chen guard chan click/redirect ra domain ngoai vao moi tai lieu HTML phuc vu tu WWW."""
+    if b'</body>' in raw_html:
+        return raw_html.replace(b'</body>', _FTC_MK_EXTERNAL_LINK_GUARD_JS + b'</body>', 1)
+    if b'<script' in raw_html:
+        return raw_html.replace(b'<script', _FTC_MK_EXTERNAL_LINK_GUARD_JS + b'<script', 1)
+    return raw_html + _FTC_MK_EXTERNAL_LINK_GUARD_JS
 
 NHAT_KY = os.path.join(_HERE, "nhat_ky.log")
 _khoa_ky = threading.Lock()
+_MIKROTIK_DEBUG_LOG = os.environ.get("MIKROTIK_DEBUG_LOG", "0").strip() == "1"
 
 
 def _ghi(dong):
-    """In ra man hinh VA ghi vao src/nhat_ky.log de tra cuu sau."""
+    """In ra man hinh VA ghi vao src/nhat_ky.log khi bat MIKROTIK_DEBUG_LOG=1."""
+    if not _MIKROTIK_DEBUG_LOG:
+        return
     print("  " + dong)
     try:
         with _khoa_ky, open(NHAT_KY, "a", encoding="utf-8") as f:
@@ -173,6 +241,7 @@ def _ghi(dong):
 _khoa = threading.Lock()
 _phien = {}          # id -> PhienMayChu
 _id_ke_tiep = [7]    # thiet bi that cap id nho tang dan; bat dau tu 7
+_lan_quet_phien_cuoi = [0.0]
 
 
 def _nap_du_lieu():
@@ -907,6 +976,332 @@ def _ids_goc(duong_dan):
     return ids
 
 
+def _b_str(val):
+    if isinstance(val, (bytes, bytearray)):
+        return bytes(val).decode("utf-8", "replace")
+    return "" if val is None else str(val)
+
+
+def _u32_sang_ip(num):
+    if not isinstance(num, int):
+        return ""
+    n = num & 0xFFFFFFFF
+    return f"{n & 0xFF}.{(n >> 8) & 0xFF}.{(n >> 16) & 0xFF}.{(n >> 24) & 0xFF}"
+
+
+def _u32_mask_sang_cidr(mask_u32):
+    if not isinstance(mask_u32, int):
+        return None
+    return bin(mask_u32 & 0xFFFFFFFF).count("1")
+
+
+def _dinh_dang_mang(ip_u32, mask_u32):
+    ip = _u32_sang_ip(ip_u32)
+    if not ip:
+        return ""
+    cidr = _u32_mask_sang_cidr(mask_u32)
+    return f"{ip}/{cidr}" if cidr is not None else ip
+
+
+def _u32_ntohl(num):
+    n = num & 0xFFFFFFFF
+    return (
+        ((n & 0xFF) << 24)
+        | (((n >> 8) & 0xFF) << 16)
+        | (((n >> 16) & 0xFF) << 8)
+        | ((n >> 24) & 0xFF)
+    )
+
+
+_VALID_LE_NETMASKS = {
+    _u32_ntohl((0xFFFFFFFF << (32 - _c)) & 0xFFFFFFFF): _c
+    for _c in range(33)
+}
+
+
+def _dinh_dang_khoang_mang(ip_u32, mask_or_end_u32):
+    """Giai ma truong `type:'network', range:1` trong Mangle [20,7] va NAT [20,5].
+
+    WebFig gui [start_u32, end_u32] (host-single => start == end; CIDR => [addr&mask, addr|~mask]).
+    Van giu tuong thich nguoc neu test/caller truyen (ip_u32, subnet_mask_u32).
+    """
+    ip = _u32_sang_ip(ip_u32)
+    if not ip:
+        return ""
+    if not isinstance(mask_or_end_u32, int):
+        return ip
+    start_le = ip_u32 & 0xFFFFFFFF
+    end_le = mask_or_end_u32 & 0xFFFFFFFF
+    if start_le == end_le:
+        return "0.0.0.0/0" if start_le == 0 else ip
+    start_be = _u32_ntohl(start_le)
+    end_be = _u32_ntohl(end_le)
+    if start_be < end_be:
+        for i in range(31, -1, -1):
+            host_mask = (1 << (32 - i)) - 1
+            if (start_be & host_mask) == 0 and (start_be | host_mask) == end_be:
+                return f"{ip}/{i}"
+    if end_le in _VALID_LE_NETMASKS and (end_le != 0 or start_le == 0):
+        cidr = _VALID_LE_NETMASKS[end_le]
+        if (start_le & (~end_le & 0xFFFFFFFF)) == 0:
+            return f"{ip}/{cidr}"
+    if start_be < end_be:
+        return f"{ip}-{_u32_sang_ip(end_le)}"
+    return _dinh_dang_mang(ip_u32, mask_or_end_u32)
+
+
+def _giai_ma_nrl_m2(arr):
+    if not isinstance(arr, (list, tuple)) or not arr:
+        return ""
+    parts = []
+    for i in range(0, len(arr) - 1, 2):
+        lo, hi = int(arr[i]), int(arr[i + 1])
+        parts.append(str(lo) if lo == hi else f"{lo}-{hi}")
+    if len(arr) % 2 == 1:
+        parts.append(str(int(arr[-1])))
+    return ",".join(parts)
+
+
+def _lay_cac_dong_da_ap(duong_dan):
+    """Tra ve danh sach dict {tag_id: value} cua bang `duong_dan` trong KHO hien tai."""
+    dd = tuple(duong_dan)
+    goc = KHO_TRA_LOI.get(dd)
+    the_goc = []
+    if goc is not None:
+        try:
+            the_goc = m2.giai_ma(goc)["the"]
+        except Exception:
+            the_goc = []
+    the_kq = _ap_kho(dd, the_goc)
+    ds = []
+    for ten, _kieu, gt in the_kq:
+        if ten == T_DU_LIEU and isinstance(gt, list):
+            for dong in gt:
+                row_map = {}
+                for t, _tk, tv in dong.get("the", []):
+                    row_map[t] = tv
+                ds.append(row_map)
+    return ds
+
+
+def _ten_interface_map():
+    iface_map = {
+        16777216: "all ethernet",
+        16777217: "all wireless",
+        16777218: "all vlan",
+        16777219: "all ppp",
+    }
+    for row in _lay_cac_dong_da_ap((20, 0)):
+        ma = row.get(T_ID)
+        ten = _b_str(row.get(0x10006) or row.get(0xFE0010) or row.get(0x10031)).strip()
+        if ma is not None and ten:
+            iface_map[ma] = ten
+    return iface_map
+
+
+def _ten_bang_dinh_tuyen_map(bao_gom_bang_cho=False):
+    rt_map = {}
+    if bao_gom_bang_cho:
+        kho_cur = KHO._current()
+        with kho_cur.khoa:
+            rt_map.update(getattr(kho_cur, "bang_cho", {}))
+    for row in _lay_cac_dong_da_ap(DD_BANG_DT):
+        ma = row.get(T_ID)
+        ten = _b_str(row.get(0xFE0010)).strip()
+        if ma is not None and ten:
+            rt_map[ma] = ten
+    return rt_map
+
+
+def _giai_ma_addr_m2(val, iface_map=None, mac_dinh=""):
+    if val is None:
+        return mac_dinh
+    if isinstance(val, dict) and "the" in val:
+        sub = {t: tv for t, _tk, tv in val.get("the", [])}
+    elif isinstance(val, dict):
+        sub = val
+    else:
+        return _b_str(val) or mac_dinh
+
+    if not sub:
+        return mac_dinh
+
+    ip_u32 = sub.get(0xFEFF20)
+    if ip_u32 is None:
+        ip_u32 = sub.get(0xFF0020)
+    prefix = sub.get(0xFEFF25)
+    if prefix is None:
+        prefix = sub.get(0xFF0025)
+    iface_id = sub.get(0xFEFF22)
+    if iface_id is None:
+        iface_id = sub.get(0xFF0022)
+
+    ip_str = _u32_sang_ip(ip_u32) if ip_u32 is not None else ""
+    out = ip_str
+    if prefix is not None and ip_str:
+        out = f"{ip_str}/{int(prefix)}"
+    if iface_id is not None:
+        iface_name = (iface_map or {}).get(iface_id, str(iface_id))
+        out = f"{out}%{iface_name}" if out and out != "0.0.0.0" else f"%{iface_name}"
+    return out or mac_dinh
+
+
+_MANGLE_ACTION_MAP = {
+    0: "accept", 1: "jump", 2: "return", 3: "log", 4: "passthrough",
+    30: "mark-packet", 31: "mark-connection", 36: "mark-routing",
+    40: "fasttrack-connection", 41: "route",
+}
+_NAT_ACTION_MAP = {
+    0: "accept", 20: "src-nat", 21: "masquerade", 22: "dst-nat",
+    23: "redirect", 24: "same", 25: "netmap",
+}
+_PROTO_MAP = {1: "icmp", 6: "tcp", 17: "udp"}
+
+
+def _trang_thai_kho_bai(bai=""):
+    """Doc trang thai NVRAM that trong KHO (da ap lop phu KTV) cho cac bai nhieu trang."""
+    iface_map = _ten_interface_map()
+    rt_map = _ten_bang_dinh_tuyen_map(bao_gom_bang_cho=True)
+    want = str(bai or "").strip()
+    out = {"ok": True}
+
+    if want in ("", "all", "4"):
+        addrs = []
+        for r in _lay_cac_dong_da_ap((20, 1)):
+            addrs.append({
+                "id": r.get(T_ID),
+                "address": _dinh_dang_mang(r.get(0x01), r.get(0x03)),
+                "network": _u32_sang_ip(r.get(0x02)),
+                "interface": iface_map.get(r.get(0x0A), ""),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        pools = []
+        for r in _lay_cac_dong_da_ap((84, 2)):
+            ub = r.get(0x0B) or []
+            ranges = []
+            for i in range(0, len(ub) - 1, 2):
+                s_ip, e_ip = _u32_sang_ip(ub[i]), _u32_sang_ip(ub[i + 1])
+                if s_ip and e_ip:
+                    ranges.append(f"{s_ip}-{e_ip}")
+            pools.append({
+                "id": r.get(T_ID),
+                "name": _b_str(r.get(0x0A)),
+                "addresses": ",".join(ranges),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        nets = []
+        for r in _lay_cac_dong_da_ap((23, 2)):
+            gws = [_u32_sang_ip(x) for x in (r.get(0x03) or []) if _u32_sang_ip(x)]
+            dns = [_u32_sang_ip(x) for x in (r.get(0x04) or []) if _u32_sang_ip(x)]
+            nets.append({
+                "id": r.get(T_ID),
+                "address": _dinh_dang_mang(r.get(0x01), r.get(0x02)),
+                "gateway": ",".join(gws),
+                "dns_servers": ",".join(dns),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        out["bai4"] = {"addresses": addrs, "pools": pools, "dhcp_networks": nets}
+
+    if want in ("", "all", "5", "7"):
+        tables = []
+        for r in _lay_cac_dong_da_ap(DD_BANG_DT):
+            tables.append({
+                "id": r.get(T_ID),
+                "name": _b_str(r.get(0xFE0010)),
+                "fib": bool(r.get(0x02, False)),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        mangles = []
+        for r in _lay_cac_dong_da_ap((20, 7)):
+            act_code = r.get(0x28)
+            src_addr = ""
+            if r.get(0x1A2, True) is not False and r.get(0x32) is not None:
+                src_addr = _dinh_dang_khoang_mang(r.get(0x32), r.get(0x33))
+            mark_id = r.get(0x3F0)
+            mangles.append({
+                "id": r.get(T_ID),
+                "chain": _b_str(r.get(0x27)),
+                "src_address": src_addr,
+                "action": _MANGLE_ACTION_MAP.get(act_code, str(act_code) if act_code is not None else ""),
+                "new_routing_mark": rt_map.get(mark_id, _b_str(mark_id)),
+                "new_routing_mark_id": mark_id,
+                "passthrough": bool(r.get(0x3F1, True)),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        routes = []
+        for r in _lay_cac_dong_da_ap((44, 21)):
+            rt_id = r.get(0x4F)
+            routes.append({
+                "id": r.get(T_ID),
+                "dst_address": _giai_ma_addr_m2(r.get(0x105), iface_map, mac_dinh="0.0.0.0/0"),
+                "gateway": _giai_ma_addr_m2(r.get(0x10D), iface_map, mac_dinh=""),
+                "routing_table": rt_map.get(rt_id, _b_str(rt_id)),
+                "routing_table_id": rt_id,
+                "distance": r.get(0x107),
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        kho_cur = KHO._current()
+        with kho_cur.khoa:
+            bang_cho_snapshot = {str(k): v for k, v in getattr(kho_cur, "bang_cho", {}).items()}
+        out["bai5"] = {
+            "routing_tables": tables,
+            "mangle_rules": mangles,
+            "routes": routes,
+            "pending_tables": bang_cho_snapshot,
+        }
+
+    if want in ("", "all", "6"):
+        nats = []
+        for r in _lay_cac_dong_da_ap((20, 5)):
+            act_code = r.get(0x28)
+            proto_code = r.get(0x0B)
+            proto = ""
+            if r.get(0x194, True) is not False and proto_code is not None:
+                proto = _PROTO_MAP.get(proto_code, str(proto_code))
+            src_addr = _dinh_dang_khoang_mang(r.get(0x32), r.get(0x33)) if (r.get(0x1A2, True) is not False and r.get(0x32) is not None) else ""
+            dst_addr = _dinh_dang_khoang_mang(r.get(0x34), r.get(0x35)) if (r.get(0x1A3, True) is not False and r.get(0x34) is not None) else ""
+            dst_port = _giai_ma_nrl_m2(r.get(0x63)) if r.get(0x1B8, True) is not False else ""
+            in_iface = iface_map.get(r.get(0x01), "") if (r.get(0x190, True) is not False and r.get(0x01) is not None) else ""
+            to_addr = ""
+            if r.get(0x3EE, True) is not False and r.get(0x3E8) is not None:
+                to_addr = _u32_sang_ip(r.get(0x3E8))
+            to_ports = ""
+            if r.get(0x3EF, True) is not False and r.get(0x3EA) is not None:
+                p_lo = int(r.get(0x3EA))
+                p_hi = int(r.get(0x3EB)) if r.get(0x3EB) is not None else p_lo
+                to_ports = str(p_lo) if p_lo == p_hi else f"{p_lo}-{p_hi}"
+            nats.append({
+                "id": r.get(T_ID),
+                "chain": _b_str(r.get(0x27)),
+                "src_address": src_addr,
+                "dst_address": dst_addr,
+                "protocol": proto,
+                "dst_port": dst_port,
+                "in_interface": in_iface,
+                "action": _NAT_ACTION_MAP.get(act_code, str(act_code) if act_code is not None else ""),
+                "to_addresses": to_addr,
+                "to_ports": to_ports,
+                "dynamic": bool(r.get(0xFE0007, False)),
+                "disabled": bool(r.get(0xFE0008, False)),
+                "comment": _b_str(r.get(0xFE0009)),
+            })
+        out["bai6"] = {"nat_rules": nats}
+
+    return out
+
+
 def _id_lon_nhat_goc(duong_dan):
     """id lon nhat dang co trong khung THAT — de cap id moi khong dung."""
     goc = KHO_TRA_LOI.get(tuple(duong_dan))
@@ -1178,10 +1573,14 @@ def _day_cho_cac_phien(duong_dan, truong, tru_phien=None):
     if not truong:
         return
     dd = tuple(duong_dan)
+    nguon_key = getattr(_KHO_CONTEXT, "key", "anonymous")
     with _khoa:
         cac = list(_phien.items())
     for ma, p in cac:
         if ma == tru_phien or dd not in p.dang_ky:
+            continue
+        ph_key = getattr(p, "client_key", None)
+        if ph_key is not None and ph_key != nguon_key:
             continue
         p.them_goi_day([(T_PHIEN, 0x88, [ma]),
                         (T_DUONG_DAN, 0x88, list(dd))]
@@ -1273,6 +1672,35 @@ def _arp_hoa_tinh(ma_moi, truong):
          f"bo dong dong cu {[m for m in _arp_dong_theo_ip(ip_so) if m != ma_moi]}")
 
 
+def _dong_bo_bang_cho_sau_khi_luu_bang(ma_bang, truong):
+    """Chuyen Mangle/Route dang tro toi pending_id cung ten ve `ma_bang` trong [44,20]."""
+    if ma_bang is None or 0xFE0010 not in truong:
+        return
+    ten_moi = _b_str(truong[0xFE0010][1]).strip()
+    if not ten_moi:
+        return
+    kho_cur = KHO._current()
+    with kho_cur.khoa:
+        matched_ids = [
+            pid for pid, pname in list(getattr(kho_cur, "bang_cho", {}).items())
+            if pname == ten_moi
+        ]
+    if not matched_ids:
+        return
+    matched_set = set(matched_ids)
+    for dd_target, tag_target in (((20, 7), 0x3F0), ((44, 21), 0x4F)):
+        for row in _lay_cac_dong_da_ap(dd_target):
+            row_id = row.get(T_ID)
+            if row_id is not None and row.get(tag_target) in matched_set:
+                patch = {tag_target: (0x08, ma_bang)}
+                KHO.sua_dong(dd_target, row_id, patch)
+                push_fields = dict(patch)
+                push_fields[T_ID] = (_kieu_id(row_id), row_id)
+                _day_cho_cac_phien(dd_target, push_fields, tru_phien=None)
+    for pid in matched_ids:
+        kho_cur.xoa_bang_cho(pid)
+
+
 def _xu_ly_ghi(duong_dan, lenh, cac_the, so_hieu, ma_phien):
     """
     Thi hanh mot lenh ghi len kho. Tra ve (the_tra_loi, truong_da_doi).
@@ -1291,6 +1719,8 @@ def _xu_ly_ghi(duong_dan, lenh, cac_the, so_hieu, ma_phien):
         if not _co_dong(duong_dan, ma_dong):
             return _khung_loi(duong_dan, so_hieu, ma_phien, LOI_KHONG_CO), None
         KHO.sua_dong(duong_dan, ma_dong, truong)
+        if tuple(duong_dan) == DD_BANG_DT:
+            _dong_bo_bang_cho_sau_khi_luu_bang(ma_dong, truong)
         day = dict(truong)
         day[T_ID] = (_kieu_id(ma_dong), ma_dong)
         tl = _ack(duong_dan, so_hieu, ma_phien)
@@ -1298,6 +1728,8 @@ def _xu_ly_ghi(duong_dan, lenh, cac_the, so_hieu, ma_phien):
         ma_moi = KHO.them_dong(duong_dan, truong, _id_lon_nhat_goc(duong_dan))
         if tuple(duong_dan) == DD_ARP:
             _arp_hoa_tinh(ma_moi, truong)
+        elif tuple(duong_dan) == DD_BANG_DT:
+            _dong_bo_bang_cho_sau_khi_luu_bang(ma_moi, truong)
         day = dict(truong)
         day[T_ID] = (_kieu_id(ma_moi), ma_moi)
         tl = _ack(duong_dan, so_hieu, ma_phien, ma_moi)
@@ -1361,7 +1793,7 @@ class H(BaseHTTPRequestHandler):
     def _client_key(self):
         hdr = (self.headers.get("X-KTV-Session-ID", "") or "").strip()
         if hdr:
-            return hdr
+            return f"cookie:ktv_client_id:{hdr}"
         if "?_ktv=" in getattr(self, "path", "") or "&_ktv=" in getattr(self, "path", ""):
             try:
                 from urllib.parse import parse_qs, urlparse
@@ -1401,13 +1833,24 @@ class H(BaseHTTPRequestHandler):
     sys_version = ""
 
     # ---------------------------------------------------------------- tinh
-    def _tra(self, ma, than, kieu="text/html"):
+    def _tra(self, ma, than, kieu="text/html", than_gzip=None):
+        gui = than
+        da_nen = False
+        if than_gzip is not None:
+            chap_nhan = (self.headers.get("Accept-Encoding", "") or "").lower()
+            if "gzip" in chap_nhan and "gzip;q=0" not in chap_nhan.replace(" ", ""):
+                gui = than_gzip
+                da_nen = True
         self.send_response(ma)
         self.send_header("Content-Type", kieu)
-        self.send_header("Content-Length", str(len(than)))
+        if da_nen:
+            self.send_header("Content-Encoding", "gzip")
+        if than_gzip is not None:
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(gui)))
         self.end_headers()
         try:
-            self.wfile.write(than)
+            self.wfile.write(gui)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -1516,6 +1959,7 @@ class H(BaseHTTPRequestHandler):
                         KHO.bang.pop(dd, None)
                         KHO.thu_tu.pop(dd, None)
                         KHO.da_xoa.pop(dd, None)
+                    KHO._current().xoa_bang_cho()
                 KHO.luu()
                 return self._tra(200, b'{"ok":true,"bai":5}', "application/json")
             if bai == "6":
@@ -1527,6 +1971,12 @@ class H(BaseHTTPRequestHandler):
                 KHO.luu()
                 return self._tra(200, b'{"ok":true,"bai":6}', "application/json")
             return self._tra(400, b'{"ok":false}', "application/json")
+
+        elif p == "/ftc_trang_thai":
+            from urllib.parse import urlparse, parse_qs
+            bai = (parse_qs(urlparse(self.path).query).get("bai") or [""])[0]
+            payload = json.dumps(_trang_thai_kho_bai(bai), ensure_ascii=False).encode("utf-8")
+            return self._tra(200, payload, "application/json")
 
         # GET /jsproxy/?<uri da ma hoa> = ham fetchFile() trong master-min.js,
         # dung de tai tep phu (vd skins/default.json).
@@ -1565,23 +2015,156 @@ class H(BaseHTTPRequestHandler):
             _ghi(f"[tep] xin tep {ten_tep!r} -> 404 (khong co, SPA van chay tiep)")
             return self._tra(404, b"", "text/plain")
 
+        cached_entry = _WWW_STATIC_CACHE.get(p)
+        if cached_entry is not None:
+            raw, raw_gz, kieu = cached_entry
+            return self._tra(200, raw, kieu, than_gzip=raw_gz)
+
         duong_dan = os.path.normpath(os.path.join(WWW, p.lstrip("/")))
         if not duong_dan.startswith(WWW) or not os.path.isfile(duong_dan):
             return self._tra(404, b"404 Not Found", "text/plain")
         kieu = MIME.get(os.path.splitext(duong_dan)[1], "application/octet-stream")
         with open(duong_dan, "rb") as f:
             raw = f.read()
-        if p == "/webfig/index.html":
-            qs_str = self.path.split("?", 1)[1] if "?" in self.path else ""
+        if p == "/index.html":
+            login_guard = (
+                b'<script>(function(){try{'
+                b'var mem={};var ok=false;'
+                b'try{if(window.sessionStorage){window.sessionStorage.getItem("__t");ok=true;}}catch(_e){ok=false;}'
+                b'if(!ok){try{Object.defineProperty(window,"sessionStorage",{configurable:true,value:{'
+                b'getItem:function(k){return Object.prototype.hasOwnProperty.call(mem,k)?mem[k]:null;},'
+                b'setItem:function(k,v){mem[k]=String(v);},'
+                b'removeItem:function(k){delete mem[k];},'
+                b'clear:function(){mem={};}'
+                b'}});}catch(_e2){}}'
+                b'document.addEventListener("submit",function(ev){try{'
+                b'var f=ev.target;if(f&&f.id==="login"){'
+                b'var u=document.getElementById("name"),pw=document.getElementById("password");'
+                b'if(u&&pw){window.name="login="+u.value+"|"+pw.value;}'
+                b'}}catch(_s){}},true);'
+                b'}catch(_err){}})();</script>\n'
+            )
+            raw = raw.replace(
+                b'<script src="script.js"></script>',
+                login_guard + b'<script src="script.js"></script>',
+                1,
+            )
+        elif p == "/webfig/index.html":
             raw = raw.replace(
                 b'if (location.pathname.endsWith("/webfig")) location.href = "/webfig/";',
                 b'if (location.pathname.endsWith("/webfig")) location.replace(location.pathname + "/" + location.search + location.hash);',
             )
-            if "autologin=1" in qs_str:
-                inj = b'<script>try{if(!sessionStorage.getItem("name")){sessionStorage.setItem("name","admin");sessionStorage.setItem("password","admin");}}catch(e){}</script>\n'
-                raw = raw.replace(b'<script src="master-min', inj + b'<script src="master-min', 1)
-        self._tra(200, raw, kieu)
-
+            webfig_guard = (
+                b'\n<script>(function(){try{'
+                b'var mem={};var st=null;'
+                b'try{st=window.sessionStorage;if(st)st.getItem("__t");}catch(_se){st=null;}'
+                b'if(!st){st={getItem:function(k){return Object.prototype.hasOwnProperty.call(mem,k)?mem[k]:null;},'
+                b'setItem:function(k,v){mem[k]=String(v);},removeItem:function(k){delete mem[k];},clear:function(){mem={};}};'
+                b'try{Object.defineProperty(window,"sessionStorage",{configurable:true,value:st});}catch(_d){}}'
+                b'try{var initU=st.getItem("name"),initP=st.getItem("password");'
+                b'if(initU!=null&&initP!=null){window._ftcMkUser=initU;window._ftcMkPass=initP;}'
+                b'else if(window.name&&window.name.indexOf("login=")===0){'
+                b'var parts=window.name.slice(6).split("|");if(parts.length>=2){window._ftcMkUser=parts[0];window._ftcMkPass=parts.slice(1).join("|");}}'
+                b'}catch(_i){}'
+                b'if(location.search.indexOf("autologin=1")!==-1&&!st.getItem("name")){'
+                b'try{st.setItem("name","admin");st.setItem("password","admin");window._ftcMkUser="admin";window._ftcMkPass="admin";}catch(_a0){}}'
+                b'var sp=window.Storage&&window.Storage.prototype;'
+                b'var mkSafeClear=function(orig){return function(){'
+                b'var tgt=(this&&typeof this.getItem==="function")?this:st;'
+                b'var keepKtv=null,keepIam=null,u=null,pw=null;'
+                b'try{keepKtv=tgt.getItem("ktv_client_id");keepIam=tgt.getItem("ftc_consumed_iam_state");'
+                b'u=tgt.getItem("name");pw=tgt.getItem("password");'
+                b'if(u!=null&&pw!=null){window._ftcMkUser=u;window._ftcMkPass=pw;}}catch(_e){}'
+                b'orig.call(tgt);'
+                b'try{if(keepKtv!=null)tgt.setItem("ktv_client_id",keepKtv);'
+                b'if(keepIam!=null)tgt.setItem("ftc_consumed_iam_state",keepIam);}catch(_e2){}}};'
+                b'if(sp&&typeof sp.clear==="function"&&!sp._ftcMkSafeClear){'
+                b'var origProtoClear=sp.clear;sp._ftcMkSafeClear=true;sp.clear=mkSafeClear(origProtoClear);}'
+                b'if(st&&!st._ftcMkSafeClear){'
+                b'try{var origClear=st.clear.bind(st);st._ftcMkSafeClear=true;st.clear=mkSafeClear(origClear);}catch(_e3){}}'
+                b'window._ftcMkWebfigTpl="<!doctype html><html lang=en><meta charset=\\"utf-8\\"><title>WebFig</title><div id=\\"startup\\"><h1 id=\\"startup_progress\\">Connecting</h1></div><div id=\\"page\\"></div></html>";'
+                b'window._ftcMkStaticCache=window._ftcMkStaticCache||{};'
+                b'if(typeof window.fetch==="function"&&!window._ftcMkFetchPatched){'
+                b'window._ftcMkFetchPatched=true;var origFetch=window.fetch.bind(window);'
+                b'var fetchTextCached=function(pathKey,rawInput,rawInit){'
+                b'var c=window._ftcMkStaticCache;if(c[pathKey])return c[pathKey].then(function(txt){return new Response(txt,{status:200,headers:{"Content-Type":"text/plain"}});});'
+                b'var loadOnce=function(attempt){return origFetch(rawInput,rawInit).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.text();}).catch(function(err){'
+                b'if(attempt<1)return new Promise(function(res){setTimeout(res,350);}).then(function(){return loadOnce(attempt+1);});'
+                b'delete c[pathKey];throw err;});};'
+                b'c[pathKey]=loadOnce(0);'
+                b'if(pathKey==="/webfig/list"){c[pathKey].then(function(listTxt){try{'
+                b'var re=/unique:\\s*"([^"]+\\.jg)"/g,m;while((m=re.exec(listTxt))!==null){var jgPath="/webfig/"+m[1];if(!c[jgPath])fetchTextCached(jgPath,jgPath);}'
+                b'}catch(_pf){}}).catch(function(){});}'
+                b'return c[pathKey].then(function(txt){return new Response(txt,{status:200,headers:{"Content-Type":"text/plain"}});});};'
+                b'window.fetch=function(input,init){'
+                b'var u=(typeof input==="string")?input:((input&&input.url)||"");'
+                b'var pathOnly=String(u).split("?",1)[0];'
+                b'var isWebfigFetch=(pathOnly==="/webfig"||pathOnly==="/webfig/");'
+                b'if(isWebfigFetch&&window._ftcMkWebfigTpl&&typeof Response==="function"){'
+                b'return Promise.resolve(new Response(window._ftcMkWebfigTpl,{status:200,headers:{"Content-Type":"text/html"}}));}'
+                b'if(typeof Response==="function"&&(pathOnly==="/webfig/list"||(pathOnly.indexOf("/webfig/")===0&&pathOnly.slice(-3)===".jg"))){'
+                b'return fetchTextCached(pathOnly,input,init);}'
+                b'return origFetch(input,init);};}'
+                b'if(window.XMLHttpRequest&&!window.XMLHttpRequest.prototype._ftcMkPaced){'
+                b'var xp=window.XMLHttpRequest.prototype;xp._ftcMkPaced=true;'
+                b'var xo=xp.open,xs=xp.send;'
+                b'xp.open=function(m,u){this._ftcIsJsproxy=(typeof u==="string"&&u.indexOf("/jsproxy")===0);return xo.apply(this,arguments);};'
+                b'xp.send=function(){if(this._ftcIsJsproxy){try{this.setRequestHeader("X-Mk-Paced","1");}catch(_xh){}}return xs.apply(this,arguments);};}'
+                b'if(typeof window.receive==="function"&&typeof window.post_notification_request==="function"&&!window._ftcMkNotifPatched){'
+                b'window._ftcMkNotifPatched=true;window._ftcMkNotifTimer=0;window._ftcMkImmediateNotif=true;'
+                b'var origReceive=window.receive,origPostNotif=window.post_notification_request,origPost=window.post,origDisconnect=window.disconnect;'
+                b'window.receive=function(msg){if(msg&&msg.Uff0002)window._ftcMkImmediateNotif=true;return origReceive.apply(this,arguments);};'
+                b'window.post_notification_request=function(){'
+                b'if(window._ftcMkNotifTimer){clearTimeout(window._ftcMkNotifTimer);window._ftcMkNotifTimer=0;}'
+                b'if(!window.session)return;'
+                b'if(window._ftcMkImmediateNotif){window._ftcMkImmediateNotif=false;return origPostNotif.apply(this,arguments);}'
+                b'var delay=document.hidden?6000:2500;'
+                b'window._ftcMkNotifTimer=setTimeout(function(){window._ftcMkNotifTimer=0;if(window.session)origPostNotif();},delay);};'
+                b'if(typeof origPost==="function"){window.post=function(req,cb,errCb){'
+                b'var res=origPost.apply(this,arguments);'
+                b'if(cb!==window.receive&&req&&(req.Uff0001||req.uff0007!=null)&&window._ftcMkNotifTimer){'
+                b'clearTimeout(window._ftcMkNotifTimer);window._ftcMkNotifTimer=setTimeout(function(){window._ftcMkNotifTimer=0;if(window.session)origPostNotif();},25);}'
+                b'return res;};}'
+                b'if(typeof origDisconnect==="function"){window.disconnect=function(){'
+                b'if(window._ftcMkNotifTimer){clearTimeout(window._ftcMkNotifTimer);window._ftcMkNotifTimer=0;}'
+                b'window._ftcMkImmediateNotif=true;var dres=origDisconnect.apply(this,arguments);'
+                b'try{var spEl=document.getElementById("startup_progress");if(spEl&&!spEl.innerText)spEl.innerText="Connecting";}catch(_sp){}'
+                b'return dres;};}}'
+                b'if(typeof window.initSession==="function"&&!window._ftcMkInitSessionPatched){'
+                b'window._ftcMkInitSessionPatched=true;var origInitSession=window.initSession;'
+                b'window.initSession=function(){try{var p=origInitSession.apply(this,arguments);'
+                b'if(p&&typeof p.catch==="function")p.catch(function(err){if(typeof window.disconnect==="function")window.disconnect(err);});'
+                b'return p;}catch(err2){if(typeof window.disconnect==="function")window.disconnect(err2);}};}'
+                b'if(typeof window.autoLogin==="function"){'
+                b'var origAuto=window.autoLogin;'
+                b'window.autoLogin=function(){'
+                b'try{if(st){var curU=st.getItem("name"),curP=st.getItem("password");'
+                b'if(curU!=null&&curP!=null){window._ftcMkUser=curU;window._ftcMkPass=curP;}'
+                b'else if(window._ftcMkUser!=null&&window._ftcMkPass!=null){'
+                b'st.setItem("name",window._ftcMkUser);st.setItem("password",window._ftcMkPass);}'
+                b'else if(location.search.indexOf("autologin=1")!==-1){'
+                b'st.setItem("name","admin");st.setItem("password","admin");}}}catch(_e){}'
+                b'return origAuto.apply(this,arguments);};}'
+                b'if(typeof window.logout==="function"){'
+                b'window.logout=function(error){'
+                b'try{if(error){if(st)st.setItem("error",error);window.name="error="+error;}'
+                b'else{window.name="";window._ftcMkUser=null;window._ftcMkPass=null;}}catch(_e){}'
+                b'window.location.replace("/sim_mikrotik_hexs/index.html"+(window.location.hash||""));};}'
+                b'}catch(_err){}})();</script>'
+            )
+            raw = raw.replace(
+                b'<script src="master-min-99e951c770b2.js"></script>',
+                b'<script src="master-min-99e951c770b2.js"></script>' + webfig_guard,
+                1,
+            )
+        if kieu == "text/html":
+            raw = _inject_external_link_guard(raw)
+        raw_gz = None
+        if kieu in _COMPRESSIBLE_MIMES and len(raw) >= 512:
+            raw_gz = gzip.compress(raw, compresslevel=6)
+        with _WWW_CACHE_LOCK:
+            _WWW_STATIC_CACHE[p] = (raw, raw_gz, kieu)
+        self._tra(200, raw, kieu, than_gzip=raw_gz)
 
     # ------------------------------------------------------------- jsproxy
     def do_POST(self):
@@ -1589,6 +2172,31 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?", 1)[0]
         if p in ("/api/reset", "/ftc_dat_lai"):
             return self.do_GET()
+        if p == "/ftc_bang_cho":
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            if n <= 0 or n > 4096:
+                return self._tra(400, b'{"ok":false,"error":"invalid_length"}', "application/json")
+            try:
+                raw_body = self.rfile.read(n)
+                data = json.loads(raw_body.decode("utf-8"))
+                name = str((data or {}).get("name") or "").strip()
+            except Exception:
+                return self._tra(400, b'{"ok":false,"error":"invalid_json"}', "application/json")
+            if not name or len(name) > 64:
+                return self._tra(400, b'{"ok":false,"error":"invalid_name"}', "application/json")
+            for r in _lay_cac_dong_da_ap(DD_BANG_DT):
+                if _b_str(r.get(0xFE0010)).strip() == name and r.get(T_ID) is not None:
+                    payload = json.dumps(
+                        {"ok": True, "id": r.get(T_ID), "name": name, "pending": False},
+                        ensure_ascii=False,
+                    ).encode("utf-8")
+                    return self._tra(200, payload, "application/json")
+            pending_id = KHO._current().dang_ky_bang_cho(name)
+            payload = json.dumps(
+                {"ok": True, "id": pending_id, "name": name, "pending": True},
+                ensure_ascii=False,
+            ).encode("utf-8")
+            return self._tra(200, payload, "application/json")
         if p != "/jsproxy":
             return self._tra(404, b"404 Not Found", "text/plain")
 
@@ -1599,13 +2207,38 @@ class H(BaseHTTPRequestHandler):
         if len(goi) == 40 and goi[:8] == b"\x00" * 8:
             khoa_cong_khach = goi[8:40]
             khoa_rieng = os.urandom(32)
+            # Tinh toan X25519 ben ngoai khoa toan cuc `_khoa` de nhieu KTV
+            # dang nhap song song khong chan nhau tren Render Free (0.1 CPU).
+            khoa_cong_may_chu = mat_ma.khoa_cong(khoa_rieng)
+            ph_moi = mat_ma.PhienMayChu(
+                0,
+                khoa_rieng,
+                khoa_cong_khach,
+                client_key=getattr(_KHO_CONTEXT, "key", "anonymous"),
+            )
             with _khoa:
+                now = time.time()
+                if now - _lan_quet_phien_cuoi[0] >= 15.0 or len(_phien) >= _PHIEN_MAX_SESSIONS:
+                    _lan_quet_phien_cuoi[0] = now
+                    expired_ids = [
+                        sid for sid, ph_obj in _phien.items()
+                        if now - getattr(ph_obj, "last_seen", now) > 1800
+                    ]
+                    for old_id in expired_ids:
+                        _phien.pop(old_id, None)
+                    if len(_phien) >= _PHIEN_MAX_SESSIONS:
+                        evict_count = max(60, len(_phien) - _PHIEN_MAX_SESSIONS + 1)
+                        oldest = sorted(
+                            _phien.items(),
+                            key=lambda kv: getattr(kv[1], "last_seen", 0.0),
+                        )[:evict_count]
+                        for old_id, _ in oldest:
+                            _phien.pop(old_id, None)
                 ma_phien = _id_ke_tiep[0]
                 _id_ke_tiep[0] += 1
-                _phien[ma_phien] = mat_ma.PhienMayChu(
-                    ma_phien, khoa_rieng, khoa_cong_khach)
-            than = (struct.pack(">I", ma_phien) + b"\x00" * 4
-                    + mat_ma.khoa_cong(khoa_rieng))
+                ph_moi.ma_phien = ma_phien
+                _phien[ma_phien] = ph_moi
+            than = struct.pack(">I", ma_phien) + b"\x00" * 4 + khoa_cong_may_chu
             _ghi(f"[bat tay] cap id phien {ma_phien}")
             return self._tra(200, than, "msg")
 
@@ -1648,10 +2281,11 @@ class H(BaseHTTPRequestHandler):
         la_kenh_cho = (not duong_dan and lenh is None and not la_dang_nhap)
 
         if la_kenh_cho:
-            # Cho toi 25 s xem co goi DAY nao khong. Co thi tra ngay — day
-            # chinh la cach thiet bi that bao cho cac trang khac biet du lieu
-            # vua doi (do that o reference/khung_ghi/*__day0.bin).
-            the = ph.lay_goi_day(2, so_hieu)
+            # Khi trinh duyet da co bo dieu nhip X-Mk-Paced=1 (setTimeout 2.5s phia client),
+            # chi cho toi da 40ms de lay goi day va tra thread ve pool ngay lap tuc
+            # (thay vi giu cung 1 thread tren server suot 10s cho moi tab KTV).
+            cho_day = 0.04 if self.headers.get("X-Mk-Paced") == "1" else 1.2
+            the = ph.lay_goi_day(cho_day, so_hieu)
             if the is None:
                 the = [(T_PHIEN, 0x88, [ma_phien]), (T_LOAI, 0x09, 2),
                        (T_SO_HIEU, 0x08, so_hieu)]

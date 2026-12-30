@@ -84,13 +84,18 @@ function render_usage_metrics(): array
     }
 
     $cacheTtl = env_int('SYSTEM_USAGE_PROVIDER_CACHE_SECONDS', 300, 60, 3600);
+    $errorCacheTtl = env_int('SYSTEM_USAGE_ERROR_CACHE_SECONDS', 120, 15, 600);
     $cachePath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
         . DIRECTORY_SEPARATOR . 'ftc-render-usage-' . hash('sha256', $serviceId) . '.json';
-    if (is_file($cachePath) && (time() - (int)filemtime($cachePath)) < $cacheTtl) {
-        $cached = json_decode((string)file_get_contents($cachePath), true);
+    if (is_file($cachePath)) {
+        $cacheAge = time() - (int)filemtime($cachePath);
+        $cached = json_decode((string)@file_get_contents($cachePath), true);
         if (is_array($cached)) {
-            $cached['cache'] = ['hit' => true, 'ttlSeconds' => $cacheTtl];
-            return $cached;
+            $effectiveTtl = !empty($cached['available']) ? $cacheTtl : $errorCacheTtl;
+            if ($cacheAge < $effectiveTtl) {
+                $cached['cache'] = ['hit' => true, 'ttlSeconds' => $effectiveTtl];
+                return $cached;
+            }
         }
     }
 
@@ -121,8 +126,8 @@ function render_usage_metrics(): array
         $handle = curl_init($url);
         curl_setopt_array($handle, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_TIMEOUT => 6,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT => 4,
             CURLOPT_HTTPHEADER => [
                 'Accept: application/json',
                 'Authorization: Bearer ' . $apiKey,
@@ -224,7 +229,7 @@ function render_usage_metrics(): array
         'errors' => $errors,
         'billingDashboardRequired' => ['instanceHours', 'buildPipelineMinutes', 'workspaceIncludedUsage'],
         'checkedAt' => $now->format(DATE_ATOM),
-        'cache' => ['hit' => false, 'ttlSeconds' => $cacheTtl],
+        'cache' => ['hit' => false, 'ttlSeconds' => $payloads !== [] ? $cacheTtl : $errorCacheTtl],
     ];
     @file_put_contents(
         $cachePath,
@@ -235,7 +240,7 @@ function render_usage_metrics(): array
 }
 
 /** @return array{success: bool, status: int, data: ?array} */
-function neon_api_request(string $url, string $apiKey, int $timeoutSeconds = 5): array
+function neon_api_request(string $url, string $apiKey, int $timeoutSeconds = 4): array
 {
     if (!function_exists('curl_init')) {
         return ['success' => false, 'status' => 0, 'data' => null];
@@ -243,7 +248,7 @@ function neon_api_request(string $url, string $apiKey, int $timeoutSeconds = 5):
     $handle = curl_init($url);
     curl_setopt_array($handle, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_CONNECTTIMEOUT => 2,
         CURLOPT_TIMEOUT => $timeoutSeconds,
         CURLOPT_HTTPHEADER => [
             'Accept: application/json',
@@ -262,6 +267,72 @@ function neon_api_request(string $url, string $apiKey, int $timeoutSeconds = 5):
         }
     }
     return ['success' => false, 'status' => $status, 'data' => null];
+}
+
+/**
+ * Execute multiple Neon API GET requests concurrently via curl_multi.
+ *
+ * @param array<string, string> $urls
+ * @return array<string, array{success: bool, status: int, data: ?array}>
+ */
+function neon_api_multi_requests(array $urls, string $apiKey, int $timeoutSeconds = 4): array
+{
+    if ($urls === []) {
+        return [];
+    }
+    if (!function_exists('curl_multi_init')) {
+        $results = [];
+        foreach ($urls as $key => $url) {
+            $results[$key] = neon_api_request($url, $apiKey, $timeoutSeconds);
+        }
+        return $results;
+    }
+
+    $results = [];
+    foreach (array_chunk($urls, 20, true) as $batch) {
+        $multi = curl_multi_init();
+        $handles = [];
+        foreach ($batch as $key => $url) {
+            $handle = curl_init($url);
+            if ($handle === false) {
+                $results[$key] = ['success' => false, 'status' => 0, 'data' => null];
+                continue;
+            }
+            curl_setopt_array($handle, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT => $timeoutSeconds,
+                CURLOPT_HTTPHEADER => [
+                    'Accept: application/json',
+                    'Authorization: Bearer ' . $apiKey,
+                ],
+                CURLOPT_USERAGENT => 'FTC-VirtualDevices-SystemMonitor/1.0',
+            ]);
+            curl_multi_add_handle($multi, $handle);
+            $handles[$key] = $handle;
+        }
+
+        do {
+            $status = curl_multi_exec($multi, $running);
+            if ($running > 0) {
+                curl_multi_select($multi, 0.5);
+            }
+        } while ($running > 0 && $status === CURLM_OK);
+
+        foreach ($handles as $key => $handle) {
+            $httpStatus = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+            $body = (string)curl_multi_getcontent($handle);
+            $decoded = $httpStatus === 200 ? json_decode($body, true) : null;
+            $results[$key] = ($httpStatus === 200 && is_array($decoded))
+                ? ['success' => true, 'status' => 200, 'data' => $decoded]
+                : ['success' => false, 'status' => $httpStatus, 'data' => null];
+            curl_multi_remove_handle($multi, $handle);
+            curl_close($handle);
+        }
+        curl_multi_close($multi);
+    }
+
+    return $results;
 }
 
 function neon_endpoint_id_from_database_url(string $databaseUrl): ?string
@@ -300,8 +371,8 @@ function neon_project_id_for_endpoint(array $projects, string $endpointId, strin
             }
             curl_setopt_array($handle, [
                 CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT => 5,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT => 4,
                 CURLOPT_HTTPHEADER => [
                     'Accept: application/json',
                     'Authorization: Bearer ' . $apiKey,
@@ -352,30 +423,30 @@ function neon_resolve_project_id(string $apiKey, bool $ignoreConfiguredProject =
     }
 
     $endpointId = neon_endpoint_id_from_database_url((string)env_value('DATABASE_URL', ''));
-    $projectsResponse = neon_api_request('https://console.neon.tech/api/v2/projects?limit=400', $apiKey, 6);
+    $projectsResponse = neon_api_request('https://console.neon.tech/api/v2/projects?limit=400', $apiKey, 4);
     if (!$projectsResponse['success'] && (int)$projectsResponse['status'] === 400) {
         // Personal API keys need org_id for organization projects. Discover
         // organizations from the key instead of asking operators to hardcode it.
         $organizationsResponse = neon_api_request(
             'https://console.neon.tech/api/v2/users/me/organizations',
             $apiKey,
-            6
+            4
         );
         $organizations = is_array($organizationsResponse['data']['organizations'] ?? null)
             ? $organizationsResponse['data']['organizations']
             : [];
         $organizationProjects = [];
         $successfulOrganizationRequests = 0;
+        $orgUrls = [];
         foreach (array_slice($organizations, 0, 50) as $organization) {
             $organizationId = trim((string)($organization['id'] ?? ''));
             if ($organizationId === '') {
                 continue;
             }
-            $response = neon_api_request(
-                'https://console.neon.tech/api/v2/projects?limit=400&org_id=' . rawurlencode($organizationId),
-                $apiKey,
-                6
-            );
+            $orgUrls[$organizationId] = 'https://console.neon.tech/api/v2/projects?limit=400&org_id='
+                . rawurlencode($organizationId);
+        }
+        foreach (neon_api_multi_requests($orgUrls, $apiKey, 4) as $response) {
             if (!$response['success']) {
                 continue;
             }
@@ -550,37 +621,54 @@ function neon_usage_metrics(): array
     }
 
     $cacheTtl = env_int('SYSTEM_USAGE_PROVIDER_CACHE_SECONDS', 300, 60, 3600);
+    $errorCacheTtl = env_int('SYSTEM_USAGE_ERROR_CACHE_SECONDS', 120, 15, 600);
     $projectHint = trim((string)env_value('NEON_PROJECT_ID', ''));
     $endpointHint = neon_endpoint_id_from_database_url((string)env_value('DATABASE_URL', '')) ?? '';
     $cachePath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
         . DIRECTORY_SEPARATOR . 'ftc-neon-usage-' . hash('sha256', $apiKey . $projectHint . $endpointHint) . '.json';
 
-    if (is_file($cachePath) && (time() - (int)filemtime($cachePath)) < $cacheTtl) {
-        $cached = json_decode((string)file_get_contents($cachePath), true);
+    if (is_file($cachePath)) {
+        $cacheAge = time() - (int)filemtime($cachePath);
+        $cached = json_decode((string)@file_get_contents($cachePath), true);
         if (is_array($cached)) {
-            $cached['cache'] = ['hit' => true, 'ttlSeconds' => $cacheTtl];
-            return $cached;
+            $effectiveTtl = !empty($cached['available']) ? $cacheTtl : $errorCacheTtl;
+            if ($cacheAge < $effectiveTtl) {
+                $cached['cache'] = ['hit' => true, 'ttlSeconds' => $effectiveTtl];
+                return $cached;
+            }
         }
     }
+
+    $writeCache = static function (array $payload) use ($cachePath): void {
+        @file_put_contents(
+            $cachePath,
+            json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            LOCK_EX
+        );
+    };
 
     $resolvedProject = neon_resolve_project_id($apiKey);
     $projectId = $resolvedProject['projectId'];
     if ($projectId === null) {
-        return [
+        $unavailable = [
             'configured' => true,
             'available' => false,
             'reason' => $resolvedProject['reason'],
             'httpStatus' => $resolvedProject['status'],
             'projectIdSource' => $resolvedProject['source'],
+            'cache' => ['hit' => false, 'ttlSeconds' => $errorCacheTtl],
         ];
+        $writeCache($unavailable);
+        return $unavailable;
     }
 
-    $requestProject = static fn(string $id): array => neon_api_request(
-        'https://console.neon.tech/api/v2/projects/' . rawurlencode($id),
-        $apiKey,
-        6
-    );
-    $projectResponse = $requestProject($projectId);
+    $projectUrl = static fn(string $id): string => 'https://console.neon.tech/api/v2/projects/' . rawurlencode($id);
+    $initialPair = neon_api_multi_requests([
+        'project' => $projectUrl($projectId),
+        'me' => 'https://console.neon.tech/api/v2/users/me',
+    ], $apiKey, 4);
+    $projectResponse = $initialPair['project'] ?? ['success' => false, 'status' => 0, 'data' => null];
+    $meResponse = $initialPair['me'] ?? ['success' => false, 'status' => 0, 'data' => null];
 
     // A stale or endpoint-shaped NEON_PROJECT_ID used to leave the widget in
     // an endless checking state. Treat it as an optional hint: on 404, resolve
@@ -593,23 +681,28 @@ function neon_usage_metrics(): array
         if ($automaticProject['projectId'] !== null && $automaticProject['projectId'] !== $projectId) {
             $resolvedProject = $automaticProject;
             $projectId = $automaticProject['projectId'];
-            $projectResponse = $requestProject($projectId);
+            $projectResponse = neon_api_request($projectUrl($projectId), $apiKey, 4);
         }
     }
     if (!$projectResponse['success'] || !is_array($projectResponse['data']['project'] ?? null)) {
-        return [
+        $unavailable = [
             'configured' => true,
             'available' => false,
             'reason' => 'project_request_failed',
             'httpStatus' => (int)$projectResponse['status'],
             'projectIdSource' => $resolvedProject['source'],
+            'cache' => ['hit' => false, 'ttlSeconds' => $errorCacheTtl],
         ];
+        $writeCache($unavailable);
+        return $unavailable;
     }
 
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    $rawPlan = $meResponse['success'] ? trim((string)($meResponse['data']['plan'] ?? '')) : '';
+    $plan = $rawPlan === '' ? null : strtolower($rawPlan);
     $metrics = neon_apply_plan_allowances(
         neon_project_metrics($projectResponse['data']['project']),
-        neon_current_plan($apiKey)
+        $plan
     );
 
     $result = [
@@ -627,10 +720,6 @@ function neon_usage_metrics(): array
         'cache' => ['hit' => false, 'ttlSeconds' => $cacheTtl],
     ];
 
-    @file_put_contents(
-        $cachePath,
-        json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-        LOCK_EX
-    );
+    $writeCache($result);
     return $result;
 }

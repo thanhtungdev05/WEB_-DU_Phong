@@ -1,0 +1,12 @@
+{
+  "route": "admin/management/system/schedulereboot",
+  "title": "Management > System Management > Schedule Reboot",
+  "views": ["management/schedulereboot"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_schedule_reboot"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_schedule_reboot", "payload": {"Enable": "bool", "Mon": "bool", "Tue": "bool", "Wed": "bool", "Thu": "bool", "Fri": "bool", "Sat": "bool", "Sun": "bool", "Time": "HH:MM"}}
+  ],
+  "sync_notes": "Converts Enable/Mon..Sun booleans to 0/1 ints in Reboot object and persists to config.json; HAR verified on 192.168.1.1."
+}

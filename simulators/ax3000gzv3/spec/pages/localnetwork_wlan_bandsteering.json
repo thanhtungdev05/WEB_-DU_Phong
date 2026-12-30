@@ -1,0 +1,13 @@
+{
+  "route": "admin/localnetwork/WLAN/BandSteering",
+  "title": "Local Network > WLAN > BandSteering",
+  "views": ["localnetwork/bandSteering"],
+  "mode": "read_write_usecmapi",
+  "level": 4,
+  "har_verified": true,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_bandsteering"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_bandsteering"}
+  ],
+  "sync_to": ["admin/localnetwork/WLAN/WLANbasic (locks paired 5GHz SSID5..8 edit button when enabled)"]
+}

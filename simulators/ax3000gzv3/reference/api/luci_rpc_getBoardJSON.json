@@ -1,0 +1,39 @@
+{
+  "model": {
+    "id": "zte,zx279128s",
+    "name": "ZTE ZX279128S"
+  },
+  "upnpd": {
+    "enabled": "1",
+    "allow_int_ports": "7547"
+  },
+  "ddns": {
+    "global": {
+      "upd_privateip": "1"
+    }
+  },
+  "system": {
+    "timezone": "<+07>-7",
+    "zonename": "Asia/Ho Chi Minh",
+    "ntpserver": [
+      "vn.pool.ntp.org",
+      "asia.pool.ntp.org"
+    ]
+  },
+  "network": {
+    "lan": {
+      "device": "eth0",
+      "protocol": "static"
+    },
+    "wan": {
+      "device": "pon0",
+      "protocol": "pppoe",
+      "keepalive": "4 15",
+      "reqaddress": "none",
+      "username": "fpt",
+      "password": "fpt",
+      "keepalive_adaptive": "0",
+      "devmtu": "1508"
+    }
+  }
+}

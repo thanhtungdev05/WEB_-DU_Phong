@@ -432,6 +432,19 @@
         if (window.parent && window.parent.onSimulatorSave) {
           try { window.parent.onSimulatorSave(window); } catch(e){}
         }
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'fpt_mesh_fw_saved', url: location.pathname }, window.location.origin);
+          }
+        } catch (e) {}
+        try {
+          if (window.top && window.top !== window) {
+            window.top._hasClickedSaveInGuide = true;
+            if (typeof window.top.onSimulatorSave === 'function') {
+              window.top.onSimulatorSave(window);
+            }
+          }
+        } catch (e) {}
         return new Promise(function (ok) {
           setTimeout(function () { dangGhi = false; ok(); }, 0);
         });

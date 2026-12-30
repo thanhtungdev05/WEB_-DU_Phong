@@ -317,8 +317,96 @@ body {
 .hero-illustration {
   width: 140px;
   height: 120px;
-  background: url('server-hero.jpg') center/contain no-repeat;
+  background: url('server-hero.jpg?v=7d81ad406247bb14') center/contain no-repeat;
   filter: drop-shadow(0 8px 16px rgba(99, 102, 241, 0.2));
+}
+
+.hero-right-art .hero-illustration {
+  display: none;
+}
+
+.hero-fox-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-fox-visual {
+  width: 124px;
+  height: 118px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.hero-fox-cheer-img {
+  width: 116px;
+  height: 116px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 8px 16px rgba(67, 56, 202, 0.22));
+  animation: pdHeroFoxFloat 3.2s ease-in-out infinite;
+}
+
+.hero-fox-celebrate-vp {
+  display: none;
+  width: 112px;
+  height: 112px;
+  overflow: hidden;
+  background: transparent;
+  filter: drop-shadow(0 8px 16px rgba(16, 185, 129, 0.25));
+  animation: pdHeroFoxCelebrate 1.15s ease-in-out infinite;
+}
+
+.hero-fox-celebrate-img {
+  display: block;
+  width: 200%;
+  height: 100%;
+  max-width: none;
+  object-fit: contain;
+  transform: translateX(0);
+}
+
+.hero-fox-stage.is-celebrating .hero-fox-cheer-img {
+  display: none;
+}
+
+.hero-fox-stage.is-celebrating .hero-fox-celebrate-vp {
+  display: block;
+}
+
+.hero-fox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  color: #3730a3;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(49, 46, 129, 0.08);
+}
+
+.hero-fox-stage.is-celebrating .hero-fox-pill {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #ffffff;
+}
+
+@keyframes pdHeroFoxFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes pdHeroFoxCelebrate {
+  0%, 100% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-8px) scale(1.04); }
+  70% { transform: translateY(-2px) scale(1.01); }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -966,6 +1054,140 @@ body {
 .empty-state-text {
   font-size: 14px;
   font-weight: 500;
+}
+
+/* ── Fox Runner Loader & Sad Empty States ── */
+.pd-loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 20px;
+}
+
+.fox-loader-card.pd-fox-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 26px;
+  width: min(410px, 92vw);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 28px rgba(49, 46, 129, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.22);
+  text-align: center;
+}
+
+.fox-runner-stage {
+  position: relative;
+  width: 100%;
+  height: 92px;
+  overflow: hidden;
+}
+
+.fox-runner-track {
+  position: absolute;
+  left: 8px;
+  right: 36px;
+  bottom: 10px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.16);
+  overflow: hidden;
+}
+
+.fox-runner-fill {
+  height: 100%;
+  width: 35%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff7043, #4f46e5);
+  animation: pdFoxFill 2.8s ease-in-out infinite;
+}
+
+.fox-runner-actor {
+  position: absolute;
+  bottom: 14px;
+  left: 4px;
+  width: 64px;
+  height: 76px;
+  animation: pdFoxRunAcross 2.8s ease-in-out infinite, pdFoxBounce 0.56s ease-in-out infinite;
+  will-change: left, transform;
+}
+
+.fox-sprite-viewport {
+  width: 64px;
+  height: 76px;
+  overflow: hidden;
+}
+
+.fox-sprite-strip {
+  display: block;
+  width: 256px;
+  height: 76px;
+  max-width: none;
+  animation: pdFoxSpriteRun 0.56s steps(4) infinite;
+  will-change: transform;
+}
+
+.fox-runner-goal {
+  position: absolute;
+  right: 4px;
+  bottom: 6px;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.pd-loading-msg {
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+}
+
+@keyframes pdFoxSpriteRun {
+  from { transform: translateX(0); }
+  to { transform: translateX(-256px); }
+}
+
+@keyframes pdFoxRunAcross {
+  0% { left: 4px; }
+  75% { left: calc(100% - 104px); }
+  100% { left: calc(100% - 104px); }
+}
+
+@keyframes pdFoxBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes pdFoxFill {
+  0% { width: 14%; }
+  75% { width: 92%; }
+  100% { width: 96%; }
+}
+
+.pd-fox-sad-wrap {
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  margin: 0 auto 2px;
+  background: transparent;
+  border: none;
+}
+
+.pd-fox-sad-wrap--lg {
+  width: 82px;
+  height: 82px;
+}
+
+.pd-fox-sad-img {
+  display: block;
+  width: 200%;
+  height: 100%;
+  max-width: none;
+  object-fit: contain;
+  transform: translateX(-50%);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

@@ -56,7 +56,7 @@
       notifyParentTopologyChanged();
 
       const midY = 175;
-      if (presetKey === 'p3_mesh' || presetKey === 'zte_wifi7' || presetKey === 'p3_mesh_ax3000cv2' || presetKey === 'p3_mesh_ax3000gzv2' || presetKey === 'p3_mesh_ax3000hv2' || presetKey === 'p3_mesh_ax1800gz' || presetKey === 'p3_mesh_ax3000s' || presetKey === 'p3_mesh_zte') {
+      if (presetKey === 'p3_mesh' || presetKey === 'zte_wifi7' || presetKey === 'p3_mesh_ax3000cv2' || presetKey === 'p3_mesh_ax3000gzv2' || presetKey === 'p3_mesh_ax3000gzv3' || presetKey === 'p3_mesh_ax3000hv2' || presetKey === 'p3_mesh_ax3000hv2_ap' || presetKey === 'p3_mesh_ax1800gz' || presetKey === 'p3_mesh_ax3000s' || presetKey === 'p3_mesh_ax3000s_ap' || presetKey === 'p3_mesh_zte' || presetKey === 'p3_mesh_ont_be6500c') {
         studioState.currentScenario = (presetKey === 'zte_wifi7') ? 'p3_mesh' : presetKey;
         showToast('📶 Phần: Cấu Hình MESH WIFI — Hãy kéo thả đúng cặp thiết bị của bài cấu hình từ kệ bên dưới lên Canvas!');
       } else if (presetKey === 'p3_dhcp') {
@@ -126,7 +126,18 @@
 
         showToast('🏠 Đã nạp mẫu: Gia Đình Wi-Fi 5 (ONT AC1000Z + AC1000C V2 + FPT Play Box)');
       } else {
-        showToast('📄 Canvas Trống — Kéo thả bất kỳ thiết bị nào từ kệ 21 thiết bị bên dưới!');
+        studioState.currentScenario = 'blank';
+        showToast('📄 Canvas Trống — Kéo thả bất kỳ thiết bị nào từ kệ 23 thiết bị bên dưới!');
+      }
+
+      const presetSel = document.getElementById('preset-select');
+      if (presetSel && studioState.currentScenario) {
+        if (Array.from(presetSel.options || []).some(o => o.value === studioState.currentScenario)) {
+          presetSel.value = studioState.currentScenario;
+        }
+      }
+      if (typeof syncSandboxUiMode === 'function') {
+        syncSandboxUiMode(studioState.currentScenario);
       }
 
       if (typeof populatePalette === 'function') {
@@ -166,7 +177,7 @@
 
         showToast('⚡ Đã nạp mẫu Phần: Cấu Hình MESH WIFI (AX3000HV2 + AX3000Cv2, LAN-LAN)');
       } else if (sk === 'p3_mesh_ax3000cv2') {
-        studioState.currentScenario = 'p3_mesh';
+        studioState.currentScenario = 'p3_mesh_ax3000cv2';
         const ctrl = spawnNode('ax3000c', 320, midY, 'AX3000CV2_Controller');
         const ag = spawnNode('ax3000c', 670, midY, 'AX3000CV2_Agent');
         spawnNode('laptop_pc', 990, midY, 'Laptop_KTV');
@@ -193,7 +204,7 @@
 
         showToast('⚡ Đã nạp mẫu Phần: Cấu Hình MESH WIFI (AX3000C V2 ↔ AX3000C V2, LAN-LAN)');
       } else if (sk === 'p3_mesh_ax3000gzv2') {
-        studioState.currentScenario = 'p3_mesh';
+        studioState.currentScenario = 'p3_mesh_ax3000gzv2';
         spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
         const ont = spawnNode('ax3000gz_v2', 395, midY, 'ONT_AX3000GZ_V2');
         const ap = spawnNode('ax3000c', 715, midY, 'AP_AX3000CV2');
@@ -217,6 +228,96 @@
         createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
 
         showToast('⚡ Đã nạp mẫu Phần: Cấu Hình MESH WIFI (AX3000GZ V2 ↔ AX3000C V2, LAN-LAN)');
+      } else if (sk === 'p3_mesh_ax3000gzv3') {
+        studioState.currentScenario = 'p3_mesh_ax3000gzv3';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('ax3000gzv3', 395, midY, 'ONT_AX3000GZV3');
+        const ap = spawnNode('ax3000c', 715, midY, 'AP_AX3000CV2');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.200';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.200';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_GPON', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT AX3000GZV3 ↔ AX3000CV2, LAN-LAN)');
+      } else if (sk === 'p3_mesh_ax3000s_ap') {
+        studioState.currentScenario = 'p3_mesh_ax3000s_ap';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('ax3000s', 395, midY, 'ONT_AX3000S');
+        const ap = spawnNode('ax3000s_ap', 715, midY, 'AP_AX3000S');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.200';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.200';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_GPON', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1_1GE', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT AX3000S ↔ AP AX3000S, LAN-LAN)');
+      } else if (sk === 'p3_mesh_ax3000hv2_ap') {
+        studioState.currentScenario = 'p3_mesh_ax3000hv2_ap';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('ax3000hv2', 395, midY, 'ONT_AX3000HV2');
+        const ap = spawnNode('ax3000s_ap', 715, midY, 'AP_AX3000S');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.200';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.200';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_GPON', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI6', 'node-4', 'WLAN0', 'WIFI_MESH', 1200);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT AX3000HV2 ↔ AP AX3000S, LAN-LAN)');
+      } else if (sk === 'p3_mesh_zte') {
+        studioState.currentScenario = 'p3_mesh_zte';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('be12000', 395, midY, 'ONT_BE12000Z');
+        const ap = spawnNode('be15000', 715, midY, 'AP_BE15000Z');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.100';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.100';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_10G', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1_10GE', 'node-3', 'LAN_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI7', 'node-4', 'WLAN0', 'WIFI_MESH', 2400);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT BE12000Z ↔ AP BE15000Z, LAN-LAN)');
+      } else if (sk === 'p3_mesh_ont_be6500c') {
+        studioState.currentScenario = 'p3_mesh_ont_be6500c';
+        spawnNode('olt_cloud', 95, midY, 'FPT_OLT_GPON');
+        const ont = spawnNode('ont_be6500c', 395, midY, 'ONT_BE6500C');
+        const ap = spawnNode('be6500c', 715, midY, 'AP_BE6500C');
+        spawnNode('laptop_pc', 1020, midY, 'Laptop_KTV');
+        if (ont) { ont.ip = '192.168.1.1'; ont.meshRole = 'Controller'; }
+        if (ap) {
+          ap.ip = '192.168.1.2';
+          ap.meshRole = 'Agent';
+          if (!ap.firmwareConfig) ap.firmwareConfig = {};
+          ap.firmwareConfig.lanIp = '192.168.1.2';
+          ap.firmwareConfig.meshRole = 'Agent';
+        }
+        createLink('node-1', 'OPT_GPON', 'node-2', 'PON_GPON', 'FIBER_SC', 2500);
+        createLink('node-2', 'LAN1_25GE', 'node-3', 'LAN1_1GE', 'ETH_CAT6A', 1000);
+        createLink('node-3', 'WIFI7', 'node-4', 'WLAN0', 'WIFI_MESH', 2400);
+        showToast('⚡ Đã nạp mẫu: Cấu Hình MESH WIFI (ONT BE6500C ↔ AP BE6500C, LAN-LAN)');
       } else if (sk === 'p3_dhcp') {
         studioState.currentScenario = 'p3_dhcp';
         spawnNode('olt_cloud', 95, midY, 'FPT_OLT_Core');
@@ -401,7 +502,7 @@
           bandwidth: defaultBw,
           wifiEnabled: true,
           meshRole: defaultMeshRole,
-          meshEnabled: true,
+          meshEnabled: (catalogKey === 'be12000' && isPortalMeshLesson) ? false : true,
           lanIp: assignedIp,
           subnetMask: '255.255.255.0',
           wanMode: dev.category === 'gateway' ? 'PPPoE (VLAN 35)' : (dev.category === 'ap' ? (defaultMeshRole === 'Controller' ? 'EasyMesh Controller / PPPoE' : 'EasyMesh Agent / DHCP') : 'DHCP Client'),
@@ -489,6 +590,9 @@
       updateHudTelemetry();
       updateNs3PhysicsPanelUi();
       updateFloatingHud();
+      if (window.FtcMeshStage3D && typeof window.FtcMeshStage3D.refresh === 'function') {
+        window.FtcMeshStage3D.refresh();
+      }
       notifyParentTopologyChanged();
     }
 
@@ -501,7 +605,7 @@
       const links = studioState.links || [];
 
       // 1. Tìm node ONT chính / Controller chính (ưu tiên gateway -> router -> AX3000C Controller -> non-infra)
-      const ont = nodes.find(n => n.category === 'gateway' || n.role === 'master' || (n.model && n.model.toUpperCase().includes('ONT')) || ['ax3000gz_v2', 'be12000', 'ont_be6500c', 'ac1000z', 'ax1800gz', 'ax3000gz', 'ax3000hv2'].includes(n.catalogKey)) ||
+      const ont = nodes.find(n => n.category === 'gateway' || n.role === 'master' || (n.model && n.model.toUpperCase().includes('ONT')) || ['ax3000gz_v2', 'ax3000gzv3', 'be12000', 'ont_be6500c', 'ac1000z', 'ax1800gz', 'ax3000gz', 'ax3000hv2'].includes(n.catalogKey)) ||
                   nodes.find(n => n.catalogKey === 'ax3000c' && String(n.meshRole || (n.firmwareConfig && n.firmwareConfig.meshRole) || '').toLowerCase() === 'controller') ||
                   nodes.find(n => n.category !== 'client' && n.category !== 'core' && n.category !== 'infra' && n.role !== 'core');
 
@@ -712,9 +816,7 @@
             linkLightState = 'up';
           }
         } else {
-          const isZteBackhaul = (srcNode.catalogKey === 'be12000' && tgtNode.catalogKey === 'be15000') ||
-                                (srcNode.catalogKey === 'be15000' && tgtNode.catalogKey === 'be12000');
-          if ((isZteBackhaul && l.speed < 2500) || l.cableType === 'ETH_CAT5E') {
+          if (l.cableType === 'ETH_CAT5E') {
             wireClass = 'svg-cable eth-bottleneck';
             speedText = '1G Nghẽn ⚠️';
             linkLightState = 'bottleneck';
@@ -978,9 +1080,20 @@
       }
     }
 
+    function isConfigurableNetworkNode(n) {
+      return Boolean(
+        n &&
+        n.category !== 'core' &&
+        n.category !== 'client' &&
+        n.role !== 'core' &&
+        n.catalogKey !== 'olt_cloud' &&
+        n.catalogKey !== 'switch_2960'
+      );
+    }
+
     function syncAutoMobileDockCollapse() {
       const isMobile = Boolean(window.innerWidth <= 900 || window.innerHeight <= 500);
-      const netCount = (studioState.nodes || []).filter(n => n.category !== 'core' && n.category !== 'client').length;
+      const netCount = (studioState.nodes || []).filter(isConfigurableNetworkNode).length;
       const btn = document.getElementById('mobile-dock-toggle-btn');
       if (isMobile && !window._mobileDockUserOverride) {
         if (netCount >= 2) {
@@ -1010,16 +1123,24 @@
         if (studioState.wireStartNodeId) {
           const srcNode = studioState.nodes.find(n => n.id === studioState.wireStartNodeId);
           const srcName = srcNode ? srcNode.name : studioState.wireStartNodeId;
-          const portLabel = studioState.wireStartPortId || 'Auto';
-          guideEl.innerHTML = `<span>⚡ Đang cầm đầu dây từ <b>${srcName} [${portLabel}]</b> ➔ Hãy chạm vào <b>Thiết bị thứ 2</b> để cắm dây!</span>`;
+          const portLabel = studioState.wireStartPortId || 'LAN 1';
+          if (window._isEmbeddedPortalLesson) {
+            guideEl.innerHTML = `<span>⚡ Đang cầm đầu dây từ <b>${srcName} [${portLabel}]</b> ➔ Hãy click vào <b>Thiết bị thứ 2</b> và chọn cổng <b>LAN 1 (1GE)</b> để hoàn tất đấu nối!</span>`;
+          } else {
+            guideEl.innerHTML = `<span>⚡ Đang cầm đầu dây từ <b>${srcName} [${portLabel}]</b> ➔ Hãy chạm vào <b>Thiết bị thứ 2</b> để cắm dây!</span>`;
+          }
         } else {
-          guideEl.innerHTML = `<span>🔌 Chế độ nối cáp đang bật ➔ Hãy chạm vào <b>Thiết bị 1</b> trên sơ đồ để chọn cổng cắm cáp!</span>`;
+          if (window._isEmbeddedPortalLesson) {
+            guideEl.innerHTML = `<span>🔌 <b>Hướng dẫn đấu nối chuẩn FPT:</b> Click <b>Thiết bị Chính (Controller)</b> chọn cổng <b>LAN 1 (1GE)</b> ➔ Sau đó chọn tiếp <b>LAN 1</b> trên Thiết bị Phụ!</span>`;
+          } else {
+            guideEl.innerHTML = `<span>🔌 Chế độ nối cáp đang bật ➔ Hãy chạm vào <b>Thiết bị 1</b> trên sơ đồ để chọn cổng cắm cáp!</span>`;
+          }
         }
         return;
       }
       guideEl.classList.remove('wiring-active-banner');
       const isMobile = Boolean(window.innerWidth <= 900 || window.innerHeight <= 500);
-      const netCount = (studioState.nodes || []).filter(n => n.category !== 'core' && n.category !== 'client').length;
+      const netCount = (studioState.nodes || []).filter(isConfigurableNetworkNode).length;
       if (isMobile && netCount >= 2) {
         guideEl.classList.add('guide-auto-hidden');
         return;
@@ -1092,16 +1213,30 @@
       if (autoSeparateOverlappingNodes()) {
         renderSvgWires();
       }
-      container.innerHTML = '';
       updateCanvasQuickGuideBanner();
       if (typeof renderMobileDevQuickbars === 'function') {
         renderMobileDevQuickbars();
       }
 
+      const activeIds = new Set(studioState.nodes.map(n => n.id));
+      const existingById = new Map();
+      Array.from(container.children).forEach(child => {
+        const cid = child.dataset && child.dataset.nodeId ? child.dataset.nodeId : child.id;
+        if (!cid || !activeIds.has(cid)) {
+          child.remove();
+        } else {
+          existingById.set(cid, child);
+        }
+      });
+
       studioState.nodes.forEach(node => {
-        const el = document.createElement('div');
-        el.id = node.id;
-        el.dataset.nodeId = node.id;
+        let el = existingById.get(node.id);
+        const isNew = !el;
+        if (isNew) {
+          el = document.createElement('div');
+          el.id = node.id;
+          el.dataset.nodeId = node.id;
+        }
         el.dataset.catalogKey = node.catalogKey || '';
         const isWiringSrc = studioState.wireStartNodeId === node.id;
         const isWiringTargetHint = Boolean(studioState.currentTool === 'wire' && studioState.wireStartNodeId && studioState.wireStartNodeId !== node.id);
@@ -1109,75 +1244,89 @@
         el.style.left = node.x + 'px';
         el.style.top = node.y + 'px';
 
-        el.onmousedown = (e) => {
-          if (e.target.closest('.nq-btn')) return;
-          if (studioState.currentTool === 'wire') {
-            e.stopPropagation();
-            handleWireToolNodeClick(node.id, e);
-            return;
-          }
-          if (studioState.currentTool === 'pdu') {
-            e.stopPropagation();
-            handlePduToolNodeClick(node.id);
-            return;
-          }
-          if (studioState.currentTool === 'delete') {
-            e.stopPropagation();
-            deleteNode(node.id);
-            return;
-          }
-          startNodeDrag(node.id, e);
-        };
+        if (isNew) {
+          el.onmousedown = (e) => {
+            if (e.target.closest('.nq-btn')) return;
+            if (studioState.currentTool === 'wire') {
+              e.stopPropagation();
+              handleWireToolNodeClick(node.id, e);
+              return;
+            }
+            if (studioState.currentTool === 'pdu') {
+              e.stopPropagation();
+              handlePduToolNodeClick(node.id);
+              return;
+            }
+            if (studioState.currentTool === 'delete') {
+              e.stopPropagation();
+              deleteNode(node.id);
+              return;
+            }
+            startNodeDrag(node.id, e, el);
+          };
 
-        el.addEventListener('touchstart', (e) => {
-          if (e.target.closest('.nq-btn')) return;
-          if (!e.touches || e.touches.length !== 1) return;
-          startNodeTouchInteraction(node.id, el, e);
-        }, { passive: false });
+          el.addEventListener('touchstart', (e) => {
+            if (e.target.closest('.nq-btn')) return;
+            if (!e.touches || e.touches.length !== 1) return;
+            startNodeTouchInteraction(node.id, el, e);
+          }, { passive: false });
 
-        el.oncontextmenu = (e) => {
-          if (window.innerWidth <= 900 || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) {
-            e.preventDefault();
-          }
-        };
+          el.oncontextmenu = (e) => {
+            if (window.innerWidth <= 900 || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) {
+              e.preventDefault();
+            }
+          };
 
-        el.ondblclick = () => { openDeviceWindow(node.id); };
+          el.ondblclick = (e) => {
+            if (e && e.target && e.target.closest && e.target.closest('.nq-btn')) return;
+            if (studioState.currentTool && studioState.currentTool !== 'select') return;
+            openDeviceWindow(node.id);
+          };
+        }
 
         const devCatalog = FPT_CATALOG[node.catalogKey] || {};
         const portsList = devCatalog.ports || [];
 
         let hoverRowsHtml = '';
+        let portLinkSig = '';
         portsList.forEach(p => {
           const link = studioState.links.find(l =>
             (l.srcId === node.id && l.srcPort === p.id) ||
             (l.tgtId === node.id && l.tgtPort === p.id)
           );
           const isUp = !!link && node.power;
+          const speedLabel = isUp ? (link.speed >= 1000 ? (link.speed/1000)+'G' : link.speed+'M') : 'Auto';
+          portLinkSig += `${p.id}:${isUp ? '1' : '0'}:${speedLabel}|`;
           hoverRowsHtml += `
             <tr>
               <td>${p.short || p.id}</td>
               <td style="color:${isUp ? '#4ade80' : '#f87171'};font-weight:700;">${isUp ? '▲ Up' : '▼ Down'}</td>
-              <td>${isUp ? (link.speed >= 1000 ? (link.speed/1000)+'G' : link.speed+'M') : 'Auto'}</td>
+              <td>${speedLabel}</td>
               <td>${node.mac}</td>
             </tr>
           `;
         });
 
         let gradedBadgeHtml = '';
+        let gradedSig = '';
         if (studioState.gradedResult && studioState.gradedResult.mini_topology) {
           const mt = studioState.gradedResult.mini_topology;
           if (mt.ont && mt.ont.id === node.id) {
+            gradedSig = `ont:${mt.ont.ip}`;
             gradedBadgeHtml = `<span class="node-graded-badge ont">ONT Controller [${mt.ont.ip}]</span>`;
           } else if (mt.ap && mt.ap.id === node.id) {
             const isPass = studioState.gradedResult.passed;
+            gradedSig = `ap:${mt.ap.name}:${isPass ? '1' : '0'}`;
             gradedBadgeHtml = `<span class="node-graded-badge ap ${isPass ? 'pass' : 'fail'}">${mt.ap.name} [${isPass ? '✅ Đạt' : '⚠️ Sửa'}]</span>`;
           }
         }
 
         let hv2LedHtml = '';
+        let hv2MeshSig = '';
         if (node.catalogKey === 'ax3000hv2') {
           const pwrOn = node.power !== false;
           const meshOn = pwrOn && !(node.firmwareConfig && node.firmwareConfig.meshEnabled === false);
+          hv2MeshSig = `${pwrOn ? '1' : '0'}:${meshOn ? '1' : '0'}`;
           const dotOn = 'background:#22c55e;box-shadow:0 0 6px #22c55e;';
           const dotOff = 'background:#475569;box-shadow:none;';
           hv2LedHtml = `
@@ -1189,17 +1338,35 @@
           `;
         }
 
-        el.innerHTML = `
+        const supports3d = Boolean(window.FtcMesh3D && window.FtcMesh3D.supportsDevice(node.catalogKey));
+        const renderSig = [
+          node.catalogKey || '',
+          node.name || '',
+          node.ip || '',
+          node.mac || '',
+          node.roleLabel || '',
+          node.power ? '1' : '0',
+          supports3d ? '1' : '0',
+          hv2MeshSig,
+          gradedSig,
+          portLinkSig
+        ].join('||');
+
+        if (isNew || el.dataset.renderSig !== renderSig) {
+          el.dataset.renderSig = renderSig;
+          el.innerHTML = `
           ${gradedBadgeHtml}
           <!-- Hover Quick Actions Bar -->
           <div class="node-quick-bar">
             <button class="nq-btn" onclick="event.stopPropagation(); startWiringFromNode('${node.id}', event)" title="Chọn cổng cắm cáp (Cisco Packet Tracer style)">🔌 Cáp</button>
             <button class="nq-btn" onclick="event.stopPropagation(); openDeviceWindow('${node.id}')" title="Mở cấu hình">⚙️ Mở</button>
+            ${supports3d ? `<button class="nq-btn" onclick="event.stopPropagation(); openDeviceWindow('${node.id}', 'physical')" title="Xem mô hình 3D xoay 360° & Mặt sau">🧊 3D</button>` : ''}
             <button class="nq-btn del" onclick="event.stopPropagation(); deleteNode('${node.id}')" title="Xóa">✕</button>
           </div>
 
-          <!-- Cisco Style Hardware SVG / Real Image Figure -->
-          <div class="node-svg-figure">
+          <!-- Cisco Style Hardware SVG / Real Image / 3D Figure -->
+          <div class="node-svg-figure${supports3d ? ' hv2-3d-figure' : ''}">
+            ${supports3d ? '<span class="node-3d-badge" title="Mô hình 3D tương tác — Rê chuột để nghiêng, bấm 🧊 3D để xoay 360°">3D</span>' : ''}
             <span class="node-pwr-dot ${node.power ? '' : 'off'}" title="${node.power ? 'Nguồn 12V: BẬT' : 'Nguồn 12V: TẮT'}"></span>
             ${getDeviceSvgGraphic(devCatalog || node.svgType, node.power)}
           </div>
@@ -1223,47 +1390,112 @@
             </table>
           </div>
         `;
+          if (supports3d && window.FtcMesh3D && typeof window.FtcMesh3D.mountCanvasNodeThumb === 'function') {
+            const figEl = el.querySelector('.node-svg-figure');
+            window.FtcMesh3D.mountCanvasNodeThumb(figEl, el, node);
+          }
+        }
 
-        container.appendChild(el);
+        if (isNew) {
+          container.appendChild(el);
+        }
       });
     }
 
     // 6. DRAG, CISCO PORT CONTEXT POPUP, LIVE RUBBER-BAND WIRING & AUTO-CONNECT (⚡)
     let activeDragNode = null;
+    let activeDragNodeEl = null;
+    let dragWireRaf = 0;
     let dragOffset = { x: 0, y: 0 };
+    let dragStartClient = { x: 0, y: 0 };
+    let didMouseDragMove = false;
+    const NODE_MOUSE_DRAG_THRESHOLD_PX = 5;
+
+    function selectCanvasNodeInPlace(nodeId) {
+      studioState.selectedNodeId = nodeId;
+      studioState.selectedLinkId = null;
+      const container = document.getElementById('canvas-nodes');
+      if (container) {
+        container.querySelectorAll('.canvas-node').forEach(nodeEl => {
+          nodeEl.classList.toggle('selected', nodeEl.id === nodeId);
+        });
+      }
+      if (typeof updateFloatingHud === 'function') {
+        updateFloatingHud();
+      }
+    }
 
     function getCanvasZoom() {
       const z = parseFloat(window.__canvasZoom || 1.0);
       return (z > 0.1 && z < 5.0) ? z : 1.0;
     }
 
-    function startNodeDrag(nodeId, e) {
+    function startNodeDrag(nodeId, e, nodeEl) {
+      if (e && typeof e.button === 'number' && e.button !== 0) return;
       closeCiscoPortPopup();
       activeDragNode = studioState.nodes.find(n => n.id === nodeId);
       if (!activeDragNode) return;
-      studioState.selectedNodeId = nodeId;
+      activeDragNodeEl = nodeEl || document.getElementById(nodeId) || null;
+      dragStartClient = { x: e ? e.clientX : 0, y: e ? e.clientY : 0 };
+      didMouseDragMove = false;
       const z = getCanvasZoom();
       dragOffset.x = (e.clientX / z) - activeDragNode.x;
       dragOffset.y = (e.clientY / z) - activeDragNode.y;
       window.addEventListener('mousemove', onNodeMouseMove);
       window.addEventListener('mouseup', onNodeMouseUp);
+      window.addEventListener('blur', onNodeMouseUp);
     }
 
     function onNodeMouseMove(e) {
       if (!activeDragNode) return;
+      if (!didMouseDragMove) {
+        const dist = Math.hypot((e.clientX || 0) - dragStartClient.x, (e.clientY || 0) - dragStartClient.y);
+        if (dist < NODE_MOUSE_DRAG_THRESHOLD_PX) return;
+        didMouseDragMove = true;
+        studioState.selectedNodeId = activeDragNode.id;
+      }
       const z = getCanvasZoom();
       const canvas = document.getElementById('net-canvas');
       const maxW = canvas ? (canvas.clientWidth / z) : (window.innerWidth / z);
       const maxH = canvas ? (canvas.clientHeight / z) : ((window.innerHeight / z) - 100);
       activeDragNode.x = Math.max(8, Math.min(Math.max(8, maxW - 115), (e.clientX / z) - dragOffset.x));
       activeDragNode.y = Math.max(36, Math.min(Math.max(36, maxH - 102), (e.clientY / z) - dragOffset.y));
-      renderCanvas();
+      if (activeDragNodeEl) {
+        activeDragNodeEl.style.left = activeDragNode.x + 'px';
+        activeDragNodeEl.style.top = activeDragNode.y + 'px';
+        if (!dragWireRaf) {
+          dragWireRaf = requestAnimationFrame(() => {
+            dragWireRaf = 0;
+            renderSvgWires();
+          });
+        }
+      } else {
+        renderCanvas();
+      }
     }
 
     function onNodeMouseUp() {
+      if (dragWireRaf) {
+        cancelAnimationFrame(dragWireRaf);
+        dragWireRaf = 0;
+      }
+      const moved = didMouseDragMove;
+      const releasedNodeId = activeDragNode ? activeDragNode.id : null;
       activeDragNode = null;
+      activeDragNodeEl = null;
+      didMouseDragMove = false;
       window.removeEventListener('mousemove', onNodeMouseMove);
       window.removeEventListener('mouseup', onNodeMouseUp);
+      window.removeEventListener('blur', onNodeMouseUp);
+      if (moved) {
+        renderCanvas();
+        if (typeof scheduleSaveWorkspace === 'function') {
+          scheduleSaveWorkspace(1200);
+        }
+      } else if (releasedNodeId) {
+        // Preserve clicked DOM element across click #1 and click #2 so native dblclick always fires.
+        selectCanvasNodeInPlace(releasedNodeId);
+      }
     }
 
     // Hỗ trợ cảm ứng ngón tay (Touch Drag & Tap) mượt 60/120fps trên iPhone X / Android không hủy DOM giữa chừng
@@ -1313,7 +1545,7 @@
       const maxW = canvas ? (canvas.clientWidth / z) : (window.innerWidth / z);
       const maxH = canvas ? (canvas.clientHeight / z) : ((window.innerHeight / z) - 70);
       activeTouchDrag.node.x = Math.max(6, Math.min(Math.max(6, maxW - 96), (t.clientX / z) - activeTouchDrag.offsetX));
-      activeTouchDrag.node.y = Math.max(24, Math.min(Math.max(24, maxH - 76), (t.clientY / z) - activeTouchDrag.offsetY));
+      activeTouchDrag.node.y = Math.max(42, Math.min(Math.max(42, maxH - 76), (t.clientY / z) - activeTouchDrag.offsetY));
       if (activeTouchDrag.el) {
         activeTouchDrag.el.style.left = activeTouchDrag.node.x + 'px';
         activeTouchDrag.el.style.top = activeTouchDrag.node.y + 'px';
@@ -1341,6 +1573,9 @@
 
       if (dragInfo.moved) {
         renderCanvas();
+        if (typeof scheduleSaveWorkspace === 'function') {
+          scheduleSaveWorkspace(1200);
+        }
         return;
       }
 
@@ -1367,8 +1602,7 @@
         return;
       }
       lastTouchTapInfo = { nodeId: nodeId, time: now };
-      studioState.selectedNodeId = nodeId;
-      renderCanvas();
+      selectCanvasNodeInPlace(nodeId);
     }
 
     function handleCanvasMouseMove(e) {
@@ -1401,10 +1635,21 @@
 
     function setWorkspaceMode(mode) {
       studioState.workspaceMode = mode;
-      document.getElementById('ws-tab-logical').classList.toggle('active', mode === 'logical');
-      document.getElementById('ws-tab-physical').classList.toggle('active', mode === 'physical');
-      document.getElementById('net-canvas').classList.toggle('physical-mode', mode === 'physical');
+      const tabLogical = document.getElementById('ws-tab-logical');
+      const tabPhysical = document.getElementById('ws-tab-physical');
+      const tab3d = document.getElementById('ws-tab-3d');
+      const netCanvas = document.getElementById('net-canvas');
+      if (tabLogical) tabLogical.classList.toggle('active', mode === 'logical');
+      if (tabPhysical) tabPhysical.classList.toggle('active', mode === 'physical');
+      if (tab3d) tab3d.classList.toggle('active', mode === '3d');
+      if (netCanvas) {
+        netCanvas.classList.toggle('physical-mode', mode === 'physical');
+        netCanvas.classList.toggle('mode-3d', mode === '3d');
+      }
       toggleNs3PhysicsPanel(mode === 'physical');
+      if (window.FtcMeshStage3D && typeof window.FtcMeshStage3D.setActive === 'function') {
+        window.FtcMeshStage3D.setActive(mode === '3d');
+      }
       renderCanvas();
     }
 
@@ -1531,8 +1776,18 @@
         : `🔌 BƯỚC 1/2: CHỌN CỔNG — ${node.name}`;
 
       listEl.innerHTML = '';
+      const showGuidedPortHints = Boolean(window._isEmbeddedPortalLesson && window._embeddedPortalMode !== 'practice');
+      if (showGuidedPortHints) {
+        const hintPortText = (node.catalogKey === 'be12000')
+          ? 'LAN 1 (10GE)'
+          : ((node.catalogKey === 'be15000') ? 'LAN (1GE)' : 'LAN 1 (1GE)');
+        const hintBox = document.createElement('div');
+        hintBox.style.cssText = 'padding:6px 10px;margin-bottom:6px;background:rgba(2,132,199,0.18);border:1px solid #38bdf8;border-radius:5px;font-size:11px;color:#e0f2fe;font-weight:700;display:flex;align-items:center;gap:6px;';
+        hintBox.innerHTML = `<span>👉 Hướng dẫn đấu nối: Hãy chọn cổng <b>${hintPortText}</b></span>`;
+        listEl.appendChild(hintBox);
+      }
       if (isTargetSelection) {
-        const candidates = (studioState.nodes || []).filter(n => n.id !== studioState.wireStartNodeId && n.category !== 'core');
+        const candidates = (studioState.nodes || []).filter(n => n.id !== studioState.wireStartNodeId);
         if (candidates.length > 1) {
           const switchRow = document.createElement('div');
           switchRow.style.cssText = 'display:flex;align-items:center;gap:4px;padding:4px 4px 6px;border-bottom:1px solid #1e293b;overflow-x:auto;';
@@ -1552,7 +1807,6 @@
         }
       }
       dev.ports.forEach(p => {
-        if (window._isEmbeddedPortalLesson && p.type !== 'eth') return;
         const existingLink = studioState.links.find(l =>
           (l.srcId === node.id && l.srcPort === p.id) ||
           (l.tgtId === node.id && l.tgtPort === p.id)
@@ -1563,9 +1817,15 @@
 
         const jackIcon = p.type === 'fiber' ? '🟢' : (p.type === 'wifi' ? '🟣' : (p.speed >= 10000 ? '🟨' : (p.speed >= 2500 ? '🟦' : '⬜')));
         const spdLabel = p.speed >= 1000 ? `${p.speed / 1000}G` : `${p.speed}M`;
-        const statusBadge = existingLink
+        const isRecommendedLan1 = (p.id === 'LAN1_1GE' || p.id === 'LAN1' || p.id === 'LAN1_10GE' || p.id === 'LAN_1GE');
+        let statusBadge = existingLink
           ? `<span class="cpt-port-popup-badge" style="color:#fbbf24;">Đang cắm (Đổi)</span>`
           : `<span class="cpt-port-popup-badge" style="color:#4ade80;">${spdLabel} • Trống</span>`;
+        if (showGuidedPortHints && isRecommendedLan1 && !existingLink) {
+          statusBadge = `<span class="cpt-port-popup-badge" style="color:#38bdf8;font-weight:800;">⭐ LAN 1 (Chuẩn Mesh)</span>`;
+          item.style.borderColor = '#38bdf8';
+          item.style.background = 'rgba(56, 189, 248, 0.12)';
+        }
 
         item.innerHTML = `
           <div class="cpt-port-popup-left">
@@ -1589,11 +1849,17 @@
       popup.style.left = Math.max(12, Math.min(maxLeft, node.x + 122)) + 'px';
       popup.style.top = Math.max(12, Math.min(maxTop, node.y - 4)) + 'px';
       popup.style.display = 'block';
+      notifyParentTopologyChanged();
     }
 
     function closeCiscoPortPopup() {
       const popup = document.getElementById('cpt-port-popup');
-      if (popup) popup.style.display = 'none';
+      if (popup && popup.style.display !== 'none') {
+        popup.style.display = 'none';
+        notifyParentTopologyChanged();
+      } else if (popup) {
+        popup.style.display = 'none';
+      }
     }
 
     function onCiscoPortPopupItemClick(nodeId, portObj) {
@@ -1620,7 +1886,7 @@
           window.innerHeight <= 500 ||
           (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
         );
-        const otherTargets = (studioState.nodes || []).filter(n => n.id !== nodeId && n.category !== 'core');
+        const otherTargets = (studioState.nodes || []).filter(n => n.id !== nodeId);
         if (isMobileTouchView && otherTargets.length >= 1) {
           setTimeout(() => {
             openCiscoPortPopup(otherTargets[0].id);
@@ -1687,11 +1953,10 @@
       }
 
       const srcLanPorts = srcCat.ports.filter(p => p.type === 'eth' && String(p.id || '').toUpperCase().includes('LAN')).sort((a, b) => b.speed - a.speed);
-      const isZteTarget = tgtNode.catalogKey === 'be15000';
       const tgtPreferredPorts = tgtCat.ports.filter(p => {
         if (p.type !== 'eth') return false;
         const pid = String(p.id || '').toUpperCase();
-        return isZteTarget ? pid.includes('WAN') : pid.includes('LAN');
+        return pid.includes('LAN');
       }).sort((a, b) => b.speed - a.speed);
 
       const eth1 = srcLanPorts[0] || srcCat.ports.filter(p => p.type === 'eth').sort((a, b) => b.speed - a.speed)[0];
@@ -1724,8 +1989,7 @@
       const tgtCatalog = FPT_CATALOG[tgtNode.catalogKey];
 
       const defSrcLan = srcCatalog.ports.find(p => p.type === 'eth' && String(p.id || '').toUpperCase().includes('LAN'));
-      const isZteTgt = tgtNode.catalogKey === 'be15000';
-      const defTgtPort = tgtCatalog.ports.find(p => p.type === 'eth' && String(p.id || '').toUpperCase().includes(isZteTgt ? 'WAN' : 'LAN'));
+      const defTgtPort = tgtCatalog.ports.find(p => p.type === 'eth' && String(p.id || '').toUpperCase().includes('LAN'));
       pendingConnection = {
         srcId: srcId,
         tgtId: tgtId,
@@ -1787,6 +2051,7 @@
       );
       closePortSelectorModal();
       renderCanvas();
+      if (typeof refreshOpenPhysicalViews === 'function') refreshOpenPhysicalViews();
       scheduleAutoCrossDeviceSync('cable_connect', 40, false);
       showToast(`🔌 Đã nối & Tự động đồng bộ cấu hình: ${srcNode.name} [${p1.short}] ➔ ${tgtNode.name} [${p2.short}]`);
       syncZteBackend();
@@ -1828,16 +2093,51 @@
       document.getElementById('cable-inspector-modal').style.display = 'flex';
     }
 
+    function removeLinkById(linkId, opts = {}) {
+      if (!linkId) return false;
+      const prevLen = (studioState.links || []).length;
+      const removed = (studioState.links || []).find(l => l.id === linkId);
+      studioState.links = (studioState.links || []).filter(l => l.id !== linkId);
+      if (studioState.links.length === prevLen) return false;
+      if (studioState.selectedLinkId === linkId) studioState.selectedLinkId = null;
+
+      if (removed) {
+        const sNode = studioState.nodes.find(n => n.id === removed.srcId);
+        const tNode = studioState.nodes.find(n => n.id === removed.tgtId);
+        if (sNode && sNode.networkStack && sNode.networkStack.interfaces && sNode.networkStack.interfaces[removed.srcPort]) {
+          sNode.networkStack.interfaces[removed.srcPort].operUp = false;
+        }
+        if (tNode && tNode.networkStack && tNode.networkStack.interfaces && tNode.networkStack.interfaces[removed.tgtPort]) {
+          tNode.networkStack.interfaces[removed.tgtPort].operUp = false;
+        }
+      }
+
+      window.__grading4StepDirty = true;
+      propagateFirmwareStateAcrossLinks(true);
+      if (opts && opts.skipStageRefresh) {
+        window.studioState = studioState;
+        renderSvgWires();
+        renderNodes();
+        updateHudTelemetry();
+        updateNs3PhysicsPanelUi();
+        updateFloatingHud();
+        notifyParentTopologyChanged();
+      } else {
+        renderCanvas();
+      }
+      if (typeof refreshOpenPhysicalViews === 'function') refreshOpenPhysicalViews();
+      scheduleAutoCrossDeviceSync('cable_unplug', 40, false);
+      syncZteBackend();
+      return true;
+    }
+
     function unplugSelectedCable() {
       if (!studioState.selectedLinkId) return;
-      window.__grading4StepDirty = true;
-      studioState.links = studioState.links.filter(l => l.id !== studioState.selectedLinkId);
+      const removed = removeLinkById(studioState.selectedLinkId);
       closeCableInspectorModal();
-      propagateFirmwareStateAcrossLinks(true);
-      renderCanvas();
-      scheduleAutoCrossDeviceSync('cable_unplug', 40, false);
-      showToast('✂️ Đã rút dây cáp — Tự động ngắt liên kết cấu hình trên thiết bị đích!');
-      syncZteBackend();
+      if (removed) {
+        showToast('✂️ Đã rút dây cáp — Tự động ngắt liên kết cấu hình trên thiết bị đích!');
+      }
     }
 
     function closeCableInspectorModal() {
@@ -1862,12 +2162,15 @@
         : (window._embeddedPortalScenario || studioState.currentScenario || '');
       const map = {
         p3_mesh_ax3000cv2: ['ax3000c'],
-        p3_mesh_ax3000gzv2: ['ax3000gz_v2', 'ax3000c'],
+        p3_mesh_ax3000gzv2: ['ax3000gz_v2', 'ax3000c'], p3_mesh_ax3000gzv3: ['ax3000gzv3', 'ax3000c'],
         p3_mesh_ax3000hv2: ['ax3000hv2', 'ax3000c'],
+        p3_mesh_ax3000hv2_ap: ['ax3000hv2', 'ax3000s_ap'],
         p3_mesh: ['ax3000hv2', 'ax3000c'],
         p3_mesh_ax1800gz: ['ax1800gz', 'ax3000c'],
-        p3_mesh_ax3000s: ['ax3000s', 'ax3000c'],
-        p3_mesh_zte: ['be12000', 'be15000']
+        p3_mesh_ax3000s: ['ax3000s', 'ax3000s_ap'],
+        p3_mesh_ax3000s_ap: ['ax3000s', 'ax3000s_ap'],
+        p3_mesh_zte: ['be12000', 'be15000'],
+        p3_mesh_ont_be6500c: ['ont_be6500c', 'be6500c']
       };
       if (map[sk]) return map[sk];
       if (window._embeddedPortalDeviceId && FPT_CATALOG[window._embeddedPortalDeviceId]) {
@@ -1960,22 +2263,41 @@
     window.toggleMobileBottomDock = function() {
       const collapsed = document.body.classList.toggle('mobile-dock-collapsed');
       window._mobileDockUserOverride = true;
-      const netCount = (studioState.nodes || []).filter(n => n.category !== 'core' && n.category !== 'client').length;
+      const netCount = (studioState.nodes || []).filter(isConfigurableNetworkNode).length;
       const btn = document.getElementById('mobile-dock-toggle-btn');
       if (btn) {
         btn.textContent = collapsed
           ? `▴ Mở kệ thiết bị (${netCount} thiết bị trên bàn)`
           : '▾ Thu gọn kệ thiết bị';
       }
-      setTimeout(clampNodesInsideCanvasViewport, 60);
+      notifyParentTopologyChanged();
+      setTimeout(() => {
+        clampNodesInsideCanvasViewport();
+        notifyParentTopologyChanged();
+      }, 60);
     };
 
-    window.addEventListener('resize', () => {
+    function handleViewportLayoutRefresh() {
+      syncAutoMobileDockCollapse();
       clampNodesInsideCanvasViewport();
+      if (window.innerWidth <= 900 || window.innerHeight <= 500) {
+        const specCard = document.getElementById('mesh-config-spec-card');
+        if (specCard) {
+          specCard.style.left = '';
+          specCard.style.top = '';
+          specCard.style.right = '';
+          specCard.style.bottom = '';
+        }
+      }
       if (typeof applyMobileWebGuiScale === 'function') {
         applyMobileWebGuiScale(1);
         applyMobileWebGuiScale(2);
       }
+    }
+
+    window.addEventListener('resize', handleViewportLayoutRefresh);
+    window.addEventListener('orientationchange', () => {
+      setTimeout(handleViewportLayoutRefresh, 120);
     });
 
     function populatePalette() {
@@ -2002,7 +2324,6 @@
         return 0;
       });
       orderedKeys.forEach(k => {
-        if (window._isEmbeddedPortalLesson && hiddenInPortalEmbed[k]) return;
         const dev = FPT_CATALOG[k];
         const isRec = recommendedSet.has(k);
         const item = document.createElement('div');
@@ -2012,6 +2333,10 @@
         item.setAttribute('data-device', k);
         item.ondragstart = e => { e.dataTransfer.setData('text/plain', k); };
         item.onclick = () => {
+          if (window._meshLabInitInProgress) {
+            if (typeof showToast === 'function') showToast('⏳ Đang khởi tạo bài học...', 1200);
+            return;
+          }
           const pos = computeSmartSpawnPosition();
           spawnNode(k, pos.x, pos.y);
           renderCanvas();
@@ -2028,6 +2353,9 @@
         shelf.appendChild(item);
       });
       shelf.scrollLeft = 0;
+      if (window.FtcMesh3D && typeof window.FtcMesh3D.applyPaletteThumbs === 'function') {
+        window.FtcMesh3D.applyPaletteThumbs();
+      }
     }
 
     function filterPalette(cat, ev) {
@@ -2044,6 +2372,10 @@
     function handleCanvasDragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
     function handleCanvasDrop(e) {
       e.preventDefault();
+      if (window._meshLabInitInProgress) {
+        if (typeof showToast === 'function') showToast('⏳ Đang khởi tạo bài học...', 1200);
+        return;
+      }
       const k = e.dataTransfer.getData('text/plain');
       if (!k || !FPT_CATALOG[k]) return;
       const rect = document.getElementById('net-canvas').getBoundingClientRect();
@@ -2055,3 +2387,6 @@
 
 
 window.loadPhase3Scenario = loadPresetTopology;
+window.createLink = createLink;
+window.removeLinkById = removeLinkById;
+window.handleWireToolNodeClick = handleWireToolNodeClick;

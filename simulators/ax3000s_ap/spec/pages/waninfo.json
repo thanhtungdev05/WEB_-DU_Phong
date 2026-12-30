@@ -1,0 +1,81 @@
+{
+  "view": "waninfo",
+  "htm": "/luci-static/resources/view/skgwfpt/waninfo.htm",
+  "js": "/luci-static/resources/view/skgwfpt/waninfo.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/waninfo",
+      "route": "status/waninfo",
+      "title": "WAN Info",
+      "view": "waninfo",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "waninfo"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 2,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "Btn_Show",
+      "name": "Btn_Show"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "Btn_Refresh",
+      "name": "Btn_Refresh"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.pon.sfu",
+      "method": "get_onuType",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "getWanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.vpn",
+      "method": "info",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.poninfo",
+      "method": "get_linkinfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.poninfo",
+      "method": "get_capsta",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.poninfo",
+      "method": "get_optinfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.poninfo",
+      "method": "get_txrxsta",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-exec"
+  ]
+}

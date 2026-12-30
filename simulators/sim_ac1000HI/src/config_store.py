@@ -33,8 +33,15 @@ _SESSION_CTX = threading.local()
 ACTIVE_SESSIONS = {}
 USER_STATES = {}
 _LAST_SEEN = {}
-_SESSION_TTL = 1800
-_MAX_SESSIONS = 3500
+_SESSION_TTL = max(60, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
+_MAX_SESSIONS = max(
+    200,
+    int(
+        os.environ.get("FTC_AC1000HI_MAX_SESSIONS")
+        or os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS")
+        or "2500"
+    ),
+)
 
 
 def dat_phien_hien_tai(session_id):

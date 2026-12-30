@@ -1,0 +1,22 @@
+{
+  "route": "admin/localnetwork/status",
+  "title": "Local Network > Status",
+  "views": [
+    "localnetwork/lanInfo",
+    "localnetwork/lanClient",
+    "localnetwork/wlanstatus",
+    "localnetwork/wlanclientstatus"
+  ],
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_switch_get_lan_info", "data": "{}"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_access_dev_get", "data": "{}"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_basicstatus", "data": "{}"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_status", "data": "{}"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_cilentstatus", "data": "{}"},
+    {"object": "file", "method": "exec", "command": "/bin/grep", "params": ["-c", "src=<ip>", "/proc/net/nf_conntrack"]}
+  ],
+  "sync_from": ["admin/topology", "uci.wireless"],
+  "sync_notes": "LAN client HostName syncs from Topology alias updates via webagent_access_dev_get; WLAN 2.4GHz/5GHz RadioEnabled in webagent_get_basicstatus syncs with uci.wireless wifi0/wifi1."
+}

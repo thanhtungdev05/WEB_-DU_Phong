@@ -1,0 +1,14 @@
+{
+  "route": "admin/internet/ddns/ddns",
+  "title": "Internet > DDNS > DDNS",
+  "views": ["internet/ddns"],
+  "mode": "read_write_exec",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "ddns"},
+    {"object": "uci", "method": "set", "config": "ddns", "section": "myddns_ipv4"},
+    {"object": "uci", "method": "apply"},
+    {"object": "file", "method": "exec", "command": "/usr/lib/ddns/dynamic_dns_lucihelper.sh", "params": ["-S", "myddns_ipv4", "--", "restart|stop"]}
+  ],
+  "sync_notes": "Persists ddns.myddns_ipv4 in NVRAM and syncs enabled/stopped state to luci.ddns.get_services_status (Internet > DDNS > dynamic DDNS report)."
+}

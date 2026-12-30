@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<META HTTP-EQUIV="pragma" CONTENT="no-cache">
+		<META HTTP-EQUIV="Cache-Control" CONTENT="no-cache, must-revalidate">
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+		<!-- <link rel="shortcut icon" href="/luci-static/resources/cbi/favicon.ico"> -->
+		<title>Mesh Router AX3000S - Device lnfo</title>
+		<meta http-equiv="X-UA-Compatible" content="IE=edge">
+		<meta name="renderer" content="webkit">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<script type="text/javascript" src="/luci-static/resources/jquery-3.5.1.min.js?v=unknown"></script>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/bootstrap.min.js?v=unknown"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/bootstrap-show-password.min.js?v=unknown"></SCRIPT>
+		<SCRIPT LANGUAGE="javascript" src ="/luci-static/resources/crypto-js.js?v=unknown"></SCRIPT>
+		<link href="/luci-static/skgwfpt/bootstrap.min.css?v=unknown" rel="stylesheet">
+		
+		<style>
+			html, body{ padding:0; margin:0 auto; min-height:100%;}
+
+			body{
+				background-color:#fff;
+			}
+
+			.row{ margin:0 auto;}
+
+			.modal-dialog{
+				width:500px;
+				margin: 30vh auto 0;
+			}
+
+			.modal-content{
+				border:none;
+				box-shadow:none;
+				background:#fff;
+			}
+
+			.modal-header{
+				border:none;
+			}
+
+			.modal-footer{
+				border:none;
+			}
+
+			.form-control{
+				height:50px;
+			}
+
+			.container{ width:100%;}
+
+			.copyright { height:auto; width:auto; padding-top:10px; text-align:center; position: absolute; bottom: 0; right: 0; left: 0; font-size: 16px;}
+
+			#login_lefticon{ float:left; }
+
+			@media (max-width: 640px) {
+				.modal-dialog{ width:100%;}
+				.login-devname{ height:40px; text-align:center; background:#fff; margin: 10% auto; }
+				.login-skylogo{ width:80%;height:auto;margin:0 auto; }
+				.login-img{height:auto;}
+				.login-img-location{text-align:center;}
+				.thumbnail{height:88px; width:88px;display:inline-block;}
+				.thumbnail > img, .thumbnail a > img{height:80px;}
+				.login-img-text{ font-size:1em; color:#fff; font-weight:normal;}
+				.login-img-location{ float:none; }
+			}
+
+			@media (min-width: 640px) {
+				.modal-dialog{ width:500px;}
+				.login-devname{ height:70px;text-align:center;background: #fff;margin: 40px auto; }
+				.login-skylogo{ width:360px;height:auto;margin:0 auto; }
+				.login-img{height:240px;}
+				.login-img-location{position: absolute;bottom: 0;right: 30px;text-align:center;}
+				.login-img-text{ font-size:1.2em; color:#fff; font-weight:normal; letter-spacing:4px; }
+				.login-img-location{ float:right; }
+			}
+		</style>
+		<script>
+			var ifkey = "UBD5rObsoYRL2NgR";
+			
+			function getAesString(data,key,iv)
+			{//加密
+				var key  = CryptoJS.enc.Utf8.parse(key);
+				var iv   = CryptoJS.enc.Utf8.parse(iv);
+				var encrypted =CryptoJS.AES.encrypt(data,key,
+					{
+						iv:iv,
+						mode:CryptoJS.mode.CBC,
+						padding:CryptoJS.pad.Pkcs7
+					});
+				return encrypted.toString();    //返回的是base64格式的密文
+			}
+
+			function getAES(data)
+			{ //加密
+				var iv   = '0000000000000000';
+				var encrypted =getAesString(data,ifkey,iv); //密文
+				var encrypted1 =CryptoJS.enc.Utf8.parse(encrypted);
+				return encrypted;
+			}
+			
+			function getObj(id)
+			{
+				return(document.getElementById(id));
+			}
+			
+			
+			function onFocus()
+			{
+				if( document.getElementById("luci_password").disabled == false )
+				{
+					document.getElementById("luci_password").focus();
+				}
+				LoginHeightInit();
+				showHideLoginLeftImg();
+			}
+			
+			function showHideLoginLeftImg()
+			{
+				var flag=0;
+				if(/Android|webOS|iPhone|iPad|iPod|BlackBerry/i.test(navigator.userAgent)) {
+					console.log("Mobile");
+					flag=1;
+					document.getElementById("login_lefticon").src="";
+					document.getElementById("login_lefticon").style.display="none";
+					$("#login_body").css({'margin-top':0});
+				} else {
+					flag=0;
+					document.getElementById("login_lefticon").src="img/login_icon.png";
+					document.getElementById("login_lefticon").style.display="block";
+				}
+			}
+			
+			function LoginHeightInit()
+			{
+				//$("#login_body").css({'margin-top': Math.max(0, ($(window).height() - $("#login_body").height()) / 2) });
+			}
+			
+			function getKey()
+			{
+				if(event.keyCode==13){
+					dosubmit();
+				}
+			}
+			
+			function dosubmit()
+			{	
+				var passInput = document.getElementById("luci_password");
+				var passwd = document.getElementById("luci_password").value;
+				passInput.value = getAES(passwd);
+				
+				document.fLogin.submit();
+			}
+			
+			function showpassword()
+			{
+				//var showpassword = document.getElementById("showpassword");
+				var passInput = document.getElementById("luci_password");
+				var passInput2 = document.getElementById("textpwd");
+				if (passInput.style.display == "none") {
+					passInput.value = passInput2.value;
+					passInput.style.display = "";
+					passInput2.style.display = "none";
+				}
+				else {
+					passInput2.value = passInput.value;
+					passInput.style.display = "none";
+					passInput2.style.display = "";
+				}
+			}
+			
+			function showModalInfo()
+			{
+				var is_maxed = "0";
+				if(is_maxed == "1")
+				{
+					$("#modal_max").modal('show');
+				}
+			}
+			
+			function hide_modalmax(logout)
+			{
+				if(logout == 1)
+				{
+					getObj("action").value = "forceoffline";
+                    document.fLogin.submit();
+				}
+				else
+				{
+					getObj("action").value = "";
+				}
+				$("#modal_max").modal('hide');
+			}
+		</script>
+	</head>
+	<body onload="onFocus();showModalInfo();">
+		<div id="container" class="container">
+			<div class="row">
+				<div class="header pull-right">
+					<span class="label label-info">Device model:Mesh Router AX3000S</span>
+				</div>
+			</div>
+			<div class="row ">
+				<div class="modal fade" tabindex="-1" role="dialog" id="modal_max">
+				  <div class="modal-dialog" role="document">
+					<div class="modal-content" style="background:#fff;">
+					  <div class="modal-header" style="border-bottom: 1px solid #e5e5e5;">
+						<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+						<h4 class="modal-title" style="font-size: x-large;font-weight: bolder;"><span class="glyphicon glyphicon-exclamation-sign" aria-hidden="true"></span>&nbsp;Warn</h4>
+					  </div>
+					  <div class="modal-body">
+						<p>Other users are currently configuring. Click &#39;OK&#39; to forcibly log out this user.</p>
+						<div class="radio">
+						  <label>
+							<input type="radio" name="optionsRadios" id="optionsRadios1" value="option1" checked>
+							
+						  </label>
+						</div>
+					  </div>
+					  <div class="modal-footer" style="border-top: 1px solid #e5e5e5;">
+						<button type="button" class="btn btn-primary" onclick="hide_modalmax(1);">Ok</button>
+						<button type="button" class="btn btn-default" onclick="hide_modalmax(0);">Cancel</button>
+					  </div>
+					</div><!-- /.modal-content -->
+				  </div><!-- /.modal-dialog -->
+				</div><!-- /.modal -->
+			</div>
+			<div class="row">
+				<form name="fLogin" id="fLogin" method="post" action='/cgi-bin/luci' >
+					<input type="hidden" name="action" id="action" value="">
+					<div class="modal-dialog" id="login_body">
+						<div class="modal-content">
+							<div class="modal-header login-devname">
+								<img src="/luci-static/resources/cbi/logo_fpt.png" style="width: 228px;height: 84px;"/>
+							</div>
+							<div class="modal-body" id = "model-body">
+								<div class="form-group">
+										<input type="text" class="form-control"  name="luci_username" id="luci_username" placeholder="Username" autocomplete="off" value="">
+								</div>
+								<div class="form-group">
+									<input type="password" class="form-control" name="luci_password" id="luci_password" placeholder="Password" autocomplete="off" data-toggle="password" onBlur="" onkeypress="getKey();">
+									<!--<input type="text" name="textpwd" id="textpwd"  placeholder="Password"  onBlur="if (this.value == '') {this.value = 'password';}" onkeypress="getKey();" style="display:none" autocomplete="off"/>-->
+									<span class="bt-showpwd bt-showpwd-off" id="showpassword" style="display:none" onclick="showpassword()"></span>
+								</div>
+								<p id="time" style="color:red;height:20px;display:none;"></p></td>
+							</div>
+							<div class="modal-footer">
+								<div class="form-group">
+									<input type="button" value="Login" id="loadBtn" class="btn btn-success form-control" onclick="dosubmit()" style="font-size: 18px;letter-spacing: 12px;background-color:#0069c3;" />
+								</div>
+							</div>
+						</div>
+					</div>
+				</form>
+			</div>
+			<div class="row ">
+				<div id="login_lefticon" class="login-lefticon-location" style="display:none;"><img id="login_lefticon" src="/luci-static/resources/cbi/login_icon.png" class="login-img img-responsive"/></div>
+			</div>
+			<div class="row navbar-static-bottom" style="text-align: center;font-size: 16px;color: #fff;position: relative;bottom: 0.3vh;">
+				<span>All rights reserved © Shenzhen Skyworth Digital Technology Co., Ltd.2012-2023</span>
+			</div>
+		</div>
+	</body>
+</html>

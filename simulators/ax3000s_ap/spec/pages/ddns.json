@@ -1,0 +1,81 @@
+{
+  "view": "ddns",
+  "htm": "/luci-static/resources/view/skgwfpt/ddns.htm",
+  "js": "/luci-static/resources/view/skgwfpt/ddns.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/ddns",
+      "route": "advanced/ddns",
+      "title": "DDNS",
+      "view": "ddns",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "type": "skview",
+        "path": "ddns"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 3,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "ddns_add_btn",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "ddns_del_btn",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "ddns_seletAll",
+      "name": "seletall"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.ddns",
+      "method": "getCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "luci.ddns",
+      "method": "get_services_status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.ddns",
+      "method": "start",
+      "args_expr": "{\"cfg_name\":cfg_name}"
+    },
+    {
+      "object": "rtweb.ddns",
+      "method": "stop",
+      "args_expr": "{\"cfg_name\":cfg_name}"
+    },
+    {
+      "object": "rtweb.ddns",
+      "method": "setCfg",
+      "args_expr": "data"
+    },
+    {
+      "object": "rtweb.ddns",
+      "method": "delCfg",
+      "args_expr": "{\"cfg_name\":cfg_name}"
+    }
+  ],
+  "cgi_endpoints": []
+}

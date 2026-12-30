@@ -9,8 +9,8 @@ function verify_tracking_access(): ?array
 
     if (function_exists('current_user_id') && (current_user_id() || current_email())) {
         $user = require_user();
-        if (database_boolean($user['is_terminated'] ?? false)) {
-            fail(403, 'tracking/user-terminated', 'This user is no longer active.');
+        if (database_boolean($user['is_access_blocked'] ?? false)) {
+            fail(403, 'tracking/user-blocked', 'This account has been blocked from accessing the system.');
         }
         return $user;
     }
@@ -65,9 +65,25 @@ function tracking_timer_response(array $timer): array
 
 function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
 {
-    static $memoryCache = [];
-    if (isset($memoryCache[$labId])) {
-        return $memoryCache[$labId];
+    static $memoryCache = null;
+    static $memoryCacheVersion = null;
+
+    $dataVersion = '';
+    try {
+        $canReadSeq = !$pdo->inTransaction()
+            || (bool)$pdo->query("SELECT to_regclass('public.dashboard_revision_seq') IS NOT NULL")->fetchColumn();
+        if ($canReadSeq) {
+            $ver = $pdo->query('SELECT last_value::text FROM dashboard_revision_seq')->fetchColumn();
+            if (is_string($ver) || is_int($ver)) {
+                $dataVersion = (string)$ver;
+            }
+        }
+    } catch (Throwable) {
+        $dataVersion = '';
+    }
+
+    if ($memoryCache !== null && ($dataVersion === '' || $memoryCacheVersion === $dataVersion)) {
+        return $memoryCache[$labId] ?? null;
     }
 
     $cacheTtl = 300;
@@ -75,36 +91,95 @@ function tracking_cached_lab_catalog_lookup(PDO $pdo, string $labId): ?array
     $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . 'active_labs.json';
     $now = time();
 
-    if (empty($memoryCache) && is_file($cacheFile) && ($now - (int)filemtime($cacheFile)) < $cacheTtl) {
+    if (is_file($cacheFile) && ($now - (int)filemtime($cacheFile)) < $cacheTtl) {
         $raw = @file_get_contents($cacheFile);
         if ($raw) {
             $decoded = json_decode($raw, true);
-            if (is_array($decoded)) {
-                $memoryCache = $decoded;
+            if (is_array($decoded)
+                && isset($decoded['labs'])
+                && is_array($decoded['labs'])
+                && ($dataVersion === '' || (string)($decoded['version'] ?? '') === $dataVersion)) {
+                $memoryCache = $decoded['labs'];
+                $memoryCacheVersion = $dataVersion;
+                return $memoryCache[$labId] ?? null;
             }
         }
     }
 
-    if (!isset($memoryCache[$labId])) {
-        $stmt = $pdo->query(
-            'SELECT lab.lab_id, lab.lab_name, lab.device_id, device.device_name, device.model
-               FROM lab_catalog lab
-               JOIN device_catalog device ON device.device_id = lab.device_id
-              WHERE lab.is_active = TRUE
-                AND device.is_active = TRUE'
-        );
-        $rows = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        $memoryCache = [];
-        foreach ($rows as $row) {
-            $memoryCache[(string)$row['lab_id']] = $row;
+    $stmt = $pdo->query(
+        'SELECT lab.lab_id, lab.lab_name, lab.device_id, device.device_name, device.model
+           FROM lab_catalog lab
+           JOIN device_catalog device ON device.device_id = lab.device_id
+          WHERE lab.is_active = TRUE
+            AND device.is_active = TRUE'
+    );
+    $rows = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    $memoryCache = [];
+    foreach ($rows as $row) {
+        $memoryCache[(string)$row['lab_id']] = $row;
+    }
+    $memoryCacheVersion = $dataVersion;
+    if (!is_dir($cacheDir)) {
+        @mkdir($cacheDir, 0700, true);
+    }
+    if (is_dir($cacheDir)) {
+        $payload = json_encode(['version' => $dataVersion, 'labs' => $memoryCache], JSON_UNESCAPED_UNICODE);
+        if ($payload !== false) {
+            $tmpFile = $cacheFile . '.tmp.' . getmypid();
+            if (@file_put_contents($tmpFile, $payload, LOCK_EX) !== false) {
+                @chmod($tmpFile, 0600);
+                if (!@rename($tmpFile, $cacheFile)) {
+                    @file_put_contents($cacheFile, $payload, LOCK_EX);
+                    @unlink($tmpFile);
+                }
+            } else {
+                @unlink($tmpFile);
+            }
         }
-        if (!is_dir($cacheDir)) {
-            @mkdir($cacheDir, 0700, true);
-        }
-        @file_put_contents($cacheFile, json_encode($memoryCache, JSON_UNESCAPED_UNICODE), LOCK_EX);
     }
 
     return $memoryCache[$labId] ?? null;
+}
+
+function tracking_resolve_actor_user_id(PDO $pdo, array $trackingActor): ?string
+{
+    $userId = trim((string)($trackingActor['user_id'] ?? ''));
+    if ($userId === '') {
+        return null;
+    }
+    $isSyntheticBypassUser = ($userId === '00000000-0000-0000-0000-000000000001')
+        || !array_key_exists('created_at', $trackingActor);
+    if ($isSyntheticBypassUser) {
+        $actorExists = (bool)$pdo->query('SELECT 1 FROM users WHERE user_id = ' . $pdo->quote($userId))->fetchColumn();
+        return $actorExists ? $userId : null;
+    }
+    return $userId;
+}
+
+function tracking_next_practice_attempt_no(PDO $pdo, ?string $validUserId, string $email, string $employeeId, string $labId): int
+{
+    $attemptBranches = [];
+    $attemptParams = ['lab_id' => $labId];
+    if ($validUserId !== null && $validUserId !== '') {
+        $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE user_id = CAST(:user_id AS uuid) AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+        $attemptParams['user_id'] = $validUserId;
+    }
+    if ($email !== '') {
+        $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE LOWER(email) = LOWER(:email) AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+        $attemptParams['email'] = $email;
+    }
+    if ($employeeId !== '') {
+        $attemptBranches[] = "(SELECT practice_attempt_no FROM timer_sessions WHERE technician_id = :technician_id AND lab_id = :lab_id AND mode IN ('Thực hành', 'practice') ORDER BY practice_attempt_no DESC NULLS LAST LIMIT 1)";
+        $attemptParams['technician_id'] = $employeeId;
+    }
+    if (!$attemptBranches) {
+        return 1;
+    }
+    $nextAttempt = $pdo->prepare(
+        'SELECT COALESCE(MAX(practice_attempt_no), 0) + 1 FROM (' . implode(' UNION ALL ', $attemptBranches) . ') attempts'
+    );
+    $nextAttempt->execute($attemptParams);
+    return (int)$nextAttempt->fetchColumn();
 }
 
 /**
@@ -258,8 +333,7 @@ function reserve_tracking_timer_start(array $trackingActor, array $input): array
     $email = (string)($trackingActor['email'] ?? '');
     $name = (string)($trackingActor['display_name'] ?? '');
 
-    $actorExists = $userId !== '' && (bool)$pdo->query('SELECT 1 FROM users WHERE user_id = ' . $pdo->quote($userId))->fetchColumn();
-    $validUserId = $actorExists ? $userId : null;
+    $validUserId = tracking_resolve_actor_user_id($pdo, $trackingActor);
 
     try {
         $pdo->beginTransaction();
@@ -297,26 +371,7 @@ function reserve_tracking_timer_start(array $trackingActor, array $input): array
             $lockKey = strtolower($userId . '|' . $labId);
             $lock = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))');
             $lock->execute(['lock_key' => $lockKey]);
-            $nextAttempt = $pdo->prepare(
-                <<<'SQL'
-                SELECT COALESCE(MAX(practice_attempt_no), 0) + 1
-                  FROM timer_sessions
-                 WHERE lab_id = :lab_id
-                   AND mode IN ('Thực hành', 'practice')
-                   AND (
-                       (:user_id IS NOT NULL AND user_id = CAST(:user_id AS uuid))
-                       OR (NULLIF(:email, '') IS NOT NULL AND LOWER(email) = LOWER(:email))
-                       OR (NULLIF(:technician_id, '') IS NOT NULL AND technician_id = :technician_id)
-                   )
-                SQL
-            );
-            $nextAttempt->execute([
-                'lab_id' => $labId,
-                'user_id' => $validUserId,
-                'email' => $email,
-                'technician_id' => $employeeId,
-            ]);
-            $practiceAttemptNo = (int)$nextAttempt->fetchColumn();
+            $practiceAttemptNo = tracking_next_practice_attempt_no($pdo, $validUserId, $email, $employeeId, $labId);
         }
 
         $insert = $pdo->prepare(
@@ -395,6 +450,128 @@ function handle_tracking(array $segments, string $method): void
             'service' => 'tracking',
             'time' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
         ]);
+    }
+
+    if ($sub === 'client-error' && $method === 'POST') {
+        $hasSessionActor = (function_exists('dev_bypass_enabled') && dev_bypass_enabled())
+            || (function_exists('current_user_id') && current_user_id())
+            || (function_exists('current_email') && current_email());
+
+        $input = json_body_with_limit(4096);
+        $allowedCategories = [
+            'iframe_slow',
+            'iframe_blank',
+            'bundle_missing',
+            'api_timeout',
+            'api_error',
+            'js_error',
+            'unhandled_rejection',
+            'viewport_escape',
+        ];
+        $category = optional_text($input, 'category', 40) ?? '';
+        if (!in_array($category, $allowedCategories, true)) {
+            fail(400, 'bad-request', 'Unsupported client-error category.');
+        }
+
+        $cleanLogText = static function (?string $value, int $maxLen): ?string {
+            if ($value === null) {
+                return null;
+            }
+            $cleaned = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $value));
+            if ($cleaned === '') {
+                return null;
+            }
+            return function_exists('mb_substr') ? mb_substr($cleaned, 0, $maxLen, 'UTF-8') : substr($cleaned, 0, $maxLen);
+        };
+
+        $httpStatus = null;
+        if (isset($input['http_status']) && $input['http_status'] !== null && $input['http_status'] !== '') {
+            $parsedStatus = filter_var($input['http_status'], FILTER_VALIDATE_INT);
+            if ($parsedStatus !== false && $parsedStatus >= 100 && $parsedStatus <= 599) {
+                $httpStatus = $parsedStatus;
+            }
+        }
+
+        $rawCookieKtv = (string)($_COOKIE['ktv_client_id'] ?? '');
+        $ktvId = $cleanLogText(optional_text($input, 'ktv_client_id', 64) ?? ($rawCookieKtv !== '' ? $rawCookieKtv : null), 64);
+
+        // Rate-limit client telemetry per client IP + ktv_client_id to prevent unauthenticated log floods.
+        $clientIpRaw = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        if ($clientIpRaw === '' && function_exists('client_ip')) {
+            $clientIpRaw = (string)(client_ip() ?? '');
+        }
+        $rateKey = hash('sha256', ($clientIpRaw !== '' ? $clientIpRaw : 'unknown') . '|' . ($ktvId ?? 'none'));
+        $rateFile = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'ftc-client-error-rl.json';
+        $rateLimited = false;
+        $rlMaxPerMin = 10;
+        $rlWindowSec = 60;
+        $nowTs = time();
+        $rlHandle = @fopen($rateFile, 'c+');
+        if ($rlHandle !== false) {
+            if (@flock($rlHandle, LOCK_EX)) {
+                $rawMap = stream_get_contents($rlHandle);
+                $buckets = is_string($rawMap) && $rawMap !== '' ? json_decode($rawMap, true) : [];
+                if (!is_array($buckets)) {
+                    $buckets = [];
+                }
+                foreach ($buckets as $bKey => $timestamps) {
+                    if (!is_array($timestamps)) {
+                        unset($buckets[$bKey]);
+                        continue;
+                    }
+                    $fresh = array_values(array_filter(
+                        $timestamps,
+                        static fn($ts): bool => is_int($ts) && ($nowTs - $ts) >= 0 && ($nowTs - $ts) < $rlWindowSec
+                    ));
+                    if ($fresh === []) {
+                        unset($buckets[$bKey]);
+                    } else {
+                        $buckets[$bKey] = $fresh;
+                    }
+                }
+                $currentHits = $buckets[$rateKey] ?? [];
+                if (count($currentHits) >= $rlMaxPerMin) {
+                    $rateLimited = true;
+                } else {
+                    $currentHits[] = $nowTs;
+                    $buckets[$rateKey] = $currentHits;
+                    if (count($buckets) > 512) {
+                        $buckets = array_slice($buckets, -512, null, true);
+                    }
+                }
+                @rewind($rlHandle);
+                @ftruncate($rlHandle, 0);
+                @fwrite($rlHandle, (string)json_encode($buckets));
+                @fflush($rlHandle);
+                @flock($rlHandle, LOCK_UN);
+            }
+            @fclose($rlHandle);
+        }
+        if ($rateLimited) {
+            respond(['accepted' => false, 'reason' => 'rate_limited'], 202);
+        }
+
+        $level = in_array($category, ['bundle_missing', 'js_error', 'unhandled_rejection', 'viewport_escape'], true)
+            ? 'error'
+            : 'warning';
+
+        error_log(json_encode([
+            'level' => $level,
+            'event' => 'client_error',
+            'authenticated' => (bool)$hasSessionActor,
+            'request_id' => $GLOBALS['request_id'] ?? null,
+            'user_id' => $hasSessionActor && function_exists('current_user_id') ? current_user_id() : null,
+            'ktv_client_id' => $ktvId,
+            'category' => $category,
+            'device_id' => $cleanLogText(optional_text($input, 'device_id', 100), 64),
+            'lesson_id' => $cleanLogText(optional_text($input, 'lesson_id', 100), 64),
+            'viewport' => $cleanLogText(optional_text($input, 'viewport', 64), 32),
+            'path' => $cleanLogText(optional_text($input, 'path', 500), 160),
+            'http_status' => $httpStatus,
+            'reason' => $cleanLogText(optional_text($input, 'reason', 500), 220),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+        respond(['ok' => true], 202);
     }
 
     $trackingActor = verify_tracking_access();
@@ -591,7 +768,11 @@ function handle_tracking(array $segments, string $method): void
         }
 
         $resolvedUserId = is_array($trackingActor) ? (string)($trackingActor['user_id'] ?? '') : null;
-        if ($timer['technician_id'] !== '' || $timer['email'] !== '') {
+        $actorAlreadyCanonical = is_array($trackingActor)
+            && array_key_exists('created_at', $trackingActor)
+            && ($timer['technician_id'] === '' || $timer['technician_id'] === (string)($trackingActor['employee_id'] ?? ''))
+            && ($timer['email'] === '' || strcasecmp($timer['email'], (string)($trackingActor['email'] ?? '')) === 0);
+        if (!$actorAlreadyCanonical && ($timer['technician_id'] !== '' || $timer['email'] !== '')) {
             $resolve = $pdo->prepare(
                 <<<'SQL'
                 WITH input AS (
@@ -603,6 +784,7 @@ function handle_tracking(array $segments, string $method): void
                        roster.email,
                        roster.display_name,
                        roster.is_terminated,
+                       roster.is_access_blocked,
                        input.technician_id IS NOT NULL
                            AND roster.employee_id = input.technician_id AS employee_match,
                        input.email IS NOT NULL
@@ -646,8 +828,8 @@ function handle_tracking(array $segments, string $method): void
             $resolvedUserId = is_array($trackingActor) ? (string)$trackingActor['user_id'] : $matchedUserId;
             if ($resolvedUserId && isset($usersById[$resolvedUserId])) {
                 $canonicalUser = $usersById[$resolvedUserId];
-                if (database_boolean($canonicalUser['is_terminated'] ?? false)) {
-                    fail(403, 'tracking/user-terminated', 'This user is no longer active.');
+                if (database_boolean($canonicalUser['is_access_blocked'] ?? false)) {
+                    fail(403, 'tracking/user-blocked', 'This account has been blocked from accessing the system.');
                 }
                 $timer['technician_id'] = (string)($canonicalUser['employee_id'] ?: $timer['technician_id']);
                 $timer['email'] = (string)($canonicalUser['email'] ?: $timer['email']);
@@ -655,9 +837,7 @@ function handle_tracking(array $segments, string $method): void
             }
         }
         if (is_array($trackingActor)) {
-            $actorId = (string)($trackingActor['user_id'] ?? '');
-            $actorExists = $actorId !== '' && (bool)$pdo->query('SELECT 1 FROM users WHERE user_id = ' . $pdo->quote($actorId))->fetchColumn();
-            $resolvedUserId = $actorExists ? $actorId : null;
+            $resolvedUserId = tracking_resolve_actor_user_id($pdo, $trackingActor);
             $timer['technician_id'] = (string)(($trackingActor['employee_id'] ?? null) ?: $timer['technician_id']);
             $timer['email'] = (string)(($trackingActor['email'] ?? null) ?: $timer['email']);
             $timer['name'] = (string)(($trackingActor['display_name'] ?? null) ?: $timer['name']);
@@ -790,26 +970,13 @@ function handle_tracking(array $segments, string $method): void
                     $identityKey = strtolower((string)($resolvedUserId ?: $timer['email'] ?: $timer['technician_id']) . '|' . $timer['lab_id']);
                     $attemptLock = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))');
                     $attemptLock->execute(['lock_key' => 'attempt|' . $identityKey]);
-                    $nextAttempt = $pdo->prepare(
-                        <<<'SQL'
-                        SELECT COALESCE(MAX(practice_attempt_no), 0) + 1
-                          FROM timer_sessions
-                         WHERE lab_id = :lab_id
-                           AND mode IN ('Thực hành', 'practice')
-                           AND (
-                               (:user_id IS NOT NULL AND user_id = CAST(:user_id AS uuid))
-                               OR (NULLIF(:email, '') IS NOT NULL AND LOWER(email) = LOWER(:email))
-                               OR (NULLIF(:technician_id, '') IS NOT NULL AND technician_id = :technician_id)
-                           )
-                        SQL
+                    $practiceAttemptNo = tracking_next_practice_attempt_no(
+                        $pdo,
+                        $resolvedUserId,
+                        (string)$timer['email'],
+                        (string)$timer['technician_id'],
+                        (string)$timer['lab_id']
                     );
-                    $nextAttempt->execute([
-                        'lab_id' => $timer['lab_id'],
-                        'user_id' => $resolvedUserId ?: null,
-                        'email' => $timer['email'],
-                        'technician_id' => $timer['technician_id'],
-                    ]);
-                    $practiceAttemptNo = (int)$nextAttempt->fetchColumn();
                 }
                 $timer['practice_attempt_no'] = $practiceAttemptNo;
                 $timer['completed_first_try'] = $timer['is_passed'] === true

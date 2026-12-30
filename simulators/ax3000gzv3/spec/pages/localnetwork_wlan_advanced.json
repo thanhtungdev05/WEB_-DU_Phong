@@ -1,0 +1,18 @@
+{
+  "route": "admin/localnetwork/WLAN/WLANAdvanced",
+  "title": "Local Network > WLAN > WLAN Advanced",
+  "views": [
+    "localnetwork/accessControlMode",
+    "localnetwork/accessControlCfg"
+  ],
+  "mode": "read_write_usecmapi",
+  "level": 4,
+  "har_verified": true,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_controlmode"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_set_controlmode"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_controlrule"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_add_wlancontrolrule"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_del_wlancontrolrule"}
+  ]
+}

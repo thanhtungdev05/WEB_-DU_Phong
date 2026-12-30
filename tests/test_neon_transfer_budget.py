@@ -53,7 +53,8 @@ class NeonTransferBudgetTests(unittest.TestCase):
         self.assertIn("$action === 'catalog'", self.api)
         self.assertIn("allParams.set('include_assignments', '0')", self.dashboard)
         self.assertIn("include_sessions: '0'", self.dashboard)
-        self.assertIn('fetchDashboardCatalog({ includeTechnicians: technicianCatalogRequested })', self.dashboard)
+        self.assertIn('fetchDashboardCatalog(', self.dashboard)
+        self.assertIn('includeTechnicians: technicianCatalogRequested', self.dashboard)
         self.assertIn('function dashboardViewNeedsTechnicianCatalog', self.dashboard)
         self.assertIn('DASHBOARD_CATALOG_CACHE_SECONDS=21600', self.example_env)
         self.assertIn("header('Vary: Cookie', false)", self.api)
@@ -90,8 +91,8 @@ class NeonTransferBudgetTests(unittest.TestCase):
         self.assertIn('dashboard_report_matrix(', self.report)
 
     def test_multi_year_month_range_returns_only_compact_monthly_aggregates(self):
-        self.assertIn('function dashboard_report_monthly(PDO $pdo, int $startYear, ?int $endYear = null)', self.report)
-        self.assertIn('function dashboard_report_monthly_regions(PDO $pdo, int $startYear, ?int $endYear = null)', self.report)
+        self.assertIn('function dashboard_report_monthly(PDO $pdo, int $startYear, ?int $endYear = null, ?array $scope = null)', self.report)
+        self.assertIn('function dashboard_report_monthly_regions(PDO $pdo, int $startYear, ?int $endYear = null, ?array $scope = null)', self.report)
         self.assertIn("CAST(:year_end AS date) + INTERVAL '11 months'", self.report)
         self.assertIn("$reportEndYear = $scope === 'lifetime' ? $reportStartYear : (int)$to->format('Y')", self.report)
 

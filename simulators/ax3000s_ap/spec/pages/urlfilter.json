@@ -1,0 +1,116 @@
+{
+  "view": "urlfilter",
+  "htm": "/luci-static/resources/view/skgwfpt/urlfilter.htm",
+  "js": "/luci-static/resources/view/skgwfpt/urlfilter.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/parentalcontrol/urlfilter",
+      "route": "security/parentalcontrol/urlfilter",
+      "title": "URL Filter",
+      "view": "urlfilter",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "urlfilter",
+        "apply": false
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 11,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "urlftEn1",
+      "name": "urlEnbl"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "urlftEn2",
+      "name": "urlEnbl"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "urlftMode1",
+      "name": "listtype"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "urlftMode2",
+      "name": "listtype"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "UrlfSave_btn",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_Add",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_Remove",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "urlf_seletall",
+      "name": "urlf_seletall"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_AddKey",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_RemoveKey",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "urlf_seletallkey",
+      "name": "urlf_seletallkey"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.schedule",
+      "method": "getSchedule",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.urlfilter",
+      "method": "getUrlFilter",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.urlfilter",
+      "method": "setUrlFilter",
+      "args_expr": "{\"enable\":enable,\"mode\":mode,\"action\":action,\"url\":url,\"timestart\":timestart,\"timestop\":timestop,\"weekdays\":weekdays,\"extra\":(schedule==null?'':schedule"
+    },
+    {
+      "object": "rtweb.urlfilter",
+      "method": "setUrlFilter",
+      "args_expr": "{\"enable\":UrlFilterEnable,\"mode\":UrlFilterMode,\"action\":\"del\",\"url\":url,\"timestart\":timestart,\"timestop\":timestop,\"weekdays\":weekdays}"
+    }
+  ],
+  "cgi_endpoints": []
+}

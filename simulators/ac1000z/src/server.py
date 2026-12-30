@@ -10,6 +10,7 @@ Hỗ trợ chuẩn 4 mức độ:
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 import copy
 import datetime as dt
 import hashlib
@@ -33,12 +34,22 @@ except ImportError:
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8098
+PORT = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8098
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
 STARTED = time.monotonic()
-SESSIONS: dict[str, dict] = {}
+_SESSION_TTL_SEC = max(300, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
+_MAX_SESSIONS = max(2500, int(os.environ.get("FTC_SIM_MAX_SESSIONS", "3000") or 3000))
+SESSIONS: OrderedDict[str, dict] = OrderedDict()
 LOCK = threading.RLock()
+
+
+def _prune_sessions_unlocked(now: float) -> None:
+    expired = [k for k, v in SESSIONS.items() if (now - v.get("last_seen", now)) > _SESSION_TTL_SEC]
+    for k in expired:
+        SESSIONS.pop(k, None)
+    while len(SESSIONS) >= _MAX_SESSIONS:
+        SESSIONS.popitem(last=False)
 ALNUM = string.ascii_letters + string.digits
 
 
@@ -130,8 +141,12 @@ class RouterHandler(BaseHTTPRequestHandler):
                 if m:
                     sid = m.group(1)
 
+        now = time.monotonic()
         with LOCK:
+            _prune_sessions_unlocked(now)
             if sid and sid in SESSIONS:
+                SESSIONS[sid]["last_seen"] = now
+                SESSIONS.move_to_end(sid)
                 return sid, SESSIONS[sid]
 
             new_sid = hashlib.sha256(token(32).encode()).hexdigest()
@@ -140,6 +155,7 @@ class RouterHandler(BaseHTTPRequestHandler):
                 "sess_token": token(24),
                 "salt": str(secrets.randbelow(90000000) + 10000000),
                 "active_menu": "homePage",
+                "last_seen": now,
             }
             return new_sid, SESSIONS[new_sid]
 
@@ -181,6 +197,21 @@ class RouterHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def send_html(self, html_text: str, sid: str):
+        if "_ftcAc1000zNavGuard" not in html_text:
+            guard = (
+                '<script>'
+                '(function(){try{'
+                'if(window._ftcAc1000zNavGuard)return;window._ftcAc1000zNavGuard=true;'
+                'if(typeof window.open==="function"&&!window._ftcAc1000zOrigOpen){'
+                'window._ftcAc1000zOrigOpen=window.open;'
+                'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcAc1000zOrigOpen.apply(window,arguments);};}'
+                '}catch(_err){}})();'
+                '</script>'
+            )
+            if "</head>" in html_text:
+                html_text = html_text.replace("</head>", guard + "</head>", 1)
+            elif "</body>" in html_text:
+                html_text = html_text.replace("</body>", guard + "</body>", 1)
         payload = html_text.encode("utf-8")
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/html; charset=utf-8")

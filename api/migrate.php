@@ -132,6 +132,16 @@ try {
         }
     }
 
+    if (!$statusOnly && !$dryRun && $pendingCount > 0) {
+        $catalogCacheDir = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'ftc-catalog-cache';
+        foreach (['learning_catalog.json', 'active_labs.json'] as $cacheFilename) {
+            $cachePath = $catalogCacheDir . DIRECTORY_SEPARATOR . $cacheFilename;
+            if (is_file($cachePath)) {
+                @unlink($cachePath);
+            }
+        }
+    }
+
     if ($statusOnly || $dryRun) {
         fwrite(STDOUT, "Pending migrations: $pendingCount\n");
     } elseif ($pendingCount === 0) {

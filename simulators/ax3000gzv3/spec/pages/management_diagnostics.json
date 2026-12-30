@@ -1,0 +1,14 @@
+{
+  "route": "admin/management/diag/diagnostics",
+  "title": "Management > Diagnostics > Diagnostics",
+  "views": ["management/diagnostics"],
+  "mode": "read_exec",
+  "level": 4,
+  "requests": [
+    {"object": "file", "method": "stat", "path": "/bin/ping6"},
+    {"object": "file", "method": "stat", "path": "/bin/traceroute6"},
+    {"object": "uci", "method": "get", "config": "luci"},
+    {"object": "network.interface", "method": "dump"},
+    {"object": "file", "method": "exec", "commands": ["ping", "ping6", "traceroute", "traceroute6", "nslookup"]}
+  ]
+}

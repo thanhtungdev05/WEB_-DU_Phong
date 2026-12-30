@@ -1,0 +1,417 @@
+{
+  "view": "wancfg",
+  "htm": "/luci-static/resources/view/skgwfpt/wancfg.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wancfg.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/wancfg",
+      "route": "network/wancfg",
+      "title": "WAN Configuration",
+      "view": "wancfg",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "path": "wancfg",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 58,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_add",
+      "name": "btn_add"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_edit",
+      "name": "btn_edit"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_del",
+      "name": "btn_del"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "seletall",
+      "name": "seletall"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enable",
+      "name": "enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "defaultroute",
+      "name": "defaultroute"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "connMode",
+      "name": "connMode"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "serviceMode",
+      "name": "serviceMode"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "IpVersion",
+      "name": "IpVersion"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "vlanMode",
+      "name": "vlanMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "vlanID",
+      "name": "vlanID"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "multiVID",
+      "name": "multiVID"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "d8021",
+      "name": "d8021"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "mtu",
+      "name": "mtu"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipprotostatic",
+      "name": "ipproto"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipprotodhcp",
+      "name": "ipproto"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipprotopppoe",
+      "name": "ipproto"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Cancel",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipAddr",
+      "name": "ipAddr"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "netMask",
+      "name": "netMask"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "defGW",
+      "name": "defGW"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "firstDns",
+      "name": "firstDns"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "secondDns",
+      "name": "secondDns"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "userName",
+      "name": "userName"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "uPsd",
+      "name": "uPsd"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "dialMode",
+      "name": "dialMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "idleTime",
+      "name": "idleTime"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "EnableStaticIp",
+      "name": "EnableStaticIp"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "pppStaticIPAddress",
+      "name": "pppStaticIPAddress"
+    },
+    {
+      "tag": "input",
+      "type": "txt",
+      "id": "pppStaticSubnetMask",
+      "name": "pppStaticSubnetMask"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "pppStaticStartAddress",
+      "name": "pppStaticStartAddress"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "pppStaticEndAddress",
+      "name": "pppStaticEndAddress"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "nat",
+      "name": "nat"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "fullConeNat",
+      "name": "fullConeNat"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "enblIANA",
+      "name": "enblIANA"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "defaultroutev6",
+      "name": "defaultroutev6"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "wanAddress6",
+      "name": "wanAddress6"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "wanAddress6prefix",
+      "name": "wanAddress6prefix"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "wanGateway6",
+      "name": "wanGateway6"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enblPD",
+      "name": "enblPD"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "delegatePrefix",
+      "name": "delegatePrefix"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "delegatePrefixLen",
+      "name": "delegatePrefixLen"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsv6enable",
+      "name": "dnsv6mode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsv6disable",
+      "name": "dnsv6mode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dns6Primary",
+      "name": "dns6Primary"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dns6Secondary",
+      "name": "dns6Secondary"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enbl6RD",
+      "name": "enbl6RD"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipv6RDModeAuto",
+      "name": "ipv6RDMode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipv6RDModeManual",
+      "name": "ipv6RDMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipv6rdBrAddr",
+      "name": "ipv6rdBrAddr"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipv6rdIpv4MaskLen",
+      "name": "ipv6rdIpv4MaskLen"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipv6rdPrefix",
+      "name": "ipv6rdPrefix"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipv6rdPrefixLen",
+      "name": "ipv6rdPrefixLen"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enblDSLite",
+      "name": "enblDSLite"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dsliteModeAuto",
+      "name": "dsliteMode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dsliteModeManual",
+      "name": "dsliteMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dsLiteServer",
+      "name": "dsLiteServer"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Apply",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "getWanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.portinfo",
+      "method": "get_lanlist",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.pon.sfu",
+      "method": "get_onuType",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "skapi.feature",
+      "method": "get",
+      "args_expr": "{\"feature\":\"ft_pppoe_static_ip_support\"}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "del_WanConnection",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "add_WanConnection_encrypt",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "setWanCfg_encrypt",
+      "args_expr": "apply_data"
+    }
+  ],
+  "cgi_endpoints": []
+}

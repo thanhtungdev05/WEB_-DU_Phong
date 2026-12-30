@@ -1,0 +1,67 @@
+{
+  "view": "wlanWpsConfig2g",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanWpsConfig2g.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanWpsConfig2g.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlangband/wlanWpsConfig2g",
+      "route": "wlan/wlangband/wlanWpsConfig2g",
+      "title": "WPS",
+      "view": "wlanWpsConfig2g",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "type": "skview",
+        "path": "wlanWpsConfig2g"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 4,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "wps_switch",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_WPSPIN",
+      "name": "Txt_WPSPIN"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanWpsGet",
+      "args_expr": "{\"band\":\"2.4G\",\"index\":1}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "reload",
+      "args_expr": "{\"band\":2}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanWpsSet",
+      "args_expr": "{\"bss\":data}"
+    }
+  ],
+  "cgi_endpoints": []
+}

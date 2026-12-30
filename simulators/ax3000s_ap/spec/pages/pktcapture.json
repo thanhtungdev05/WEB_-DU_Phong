@@ -1,0 +1,70 @@
+{
+  "view": "pktcapture",
+  "htm": "/luci-static/resources/view/skgwfpt/pktcapture.htm",
+  "js": "/luci-static/resources/view/skgwfpt/pktcapture.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/pktcapture",
+      "route": "system/Diagnostic/pktcapture",
+      "title": "Packet Capture",
+      "view": "pktcapture",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "path": "pktcapture",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 4,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_pktcapture_interface",
+      "name": "diag_pktcapture_interface"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_pktcapture_direction",
+      "name": "diag_pktcapture_direction"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_start",
+      "name": "button_start"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_save",
+      "name": "button_save"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "diag.pktcap",
+      "method": "pktcapture_res_get",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "diag.pktcap",
+      "method": "pktcapture_set",
+      "args_expr": "apply_data"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-download"
+  ]
+}

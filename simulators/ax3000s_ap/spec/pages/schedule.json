@@ -1,0 +1,63 @@
+{
+  "view": "schedule",
+  "htm": "/luci-static/resources/view/skgwfpt/schedule.htm",
+  "js": "/luci-static/resources/view/skgwfpt/schedule.js",
+  "routes": [],
+  "is_sub_view": true,
+  "controls_count": 3,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_Add",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Btn_Remove",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "schedule_seletall",
+      "name": "schedule_seletall"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.macfilter",
+      "method": "getMacFilter",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.urlfilter",
+      "method": "getUrlFilter",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.ipfilter",
+      "method": "getIpFilterItem",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.schedule",
+      "method": "getSchedule",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "gwweb.schedule",
+      "method": "setSchedule",
+      "args_expr": "{\"action\":action,\"schedulename\":schedulename,\"timestart\":timestart,\"timestop\":timestop,\"weekdays\":weekdays}"
+    },
+    {
+      "object": "gwweb.schedule",
+      "method": "setSchedule",
+      "args_expr": "{\"action\":\"del\",\"schedulename\":schedulename,\"timestart\":timestart,\"timestop\":timestop,\"weekdays\":weekdays}"
+    }
+  ],
+  "cgi_endpoints": []
+}

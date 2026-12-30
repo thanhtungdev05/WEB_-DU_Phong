@@ -1,0 +1,3321 @@
+{
+  "device": "ONT AX3000GZV3 (ZTE F6201B)",
+  "board": "ZTE ZX279128S",
+  "captured_at": "2026-12-02T17:45:02.583484+00:00",
+  "tep": {
+    "/luci-static/bootstrap/HGW.png": {
+      "size": 4520,
+      "sha256": "44bde070906ff0e00a80ba2d67222d261709aa4a14241fb1827909706b4bd9b0"
+    },
+    "/luci-static/bootstrap/Logo_ZTE.png": {
+      "size": 1459,
+      "sha256": "be5755ccb9383d9a4e4f1a6042ebf7bca928f983c7ae7e3b67d63aba1ad88599"
+    },
+    "/luci-static/bootstrap/cascade.css": {
+      "size": 49906,
+      "sha256": "56a08b6ec306d529c47e6d4dd2447c57dde5e9bed675100c7b8c9c7874ca6a01"
+    },
+    "/luci-static/bootstrap/favicon.ico": {
+      "size": 1150,
+      "sha256": "45af46af50c2a28934f9f9017e4126f615adbbb4dff185d45904285ec7dbd835"
+    },
+    "/luci-static/bootstrap/fw.gif": {
+      "size": 2736,
+      "sha256": "a9b4026807af678cb8f5fb6a3518c73c48a86902ed41d6d6dd2744aca2716c1f"
+    },
+    "/luci-static/bootstrap/home_adev_bottom.gif": {
+      "size": 775,
+      "sha256": "7b4949ba0b12732177f18d80546d0cddb05f8c1027814a25ffff0eafb410e0c3"
+    },
+    "/luci-static/bootstrap/home_adev_head.gif": {
+      "size": 2086,
+      "sha256": "b17cbb046c471c03d7c2df13ce2e5d66bfa7b6ee8063856e9f704d8ce3b72587"
+    },
+    "/luci-static/bootstrap/home_adev_middle.gif": {
+      "size": 4877,
+      "sha256": "ce880ee9fb2bdbda5758a6b3d3a6a47a93958c8b4fc60845570d287bc4c0a418"
+    },
+    "/luci-static/bootstrap/home_adev_pointer.png": {
+      "size": 343,
+      "sha256": "8c1541da134b930149f54e738ca545abe004641688039472273ddb46cbd3cd8f"
+    },
+    "/luci-static/bootstrap/home_category_item.gif": {
+      "size": 1197,
+      "sha256": "caf19898e884b6c447f2abcbd70245105fcd6c25271fe3ccb7299c5a3bd16b41"
+    },
+    "/luci-static/bootstrap/home_category_lan.png": {
+      "size": 586,
+      "sha256": "27c315394ba74725d0b4f603571744d0fd7a4c5ec7e81a71fea36eec58d70c29"
+    },
+    "/luci-static/bootstrap/home_category_wlan.png": {
+      "size": 1013,
+      "sha256": "1d689aa2f0bf6097e96a91a31c4f52e9fab55162eac50a95da294c3752f3fafd"
+    },
+    "/luci-static/bootstrap/home_devlist_margin.gif": {
+      "size": 94,
+      "sha256": "035b6782121f2fde55446d31ff4d936bcc19ebfee275c16647c01101ab82709e"
+    },
+    "/luci-static/bootstrap/login_bg.gif": {
+      "size": 84,
+      "sha256": "c13e18237108ee9d5ace7cb98842dc106f0cf842c21e0e0d4323e03eb6f47ecb"
+    },
+    "/luci-static/bootstrap/login_footer.gif": {
+      "size": 1052,
+      "sha256": "14384825463a38732fbda7a85f73c8ec73363b0799e0d6d403f6f1087800e8b9"
+    },
+    "/luci-static/bootstrap/login_title.gif": {
+      "size": 4602,
+      "sha256": "8e3f674718a8b69b975c522084944828e325744ffde24a52a16bdd5fc0382bbf"
+    },
+    "/luci-static/bootstrap/logo.svg": {
+      "size": 536,
+      "sha256": "85d1806f11e04c0a3bd7e14a2bf1b0823e14d9189d68fc2812aa6ad13a294164"
+    },
+    "/luci-static/bootstrap/logo_48.png": {
+      "size": 2337,
+      "sha256": "c4dd3d11f2193a9f9a759064bd93b1d981958faeb7701c2cd26a342b600b674c"
+    },
+    "/luci-static/bootstrap/logo_fpt.png": {
+      "size": 4247,
+      "sha256": "973c5674e4e564ba746470cc24c03cd43c7384c2bece20f514ad4e90d87c4c6b"
+    },
+    "/luci-static/bootstrap/mobile.css": {
+      "size": 7228,
+      "sha256": "39112bc8d4b81402772f401fd1f522959b4bc1b7ae4bee8fec3993d23e64b2d3"
+    },
+    "/luci-static/bootstrap/nv_left.gif": {
+      "size": 582,
+      "sha256": "ff7e41113e22fab09cbcbb7d4c3819f81638855cb6f80799f251f36be0bf64e0"
+    },
+    "/luci-static/bootstrap/nv_middle.gif": {
+      "size": 157,
+      "sha256": "f905ab8f1cb924b9ffa9941bdc9591869b0e33219ddd7ec20fe34d1b8a87ada9"
+    },
+    "/luci-static/bootstrap/nv_right.gif": {
+      "size": 585,
+      "sha256": "e3a7c24c3f84f494fb6bda27260baae835eeda888828a88ff1b319730bbf381b"
+    },
+    "/luci-static/bootstrap/nv_s.gif": {
+      "size": 162,
+      "sha256": "54df50d6cff6a082c29f9dffb6dd03e78f15b3c9292ab056b765292dde1cd3dc"
+    },
+    "/luci-static/bootstrap/radio.gif": {
+      "size": 2040,
+      "sha256": "b593fb717b3feb41942c366290445e8e44bd7c52013e867254130feaa5769108"
+    },
+    "/luci-static/bootstrap/site_holder.gif": {
+      "size": 129,
+      "sha256": "e7354fa0ad65f61f73dcbb6e789fa11ff0e52d679b7715e7229b971d2ab0f47d"
+    },
+    "/luci-static/bootstrap/wan.gif": {
+      "size": 6512,
+      "sha256": "a1382dfbeefa63ba5d3ba63450df20b97d5b8dbdaed93e13081d1845245fcbc7"
+    },
+    "/luci-static/bootstrap/wanLine.gif": {
+      "size": 1185,
+      "sha256": "d9dbdf7b9d8418345b75b98f54968d4872159ada1213e5455bcf9ea0d718a81b"
+    },
+    "/luci-static/bootstrap-dark/HGW.png": {
+      "size": 4520,
+      "sha256": "44bde070906ff0e00a80ba2d67222d261709aa4a14241fb1827909706b4bd9b0"
+    },
+    "/luci-static/bootstrap-dark/Logo_ZTE.png": {
+      "size": 1459,
+      "sha256": "be5755ccb9383d9a4e4f1a6042ebf7bca928f983c7ae7e3b67d63aba1ad88599"
+    },
+    "/luci-static/bootstrap-dark/cascade.css": {
+      "size": 49906,
+      "sha256": "56a08b6ec306d529c47e6d4dd2447c57dde5e9bed675100c7b8c9c7874ca6a01"
+    },
+    "/luci-static/bootstrap-dark/favicon.ico": {
+      "size": 1150,
+      "sha256": "45af46af50c2a28934f9f9017e4126f615adbbb4dff185d45904285ec7dbd835"
+    },
+    "/luci-static/bootstrap-dark/fw.gif": {
+      "size": 2736,
+      "sha256": "a9b4026807af678cb8f5fb6a3518c73c48a86902ed41d6d6dd2744aca2716c1f"
+    },
+    "/luci-static/bootstrap-dark/home_adev_bottom.gif": {
+      "size": 775,
+      "sha256": "7b4949ba0b12732177f18d80546d0cddb05f8c1027814a25ffff0eafb410e0c3"
+    },
+    "/luci-static/bootstrap-dark/home_adev_head.gif": {
+      "size": 2086,
+      "sha256": "b17cbb046c471c03d7c2df13ce2e5d66bfa7b6ee8063856e9f704d8ce3b72587"
+    },
+    "/luci-static/bootstrap-dark/home_adev_middle.gif": {
+      "size": 4877,
+      "sha256": "ce880ee9fb2bdbda5758a6b3d3a6a47a93958c8b4fc60845570d287bc4c0a418"
+    },
+    "/luci-static/bootstrap-dark/home_adev_pointer.png": {
+      "size": 343,
+      "sha256": "8c1541da134b930149f54e738ca545abe004641688039472273ddb46cbd3cd8f"
+    },
+    "/luci-static/bootstrap-dark/home_category_item.gif": {
+      "size": 1197,
+      "sha256": "caf19898e884b6c447f2abcbd70245105fcd6c25271fe3ccb7299c5a3bd16b41"
+    },
+    "/luci-static/bootstrap-dark/home_category_lan.png": {
+      "size": 586,
+      "sha256": "27c315394ba74725d0b4f603571744d0fd7a4c5ec7e81a71fea36eec58d70c29"
+    },
+    "/luci-static/bootstrap-dark/home_category_wlan.png": {
+      "size": 1013,
+      "sha256": "1d689aa2f0bf6097e96a91a31c4f52e9fab55162eac50a95da294c3752f3fafd"
+    },
+    "/luci-static/bootstrap-dark/home_devlist_margin.gif": {
+      "size": 94,
+      "sha256": "035b6782121f2fde55446d31ff4d936bcc19ebfee275c16647c01101ab82709e"
+    },
+    "/luci-static/bootstrap-dark/login_bg.gif": {
+      "size": 84,
+      "sha256": "c13e18237108ee9d5ace7cb98842dc106f0cf842c21e0e0d4323e03eb6f47ecb"
+    },
+    "/luci-static/bootstrap-dark/login_footer.gif": {
+      "size": 1052,
+      "sha256": "14384825463a38732fbda7a85f73c8ec73363b0799e0d6d403f6f1087800e8b9"
+    },
+    "/luci-static/bootstrap-dark/login_title.gif": {
+      "size": 4602,
+      "sha256": "8e3f674718a8b69b975c522084944828e325744ffde24a52a16bdd5fc0382bbf"
+    },
+    "/luci-static/bootstrap-dark/logo.svg": {
+      "size": 536,
+      "sha256": "85d1806f11e04c0a3bd7e14a2bf1b0823e14d9189d68fc2812aa6ad13a294164"
+    },
+    "/luci-static/bootstrap-dark/logo_48.png": {
+      "size": 2337,
+      "sha256": "c4dd3d11f2193a9f9a759064bd93b1d981958faeb7701c2cd26a342b600b674c"
+    },
+    "/luci-static/bootstrap-dark/logo_fpt.png": {
+      "size": 4247,
+      "sha256": "973c5674e4e564ba746470cc24c03cd43c7384c2bece20f514ad4e90d87c4c6b"
+    },
+    "/luci-static/bootstrap-dark/mobile.css": {
+      "size": 7228,
+      "sha256": "39112bc8d4b81402772f401fd1f522959b4bc1b7ae4bee8fec3993d23e64b2d3"
+    },
+    "/luci-static/bootstrap-dark/nv_left.gif": {
+      "size": 582,
+      "sha256": "ff7e41113e22fab09cbcbb7d4c3819f81638855cb6f80799f251f36be0bf64e0"
+    },
+    "/luci-static/bootstrap-dark/nv_middle.gif": {
+      "size": 157,
+      "sha256": "f905ab8f1cb924b9ffa9941bdc9591869b0e33219ddd7ec20fe34d1b8a87ada9"
+    },
+    "/luci-static/bootstrap-dark/nv_right.gif": {
+      "size": 585,
+      "sha256": "e3a7c24c3f84f494fb6bda27260baae835eeda888828a88ff1b319730bbf381b"
+    },
+    "/luci-static/bootstrap-dark/nv_s.gif": {
+      "size": 162,
+      "sha256": "54df50d6cff6a082c29f9dffb6dd03e78f15b3c9292ab056b765292dde1cd3dc"
+    },
+    "/luci-static/bootstrap-dark/radio.gif": {
+      "size": 2040,
+      "sha256": "b593fb717b3feb41942c366290445e8e44bd7c52013e867254130feaa5769108"
+    },
+    "/luci-static/bootstrap-dark/site_holder.gif": {
+      "size": 129,
+      "sha256": "e7354fa0ad65f61f73dcbb6e789fa11ff0e52d679b7715e7229b971d2ab0f47d"
+    },
+    "/luci-static/bootstrap-dark/wan.gif": {
+      "size": 6512,
+      "sha256": "a1382dfbeefa63ba5d3ba63450df20b97d5b8dbdaed93e13081d1845245fcbc7"
+    },
+    "/luci-static/bootstrap-dark/wanLine.gif": {
+      "size": 1185,
+      "sha256": "d9dbdf7b9d8418345b75b98f54968d4872159ada1213e5455bcf9ea0d718a81b"
+    },
+    "/luci-static/bootstrap-light/HGW.png": {
+      "size": 4520,
+      "sha256": "44bde070906ff0e00a80ba2d67222d261709aa4a14241fb1827909706b4bd9b0"
+    },
+    "/luci-static/bootstrap-light/Logo_ZTE.png": {
+      "size": 1459,
+      "sha256": "be5755ccb9383d9a4e4f1a6042ebf7bca928f983c7ae7e3b67d63aba1ad88599"
+    },
+    "/luci-static/bootstrap-light/cascade.css": {
+      "size": 49906,
+      "sha256": "56a08b6ec306d529c47e6d4dd2447c57dde5e9bed675100c7b8c9c7874ca6a01"
+    },
+    "/luci-static/bootstrap-light/favicon.ico": {
+      "size": 1150,
+      "sha256": "45af46af50c2a28934f9f9017e4126f615adbbb4dff185d45904285ec7dbd835"
+    },
+    "/luci-static/bootstrap-light/fw.gif": {
+      "size": 2736,
+      "sha256": "a9b4026807af678cb8f5fb6a3518c73c48a86902ed41d6d6dd2744aca2716c1f"
+    },
+    "/luci-static/bootstrap-light/home_adev_bottom.gif": {
+      "size": 775,
+      "sha256": "7b4949ba0b12732177f18d80546d0cddb05f8c1027814a25ffff0eafb410e0c3"
+    },
+    "/luci-static/bootstrap-light/home_adev_head.gif": {
+      "size": 2086,
+      "sha256": "b17cbb046c471c03d7c2df13ce2e5d66bfa7b6ee8063856e9f704d8ce3b72587"
+    },
+    "/luci-static/bootstrap-light/home_adev_middle.gif": {
+      "size": 4877,
+      "sha256": "ce880ee9fb2bdbda5758a6b3d3a6a47a93958c8b4fc60845570d287bc4c0a418"
+    },
+    "/luci-static/bootstrap-light/home_adev_pointer.png": {
+      "size": 343,
+      "sha256": "8c1541da134b930149f54e738ca545abe004641688039472273ddb46cbd3cd8f"
+    },
+    "/luci-static/bootstrap-light/home_category_item.gif": {
+      "size": 1197,
+      "sha256": "caf19898e884b6c447f2abcbd70245105fcd6c25271fe3ccb7299c5a3bd16b41"
+    },
+    "/luci-static/bootstrap-light/home_category_lan.png": {
+      "size": 586,
+      "sha256": "27c315394ba74725d0b4f603571744d0fd7a4c5ec7e81a71fea36eec58d70c29"
+    },
+    "/luci-static/bootstrap-light/home_category_wlan.png": {
+      "size": 1013,
+      "sha256": "1d689aa2f0bf6097e96a91a31c4f52e9fab55162eac50a95da294c3752f3fafd"
+    },
+    "/luci-static/bootstrap-light/home_devlist_margin.gif": {
+      "size": 94,
+      "sha256": "035b6782121f2fde55446d31ff4d936bcc19ebfee275c16647c01101ab82709e"
+    },
+    "/luci-static/bootstrap-light/login_bg.gif": {
+      "size": 84,
+      "sha256": "c13e18237108ee9d5ace7cb98842dc106f0cf842c21e0e0d4323e03eb6f47ecb"
+    },
+    "/luci-static/bootstrap-light/login_footer.gif": {
+      "size": 1052,
+      "sha256": "14384825463a38732fbda7a85f73c8ec73363b0799e0d6d403f6f1087800e8b9"
+    },
+    "/luci-static/bootstrap-light/login_title.gif": {
+      "size": 4602,
+      "sha256": "8e3f674718a8b69b975c522084944828e325744ffde24a52a16bdd5fc0382bbf"
+    },
+    "/luci-static/bootstrap-light/logo.svg": {
+      "size": 536,
+      "sha256": "85d1806f11e04c0a3bd7e14a2bf1b0823e14d9189d68fc2812aa6ad13a294164"
+    },
+    "/luci-static/bootstrap-light/logo_48.png": {
+      "size": 2337,
+      "sha256": "c4dd3d11f2193a9f9a759064bd93b1d981958faeb7701c2cd26a342b600b674c"
+    },
+    "/luci-static/bootstrap-light/logo_fpt.png": {
+      "size": 4247,
+      "sha256": "973c5674e4e564ba746470cc24c03cd43c7384c2bece20f514ad4e90d87c4c6b"
+    },
+    "/luci-static/bootstrap-light/mobile.css": {
+      "size": 7228,
+      "sha256": "39112bc8d4b81402772f401fd1f522959b4bc1b7ae4bee8fec3993d23e64b2d3"
+    },
+    "/luci-static/bootstrap-light/nv_left.gif": {
+      "size": 582,
+      "sha256": "ff7e41113e22fab09cbcbb7d4c3819f81638855cb6f80799f251f36be0bf64e0"
+    },
+    "/luci-static/bootstrap-light/nv_middle.gif": {
+      "size": 157,
+      "sha256": "f905ab8f1cb924b9ffa9941bdc9591869b0e33219ddd7ec20fe34d1b8a87ada9"
+    },
+    "/luci-static/bootstrap-light/nv_right.gif": {
+      "size": 585,
+      "sha256": "e3a7c24c3f84f494fb6bda27260baae835eeda888828a88ff1b319730bbf381b"
+    },
+    "/luci-static/bootstrap-light/nv_s.gif": {
+      "size": 162,
+      "sha256": "54df50d6cff6a082c29f9dffb6dd03e78f15b3c9292ab056b765292dde1cd3dc"
+    },
+    "/luci-static/bootstrap-light/radio.gif": {
+      "size": 2040,
+      "sha256": "b593fb717b3feb41942c366290445e8e44bd7c52013e867254130feaa5769108"
+    },
+    "/luci-static/bootstrap-light/site_holder.gif": {
+      "size": 129,
+      "sha256": "e7354fa0ad65f61f73dcbb6e789fa11ff0e52d679b7715e7229b971d2ab0f47d"
+    },
+    "/luci-static/bootstrap-light/wan.gif": {
+      "size": 6512,
+      "sha256": "a1382dfbeefa63ba5d3ba63450df20b97d5b8dbdaed93e13081d1845245fcbc7"
+    },
+    "/luci-static/bootstrap-light/wanLine.gif": {
+      "size": 1185,
+      "sha256": "d9dbdf7b9d8418345b75b98f54968d4872159ada1213e5455bcf9ea0d718a81b"
+    },
+    "/luci-static/resources/cbi.js": {
+      "size": 14535,
+      "sha256": "f72ca414bdac50c53916fa81c49cb9261f618b8169a316ce26333184e51807bd"
+    },
+    "/luci-static/resources/crypto-js.min.js": {
+      "size": 47901,
+      "sha256": "1f99f2261bd7af7053b9a339f1fb1a6160a4015ac6e95ca665c7d862d8996bf7"
+    },
+    "/luci-static/resources/firewall.js": {
+      "size": 10109,
+      "sha256": "9748b76dc67fce52864ec825c3e72359be33ffac4ebff39875da2a2ec8186f44"
+    },
+    "/luci-static/resources/form.js": {
+      "size": 60390,
+      "sha256": "03851e5037a18289fd345fb2051b6285cfd87cc25a10ddd6f4723d4126709f0e"
+    },
+    "/luci-static/resources/fs.js": {
+      "size": 3807,
+      "sha256": "124590a461c51d865d8f39482c7783f5afb6500dca4004b00000db49217e2c0f"
+    },
+    "/luci-static/resources/jsencrypt.min.js": {
+      "size": 53172,
+      "sha256": "907073c522439e9287ab03a53268051a3a42ce64e2a051dba123f6da0ed62283"
+    },
+    "/luci-static/resources/luci.js": {
+      "size": 34373,
+      "sha256": "3f164d927168ee9a7414f2ff4dccb504e83e3fed6a32077ba19209a045750594"
+    },
+    "/luci-static/resources/menu-bootstrap.js": {
+      "size": 4176,
+      "sha256": "1f3eb4ea843c1096e95ea13345c29a3a03173f47e0b865e2851e629eb89aba52"
+    },
+    "/luci-static/resources/network.js": {
+      "size": 49795,
+      "sha256": "6745f6f9c7cd5d74afa7e0e9fa35dd939d1b45b4d3dc9a536de0d34633e22eab"
+    },
+    "/luci-static/resources/rpc.js": {
+      "size": 6453,
+      "sha256": "ef6e93f7a2140add8a0e13e30123680405044a577bfd6b3c7e89a70f3c0ddc26"
+    },
+    "/luci-static/resources/svg.min.js": {
+      "size": 66545,
+      "sha256": "8769aa24b4889ea79539d745de09e5e690427200d50ae51eb7d79a01656a1db0"
+    },
+    "/luci-static/resources/uci.js": {
+      "size": 8441,
+      "sha256": "66163a3f6c5ee696e66e7001bddeb19ae8ce17f698b40070b3b26881d923195f"
+    },
+    "/luci-static/resources/ui.js": {
+      "size": 81695,
+      "sha256": "dc3a134d4384382f61d06c674889b94aec2bc23f1a3173ec861760fb75a4f0f7"
+    },
+    "/luci-static/resources/validation.js": {
+      "size": 14785,
+      "sha256": "760b19b12be68386da5750cd23198691455dd726e9308d9157ad57e025a7c02f"
+    },
+    "/luci-static/resources/xhr.js": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "/luci-static/resources/cbi/file.svg": {
+      "size": 389,
+      "sha256": "6c56e7048a66c81ddf573b73e2c949e85326820b27b4a4e3199e0a684d0a8cd7"
+    },
+    "/luci-static/resources/cbi/folder.svg": {
+      "size": 415,
+      "sha256": "761da288f954432a31a681dd884fc71c4f3d62dc8cd4bfe7501351ed3aac4742"
+    },
+    "/luci-static/resources/cbi/link.svg": {
+      "size": 444,
+      "sha256": "847f8b911315ecd62475a5cb9461476cc82f3ba093b89be467bee5c35ae0b4a4"
+    },
+    "/luci-static/resources/cbi/topov2_router.svg": {
+      "size": 1551,
+      "sha256": "baabe2e8787d479823c581f071f2a84e6de6dcc1702459ec91511c0bf69871ee"
+    },
+    "/luci-static/resources/icons/alias.png": {
+      "size": 651,
+      "sha256": "b2d29ba56bd7fcf967894b66682051a6997b8f25ed0b5fefbc7ca7a678198b84"
+    },
+    "/luci-static/resources/icons/alias_disabled.png": {
+      "size": 371,
+      "sha256": "a644313ae5d689e438f492123d415002d387be4f2e166ee4a5f8ede3eb6a9233"
+    },
+    "/luci-static/resources/icons/bridge.png": {
+      "size": 646,
+      "sha256": "e61eb4cbd2c17ae32eb9d11ec2d350701e79a7ca10f0be821fe2de5b90cda68a"
+    },
+    "/luci-static/resources/icons/bridge_disabled.png": {
+      "size": 385,
+      "sha256": "ab1b63134fa2e76bd9029cdb563e923d9a971dc00a83636df4dd1e3f80e9739c"
+    },
+    "/luci-static/resources/icons/close.png": {
+      "size": 2248,
+      "sha256": "a47b487071989a482b1ba1b0794fc37ca6340db46828deaa352ae491610c1c3a"
+    },
+    "/luci-static/resources/icons/ethernet.png": {
+      "size": 664,
+      "sha256": "07bd608f1824622c07505ad8c833ad3b3a473943361cf644f288998bea55664c"
+    },
+    "/luci-static/resources/icons/ethernet_disabled.png": {
+      "size": 384,
+      "sha256": "da6fe0b522bcc349b68ab0b3d846972be2e132b83b2d4a53c1a2bc70d07f9e9c"
+    },
+    "/luci-static/resources/icons/info_s.png": {
+      "size": 705,
+      "sha256": "d35c142eaaea35f74cce4be12318660800d8afa686fa858d72a33351b3ba0280"
+    },
+    "/luci-static/resources/icons/iphone.png": {
+      "size": 1025,
+      "sha256": "5309107b060d6d34add6a7f141763f5bffc89efd228925fa80f8bf711726ac95"
+    },
+    "/luci-static/resources/icons/iphone_offline.png": {
+      "size": 1025,
+      "sha256": "311d35db8e3ad0132cb9914fe5a61160d6218fa61cf98545a770a4c861b963e6"
+    },
+    "/luci-static/resources/icons/lan-icon.png": {
+      "size": 680,
+      "sha256": "7c513a9acec245b5b672dd8c4e3379b9dd1400de1fef812badcbe507faf0f4cc"
+    },
+    "/luci-static/resources/icons/lap-top.png": {
+      "size": 1018,
+      "sha256": "9594655269a87a7ecd8ef7377902dcd02b2cd5cabc2ba230dc865cb331d9ef79"
+    },
+    "/luci-static/resources/icons/laptop_offline.png": {
+      "size": 1019,
+      "sha256": "899519f9f53e487c1ca79fc8f58f40d98ab9764da27a4aa0551d4783d098e8cc"
+    },
+    "/luci-static/resources/icons/loading.gif": {
+      "size": 1786,
+      "sha256": "69c7e0ae8b2d765c632a9a3916c65fe8c1d19aba802aa274e44ec9252030d43d"
+    },
+    "/luci-static/resources/icons/master.png": {
+      "size": 2007,
+      "sha256": "bbb5efdb0476d14c4fae04ac7a4c5aa8c38171b9a0947afa5826e5a880939b94"
+    },
+    "/luci-static/resources/icons/more.png": {
+      "size": 1078,
+      "sha256": "eec92a3f43d249a8ac2684e4f070ef091db6bbfd45026de7a4ff5988fc132a09"
+    },
+    "/luci-static/resources/icons/more_online.png": {
+      "size": 1058,
+      "sha256": "7d407ed5e84564eeb0972904995a6761be426e5cf141acbd034b1076461a1b45"
+    },
+    "/luci-static/resources/icons/point.png": {
+      "size": 130,
+      "sha256": "c44abd8bbe742482dedd890927a97fb2038ce9299dc02d3773cfffe3a928689c"
+    },
+    "/luci-static/resources/icons/port_down.png": {
+      "size": 489,
+      "sha256": "9e51bd5611ce0fcb2f3c6329efdb64b615eb152d708cf61a3b2a7cf95e51e388"
+    },
+    "/luci-static/resources/icons/port_up.png": {
+      "size": 561,
+      "sha256": "396c52cb9a005b9d37ba484ab6a9074c9a099f95da8f52a18a550bc421a870bf"
+    },
+    "/luci-static/resources/icons/router_big.png": {
+      "size": 1802,
+      "sha256": "d7d3e42c01edb1c0b0952c59a9e7dff85bcac5f05399220fb8b605bb7bdd3daf"
+    },
+    "/luci-static/resources/icons/router_small.png": {
+      "size": 1136,
+      "sha256": "c119aa95ecfa4da1a1708000b59af86754e9a8f396076b589cb8c7b0ede31713"
+    },
+    "/luci-static/resources/icons/signal-0-25.png": {
+      "size": 451,
+      "sha256": "6a9b6165f6d9c397b3f2f0749e4eeef05733b1ec823d1b0d9c44247989e01d45"
+    },
+    "/luci-static/resources/icons/signal-0.png": {
+      "size": 430,
+      "sha256": "ab41d12a91254786f5a988110b564e85591b16d982b03c8acad1e2bc800d8c0a"
+    },
+    "/luci-static/resources/icons/signal-25-50.png": {
+      "size": 454,
+      "sha256": "17ebf6a7e2159894a9a3b3a592d517a4c327eedaa89954de2b8ea2c66d2984dc"
+    },
+    "/luci-static/resources/icons/signal-50-75.png": {
+      "size": 454,
+      "sha256": "b7866257f109d1498b109f4b4d20efc6d954af85d724265db6b877dcaa638654"
+    },
+    "/luci-static/resources/icons/signal-75-100.png": {
+      "size": 440,
+      "sha256": "e4f1b0c559eb6bee633a54f9a52e2c42cd96eafe81bf288b7eac605198f873de"
+    },
+    "/luci-static/resources/icons/signal-none.png": {
+      "size": 624,
+      "sha256": "27d892086fb51b9a9be181215eacb94fe735a25474148820d90b6b86f82d778c"
+    },
+    "/luci-static/resources/icons/slave.png": {
+      "size": 1888,
+      "sha256": "872e8ccc95402fa52037cc6f9500a66a56866da30eaa34c5679d4e5c3b80b727"
+    },
+    "/luci-static/resources/icons/switch.png": {
+      "size": 656,
+      "sha256": "e7b7056206790709bd865e1032821211fe7a91080ebae580b99ebe014eea9dbb"
+    },
+    "/luci-static/resources/icons/switch_disabled.png": {
+      "size": 388,
+      "sha256": "8a719dbe963fdb6826d73f97a9ff7fae5f8f38cb26aeed78ef660fcfb53b5556"
+    },
+    "/luci-static/resources/icons/topov2_ethconn.png": {
+      "size": 440,
+      "sha256": "6afaedb6e1462da833f994bbe2e56dcb6279783beca827517ebcf3a9c39cba64"
+    },
+    "/luci-static/resources/icons/topov2_ponconn.png": {
+      "size": 1487,
+      "sha256": "eb46b6a6143b67308aca754f2eaab7c4a2c2c24e2ca5dd2f1cd32e6d6562dbfe"
+    },
+    "/luci-static/resources/icons/topov2_wlanconn.png": {
+      "size": 905,
+      "sha256": "7cea9412b3f3e4f39bb625ab2d01207b0d2eeb11ce1ec92afb26c63858c974b8"
+    },
+    "/luci-static/resources/icons/tunnel.png": {
+      "size": 339,
+      "sha256": "403a13f0e3c8acd198f06b21e0e98da313e3a187d192be0a5dee35ed26b53082"
+    },
+    "/luci-static/resources/icons/tunnel_disabled.png": {
+      "size": 234,
+      "sha256": "7597acfeda3bd8d1545c55315b21233b46ce1dcb65c81b844ad3d98a546731e9"
+    },
+    "/luci-static/resources/icons/vlan.png": {
+      "size": 656,
+      "sha256": "e7b7056206790709bd865e1032821211fe7a91080ebae580b99ebe014eea9dbb"
+    },
+    "/luci-static/resources/icons/vlan_disabled.png": {
+      "size": 388,
+      "sha256": "8a719dbe963fdb6826d73f97a9ff7fae5f8f38cb26aeed78ef660fcfb53b5556"
+    },
+    "/luci-static/resources/icons/wifi.png": {
+      "size": 745,
+      "sha256": "483bdebe4dfc05a74d1247f1ca738a0a0e90242ee7b78c7fa29d1c290e3e34bc"
+    },
+    "/luci-static/resources/icons/wifi_disabled.png": {
+      "size": 480,
+      "sha256": "8f090b481018de712210992dfc367c34e103cc2aa0aff0fbed8ff62817238183"
+    },
+    "/luci-static/resources/icons/wifi_signal_offline.png": {
+      "size": 710,
+      "sha256": "0af036c1e922e88995386639508129c79d5df10f23b8ced711389849ce225fd6"
+    },
+    "/luci-static/resources/icons/wlan.png": {
+      "size": 1595,
+      "sha256": "fc8dff668fe1c5b7cc80e88eb04b301bd51839e7d83a9d44bbf5b57f6b67058f"
+    },
+    "/luci-static/resources/protocol/464xlat.js": {
+      "size": 1001,
+      "sha256": "7e49dae2dd47d1f5fabdd1e94332e9f1fd8c15a3323e08dd69079b9527311d0f"
+    },
+    "/luci-static/resources/protocol/6in4.js": {
+      "size": 2738,
+      "sha256": "3b579809a62fd60f9eb37133fa6d3073182371932c7e89e741189dabbdbcab2a"
+    },
+    "/luci-static/resources/protocol/6rd.js": {
+      "size": 1844,
+      "sha256": "0a67cde89bbfb5f135a5072e2b2ff0dbb1916156bc0066b2a6d64d3ab3c53a02"
+    },
+    "/luci-static/resources/protocol/6to4.js": {
+      "size": 1140,
+      "sha256": "7c5fc35406710136adb79682997be2bb51f3d5cd99837c2795dad30c5166e779"
+    },
+    "/luci-static/resources/protocol/dhcp.js": {
+      "size": 1110,
+      "sha256": "d0bf973f0c351424c1d606330a5384960692582e3c7b2430a88b002af20849df"
+    },
+    "/luci-static/resources/protocol/dhcpv6.js": {
+      "size": 1306,
+      "sha256": "5fdb7de632473314da8b2bc9cf71715951be1fa0ca25bf4907e7a5e2d62e1f7d"
+    },
+    "/luci-static/resources/protocol/dslite.js": {
+      "size": 1730,
+      "sha256": "9597f72175fd3712453ded10c3515bdce2ac9293df1f42537a9afdf8b9aa356f"
+    },
+    "/luci-static/resources/protocol/ipip6.js": {
+      "size": 1964,
+      "sha256": "6c4bc2388345d5caf41a44b45bb49c2a737ecf83e8249fe271979093ed18d7ed"
+    },
+    "/luci-static/resources/protocol/l2tp.js": {
+      "size": 1243,
+      "sha256": "26103421a23bedf46c397f430785ccb4b5a72524e416375acc5d118761cc4994"
+    },
+    "/luci-static/resources/protocol/map.js": {
+      "size": 2455,
+      "sha256": "1d8dca4db374b5faa200fee920a83cf03b6e791edadbab3b487b448f7913c1ad"
+    },
+    "/luci-static/resources/protocol/none.js": {
+      "size": 116,
+      "sha256": "d6d321ae2cdb5078d15ea0cd5646ec0534e89480f3260f625371c75517dab696"
+    },
+    "/luci-static/resources/protocol/ppp.js": {
+      "size": 3458,
+      "sha256": "03d28ba95257d44552a6aba4118cef4889d7df7a9c18bcc4fc15a607a0a14d05"
+    },
+    "/luci-static/resources/protocol/pppoa.js": {
+      "size": 3156,
+      "sha256": "98476a05e9447d68e7060e1f18f127bc64237c284354dac32c8836c88b172b3b"
+    },
+    "/luci-static/resources/protocol/pppoe.js": {
+      "size": 2931,
+      "sha256": "7197f2b02212d2ef45bd4a3bbc62d11ae32e0b016802a090987586ce2517318e"
+    },
+    "/luci-static/resources/protocol/pptp.js": {
+      "size": 2771,
+      "sha256": "5f81ab3feb0097b449f2b3276e530509dce125457d61180aa5e9c7370948e209"
+    },
+    "/luci-static/resources/protocol/static.js": {
+      "size": 5149,
+      "sha256": "a76ff47db87570611ed6571d925be6c7eea5700b87a665a755a53f9b0b04b154"
+    },
+    "/luci-static/resources/svg/bandwidth.svg": {
+      "size": 1065,
+      "sha256": "428952de7ccc917962976e986c592286a3007ede906c24737294b825d1b49bc8"
+    },
+    "/luci-static/resources/svg/channel_analysis.svg": {
+      "size": 1677,
+      "sha256": "60af494f0ccb0a91090809abbf50e4f4f2c8363676189a96a0b14fd0d4eaed48"
+    },
+    "/luci-static/resources/svg/connections.svg": {
+      "size": 1162,
+      "sha256": "4d86cd04ad441e69b4a8cc7a3f981537583a2409067dc1169202b4bf9a2bea30"
+    },
+    "/luci-static/resources/svg/load.svg": {
+      "size": 1187,
+      "sha256": "7ca5af93823d258f1daeef6ebf101c17cc9988617537f3d9d384fc66ca0aee24"
+    },
+    "/luci-static/resources/svg/wifirate.svg": {
+      "size": 973,
+      "sha256": "b7c402dc75654fdd0265dd633f9cf1812e25c0b647111a059d9844f8b0d64a5d"
+    },
+    "/luci-static/resources/svg/wireless.svg": {
+      "size": 1066,
+      "sha256": "48aae26243051dcf67e6232519c50a068e36db6e4b2b601c913bece854002b17"
+    },
+    "/luci-static/resources/tools/firewall.js": {
+      "size": 14520,
+      "sha256": "22190810ac18cc5ba403117474aaf5e7d2d8c22a7acf94b6f0f26be2cbed18fa"
+    },
+    "/luci-static/resources/tools/network.js": {
+      "size": 40122,
+      "sha256": "de28dcf31f74ad6cc4561f4e62c1ce22512accd28cfe1f20578aedc732b69894"
+    },
+    "/luci-static/resources/tools/prng.js": {
+      "size": 1275,
+      "sha256": "08d16f93f36a5c4ac65f87b32f0d3e54b6d3d8fc2ec1607f75bbaae507a63ad7"
+    },
+    "/luci-static/resources/tools/views.js": {
+      "size": 994,
+      "sha256": "43ba41fd63a2954d9e2eccc38f33461a9639de7908e7f27fc8ec4e19c8c4b2d6"
+    },
+    "/luci-static/resources/tools/widgets.js": {
+      "size": 14628,
+      "sha256": "442af1286fb3e9222f8da070ff49728bf28b78d36e4088b550d202961f5ba926"
+    },
+    "/luci-static/resources/view/package-manager.js": {
+      "size": 29449,
+      "sha256": "35c6729c2c7caa889cf1be0714862434e95a7c4222e4b2d8ea1b62997275f672"
+    },
+    "/luci-static/resources/view/bootstrap/sysauth.js": {
+      "size": 616,
+      "sha256": "3bc0159e6d8c03718de0499195d5f1b8588ec455176cf1c0af7d4ea4a7b1d9aa"
+    },
+    "/luci-static/resources/view/ddns/overview.js": {
+      "size": 33632,
+      "sha256": "99d5eebe5b5d1a61721ad9c7859771e6c281e7b227444508bd0c4001747708e7"
+    },
+    "/luci-static/resources/view/firewall/custom.js": {
+      "size": 1034,
+      "sha256": "8f17e4e289ac29263d3b5a42e0b81929cd4b2870bd930588e66e3863157fd1a4"
+    },
+    "/luci-static/resources/view/firewall/forwards.js": {
+      "size": 11852,
+      "sha256": "13b5738a7790e4bd1712b7011bbabea25bb56e0d9250ae11285a21b5fc18a7f2"
+    },
+    "/luci-static/resources/view/firewall/ipsets.js": {
+      "size": 5085,
+      "sha256": "5662778ae7a213a07cf6fbc4a55d84074ee8949ec5bf2468f8ebf74a4202ef79"
+    },
+    "/luci-static/resources/view/firewall/rules.js": {
+      "size": 16794,
+      "sha256": "a4bd802f2947778eb313143395559b58de851e4cebbb9ec00c69586c6053baf5"
+    },
+    "/luci-static/resources/view/firewall/snats.js": {
+      "size": 12304,
+      "sha256": "880ec0ea68a2045f9ff2a5813471f76fbddc6be72e0ab095f8516c5bc5e8eabb"
+    },
+    "/luci-static/resources/view/firewall/zones.js": {
+      "size": 13542,
+      "sha256": "fe34a53c5cbe3f90d6a8cb395c0773dee6d2471353e495c8ca95c1a49ad64e4f"
+    },
+    "/luci-static/resources/view/home/home.js": {
+      "size": 9711,
+      "sha256": "9c4b7c34e18dba77b69ce228f23e6292aeb4e28bb566396402e6ee5745d46188"
+    },
+    "/luci-static/resources/view/internet/alg.js": {
+      "size": 6909,
+      "sha256": "1239c75f21ea918e27251f2c63542f2c3bb09e2177b7c2e82e89ca148b0acd07"
+    },
+    "/luci-static/resources/view/internet/antidos.js": {
+      "size": 384,
+      "sha256": "2f16718a406e0f711dfad1f36b149b9800a5c826fe83effc1a71973608630d14"
+    },
+    "/luci-static/resources/view/internet/ddns.js": {
+      "size": 2389,
+      "sha256": "69e8b92d16d5c84cbc2b25b9a32451df097f0b6e1405be3486186fe971384021"
+    },
+    "/luci-static/resources/view/internet/dmz.js": {
+      "size": 1794,
+      "sha256": "f34ff5e72f5930b5da1f26665fd63084c64fce890960ad2117808d37c20e8c13"
+    },
+    "/luci-static/resources/view/internet/dslite.js": {
+      "size": 2460,
+      "sha256": "abb4d0be3e3d402b6f3e2dadaaaea6a0681e8ef9d08bbe078bd9fbaad9d0863a"
+    },
+    "/luci-static/resources/view/internet/dsliteStatus.js": {
+      "size": 1891,
+      "sha256": "c10ad5eb8b077b5a358ae28a97a5852557bc47557bacebbbab4af69994eb715c"
+    },
+    "/luci-static/resources/view/internet/dynamicDDNS.js": {
+      "size": 2588,
+      "sha256": "b98c34527dfc7ae960faec06577f50c57ed6715a47a360f08d4eff0413cf9dc6"
+    },
+    "/luci-static/resources/view/internet/firewall.js": {
+      "size": 1841,
+      "sha256": "4174448a13e37330a3a88debfcb15caf7ac533473ef197b20456d5cf73151337"
+    },
+    "/luci-static/resources/view/internet/forwards.js": {
+      "size": 2207,
+      "sha256": "874002f325f7acf945cd9ab0dd93813a1eb3541ef963967a306743994918cd7b"
+    },
+    "/luci-static/resources/view/internet/interface.js": {
+      "size": 7569,
+      "sha256": "dc255aecbe4a35819283d5762c0b002f70e20495da5ef45416b0b078f94cda17"
+    },
+    "/luci-static/resources/view/internet/internetstatus.js": {
+      "size": 2924,
+      "sha256": "bfec60b8af8d23f3ab8e7ba18840bc718e5da385eb4064dfb4fba04e22bd40dd"
+    },
+    "/luci-static/resources/view/internet/ipfilter.js": {
+      "size": 2587,
+      "sha256": "021eece218c07c54b996cc5bd8650aa5f46080aa9fcc206af8801140b8843d87"
+    },
+    "/luci-static/resources/view/internet/ipratelimit.js": {
+      "size": 2838,
+      "sha256": "cb034c08434ca3f5a621f25ed1c61b8be7f883d4a8296e9e8c76f0a2118c1785"
+    },
+    "/luci-static/resources/view/internet/l2tp.js": {
+      "size": 2662,
+      "sha256": "2780183e961b65bc55db7421342ecb3ba700386e61f1b8eee6de6580d8964a31"
+    },
+    "/luci-static/resources/view/internet/l2tpstatus.js": {
+      "size": 2311,
+      "sha256": "dea93b938143b79f957d65fec3e286bc5c2d73055d8b37cd7239f680c6d68984"
+    },
+    "/luci-static/resources/view/internet/macfilter.js": {
+      "size": 8367,
+      "sha256": "f3fb6820e216051e757731b8ba69ba6a88bbfaa5cde1d7474fbf6b07c5f1d6a4"
+    },
+    "/luci-static/resources/view/internet/multicast_wifi.js": {
+      "size": 1555,
+      "sha256": "aff179944e05755b96be4dc7911fa6cf43482a0d3ca7d9201bdcacdc99c9f013"
+    },
+    "/luci-static/resources/view/internet/natEntries.js": {
+      "size": 1080,
+      "sha256": "076d267ae7c2482136269f427324d6db79f29310db998fab017cae0a7f30d2e6"
+    },
+    "/luci-static/resources/view/internet/parentctrl.js": {
+      "size": 12100,
+      "sha256": "0ffadfe5d51ce7e5db042782522902ae273e9d97dc6ad13c68131adbcdf6992a"
+    },
+    "/luci-static/resources/view/internet/pon_loid.js": {
+      "size": 1479,
+      "sha256": "a6404307220f04b3961a8b74f31c4d5797d6649d0e9f11e690997d91f280a656"
+    },
+    "/luci-static/resources/view/internet/pon_sn.js": {
+      "size": 1339,
+      "sha256": "5069dbe3dd98848bbc916bfa1958d0c124529bb4d73c90ca7dad8f9024d1a776"
+    },
+    "/luci-static/resources/view/internet/poninform.js": {
+      "size": 2565,
+      "sha256": "c25803b9e2f64976301aef890c51e98ce481c50e104061e8f491f75c6b97b578"
+    },
+    "/luci-static/resources/view/internet/ratelimit.js": {
+      "size": 1562,
+      "sha256": "abd4fcf74e51971895d847f70dcbe4661e44366ff3cb7eb35df55da2eb677227"
+    },
+    "/luci-static/resources/view/internet/remoteservice.js": {
+      "size": 2382,
+      "sha256": "fdcee646dc54dd6beb0fa6d98e47be2ba7fafa6118ff4407fb50bd0be8c60c41"
+    },
+    "/luci-static/resources/view/internet/servicecontrol.js": {
+      "size": 3322,
+      "sha256": "55c9afd059c34f7b97330fc968cb8a6b3041a15d6ac936e030bc1133ee4cadc1"
+    },
+    "/luci-static/resources/view/internet/sntp.js": {
+      "size": 3728,
+      "sha256": "bfb1063e69f86c01babd1ffd96a160497501408130f9412c93bdc77a6e329b0b"
+    },
+    "/luci-static/resources/view/internet/urlfilter.js": {
+      "size": 5160,
+      "sha256": "a71d9f24fe9bf58514b2300fe58dd9ae5420faca4fe22d9f2ea630bc6d193063"
+    },
+    "/luci-static/resources/view/localnetwork/accessControlCfg.js": {
+      "size": 2377,
+      "sha256": "23cabd3c4b78c97a2a25870de50a1312f38225dff891fabf0d7ce9147d908a77"
+    },
+    "/luci-static/resources/view/localnetwork/accessControlMode.js": {
+      "size": 1107,
+      "sha256": "6724f31785e00964374f9f05b17b90c796bfde83aeb243140ad23558126410f1"
+    },
+    "/luci-static/resources/view/localnetwork/bandSteering.js": {
+      "size": 2967,
+      "sha256": "2c1c89d6917488732c5e7a57cd8519cb5c0d17ada73b71775f4675149c0f3cb2"
+    },
+    "/luci-static/resources/view/localnetwork/basiceEnable.js": {
+      "size": 5869,
+      "sha256": "5d6720f853799d4e0b428ba4d02e9599d039d7543e53f3dc7beb5dd56a54637c"
+    },
+    "/luci-static/resources/view/localnetwork/dhcp.js": {
+      "size": 4279,
+      "sha256": "72162f077f6b4bf035d094b55f0bb96deab5ca834af241d6984281c59ebe0e25"
+    },
+    "/luci-static/resources/view/localnetwork/dhcpV6.js": {
+      "size": 2314,
+      "sha256": "51d7cd8c709b8cad836ade7829197fb8048819a15e7081687792bdf0ae6fc8e4"
+    },
+    "/luci-static/resources/view/localnetwork/dhcpbinding.js": {
+      "size": 1693,
+      "sha256": "35ed0f0861c6a45a3279c8e88ea498dca44bccd9efa51e8c032788fab35fda93"
+    },
+    "/luci-static/resources/view/localnetwork/dhcpv4_status.js": {
+      "size": 2577,
+      "sha256": "b3603f4fc25cb6ac9fbd1a124212a30fb66d5932e2893ccf372634d2afc9aca0"
+    },
+    "/luci-static/resources/view/localnetwork/dhcpv6_status.js": {
+      "size": 2796,
+      "sha256": "cc47cb9da538f1c0542197da4ef664e120ec2d7a159359b25518ee4254683255"
+    },
+    "/luci-static/resources/view/localnetwork/dns_domainname.js": {
+      "size": 352,
+      "sha256": "e3e55f056d7daa6975079743ea8db145d0e3c93b201fa65173340fc1842bf625"
+    },
+    "/luci-static/resources/view/localnetwork/dns_hostname.js": {
+      "size": 885,
+      "sha256": "8b6c1fff0c67951607cfca19b4fb99ed90c518a38a9f340c815ade5b8217efbf"
+    },
+    "/luci-static/resources/view/localnetwork/lanClient.js": {
+      "size": 3858,
+      "sha256": "c45e7126e949859fbfaaf7eff8fbcd81e61416f181a76ae8199289a875aa29d3"
+    },
+    "/luci-static/resources/view/localnetwork/lanInfo.js": {
+      "size": 2844,
+      "sha256": "351ae059e538b118ae5fe016276a5fc6ace980cf91d0c68cd367573884839274"
+    },
+    "/luci-static/resources/view/localnetwork/lanv6addr.js": {
+      "size": 969,
+      "sha256": "01912eedf371d3599a55f9b3cf1c26dded6fc192e6c4a3aa1bd64a66175e8671"
+    },
+    "/luci-static/resources/view/localnetwork/mesh.js": {
+      "size": 2847,
+      "sha256": "7cff90f5846321b019fc03f3f49576c99d1007fc4a91879cbbd5d080ddff714f"
+    },
+    "/luci-static/resources/view/localnetwork/raservice.js": {
+      "size": 3468,
+      "sha256": "a2fbe74eeafe9912d7d651d810e89ca851122b8f868178d748567763e30eb296"
+    },
+    "/luci-static/resources/view/localnetwork/routeStatus.js": {
+      "size": 6893,
+      "sha256": "14d01b0ed707aabc7751b4db8dc8e595d63698863c22cc35ea0e637883ead753"
+    },
+    "/luci-static/resources/view/localnetwork/routes.js": {
+      "size": 6713,
+      "sha256": "655adfae5b928c441194ea99c37acd7a1a650be441e2979609acd2a850202928"
+    },
+    "/luci-static/resources/view/localnetwork/scanWiFi24g.js": {
+      "size": 2126,
+      "sha256": "9eedd03428fa8b43072de88dcbd31f0e2a10ebd6ebc9567aad34ab8c1972a67d"
+    },
+    "/luci-static/resources/view/localnetwork/scanWiFi5g.js": {
+      "size": 2118,
+      "sha256": "42b634da5b229c9ba3860e215e362ee2ea0f6a8477bd931c667a01c936a6a622"
+    },
+    "/luci-static/resources/view/localnetwork/upnpCPP.js": {
+      "size": 758,
+      "sha256": "e2c5580ec572b411c07220fedd482464cfc5a2dbf32172e96fd153155ecd0398"
+    },
+    "/luci-static/resources/view/localnetwork/upnpportmap.js": {
+      "size": 1665,
+      "sha256": "1c26711abda02d83cf85fbf6aaed99085961b0c199e48922181c9e634b47b118"
+    },
+    "/luci-static/resources/view/localnetwork/wlanbasicadconf.js": {
+      "size": 9363,
+      "sha256": "66b42821afea9dcf5fb557e5635f25d18b4582061c96ba3f6a3ad3113615a599"
+    },
+    "/luci-static/resources/view/localnetwork/wlanclientstatus.js": {
+      "size": 5364,
+      "sha256": "9da827d2d79220d9382a050cffd3943e57ff0af3ace3277cef6465e5dc31fc64"
+    },
+    "/luci-static/resources/view/localnetwork/wlanssid.js": {
+      "size": 9031,
+      "sha256": "5c616620299eceb200b890389f4f3d69257a81932fd9b39e31898f08090c3870"
+    },
+    "/luci-static/resources/view/localnetwork/wlanstatus.js": {
+      "size": 6354,
+      "sha256": "75e4430054e70511699498994e8f5e35e25bad101ab19fb7b8fc53940549e160"
+    },
+    "/luci-static/resources/view/localnetwork/wps.js": {
+      "size": 1796,
+      "sha256": "d6cc5f00a74fe366687a53ce4832600256d04ab377b2c418e66577e9429e9aec"
+    },
+    "/luci-static/resources/view/management/OneKeyCollect.js": {
+      "size": 5398,
+      "sha256": "f2a1ffa817c1e818f29c765ac37cb128d7a59a1a8a0d99b42b38d28438466199"
+    },
+    "/luci-static/resources/view/management/arpTable.js": {
+      "size": 3078,
+      "sha256": "db6902c9dae6d2ce4c0b703cdfa25a497c8ea04d2f489b92b2a405b414cb1ecc"
+    },
+    "/luci-static/resources/view/management/backup_restore.js": {
+      "size": 3875,
+      "sha256": "2cdf1d5a40c17b8858a664b7a17bb9d6e28e2476f9c51dca87b28ca337132b8d"
+    },
+    "/luci-static/resources/view/management/deviceinfo.js": {
+      "size": 3246,
+      "sha256": "c334ae100fe6069fb6da5394659d8317807c42ec949e63f78598bc48e8c4a6dc"
+    },
+    "/luci-static/resources/view/management/diagnostics.js": {
+      "size": 4382,
+      "sha256": "2cd282571ebab7df2a74588a3384eab5c1759027c554b3ab01329a014cd68179"
+    },
+    "/luci-static/resources/view/management/downloadpdf.js": {
+      "size": 1262,
+      "sha256": "c660717360a55a590edf6987e0c53336bc4cf9e723c3b4db2f729fd744df9ee7"
+    },
+    "/luci-static/resources/view/management/flash.js": {
+      "size": 4383,
+      "sha256": "e42579159a4f429baeb296bcdbbd5c07c62e69148aae871d442d01425ac5df35"
+    },
+    "/luci-static/resources/view/management/fptlog.js": {
+      "size": 2913,
+      "sha256": "6524136db6f2670495ccddcde7f7091a6fe11e4f4c67f6b878952bfe6bf5d62d"
+    },
+    "/luci-static/resources/view/management/hardwarediag.js": {
+      "size": 2920,
+      "sha256": "ac9ef79916034b66a4635bd2a13f946484c7178ca774ff415a387e64a6504f51"
+    },
+    "/luci-static/resources/view/management/idletimeout.js": {
+      "size": 1221,
+      "sha256": "4075c5e104b7b1311a58429263e2fbdd4e4560edf488088d1548d69c7ca32cc2"
+    },
+    "/luci-static/resources/view/management/loopbasiconf.js": {
+      "size": 2689,
+      "sha256": "125e45e9fc42b05edaa7035e93884550f48a1137ef143f05db294440f45c3bf1"
+    },
+    "/luci-static/resources/view/management/macTable.js": {
+      "size": 1552,
+      "sha256": "a1299d945f008a08d6cb1c07d34e656b1883122b3f28eea63cec1c2f8bc72e70"
+    },
+    "/luci-static/resources/view/management/mirrorconf.js": {
+      "size": 1921,
+      "sha256": "e82e3421e3c5762b7c02651e285010f43690b52a7c2158774e3df0f736babfae"
+    },
+    "/luci-static/resources/view/management/nores.js": {
+      "size": 3620,
+      "sha256": "4e44df2c638db137e7c5755dfd966ab297564b6105258b15f8ef815c18229dfe"
+    },
+    "/luci-static/resources/view/management/password.js": {
+      "size": 2663,
+      "sha256": "b08f155466926d380623cbf51726b32589b8bc57996574c4e25d2b8e53c9fdf6"
+    },
+    "/luci-static/resources/view/management/portal.js": {
+      "size": 4155,
+      "sha256": "44c3c98fa6ac975ff4d94f694065b3ef56957769ab55ab47c903b05904a3c33f"
+    },
+    "/luci-static/resources/view/management/reboot.js": {
+      "size": 1421,
+      "sha256": "aca589cc0612305c9d7f944175e843fc6d4b15d6c5560b69a5621ec9c4c37514"
+    },
+    "/luci-static/resources/view/management/reset.js": {
+      "size": 1800,
+      "sha256": "8cb155b5d7f0ccd706f8ddf0ab6263b57af544da295c76b1e3808201470ae0c9"
+    },
+    "/luci-static/resources/view/management/schedulereboot.js": {
+      "size": 5222,
+      "sha256": "8bb5cb325700f62f095a50fad67a7c9bcab4321bccc36de6bd02734da6f8cd4d"
+    },
+    "/luci-static/resources/view/management/securitylog.js": {
+      "size": 3676,
+      "sha256": "d11763b58b5ce79340733cadfcfd1d0f6a4b2a760686a829d94073a321fb447f"
+    },
+    "/luci-static/resources/view/management/switchcontrol.js": {
+      "size": 4826,
+      "sha256": "cf9566462c62a05d28aa0483402c7e47b84d88f8daf443343b1c3f9e98ec5cfe"
+    },
+    "/luci-static/resources/view/management/syslog.js": {
+      "size": 5034,
+      "sha256": "4fa8c87a9a3f4f8faf1a55b5dfde488c3b2b5a9c0aad9f9e1695d17b095eea64"
+    },
+    "/luci-static/resources/view/management/tr069_remotemgr.js": {
+      "size": 2546,
+      "sha256": "93054531dd0a8fe51c1b21757c155491a9933e9412f70e61ca426623ba0e7587"
+    },
+    "/luci-static/resources/view/management/wizard.js": {
+      "size": 3052,
+      "sha256": "a4f7519ff943e879121019859990f1d491c870839c7fc2cb4f5173ec7e950e15"
+    },
+    "/luci-static/resources/view/management/wizard_page2.js": {
+      "size": 9867,
+      "sha256": "3724dc2d265bb5c1ef0227676ae1d6c2d2c2c464e42e92d839d09a666068c732"
+    },
+    "/luci-static/resources/view/network/dhcp.js": {
+      "size": 40339,
+      "sha256": "3c64d8f1539b19ff0a954a7d5ff23ebac66442252d512c45914f24d80974d818"
+    },
+    "/luci-static/resources/view/network/diagnostics.js": {
+      "size": 4382,
+      "sha256": "09fee98183a0510a86c9f3c9c02e5397d670ef967e90090cead0cbb59ff22e00"
+    },
+    "/luci-static/resources/view/network/interfaces.js": {
+      "size": 53021,
+      "sha256": "700f824384cffd8a8a6cc0264ecc86993bffe8ebf2112e9e1d8571897d85b82d"
+    },
+    "/luci-static/resources/view/network/routes.js": {
+      "size": 6673,
+      "sha256": "4685889298afa1fd66d6af896135ca73659672677ca78e637ab9f952378d368c"
+    },
+    "/luci-static/resources/view/network/switch.js": {
+      "size": 9031,
+      "sha256": "f644b03e601445bf00f8893e9d410e973dcba6e256f26439ac9988b6ecc6c1fd"
+    },
+    "/luci-static/resources/view/network/wireless.js": {
+      "size": 79184,
+      "sha256": "2531ab516375b7b2dfd7841dd4be27ddd6ed7990932ea0cc097efe042b2018af"
+    },
+    "/luci-static/resources/view/status/bandwidth.js": {
+      "size": 7255,
+      "sha256": "798138cc0c5b7ef16b78c806372afe7e1d5804f5660e392b2d84d2d920638773"
+    },
+    "/luci-static/resources/view/status/channel_analysis.js": {
+      "size": 12020,
+      "sha256": "064ce0c8d28a0999bd356664f1b221fdaeaf0747484d02837147775e7d950313"
+    },
+    "/luci-static/resources/view/status/connections.js": {
+      "size": 10756,
+      "sha256": "75e0dcb7e6a62bf61ff67d41b21638b5255c1780a2061c0a28d87a98b1c97103"
+    },
+    "/luci-static/resources/view/status/dmesg.js": {
+      "size": 1616,
+      "sha256": "6eda87f2a440d54100b5de44e0c164126499ef914cf3180962b6dbfbed549079"
+    },
+    "/luci-static/resources/view/status/index.js": {
+      "size": 2137,
+      "sha256": "b4aac9d5d31eb3191c29cd7ac7f6a79ac241ad28bd35c18c571abe6beca25a76"
+    },
+    "/luci-static/resources/view/status/iptables.js": {
+      "size": 9656,
+      "sha256": "d0a16a173124c85bd24cef821c604d43d4b691c08689c23748a9f027a15b86dd"
+    },
+    "/luci-static/resources/view/status/load.js": {
+      "size": 7244,
+      "sha256": "1a445710cf70517c83ef3653e255b257b80901103ffefb762339d03238275610"
+    },
+    "/luci-static/resources/view/status/nftables.js": {
+      "size": 18144,
+      "sha256": "7d9b3bfc15623ef68a1c7ead686985c7ef804d96fc00289160ed223023df6ed7"
+    },
+    "/luci-static/resources/view/status/processes.js": {
+      "size": 1905,
+      "sha256": "4a1d142d1f3b631676454c82efced920153f3528ffea6a539a6174968b7877ca"
+    },
+    "/luci-static/resources/view/status/routes.js": {
+      "size": 9461,
+      "sha256": "5612baf02c965582480a2b8975d4079c27e2a9734831cdf1e6cf150722617048"
+    },
+    "/luci-static/resources/view/status/syslog.js": {
+      "size": 1698,
+      "sha256": "f65a19889d386e22587251bc3f334591b08964f01fed15e8e0cb37c5ba7cb258"
+    },
+    "/luci-static/resources/view/status/wireless.js": {
+      "size": 8802,
+      "sha256": "8c52f131f8335491a785da771f42425d86bdfa209e2fc6395902a9b2938e2182"
+    },
+    "/luci-static/resources/view/status/include/10_system.js": {
+      "size": 1737,
+      "sha256": "5292d1841059012dd09c53b3b8fdf8aaa552aeadcfdd860a51fa88f36af54d91"
+    },
+    "/luci-static/resources/view/status/include/20_memory.js": {
+      "size": 1377,
+      "sha256": "6866fd4d1a2b607a34a55cd7efc2a4260d52040aedcd24a7d59deff44844a728"
+    },
+    "/luci-static/resources/view/status/include/25_storage.js": {
+      "size": 1725,
+      "sha256": "ecd87b67c0b3be6a318b19c49186bcfcca7cd39a495df7e09f1569048b7f401b"
+    },
+    "/luci-static/resources/view/status/include/29_ports.js": {
+      "size": 8681,
+      "sha256": "300bb49e4e662897f2f6c012135413db8c814849f4c8188e3735319dab9a3498"
+    },
+    "/luci-static/resources/view/status/include/30_network.js": {
+      "size": 2469,
+      "sha256": "5c9f57552ed7a53dbbe41623b935d9f2a7518cdc0af776d469055b64291f1e6b"
+    },
+    "/luci-static/resources/view/status/include/40_dhcp.js": {
+      "size": 4560,
+      "sha256": "b7000bc4b8e5e27db47580ab8843b17d19a868ffeccc52d7125a207128ae8425"
+    },
+    "/luci-static/resources/view/status/include/50_dsl.js": {
+      "size": 1162,
+      "sha256": "304f898cb8a8f06bcb56a41cc5cf4edb4c637be7acde007894a2fe125c996a2a"
+    },
+    "/luci-static/resources/view/status/include/60_wifi.js": {
+      "size": 9002,
+      "sha256": "ea94e45095113da4029a1c148dadce7d5b865a53cf4fb372a908cc0f9e86095e"
+    },
+    "/luci-static/resources/view/status/include/70_ddns.js": {
+      "size": 1015,
+      "sha256": "530a01a33aa16c7b11407e889c9198257e84988da2a954e9df9bb09ee47a357f"
+    },
+    "/luci-static/resources/view/status/include/80_upnp.js": {
+      "size": 1859,
+      "sha256": "5490a18987ae45fd82551e92ee6c9502395588fc2b042b764748ede69cf14a57"
+    },
+    "/luci-static/resources/view/system/crontab.js": {
+      "size": 975,
+      "sha256": "44d39dbe6fc25b130fd08aeea875f5eb94a298cbdf716d80f1b875931e31a338"
+    },
+    "/luci-static/resources/view/system/dropbear.js": {
+      "size": 1390,
+      "sha256": "2cbfad2a3e11843c632f6cdc130ffb5c1db89c502d2eca55bdcdd3a932f9d772"
+    },
+    "/luci-static/resources/view/system/flash.js": {
+      "size": 14447,
+      "sha256": "0bc2186ea61bb8537f13119a29bb400e6684a96fefcc8df23c1c18ec310a20b1"
+    },
+    "/luci-static/resources/view/system/leds.js": {
+      "size": 2897,
+      "sha256": "a76a3a5cde7eaf1e0ae4b2789fff73aa5cbd539328dd6273cd49c2c482681389"
+    },
+    "/luci-static/resources/view/system/mounts.js": {
+      "size": 11473,
+      "sha256": "d667a4fc0e58f7a8c3bdd095356a4ab3179c820c69a5348300b2838fb5d82a5c"
+    },
+    "/luci-static/resources/view/system/password.js": {
+      "size": 2671,
+      "sha256": "b2b6ced9438815ac9fec8b837072a54205724cf6cd5e9dda7af773272a88f332"
+    },
+    "/luci-static/resources/view/system/reboot.js": {
+      "size": 1321,
+      "sha256": "dfe8b261fab545836203d387b030ba23c573c57b06386d54269d741082b18585"
+    },
+    "/luci-static/resources/view/system/sshkeys.js": {
+      "size": 6828,
+      "sha256": "e59a35ffb30f4c35f085411dd631fae05e5cd4d0790db21ec9b5db45cdd1c484"
+    },
+    "/luci-static/resources/view/system/startup.js": {
+      "size": 3964,
+      "sha256": "977d63a325ba5e2e9cae1009feb1c4c4820ad8dd6678acfa8a817902c7667698"
+    },
+    "/luci-static/resources/view/system/system.js": {
+      "size": 7080,
+      "sha256": "5a3be66440d3502df3689da11f4543d92c5903fa4d33d37b43b35dd5afa27db1"
+    },
+    "/luci-static/resources/view/system/uhttpd.js": {
+      "size": 640,
+      "sha256": "7dfd80c12735752ea5e80535eca84436fe2a839052980c67eb980da71e9cc2d6"
+    },
+    "/luci-static/resources/view/system/led-trigger/default-on.js": {
+      "size": 201,
+      "sha256": "01d478334bd8f0ba341c0f35a2264ab584512a425c3dd90681e2b3b2278b98bf"
+    },
+    "/luci-static/resources/view/system/led-trigger/heartbeat.js": {
+      "size": 560,
+      "sha256": "223d2088b989dd3eeb9a0d265a6e3e7baa8a4cd4d09aad4a01bd01d5d3bd6d2a"
+    },
+    "/luci-static/resources/view/system/led-trigger/netdev.js": {
+      "size": 655,
+      "sha256": "6c479025b92a859f8ffe3e35dc68218d83484675c53001737cba23a1b4d1a179"
+    },
+    "/luci-static/resources/view/system/led-trigger/none.js": {
+      "size": 460,
+      "sha256": "f58f1552f5019976cf567513d3577b7ebede98e784156459306dc5ee2fb31932"
+    },
+    "/luci-static/resources/view/system/led-trigger/timer.js": {
+      "size": 549,
+      "sha256": "59498fbb07aa56d90233e423ac8202d88a324f047f638d80f47293991458e0b4"
+    },
+    "/luci-static/resources/view/topology/topo_v2.js": {
+      "size": 27214,
+      "sha256": "34c39e31f3f35f73815ef909f068e16b3ab8743207748b2a84d28fcd31956da5"
+    },
+    "/luci-static/resources/view/upnp/upnp.js": {
+      "size": 7455,
+      "sha256": "a0e6ac7a22215d8cf99f602edcecafd05c7a8ab160064c19deae1db578604039"
+    }
+  },
+  "files": {
+    "api/exec_brctl_showmacs.json": {
+      "size": 519,
+      "sha256": "5851384b1d42f93423d62ac93421f094aab92eed41382dac38c938cbade324e9"
+    },
+    "api/exec_ddns_helper.json": {
+      "size": 1438,
+      "sha256": "419bcfe21992494d24f86687c57c0a63856f86d595e7109a403ae5260e908ab0"
+    },
+    "api/exec_grep_conntrack_192_168_1_100.json": {
+      "size": 39,
+      "sha256": "e6cda4e4d0b267ae7d49740b94963b41b3e9c4bb2f6353deead2aa2873e6b414"
+    },
+    "api/exec_ip4_neigh.json": {
+      "size": 117,
+      "sha256": "d75a9ce7b4353d36630295dc38a9d8b88b46c9c0744d706b5ab856312cf03860"
+    },
+    "api/exec_ip4_route.json": {
+      "size": 439,
+      "sha256": "08790860b506f635b8af56c6fc3cb9519fc6781bafef6316e9151d0699ce0dae"
+    },
+    "api/exec_ip4_rule.json": {
+      "size": 127,
+      "sha256": "2ec28138e3522f6a488b8c17e8b2fb776abad17706566c9452120e62e83a6ed1"
+    },
+    "api/exec_ip6_neigh.json": {
+      "size": 17,
+      "sha256": "00e4e307dac7aa8c06b6335aefa5be261f48196c74c42567f862482d44aca374"
+    },
+    "api/exec_ip6_route.json": {
+      "size": 2335,
+      "sha256": "532bd5d5c87fed94735c346fdc168d7632e0ea65b9f3b32ac0060c50ac87e70a"
+    },
+    "api/exec_ip6_rule.json": {
+      "size": 93,
+      "sha256": "3c233b03c652b672dfd778eaa933b3495cdaac6e1ba741a8633326fb069bf999"
+    },
+    "api/exec_luci_peeraddr.json": {
+      "size": 161,
+      "sha256": "b6bcc0be970c131cdb8a0bfbe1e9f420093c218d037eab7677479cfa5f28bcae"
+    },
+    "api/file_nf_conntrack_count.json": {
+      "size": 22,
+      "sha256": "219bf3eb3c6c06a1d44960a49028b093fd0a9e5a7b1d3e579a0f438efe20f1bd"
+    },
+    "api/file_nf_conntrack_max.json": {
+      "size": 25,
+      "sha256": "8be29bf8b834d6aa9c0b08a5caac4c533e79cd0277738d3bcedd87622fa58412"
+    },
+    "api/file_rt_tables.json": {
+      "size": 136,
+      "sha256": "8158520744329a567c30f9df06e72d06b8e98d9815f115a5c0b4da74028f5937"
+    },
+    "api/file_stat_bin_traceroute6.json": {
+      "size": 204,
+      "sha256": "6ba6f640b12a3b8c397bcc639aed37d27b7f56037774bf4e221dd72ec5436231"
+    },
+    "api/file_stat_logread.json": {
+      "size": 201,
+      "sha256": "13236ee62d14f634e1a7d7ef4058567dae30fc427fbb199b3a1a5c15b8af4233"
+    },
+    "api/file_stat_ping6.json": {
+      "size": 198,
+      "sha256": "38f0443b74b9b682e5d9319d2b7ea7813d6c0c8c964e53683d997cd7ec0657f0"
+    },
+    "api/file_stat_platform_sh.json": {
+      "size": 212,
+      "sha256": "54f931bfdbccf74e24306af716f6eedc3ba26d014bdce98e599f15495b157f87"
+    },
+    "api/file_stat_traceroute6.json": {
+      "size": 9,
+      "sha256": "fa001c4e30a1872d9ee050d9c0211696bd1ffd59e4f71c86631b3ae32faa43da"
+    },
+    "api/get_pubkey.json": {
+      "size": 473,
+      "sha256": "71ed05077e95e9e01d7b7995c4d9dab9fb4e10743e9e3d8e52a640f912a7c20b"
+    },
+    "api/iwinfo_countrylist_wifi0.json": {
+      "size": 9,
+      "sha256": "fa001c4e30a1872d9ee050d9c0211696bd1ffd59e4f71c86631b3ae32faa43da"
+    },
+    "api/iwinfo_countrylist_wifi1.json": {
+      "size": 9,
+      "sha256": "fa001c4e30a1872d9ee050d9c0211696bd1ffd59e4f71c86631b3ae32faa43da"
+    },
+    "api/iwinfo_freqlist_wifi0.json": {
+      "size": 9,
+      "sha256": "fa001c4e30a1872d9ee050d9c0211696bd1ffd59e4f71c86631b3ae32faa43da"
+    },
+    "api/iwinfo_freqlist_wifi1.json": {
+      "size": 9,
+      "sha256": "fa001c4e30a1872d9ee050d9c0211696bd1ffd59e4f71c86631b3ae32faa43da"
+    },
+    "api/iwinfo_txpowerlist_wifi0.json": {
+      "size": 9,
+      "sha256": "fa001c4e30a1872d9ee050d9c0211696bd1ffd59e4f71c86631b3ae32faa43da"
+    },
+    "api/iwinfo_txpowerlist_wifi1.json": {
+      "size": 9,
+      "sha256": "fa001c4e30a1872d9ee050d9c0211696bd1ffd59e4f71c86631b3ae32faa43da"
+    },
+    "api/luci_ddns_get_services_status.json": {
+      "size": 237,
+      "sha256": "c466bf2053ceae6fc5f75603fe2f99eeacc1d5d3eb23ea022c528e0a096a5def"
+    },
+    "api/luci_getConntrackHelpers.json": {
+      "size": 2423,
+      "sha256": "be33ef1ca3ae5a2c32ee928e24387574b722bb84460ca40b733a8f51de64b9c9"
+    },
+    "api/luci_getConntrackList.json": {
+      "size": 6088,
+      "sha256": "71ab6291e62a2fd9f942fbb31cbcd7688d28babc7002a7a6d0b60d2cb9c227c6"
+    },
+    "api/luci_getFeatures.json": {
+      "size": 1337,
+      "sha256": "f406bcb71ba12c533cd1ab3e4cd03ad07393c094b4c234c6f4ae17a824154d4b"
+    },
+    "api/luci_getTimezones.json": {
+      "size": 27512,
+      "sha256": "f2c5f8bea8f0a98c87810617f7780c2e44da928809a1fdfa0e5bd9cbad1b76f2"
+    },
+    "api/luci_rpc_getBoardJSON.json": {
+      "size": 727,
+      "sha256": "8d5fda2dc1071be8d568fb939698181a9144cf521726c59b6baab33bb1a36bfa"
+    },
+    "api/luci_rpc_getDHCPLeases_4.json": {
+      "size": 25,
+      "sha256": "00f92e9ac395938ab12a118b4ae4c4e21a898d64e11a95750f0b4197b6e60ac4"
+    },
+    "api/luci_rpc_getDHCPLeases_6.json": {
+      "size": 26,
+      "sha256": "df00769577d23cbc429e0b4cc5b0dcce12480107e143fe61093dd24f5233cc1c"
+    },
+    "api/luci_rpc_getHostHints.json": {
+      "size": 1078,
+      "sha256": "2ddb00c02377900be2ef0f559d8a1497b4eb18c509aa2ecfaed31ab15b698352"
+    },
+    "api/luci_rpc_getNetworkDevices.json": {
+      "size": 23852,
+      "sha256": "fa7c1a991d4aea99272cfa1a4234e5fde05d9f35b7898f615364d1705760640f"
+    },
+    "api/luci_rpc_getWirelessDevices.json": {
+      "size": 9,
+      "sha256": "f77b634a2bb864c441c439c8d6ea84d373dc1d63a49193f24ecfa44dbe68cd0e"
+    },
+    "api/luci_upnp_get_status.json": {
+      "size": 19,
+      "sha256": "c073d1212b0e4f9904fa9a653324e49b09f09d8854e467755d06b3bd45f2ffb5"
+    },
+    "api/menu.json": {
+      "size": 32940,
+      "sha256": "c6efc06733c32413bdd11bd006fd93db925f9f275c64fa20f29a96546e366b7b"
+    },
+    "api/network_get_proto_handlers.json": {
+      "size": 6419,
+      "sha256": "d76db03ba3c692dbe93555688f7d17f6b312a5b2fd9ad50f8339275a5fd0f238"
+    },
+    "api/network_interface_dump.json": {
+      "size": 2379,
+      "sha256": "3f20794efb20d0a1141f7833c3694d40b47428c8eb58de422e595966bbcb18be"
+    },
+    "api/rc_list.json": {
+      "size": 2812,
+      "sha256": "69e9c02a5524f7a90e7aa899342e42283fb5896542662473970f10f7a4cdd27a"
+    },
+    "api/session_access_uci_luci_read.json": {
+      "size": 22,
+      "sha256": "cc9969ca18d7a6a04d1e166f37aa5c461110479e69f78f1b2124baeadba93a62"
+    },
+    "api/system_board.json": {
+      "size": 419,
+      "sha256": "f43fa6c97eaf6c971ca51965cbeae0d88ad7091ea136a85b895493cab3519ddd"
+    },
+    "api/system_info.json": {
+      "size": 522,
+      "sha256": "5f38370d7472cddad77518ce119ce945798387b1c7c910b33585607b4753daf1"
+    },
+    "api/translations_en.js": {
+      "size": 13,
+      "sha256": "6ac020f9677929f5448e0311aff6f0270bf8510306b34429cf1dded7082c8e53"
+    },
+    "api/ubus_list.json": {
+      "size": 964,
+      "sha256": "2d919f8f53b47ff186371456402ca778bdfcc4c822ee6109c5db00f111210071"
+    },
+    "api/ubus_signatures.json": {
+      "size": 99,
+      "sha256": "b729bc602658681070db30ef2af74cd181466a4e2a4cdad3dda0a787f26f5a3a"
+    },
+    "api/usecmapi/get_wlan_info.json": {
+      "size": 674,
+      "sha256": "2f169af9077b87ab894591e1f732395c0de01f74842578078cfb0303558d2849"
+    },
+    "api/usecmapi/globalconfig_set_wlaninfo.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_OSS_log_conf_get.json": {
+      "size": 127,
+      "sha256": "1f0fced726aa988be8e89a60ff60c10af0818ab82692e4644a44b3f9e1d0d3fe"
+    },
+    "api/usecmapi/webagent_OSS_log_conf_set.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_OSS_log_file_get_system.json": {
+      "size": 37,
+      "sha256": "e951fd4cf2e723fc2bb38063291c4cc865af549b9bca0b837c3c662273c582ea"
+    },
+    "api/usecmapi/webagent_OSS_log_file_get_wifi.json": {
+      "size": 37,
+      "sha256": "e951fd4cf2e723fc2bb38063291c4cc865af549b9bca0b837c3c662273c582ea"
+    },
+    "api/usecmapi/webagent_access_dev_get.json": {
+      "size": 181,
+      "sha256": "791619b7c185a3637b5c6b078d9aa28f2baabbdc7fa0f75239b5179b80584aff"
+    },
+    "api/usecmapi/webagent_access_get_ipbymac.json": {
+      "size": 44,
+      "sha256": "9605d9c63197abc4ce1ffab9ba8d87e8a6a6c5641517627092bf880fecbfdcc2"
+    },
+    "api/usecmapi/webagent_access_get_ipbymac_exact.json": {
+      "size": 44,
+      "sha256": "9605d9c63197abc4ce1ffab9ba8d87e8a6a6c5641517627092bf880fecbfdcc2"
+    },
+    "api/usecmapi/webagent_add_wlancontrolrule.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_alg_get.json": {
+      "size": 189,
+      "sha256": "bd212fa281ce7723d6ed17bd1907bc68ec506aa318eadd8090c77b19223956e7"
+    },
+    "api/usecmapi/webagent_alg_set.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_del_wlancontrolrule.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_fwFlushUrl_del_conf.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_fwFlushUrl_set_conf.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_get_bandsteering.json": {
+      "size": 262,
+      "sha256": "2c8d977428fed873180d0f50944d511e230513e2f34a07fc4d5e03ea4d182492"
+    },
+    "api/usecmapi/webagent_get_basicstatus.json": {
+      "size": 283,
+      "sha256": "2a9330acbb622f2991806084aca3dd699b19eea1befe37e9a515a637551dfcdc"
+    },
+    "api/usecmapi/webagent_get_cilentstatus.json": {
+      "size": 22,
+      "sha256": "e4f9818ff6580748519705f74194179b127915873dab1c9fba07c4b40a338831"
+    },
+    "api/usecmapi/webagent_get_controlmode.json": {
+      "size": 405,
+      "sha256": "17045c9b3190f25d4920c3a08fbbe44dedb22c0a2bcd67f88a28b0a8a8ad74dd"
+    },
+    "api/usecmapi/webagent_get_controlrule.json": {
+      "size": 22,
+      "sha256": "e4f9818ff6580748519705f74194179b127915873dab1c9fba07c4b40a338831"
+    },
+    "api/usecmapi/webagent_get_countrychanel.json": {
+      "size": 1691,
+      "sha256": "bcb2742c5ece0feb916f0e1b0622ddd07860d0509ca7ae7bb04088c9fd32347d"
+    },
+    "api/usecmapi/webagent_get_devinfo.json": {
+      "size": 287,
+      "sha256": "e78d5ec353f190d913ba35a49d04070368a6db9fe3bd3c61360b9aecccf83fea"
+    },
+    "api/usecmapi/webagent_get_meshenable.json": {
+      "size": 63,
+      "sha256": "fd010ae4999c3cdc043cdee039f87076fde23fa266f1b177228f8351641ea3cc"
+    },
+    "api/usecmapi/webagent_get_meshroamthreshold.json": {
+      "size": 103,
+      "sha256": "e1aaafa4c44a87e3e5c55d76e46db113e4821187ec3518981ee4f8aec880e425"
+    },
+    "api/usecmapi/webagent_get_schedule_reboot.json": {
+      "size": 218,
+      "sha256": "99c20889c6b122e2bb7501d6ceedc9dbb5fe7a288e14798627a5f8deabf498a7"
+    },
+    "api/usecmapi/webagent_get_status.json": {
+      "size": 5403,
+      "sha256": "198dd6fb057e5daac7ac5a212515a213cd4a7e786205b0ef5372c61975f6a5a7"
+    },
+    "api/usecmapi/webagent_get_surroundingwifi_1.json": {
+      "size": 39,
+      "sha256": "218caa493fabc51d2fa49bc831867c14f2296d53287c968b188101a879c97831"
+    },
+    "api/usecmapi/webagent_get_surroundingwifi_2.json": {
+      "size": 39,
+      "sha256": "218caa493fabc51d2fa49bc831867c14f2296d53287c968b188101a879c97831"
+    },
+    "api/usecmapi/webagent_get_uptime.json": {
+      "size": 48,
+      "sha256": "cd88f0f7228f5b9b3968a22806dfdc5240430ecf22d0237c7c3bd7032c4595fc"
+    },
+    "api/usecmapi/webagent_get_usage.json": {
+      "size": 105,
+      "sha256": "a7a5bd0b6f4531cca59352208e279a788d6467ab52e013167bba633d99d52a09"
+    },
+    "api/usecmapi/webagent_get_wlanssidconfig.json": {
+      "size": 5435,
+      "sha256": "e12ee4b8d02380417bdf3346dbbda9ea0e46befad5efc2cbeb2f14cebb90c0e0"
+    },
+    "api/usecmapi/webagent_get_wlanstateconfig.json": {
+      "size": 189,
+      "sha256": "bc608e15fb59be0e3666ce23cda233f5d714f6b074c51dc744eb896e509ebd35"
+    },
+    "api/usecmapi/webagent_get_wlantimerswitch.json": {
+      "size": 275,
+      "sha256": "912130dc96787f8a3effcf884f68fb7dd43c169be2bcbcbf6f485b23eae408af"
+    },
+    "api/usecmapi/webagent_get_wps.json": {
+      "size": 285,
+      "sha256": "1701006be36477985ad2796dda7e56ea14ebd59e325b1f5d63707b6e96de6626"
+    },
+    "api/usecmapi/webagent_igmp_get_wlan_en.json": {
+      "size": 35,
+      "sha256": "5682ff6552e2f75e5e4a2efabf6f3857ffc3379d77fcaeb8bc5873fdcaf5ef6a"
+    },
+    "api/usecmapi/webagent_igmp_set_wlan_en.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_ip_limit_enable_get.json": {
+      "size": 57,
+      "sha256": "b5e8d237f1819e33ec516196f0ee422ee73f6b6f644022479dd034ff119f9a9e"
+    },
+    "api/usecmapi/webagent_ip_limit_enable_set.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_ip_limit_get.json": {
+      "size": 38,
+      "sha256": "f7b10740ce20e961d3540395962b5d58f9e006e4b1d067f0586e646539038253"
+    },
+    "api/usecmapi/webagent_ip_limit_set.json": {
+      "size": 87,
+      "sha256": "b2f61d5501a988530ce0d4a662c1f934bbb3114252f1727af71947ca1b44ec17"
+    },
+    "api/usecmapi/webagent_loopback_get_global_conf.json": {
+      "size": 130,
+      "sha256": "07df331262c37360dc1ac5328a360d3734873fd0d1d12e85dc0d534fe96c43ca"
+    },
+    "api/usecmapi/webagent_loopback_get_port_conf.json": {
+      "size": 562,
+      "sha256": "00d27d2864379061cbcdbef76443a7a8fc7111401f491a8dd73155ee310027c0"
+    },
+    "api/usecmapi/webagent_loopback_set_global_conf.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_loopback_set_port_conf.json": {
+      "size": 83,
+      "sha256": "79035323298ece6f49bbb12da1e87f38c5a042567069117e78d0665662e8636c"
+    },
+    "api/usecmapi/webagent_mesh_get_1905dev_info.json": {
+      "size": 497,
+      "sha256": "067c02fb766c827b3bdd1573493ae5e067afe808024fb0258818fb73b2904835"
+    },
+    "api/usecmapi/webagent_mesh_get_all_non1905dev_info.json": {
+      "size": 512,
+      "sha256": "df0096a5512645acbab9eb526eed4a351bf3f03373332b74433d3554feaa3e8c"
+    },
+    "api/usecmapi/webagent_mesh_get_non1905dev_info.json": {
+      "size": 940,
+      "sha256": "dd0d9756044662dde0b7e47c6af8759a3e7d33f55457b1cd874481a686b46591"
+    },
+    "api/usecmapi/webagent_mesh_get_topodata_info.json": {
+      "size": 559,
+      "sha256": "539c16d4680eb0fc30bbc8bc0f8c04fccc2be7f6663271c7b4eb206744db62c1"
+    },
+    "api/usecmapi/webagent_mirror_get_conf.json": {
+      "size": 120,
+      "sha256": "73f36688f89801d164ead8b17bad3f646b4e6b973b0ee39d548d8f376f6d2ca1"
+    },
+    "api/usecmapi/webagent_mirror_set_conf.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_optical_get_param.json": {
+      "size": 102,
+      "sha256": "a5a1aad6292cdda995bd18b87f497d97332a1eb3679756bf37db04725b5169dd"
+    },
+    "api/usecmapi/webagent_pon_get_loid_and_pwd.json": {
+      "size": 65,
+      "sha256": "8e0b233bec864a5ba01213e885078dff9e7cc6d30afcc043f5324a82a3878217"
+    },
+    "api/usecmapi/webagent_pon_get_los_info.json": {
+      "size": 36,
+      "sha256": "f08305ae98c2eb60114b6b472b7d18cbaa1189d54dead43ed0e2e1665c5e27d0"
+    },
+    "api/usecmapi/webagent_pon_get_operation_state.json": {
+      "size": 40,
+      "sha256": "55b28a3615edece81c5a66a2bbbd99f22836ae4fd7a2f0394f4addc6784093ba"
+    },
+    "api/usecmapi/webagent_pon_get_pwd_web.json": {
+      "size": 46,
+      "sha256": "d428b0b38ea07cfcbd104c16e42aabd0baecdfaa18898d1e47c9d89ad6e4075c"
+    },
+    "api/usecmapi/webagent_pon_get_sn_web.json": {
+      "size": 48,
+      "sha256": "e6e4b5babfe3f618e8cb643bb481e3824291a8d60bcd9baa3e18537bbe78a1cf"
+    },
+    "api/usecmapi/webagent_pon_set_loid_flash.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_pon_set_pwd_web.json": {
+      "size": 34,
+      "sha256": "9a3ae865322feb989fb7a6fdaffbd5450c010bc34da97c0b287b84d4c94ded50"
+    },
+    "api/usecmapi/webagent_set_bandsteering.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_set_controlmode.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_set_meshenable.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_set_meshroamthreshold.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_set_schedule_reboot.json": {
+      "size": 43,
+      "sha256": "b0e7315e16a9cc651eba26d42fc592e57d85ef16b180d525dbedeb9ab3af7eed"
+    },
+    "api/usecmapi/webagent_set_surroundingwifi.json": {
+      "size": 43,
+      "sha256": "b0e7315e16a9cc651eba26d42fc592e57d85ef16b180d525dbedeb9ab3af7eed"
+    },
+    "api/usecmapi/webagent_set_wlanssidconfig.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_set_wlanstateconfig.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_set_wlantimerswitch.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_set_wps.json": {
+      "size": 42,
+      "sha256": "ee5042f014247aa409cf14c26d989c7a97aef79cf06e9a964b7f95105e912f0d"
+    },
+    "api/usecmapi/webagent_switch_get_lan_info.json": {
+      "size": 1028,
+      "sha256": "86df539fbb2f1191be729118a8d1d5be8a846e61b154aa1a57de935f4c486a4f"
+    },
+    "api/usecmapi/webagent_switch_get_lan_port_conf.json": {
+      "size": 1843,
+      "sha256": "0c1db6d25451d476bef76e37d662b2a8c51157fb10b8a75ca9beee8f5955966c"
+    },
+    "backup/AX3000GZV2_User_Manual.pdf": {
+      "size": 958779,
+      "sha256": "87189a840615bb145e819821f5839b6bb8aa24825459278b66d9599dcd1b7244"
+    },
+    "backup/backup_real.tar.gz": {
+      "size": 21328,
+      "sha256": "1cf7864f686d5a0e216bee0719dc1c9200ce7bae1525f963c6c642f3b986bde7"
+    },
+    "html/auth_luci_home.html": {
+      "size": 3386,
+      "sha256": "4f557bd4e56d14eb786eb26b1b1207c66acbb8da1919a78cdde2344cca6a5e4e"
+    },
+    "html/root_slash.html": {
+      "size": 664,
+      "sha256": "f68138db6165da195c2b8347ebdfa43b1c1a13e1c96386d2abed09578cb06b30"
+    },
+    "html/unauth_luci.html": {
+      "size": 7428,
+      "sha256": "d976cff85b751224ad8d4b292890d507a9f38b1863c3058d06692c9346ac0d2d"
+    },
+    "html/routes/admin.html": {
+      "size": 3404,
+      "sha256": "eeb09d9d7cb812e7a570dd7d954951556a1dcab2777152e52612421437fd42c8"
+    },
+    "html/routes/admin__home.html": {
+      "size": 3423,
+      "sha256": "41d94c13dfbb4cb9b7ab8cf7a52be05eb1613f435d3605ee1c36d5733cd28e59"
+    },
+    "html/routes/admin__internet.html": {
+      "size": 3510,
+      "sha256": "575f6393f8a1149ed3fb6f33083f5664855e7cba25c7306f9fc28698627657d2"
+    },
+    "html/routes/admin__internet__ddns.html": {
+      "size": 3536,
+      "sha256": "c79cbd8bb7299ecca83c1645a9114df01eba07b056581ef583f26298920330e4"
+    },
+    "html/routes/admin__internet__ddns__ddns.html": {
+      "size": 3542,
+      "sha256": "43708d4205738b1ed5ec18966ea4b0e4baf966974e8065695fb4cdc39f3214fe"
+    },
+    "html/routes/admin__internet__ddns__dynamicDDNS.html": {
+      "size": 3606,
+      "sha256": "b96bb2f9baeeda5648d49be4aa48e89efbfdd922f08e4ac19656e4e34b0d0188"
+    },
+    "html/routes/admin__internet__multicast.html": {
+      "size": 3674,
+      "sha256": "8277ee4ee9a11fe200b4e70ec248ea4840dfa9fa99b9e82bf3c9d2c73613a5b6"
+    },
+    "html/routes/admin__internet__multicast__multicastwifi.html": {
+      "size": 3581,
+      "sha256": "06d43e0f8479ca846e8ff8be9a00d22045cf29a14f2420d6cd513bfb5d3cf575"
+    },
+    "html/routes/admin__internet__parentCtrl.html": {
+      "size": 3508,
+      "sha256": "dd82b31d58796f969d730d538df0ba99f03ffcfae5a2f0e71970af8084eda39c"
+    },
+    "html/routes/admin__internet__poninformation.html": {
+      "size": 3538,
+      "sha256": "ce49036d52124f0663fc07a618e828b68284c5492018b8be8ca4c3939880fb16"
+    },
+    "html/routes/admin__internet__poninformation__pon_loid.html": {
+      "size": 3548,
+      "sha256": "ec33faf3195b0a381928c288cfa782b1d337f5d7576f9675a3b0b0485ccd89a8"
+    },
+    "html/routes/admin__internet__poninformation__pon_sn.html": {
+      "size": 3532,
+      "sha256": "70c9f7dd6946d400f6a3eaacff3952f024aabde7574f38fbf3f366659544acc4"
+    },
+    "html/routes/admin__internet__rateLimit.html": {
+      "size": 3776,
+      "sha256": "80931969d1699c6eef08067d9c90c20afdbda7d9494cbaf82b4359b3dabce8cc"
+    },
+    "html/routes/admin__internet__rateLimit__ipLimit.html": {
+      "size": 3542,
+      "sha256": "3517b00500f5c0add7214adbba6131bd0714f9106c55dd7934e47f78c953cb69"
+    },
+    "html/routes/admin__internet__rateLimit__limit.html": {
+      "size": 3525,
+      "sha256": "6e61e03ee460f6538353fc677ca5cd03285727267d10af6eb7aaa0dbed95db61"
+    },
+    "html/routes/admin__internet__security.html": {
+      "size": 4601,
+      "sha256": "32a8f846769b69e5ddb6ce74a03e655c69f105f08b2c96ed0f57f4a182ffdbad"
+    },
+    "html/routes/admin__internet__security__ALG.html": {
+      "size": 3504,
+      "sha256": "f6fe1f28914aaa5d72a4ffe7e01869c5101666ce5860dc14f444d32429849be3"
+    },
+    "html/routes/admin__internet__security__DMZ.html": {
+      "size": 3504,
+      "sha256": "3c8e73b8d71d8fa08bb183d0610a97f5c37871badcce2fb3c9cbb8964f7d1af8"
+    },
+    "html/routes/admin__internet__security__filterCriteria.html": {
+      "size": 3709,
+      "sha256": "8ba7b67d380a6748e5caa6cbddb2f6295eeb92bedf013b4a8660a9385bb79bc0"
+    },
+    "html/routes/admin__internet__security__firewall.html": {
+      "size": 3605,
+      "sha256": "874c2191511c99f1ac48a24dda9f4e4cbc79e0c44edf5c7cf74ffdafd3857a35"
+    },
+    "html/routes/admin__internet__security__forwards.html": {
+      "size": 3533,
+      "sha256": "35633cf1290dfb63c6ded30177b651a1a232bdbb811053a57792868b6fd8c414"
+    },
+    "html/routes/admin__internet__security__remoteservice.html": {
+      "size": 3590,
+      "sha256": "a21adfe9b9cadc8c69fdd75d57d232aa8ec45b40b5600c8d24555d768bfa51fc"
+    },
+    "html/routes/admin__internet__security__service.html": {
+      "size": 3556,
+      "sha256": "9ea3033aa761f6c99770f35df0509317f9313926dc420c2f6f42032a9e5ca284"
+    },
+    "html/routes/admin__internet__sntp.html": {
+      "size": 3526,
+      "sha256": "9ddb7ac169672e893080ce5c3b8143e09ec50379e7cbfe9f31cc951cf618829d"
+    },
+    "html/routes/admin__internet__status.html": {
+      "size": 3518,
+      "sha256": "26665c7ecd00a800dec2d2d60c956c03a5db3a750d6728967f9303ef09635b33"
+    },
+    "html/routes/admin__internet__status__NAT.html": {
+      "size": 3522,
+      "sha256": "7f20a0cdf88720c50a11eb93bbbd000846acd8f15501d0012091653284d0a7a1"
+    },
+    "html/routes/admin__internet__status__dslitestatus.html": {
+      "size": 3546,
+      "sha256": "0eff7fd0ac20c14ca3d2ca887af2e7227aacb4cc44cb3c31aeda5cdf8d9097f3"
+    },
+    "html/routes/admin__internet__status__internetstatus.html": {
+      "size": 3557,
+      "sha256": "43bafef57c709fbfbec8c900bf12ba31b3e018216143ed37e647689419a108f1"
+    },
+    "html/routes/admin__internet__status__l2tpstatus.html": {
+      "size": 3530,
+      "sha256": "39113ce91b276174e3bbf8f9f12f4886b4ac7cd708d9f2d406af758b80d4a14f"
+    },
+    "html/routes/admin__internet__status__poninform.html": {
+      "size": 3529,
+      "sha256": "0d436c7cedf2a770b385e30baf6c375679b2090b68a68bc69852adbc3237fba0"
+    },
+    "html/routes/admin__internet__wan.html": {
+      "size": 3842,
+      "sha256": "c78cb9dd16f47d6b1318ee04060460da57183a299d459d70842837bd9af7c066"
+    },
+    "html/routes/admin__internet__wan__dslite.html": {
+      "size": 3492,
+      "sha256": "12a49c3f9d6386c5977f5660eafc84c827f9c6415a54fd3ee98727ecddca2a7d"
+    },
+    "html/routes/admin__internet__wan__interface.html": {
+      "size": 3510,
+      "sha256": "26d8aa68eab7d9ccc966e02c2d15888e6694007d768ae2ac4541f52244fccf94"
+    },
+    "html/routes/admin__internet__wan__l2tp.html": {
+      "size": 3476,
+      "sha256": "bf16c8f89931265e2b9b6de46bc3e3956460606a5efbbc28d6e379067caa59aa"
+    },
+    "html/routes/admin__localnetwork.html": {
+      "size": 3752,
+      "sha256": "f849130c06df27812df7b87f8c2bb02f7ca3bf393710594d8f584a984d9c7bcf"
+    },
+    "html/routes/admin__localnetwork__Routing.html": {
+      "size": 3984,
+      "sha256": "0d79278e582b15155e740b87156958d54ddcb6017ed94f7c37952a0554f2e830"
+    },
+    "html/routes/admin__localnetwork__Routing__routingRule.html": {
+      "size": 3634,
+      "sha256": "3d069f82683a8236caec96d4dbe5bf27f43c12a942bb2872223d37b3de0527bc"
+    },
+    "html/routes/admin__localnetwork__Routing__routingStatus.html": {
+      "size": 3650,
+      "sha256": "ad7d77e88a504744d0b0dae55a37cb7c56143ab1dffcf0d9a6347ad0cd64e729"
+    },
+    "html/routes/admin__localnetwork__WLAN.html": {
+      "size": 3737,
+      "sha256": "70f42444ab8e17283013dd0595ae2570fc975f8814776c13add00d4fb08264fb"
+    },
+    "html/routes/admin__localnetwork__WLAN__BandSteering.html": {
+      "size": 3573,
+      "sha256": "97a51db1f5f4e575459bb87c9a0b7a44679a159d70b9bbb31cc64551f958bae6"
+    },
+    "html/routes/admin__localnetwork__WLAN__StaWiFi.html": {
+      "size": 3651,
+      "sha256": "fe7be8a3de62f9b132f3244fcf8fec31ec26db37aa730399ee32fb054ecc4231"
+    },
+    "html/routes/admin__localnetwork__WLAN__WLANAdvanced.html": {
+      "size": 3705,
+      "sha256": "6a4c111fd97b93e31ebd897d17b7e7965b87c045b51b75a6d2bfd66aa0add175"
+    },
+    "html/routes/admin__localnetwork__WLAN__WLANbasic.html": {
+      "size": 3748,
+      "sha256": "fb21bd3681afe55e9c32228b039b61f0f2863edca9dee541d1f2e1ea1573200e"
+    },
+    "html/routes/admin__localnetwork__WLAN__mesh.html": {
+      "size": 3515,
+      "sha256": "d3316b7f3bd4eeb3e4e4530348d2f7270cc7dd7ee9700dc322e1ec181e4f044f"
+    },
+    "html/routes/admin__localnetwork__WLAN__wps.html": {
+      "size": 3501,
+      "sha256": "19550303a8fe846b6cac482dfe8adc5f46ff824e346fb932029889981ee72772"
+    },
+    "html/routes/admin__localnetwork__dns.html": {
+      "size": 3550,
+      "sha256": "a1883e04811b20e472bb75167798998ae1c42d5b8887966db4a11af37b3ed2e9"
+    },
+    "html/routes/admin__localnetwork__dns__domainame.html": {
+      "size": 3561,
+      "sha256": "9454d72086b684430af291cecdc22385e61dba9caea0c4259489107133f7f227"
+    },
+    "html/routes/admin__localnetwork__dns__hostname.html": {
+      "size": 3549,
+      "sha256": "f243bba87cc8b96f316a35bc1887ae4acba8160f0a1e45a111a7b262fbfd90cc"
+    },
+    "html/routes/admin__localnetwork__lan.html": {
+      "size": 3717,
+      "sha256": "d3c38464484b2ffcdeafa44dc1c0d7d1831d1751f59bd47eccb20f20afb6c152"
+    },
+    "html/routes/admin__localnetwork__lan__dhcpv4_status.html": {
+      "size": 3732,
+      "sha256": "c27d48133d46ada54724b8177d815036a49a2138229a132a480d6c437d6a2dc9"
+    },
+    "html/routes/admin__localnetwork__lan__dhcpv6_status.html": {
+      "size": 3811,
+      "sha256": "7dc91a79891f45f83c1448626061a4c97b8f81ed592655cb9d73dc25b1d3b72f"
+    },
+    "html/routes/admin__localnetwork__status.html": {
+      "size": 3777,
+      "sha256": "e07686beb73a538e0a63806c932bc85a5c6326b2249095141a31a56311f598de"
+    },
+    "html/routes/admin__localnetwork__upnp.html": {
+      "size": 3833,
+      "sha256": "b912b615698c68a409d7210201cf589a28af38f62da7fda7d41b2dc896327d17"
+    },
+    "html/routes/admin__localnetwork__upnp__upnpcpp.html": {
+      "size": 3529,
+      "sha256": "cbfc909c6f92f26d7d3d6e68521861a56578b1b7df418644a7eebb51dc6e8a12"
+    },
+    "html/routes/admin__localnetwork__upnp__upnpportmap.html": {
+      "size": 3643,
+      "sha256": "8cd4496e28a66bbad58112a90fbfd42771b686d2db5fc57532e4d975746124ce"
+    },
+    "html/routes/admin__management.html": {
+      "size": 3493,
+      "sha256": "8626b1e4c5fb0f787d005dc6e08fdf9521f2b74c3381070b75ce4031eb648cc4"
+    },
+    "html/routes/admin__management__account.html": {
+      "size": 3671,
+      "sha256": "9cad35caa83c3031502e9ee9f4883cfe8d9bbed109d54b84c423c6fba84670a5"
+    },
+    "html/routes/admin__management__deviceinfo.html": {
+      "size": 3530,
+      "sha256": "a6ca691116504e4e5d39b8021e3f2502b5a63ba74c4b057c2f5f9c5058758952"
+    },
+    "html/routes/admin__management__diag.html": {
+      "size": 4729,
+      "sha256": "a1685aa41940983bbb94199686eae68acfb59a24bbc8cae05a1ac4463c056704"
+    },
+    "html/routes/admin__management__diag__OneKeyCollect.html": {
+      "size": 3595,
+      "sha256": "f852356495409f2b5fae2501eb7f1f928a09b281d6d2b3eca19b33e4ae192a52"
+    },
+    "html/routes/admin__management__diag__arpTable.html": {
+      "size": 3546,
+      "sha256": "5a0e221e9fc6d8820354fa462146a7c1cdf79491b15ec72508bed66632c41bdb"
+    },
+    "html/routes/admin__management__diag__diagnostics.html": {
+      "size": 3630,
+      "sha256": "31fe62051e37e442511c9342a0bfb35e98b7d70b9528fdf3cde9b87d84d1c2e3"
+    },
+    "html/routes/admin__management__diag__hardwarediag.html": {
+      "size": 3583,
+      "sha256": "418f54421f165aa617fa14a6a95b8a68e796ed2fba1a394d414838191f81eb82"
+    },
+    "html/routes/admin__management__diag__lookbackdetec.html": {
+      "size": 3688,
+      "sha256": "0721836585646ffad59ff95e20e24f921f5562f0b0d02fefb5afb01de8e87429"
+    },
+    "html/routes/admin__management__diag__macTable.html": {
+      "size": 3595,
+      "sha256": "0bc78483d8fe2bef98065f409b6b7ab2da4c9c6225f69cd481f60cf3f0a3fcec"
+    },
+    "html/routes/admin__management__diag__mirror.html": {
+      "size": 3555,
+      "sha256": "b9a7e3381349f719baaf82730c1648d3467306d40eb2c70c94e63337230f839f"
+    },
+    "html/routes/admin__management__downloadpdf.html": {
+      "size": 3567,
+      "sha256": "3ab5724695d2e717b2a2b4ec7ef12a485479dac5ec09065f6e8f3d8f8458a03b"
+    },
+    "html/routes/admin__management__log.html": {
+      "size": 3699,
+      "sha256": "cb45d629273731fcf7fec1798004096825c4dd2e7af9ac7a6dc7e3e5d0307e61"
+    },
+    "html/routes/admin__management__system.html": {
+      "size": 4378,
+      "sha256": "cad4e7003ea3523d42e4657e6c09af07daf347023b3a5a2772dbf03f475f50e7"
+    },
+    "html/routes/admin__management__system__backuprestore.html": {
+      "size": 3602,
+      "sha256": "32fa51b12ee1bac22621ef641dd97ac246cbf5cadeb7b856db4e107a76fb484a"
+    },
+    "html/routes/admin__management__system__flash.html": {
+      "size": 3541,
+      "sha256": "0ef1f311a8f999dc624bd0736db6d37eff292cfc25367356399758c96ddb3435"
+    },
+    "html/routes/admin__management__system__reboot.html": {
+      "size": 3590,
+      "sha256": "5c4cebd342fb99bab1482f25a1471eee4b49d9472fce50ce6566c8d7271cb859"
+    },
+    "html/routes/admin__management__system__reset.html": {
+      "size": 3593,
+      "sha256": "3e1a6c6b66e64481f94b2906cffe5437ed123cb8fb7429e1e97e67080785248b"
+    },
+    "html/routes/admin__management__system__schedulereboot.html": {
+      "size": 3603,
+      "sha256": "f0fa6764c18ba03901381d6747e2a39a2815535e0be4d668cbb0a275625cdef5"
+    },
+    "html/routes/admin__network__wireless.html": {
+      "size": 3600,
+      "sha256": "834d0480f6f74675e4dfda497703a807cc3652e0c0cc8ab4073e02e555dad828"
+    },
+    "html/routes/admin__topology.html": {
+      "size": 3464,
+      "sha256": "c49904cbe2c6e73d79fabee6c73e0818c9da4f2bd12e31ce737bb84f14a173d6"
+    },
+    "html/routes/admin__uci.html": {
+      "size": 3896,
+      "sha256": "b638120c5f1a6cb4bf0e677434a64929e527047f91b9ce9699cc80f9856c0053"
+    },
+    "html/routes/admin__vpn.html": {
+      "size": 3105,
+      "sha256": "a9c8899c03dcfc846ae1286fd26fed3579badbc6cbec2813ad47358deb29ac6d"
+    },
+    "html/routes/hidden__nores.html": {
+      "size": 3847,
+      "sha256": "dec3cd65e79b146dbbbedf8d10a6a6d14de01bb8463ca02f1b9af0af0a5013bb"
+    },
+    "html/routes/hidden__portal.html": {
+      "size": 3855,
+      "sha256": "a5803bf5c1242ff153d9a77185e3976976449a4f6ae515a53379141ae19e764d"
+    },
+    "html/routes/hidden__tr069.html": {
+      "size": 3482,
+      "sha256": "fc90ad614c5925f7e12ce223e648e3a83dd494efb3add0582ae3e2a3e7401d51"
+    },
+    "html/routes/wizard__wizardpage1.html": {
+      "size": 3386,
+      "sha256": "124f51f40aa654c0315c4673b5802f3c6feb34ed4d5629e42f40d2a833eedd04"
+    },
+    "html/routes/wizard__wizardpage2.html": {
+      "size": 3397,
+      "sha256": "d317b27dc54f28331ff5c3acc3ca97ad864aa4845f8233f0b0f0f00a1dd90b55"
+    },
+    "luci-static/bootstrap/HGW.png": {
+      "size": 4520,
+      "sha256": "44bde070906ff0e00a80ba2d67222d261709aa4a14241fb1827909706b4bd9b0"
+    },
+    "luci-static/bootstrap/Logo_ZTE.png": {
+      "size": 1459,
+      "sha256": "be5755ccb9383d9a4e4f1a6042ebf7bca928f983c7ae7e3b67d63aba1ad88599"
+    },
+    "luci-static/bootstrap/cascade.css": {
+      "size": 49906,
+      "sha256": "56a08b6ec306d529c47e6d4dd2447c57dde5e9bed675100c7b8c9c7874ca6a01"
+    },
+    "luci-static/bootstrap/favicon.ico": {
+      "size": 1150,
+      "sha256": "45af46af50c2a28934f9f9017e4126f615adbbb4dff185d45904285ec7dbd835"
+    },
+    "luci-static/bootstrap/fw.gif": {
+      "size": 2736,
+      "sha256": "a9b4026807af678cb8f5fb6a3518c73c48a86902ed41d6d6dd2744aca2716c1f"
+    },
+    "luci-static/bootstrap/home_adev_bottom.gif": {
+      "size": 775,
+      "sha256": "7b4949ba0b12732177f18d80546d0cddb05f8c1027814a25ffff0eafb410e0c3"
+    },
+    "luci-static/bootstrap/home_adev_head.gif": {
+      "size": 2086,
+      "sha256": "b17cbb046c471c03d7c2df13ce2e5d66bfa7b6ee8063856e9f704d8ce3b72587"
+    },
+    "luci-static/bootstrap/home_adev_middle.gif": {
+      "size": 4877,
+      "sha256": "ce880ee9fb2bdbda5758a6b3d3a6a47a93958c8b4fc60845570d287bc4c0a418"
+    },
+    "luci-static/bootstrap/home_adev_pointer.png": {
+      "size": 343,
+      "sha256": "8c1541da134b930149f54e738ca545abe004641688039472273ddb46cbd3cd8f"
+    },
+    "luci-static/bootstrap/home_category_item.gif": {
+      "size": 1197,
+      "sha256": "caf19898e884b6c447f2abcbd70245105fcd6c25271fe3ccb7299c5a3bd16b41"
+    },
+    "luci-static/bootstrap/home_category_lan.png": {
+      "size": 586,
+      "sha256": "27c315394ba74725d0b4f603571744d0fd7a4c5ec7e81a71fea36eec58d70c29"
+    },
+    "luci-static/bootstrap/home_category_wlan.png": {
+      "size": 1013,
+      "sha256": "1d689aa2f0bf6097e96a91a31c4f52e9fab55162eac50a95da294c3752f3fafd"
+    },
+    "luci-static/bootstrap/home_devlist_margin.gif": {
+      "size": 94,
+      "sha256": "035b6782121f2fde55446d31ff4d936bcc19ebfee275c16647c01101ab82709e"
+    },
+    "luci-static/bootstrap/login_bg.gif": {
+      "size": 84,
+      "sha256": "c13e18237108ee9d5ace7cb98842dc106f0cf842c21e0e0d4323e03eb6f47ecb"
+    },
+    "luci-static/bootstrap/login_footer.gif": {
+      "size": 1052,
+      "sha256": "14384825463a38732fbda7a85f73c8ec73363b0799e0d6d403f6f1087800e8b9"
+    },
+    "luci-static/bootstrap/login_title.gif": {
+      "size": 4602,
+      "sha256": "8e3f674718a8b69b975c522084944828e325744ffde24a52a16bdd5fc0382bbf"
+    },
+    "luci-static/bootstrap/logo.svg": {
+      "size": 536,
+      "sha256": "85d1806f11e04c0a3bd7e14a2bf1b0823e14d9189d68fc2812aa6ad13a294164"
+    },
+    "luci-static/bootstrap/logo_48.png": {
+      "size": 2337,
+      "sha256": "c4dd3d11f2193a9f9a759064bd93b1d981958faeb7701c2cd26a342b600b674c"
+    },
+    "luci-static/bootstrap/logo_fpt.png": {
+      "size": 4247,
+      "sha256": "973c5674e4e564ba746470cc24c03cd43c7384c2bece20f514ad4e90d87c4c6b"
+    },
+    "luci-static/bootstrap/mobile.css": {
+      "size": 7228,
+      "sha256": "39112bc8d4b81402772f401fd1f522959b4bc1b7ae4bee8fec3993d23e64b2d3"
+    },
+    "luci-static/bootstrap/nv_left.gif": {
+      "size": 582,
+      "sha256": "ff7e41113e22fab09cbcbb7d4c3819f81638855cb6f80799f251f36be0bf64e0"
+    },
+    "luci-static/bootstrap/nv_middle.gif": {
+      "size": 157,
+      "sha256": "f905ab8f1cb924b9ffa9941bdc9591869b0e33219ddd7ec20fe34d1b8a87ada9"
+    },
+    "luci-static/bootstrap/nv_right.gif": {
+      "size": 585,
+      "sha256": "e3a7c24c3f84f494fb6bda27260baae835eeda888828a88ff1b319730bbf381b"
+    },
+    "luci-static/bootstrap/nv_s.gif": {
+      "size": 162,
+      "sha256": "54df50d6cff6a082c29f9dffb6dd03e78f15b3c9292ab056b765292dde1cd3dc"
+    },
+    "luci-static/bootstrap/radio.gif": {
+      "size": 2040,
+      "sha256": "b593fb717b3feb41942c366290445e8e44bd7c52013e867254130feaa5769108"
+    },
+    "luci-static/bootstrap/site_holder.gif": {
+      "size": 129,
+      "sha256": "e7354fa0ad65f61f73dcbb6e789fa11ff0e52d679b7715e7229b971d2ab0f47d"
+    },
+    "luci-static/bootstrap/wan.gif": {
+      "size": 6512,
+      "sha256": "a1382dfbeefa63ba5d3ba63450df20b97d5b8dbdaed93e13081d1845245fcbc7"
+    },
+    "luci-static/bootstrap/wanLine.gif": {
+      "size": 1185,
+      "sha256": "d9dbdf7b9d8418345b75b98f54968d4872159ada1213e5455bcf9ea0d718a81b"
+    },
+    "luci-static/bootstrap-dark/HGW.png": {
+      "size": 4520,
+      "sha256": "44bde070906ff0e00a80ba2d67222d261709aa4a14241fb1827909706b4bd9b0"
+    },
+    "luci-static/bootstrap-dark/Logo_ZTE.png": {
+      "size": 1459,
+      "sha256": "be5755ccb9383d9a4e4f1a6042ebf7bca928f983c7ae7e3b67d63aba1ad88599"
+    },
+    "luci-static/bootstrap-dark/cascade.css": {
+      "size": 49906,
+      "sha256": "56a08b6ec306d529c47e6d4dd2447c57dde5e9bed675100c7b8c9c7874ca6a01"
+    },
+    "luci-static/bootstrap-dark/favicon.ico": {
+      "size": 1150,
+      "sha256": "45af46af50c2a28934f9f9017e4126f615adbbb4dff185d45904285ec7dbd835"
+    },
+    "luci-static/bootstrap-dark/fw.gif": {
+      "size": 2736,
+      "sha256": "a9b4026807af678cb8f5fb6a3518c73c48a86902ed41d6d6dd2744aca2716c1f"
+    },
+    "luci-static/bootstrap-dark/home_adev_bottom.gif": {
+      "size": 775,
+      "sha256": "7b4949ba0b12732177f18d80546d0cddb05f8c1027814a25ffff0eafb410e0c3"
+    },
+    "luci-static/bootstrap-dark/home_adev_head.gif": {
+      "size": 2086,
+      "sha256": "b17cbb046c471c03d7c2df13ce2e5d66bfa7b6ee8063856e9f704d8ce3b72587"
+    },
+    "luci-static/bootstrap-dark/home_adev_middle.gif": {
+      "size": 4877,
+      "sha256": "ce880ee9fb2bdbda5758a6b3d3a6a47a93958c8b4fc60845570d287bc4c0a418"
+    },
+    "luci-static/bootstrap-dark/home_adev_pointer.png": {
+      "size": 343,
+      "sha256": "8c1541da134b930149f54e738ca545abe004641688039472273ddb46cbd3cd8f"
+    },
+    "luci-static/bootstrap-dark/home_category_item.gif": {
+      "size": 1197,
+      "sha256": "caf19898e884b6c447f2abcbd70245105fcd6c25271fe3ccb7299c5a3bd16b41"
+    },
+    "luci-static/bootstrap-dark/home_category_lan.png": {
+      "size": 586,
+      "sha256": "27c315394ba74725d0b4f603571744d0fd7a4c5ec7e81a71fea36eec58d70c29"
+    },
+    "luci-static/bootstrap-dark/home_category_wlan.png": {
+      "size": 1013,
+      "sha256": "1d689aa2f0bf6097e96a91a31c4f52e9fab55162eac50a95da294c3752f3fafd"
+    },
+    "luci-static/bootstrap-dark/home_devlist_margin.gif": {
+      "size": 94,
+      "sha256": "035b6782121f2fde55446d31ff4d936bcc19ebfee275c16647c01101ab82709e"
+    },
+    "luci-static/bootstrap-dark/login_bg.gif": {
+      "size": 84,
+      "sha256": "c13e18237108ee9d5ace7cb98842dc106f0cf842c21e0e0d4323e03eb6f47ecb"
+    },
+    "luci-static/bootstrap-dark/login_footer.gif": {
+      "size": 1052,
+      "sha256": "14384825463a38732fbda7a85f73c8ec73363b0799e0d6d403f6f1087800e8b9"
+    },
+    "luci-static/bootstrap-dark/login_title.gif": {
+      "size": 4602,
+      "sha256": "8e3f674718a8b69b975c522084944828e325744ffde24a52a16bdd5fc0382bbf"
+    },
+    "luci-static/bootstrap-dark/logo.svg": {
+      "size": 536,
+      "sha256": "85d1806f11e04c0a3bd7e14a2bf1b0823e14d9189d68fc2812aa6ad13a294164"
+    },
+    "luci-static/bootstrap-dark/logo_48.png": {
+      "size": 2337,
+      "sha256": "c4dd3d11f2193a9f9a759064bd93b1d981958faeb7701c2cd26a342b600b674c"
+    },
+    "luci-static/bootstrap-dark/logo_fpt.png": {
+      "size": 4247,
+      "sha256": "973c5674e4e564ba746470cc24c03cd43c7384c2bece20f514ad4e90d87c4c6b"
+    },
+    "luci-static/bootstrap-dark/mobile.css": {
+      "size": 7228,
+      "sha256": "39112bc8d4b81402772f401fd1f522959b4bc1b7ae4bee8fec3993d23e64b2d3"
+    },
+    "luci-static/bootstrap-dark/nv_left.gif": {
+      "size": 582,
+      "sha256": "ff7e41113e22fab09cbcbb7d4c3819f81638855cb6f80799f251f36be0bf64e0"
+    },
+    "luci-static/bootstrap-dark/nv_middle.gif": {
+      "size": 157,
+      "sha256": "f905ab8f1cb924b9ffa9941bdc9591869b0e33219ddd7ec20fe34d1b8a87ada9"
+    },
+    "luci-static/bootstrap-dark/nv_right.gif": {
+      "size": 585,
+      "sha256": "e3a7c24c3f84f494fb6bda27260baae835eeda888828a88ff1b319730bbf381b"
+    },
+    "luci-static/bootstrap-dark/nv_s.gif": {
+      "size": 162,
+      "sha256": "54df50d6cff6a082c29f9dffb6dd03e78f15b3c9292ab056b765292dde1cd3dc"
+    },
+    "luci-static/bootstrap-dark/radio.gif": {
+      "size": 2040,
+      "sha256": "b593fb717b3feb41942c366290445e8e44bd7c52013e867254130feaa5769108"
+    },
+    "luci-static/bootstrap-dark/site_holder.gif": {
+      "size": 129,
+      "sha256": "e7354fa0ad65f61f73dcbb6e789fa11ff0e52d679b7715e7229b971d2ab0f47d"
+    },
+    "luci-static/bootstrap-dark/wan.gif": {
+      "size": 6512,
+      "sha256": "a1382dfbeefa63ba5d3ba63450df20b97d5b8dbdaed93e13081d1845245fcbc7"
+    },
+    "luci-static/bootstrap-dark/wanLine.gif": {
+      "size": 1185,
+      "sha256": "d9dbdf7b9d8418345b75b98f54968d4872159ada1213e5455bcf9ea0d718a81b"
+    },
+    "luci-static/bootstrap-light/HGW.png": {
+      "size": 4520,
+      "sha256": "44bde070906ff0e00a80ba2d67222d261709aa4a14241fb1827909706b4bd9b0"
+    },
+    "luci-static/bootstrap-light/Logo_ZTE.png": {
+      "size": 1459,
+      "sha256": "be5755ccb9383d9a4e4f1a6042ebf7bca928f983c7ae7e3b67d63aba1ad88599"
+    },
+    "luci-static/bootstrap-light/cascade.css": {
+      "size": 49906,
+      "sha256": "56a08b6ec306d529c47e6d4dd2447c57dde5e9bed675100c7b8c9c7874ca6a01"
+    },
+    "luci-static/bootstrap-light/favicon.ico": {
+      "size": 1150,
+      "sha256": "45af46af50c2a28934f9f9017e4126f615adbbb4dff185d45904285ec7dbd835"
+    },
+    "luci-static/bootstrap-light/fw.gif": {
+      "size": 2736,
+      "sha256": "a9b4026807af678cb8f5fb6a3518c73c48a86902ed41d6d6dd2744aca2716c1f"
+    },
+    "luci-static/bootstrap-light/home_adev_bottom.gif": {
+      "size": 775,
+      "sha256": "7b4949ba0b12732177f18d80546d0cddb05f8c1027814a25ffff0eafb410e0c3"
+    },
+    "luci-static/bootstrap-light/home_adev_head.gif": {
+      "size": 2086,
+      "sha256": "b17cbb046c471c03d7c2df13ce2e5d66bfa7b6ee8063856e9f704d8ce3b72587"
+    },
+    "luci-static/bootstrap-light/home_adev_middle.gif": {
+      "size": 4877,
+      "sha256": "ce880ee9fb2bdbda5758a6b3d3a6a47a93958c8b4fc60845570d287bc4c0a418"
+    },
+    "luci-static/bootstrap-light/home_adev_pointer.png": {
+      "size": 343,
+      "sha256": "8c1541da134b930149f54e738ca545abe004641688039472273ddb46cbd3cd8f"
+    },
+    "luci-static/bootstrap-light/home_category_item.gif": {
+      "size": 1197,
+      "sha256": "caf19898e884b6c447f2abcbd70245105fcd6c25271fe3ccb7299c5a3bd16b41"
+    },
+    "luci-static/bootstrap-light/home_category_lan.png": {
+      "size": 586,
+      "sha256": "27c315394ba74725d0b4f603571744d0fd7a4c5ec7e81a71fea36eec58d70c29"
+    },
+    "luci-static/bootstrap-light/home_category_wlan.png": {
+      "size": 1013,
+      "sha256": "1d689aa2f0bf6097e96a91a31c4f52e9fab55162eac50a95da294c3752f3fafd"
+    },
+    "luci-static/bootstrap-light/home_devlist_margin.gif": {
+      "size": 94,
+      "sha256": "035b6782121f2fde55446d31ff4d936bcc19ebfee275c16647c01101ab82709e"
+    },
+    "luci-static/bootstrap-light/login_bg.gif": {
+      "size": 84,
+      "sha256": "c13e18237108ee9d5ace7cb98842dc106f0cf842c21e0e0d4323e03eb6f47ecb"
+    },
+    "luci-static/bootstrap-light/login_footer.gif": {
+      "size": 1052,
+      "sha256": "14384825463a38732fbda7a85f73c8ec73363b0799e0d6d403f6f1087800e8b9"
+    },
+    "luci-static/bootstrap-light/login_title.gif": {
+      "size": 4602,
+      "sha256": "8e3f674718a8b69b975c522084944828e325744ffde24a52a16bdd5fc0382bbf"
+    },
+    "luci-static/bootstrap-light/logo.svg": {
+      "size": 536,
+      "sha256": "85d1806f11e04c0a3bd7e14a2bf1b0823e14d9189d68fc2812aa6ad13a294164"
+    },
+    "luci-static/bootstrap-light/logo_48.png": {
+      "size": 2337,
+      "sha256": "c4dd3d11f2193a9f9a759064bd93b1d981958faeb7701c2cd26a342b600b674c"
+    },
+    "luci-static/bootstrap-light/logo_fpt.png": {
+      "size": 4247,
+      "sha256": "973c5674e4e564ba746470cc24c03cd43c7384c2bece20f514ad4e90d87c4c6b"
+    },
+    "luci-static/bootstrap-light/mobile.css": {
+      "size": 7228,
+      "sha256": "39112bc8d4b81402772f401fd1f522959b4bc1b7ae4bee8fec3993d23e64b2d3"
+    },
+    "luci-static/bootstrap-light/nv_left.gif": {
+      "size": 582,
+      "sha256": "ff7e41113e22fab09cbcbb7d4c3819f81638855cb6f80799f251f36be0bf64e0"
+    },
+    "luci-static/bootstrap-light/nv_middle.gif": {
+      "size": 157,
+      "sha256": "f905ab8f1cb924b9ffa9941bdc9591869b0e33219ddd7ec20fe34d1b8a87ada9"
+    },
+    "luci-static/bootstrap-light/nv_right.gif": {
+      "size": 585,
+      "sha256": "e3a7c24c3f84f494fb6bda27260baae835eeda888828a88ff1b319730bbf381b"
+    },
+    "luci-static/bootstrap-light/nv_s.gif": {
+      "size": 162,
+      "sha256": "54df50d6cff6a082c29f9dffb6dd03e78f15b3c9292ab056b765292dde1cd3dc"
+    },
+    "luci-static/bootstrap-light/radio.gif": {
+      "size": 2040,
+      "sha256": "b593fb717b3feb41942c366290445e8e44bd7c52013e867254130feaa5769108"
+    },
+    "luci-static/bootstrap-light/site_holder.gif": {
+      "size": 129,
+      "sha256": "e7354fa0ad65f61f73dcbb6e789fa11ff0e52d679b7715e7229b971d2ab0f47d"
+    },
+    "luci-static/bootstrap-light/wan.gif": {
+      "size": 6512,
+      "sha256": "a1382dfbeefa63ba5d3ba63450df20b97d5b8dbdaed93e13081d1845245fcbc7"
+    },
+    "luci-static/bootstrap-light/wanLine.gif": {
+      "size": 1185,
+      "sha256": "d9dbdf7b9d8418345b75b98f54968d4872159ada1213e5455bcf9ea0d718a81b"
+    },
+    "luci-static/resources/cbi.js": {
+      "size": 14535,
+      "sha256": "f72ca414bdac50c53916fa81c49cb9261f618b8169a316ce26333184e51807bd"
+    },
+    "luci-static/resources/crypto-js.min.js": {
+      "size": 47901,
+      "sha256": "1f99f2261bd7af7053b9a339f1fb1a6160a4015ac6e95ca665c7d862d8996bf7"
+    },
+    "luci-static/resources/firewall.js": {
+      "size": 10109,
+      "sha256": "9748b76dc67fce52864ec825c3e72359be33ffac4ebff39875da2a2ec8186f44"
+    },
+    "luci-static/resources/form.js": {
+      "size": 60390,
+      "sha256": "03851e5037a18289fd345fb2051b6285cfd87cc25a10ddd6f4723d4126709f0e"
+    },
+    "luci-static/resources/fs.js": {
+      "size": 3807,
+      "sha256": "124590a461c51d865d8f39482c7783f5afb6500dca4004b00000db49217e2c0f"
+    },
+    "luci-static/resources/jsencrypt.min.js": {
+      "size": 53172,
+      "sha256": "907073c522439e9287ab03a53268051a3a42ce64e2a051dba123f6da0ed62283"
+    },
+    "luci-static/resources/luci.js": {
+      "size": 34373,
+      "sha256": "3f164d927168ee9a7414f2ff4dccb504e83e3fed6a32077ba19209a045750594"
+    },
+    "luci-static/resources/menu-bootstrap.js": {
+      "size": 4176,
+      "sha256": "1f3eb4ea843c1096e95ea13345c29a3a03173f47e0b865e2851e629eb89aba52"
+    },
+    "luci-static/resources/network.js": {
+      "size": 49795,
+      "sha256": "6745f6f9c7cd5d74afa7e0e9fa35dd939d1b45b4d3dc9a536de0d34633e22eab"
+    },
+    "luci-static/resources/rpc.js": {
+      "size": 6453,
+      "sha256": "ef6e93f7a2140add8a0e13e30123680405044a577bfd6b3c7e89a70f3c0ddc26"
+    },
+    "luci-static/resources/svg.min.js": {
+      "size": 66545,
+      "sha256": "8769aa24b4889ea79539d745de09e5e690427200d50ae51eb7d79a01656a1db0"
+    },
+    "luci-static/resources/uci.js": {
+      "size": 8441,
+      "sha256": "66163a3f6c5ee696e66e7001bddeb19ae8ce17f698b40070b3b26881d923195f"
+    },
+    "luci-static/resources/ui.js": {
+      "size": 81695,
+      "sha256": "dc3a134d4384382f61d06c674889b94aec2bc23f1a3173ec861760fb75a4f0f7"
+    },
+    "luci-static/resources/validation.js": {
+      "size": 14785,
+      "sha256": "760b19b12be68386da5750cd23198691455dd726e9308d9157ad57e025a7c02f"
+    },
+    "luci-static/resources/xhr.js": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "luci-static/resources/cbi/file.svg": {
+      "size": 389,
+      "sha256": "6c56e7048a66c81ddf573b73e2c949e85326820b27b4a4e3199e0a684d0a8cd7"
+    },
+    "luci-static/resources/cbi/folder.svg": {
+      "size": 415,
+      "sha256": "761da288f954432a31a681dd884fc71c4f3d62dc8cd4bfe7501351ed3aac4742"
+    },
+    "luci-static/resources/cbi/link.svg": {
+      "size": 444,
+      "sha256": "847f8b911315ecd62475a5cb9461476cc82f3ba093b89be467bee5c35ae0b4a4"
+    },
+    "luci-static/resources/cbi/topov2_router.svg": {
+      "size": 1551,
+      "sha256": "baabe2e8787d479823c581f071f2a84e6de6dcc1702459ec91511c0bf69871ee"
+    },
+    "luci-static/resources/icons/alias.png": {
+      "size": 651,
+      "sha256": "b2d29ba56bd7fcf967894b66682051a6997b8f25ed0b5fefbc7ca7a678198b84"
+    },
+    "luci-static/resources/icons/alias_disabled.png": {
+      "size": 371,
+      "sha256": "a644313ae5d689e438f492123d415002d387be4f2e166ee4a5f8ede3eb6a9233"
+    },
+    "luci-static/resources/icons/bridge.png": {
+      "size": 646,
+      "sha256": "e61eb4cbd2c17ae32eb9d11ec2d350701e79a7ca10f0be821fe2de5b90cda68a"
+    },
+    "luci-static/resources/icons/bridge_disabled.png": {
+      "size": 385,
+      "sha256": "ab1b63134fa2e76bd9029cdb563e923d9a971dc00a83636df4dd1e3f80e9739c"
+    },
+    "luci-static/resources/icons/close.png": {
+      "size": 2248,
+      "sha256": "a47b487071989a482b1ba1b0794fc37ca6340db46828deaa352ae491610c1c3a"
+    },
+    "luci-static/resources/icons/ethernet.png": {
+      "size": 664,
+      "sha256": "07bd608f1824622c07505ad8c833ad3b3a473943361cf644f288998bea55664c"
+    },
+    "luci-static/resources/icons/ethernet_disabled.png": {
+      "size": 384,
+      "sha256": "da6fe0b522bcc349b68ab0b3d846972be2e132b83b2d4a53c1a2bc70d07f9e9c"
+    },
+    "luci-static/resources/icons/info_s.png": {
+      "size": 705,
+      "sha256": "d35c142eaaea35f74cce4be12318660800d8afa686fa858d72a33351b3ba0280"
+    },
+    "luci-static/resources/icons/iphone.png": {
+      "size": 1025,
+      "sha256": "5309107b060d6d34add6a7f141763f5bffc89efd228925fa80f8bf711726ac95"
+    },
+    "luci-static/resources/icons/iphone_offline.png": {
+      "size": 1025,
+      "sha256": "311d35db8e3ad0132cb9914fe5a61160d6218fa61cf98545a770a4c861b963e6"
+    },
+    "luci-static/resources/icons/lan-icon.png": {
+      "size": 680,
+      "sha256": "7c513a9acec245b5b672dd8c4e3379b9dd1400de1fef812badcbe507faf0f4cc"
+    },
+    "luci-static/resources/icons/lap-top.png": {
+      "size": 1018,
+      "sha256": "9594655269a87a7ecd8ef7377902dcd02b2cd5cabc2ba230dc865cb331d9ef79"
+    },
+    "luci-static/resources/icons/laptop_offline.png": {
+      "size": 1019,
+      "sha256": "899519f9f53e487c1ca79fc8f58f40d98ab9764da27a4aa0551d4783d098e8cc"
+    },
+    "luci-static/resources/icons/loading.gif": {
+      "size": 1786,
+      "sha256": "69c7e0ae8b2d765c632a9a3916c65fe8c1d19aba802aa274e44ec9252030d43d"
+    },
+    "luci-static/resources/icons/master.png": {
+      "size": 2007,
+      "sha256": "bbb5efdb0476d14c4fae04ac7a4c5aa8c38171b9a0947afa5826e5a880939b94"
+    },
+    "luci-static/resources/icons/more.png": {
+      "size": 1078,
+      "sha256": "eec92a3f43d249a8ac2684e4f070ef091db6bbfd45026de7a4ff5988fc132a09"
+    },
+    "luci-static/resources/icons/more_online.png": {
+      "size": 1058,
+      "sha256": "7d407ed5e84564eeb0972904995a6761be426e5cf141acbd034b1076461a1b45"
+    },
+    "luci-static/resources/icons/point.png": {
+      "size": 130,
+      "sha256": "c44abd8bbe742482dedd890927a97fb2038ce9299dc02d3773cfffe3a928689c"
+    },
+    "luci-static/resources/icons/port_down.png": {
+      "size": 489,
+      "sha256": "9e51bd5611ce0fcb2f3c6329efdb64b615eb152d708cf61a3b2a7cf95e51e388"
+    },
+    "luci-static/resources/icons/port_up.png": {
+      "size": 561,
+      "sha256": "396c52cb9a005b9d37ba484ab6a9074c9a099f95da8f52a18a550bc421a870bf"
+    },
+    "luci-static/resources/icons/router_big.png": {
+      "size": 1802,
+      "sha256": "d7d3e42c01edb1c0b0952c59a9e7dff85bcac5f05399220fb8b605bb7bdd3daf"
+    },
+    "luci-static/resources/icons/router_small.png": {
+      "size": 1136,
+      "sha256": "c119aa95ecfa4da1a1708000b59af86754e9a8f396076b589cb8c7b0ede31713"
+    },
+    "luci-static/resources/icons/signal-0-25.png": {
+      "size": 451,
+      "sha256": "6a9b6165f6d9c397b3f2f0749e4eeef05733b1ec823d1b0d9c44247989e01d45"
+    },
+    "luci-static/resources/icons/signal-0.png": {
+      "size": 430,
+      "sha256": "ab41d12a91254786f5a988110b564e85591b16d982b03c8acad1e2bc800d8c0a"
+    },
+    "luci-static/resources/icons/signal-25-50.png": {
+      "size": 454,
+      "sha256": "17ebf6a7e2159894a9a3b3a592d517a4c327eedaa89954de2b8ea2c66d2984dc"
+    },
+    "luci-static/resources/icons/signal-50-75.png": {
+      "size": 454,
+      "sha256": "b7866257f109d1498b109f4b4d20efc6d954af85d724265db6b877dcaa638654"
+    },
+    "luci-static/resources/icons/signal-75-100.png": {
+      "size": 440,
+      "sha256": "e4f1b0c559eb6bee633a54f9a52e2c42cd96eafe81bf288b7eac605198f873de"
+    },
+    "luci-static/resources/icons/signal-none.png": {
+      "size": 624,
+      "sha256": "27d892086fb51b9a9be181215eacb94fe735a25474148820d90b6b86f82d778c"
+    },
+    "luci-static/resources/icons/slave.png": {
+      "size": 1888,
+      "sha256": "872e8ccc95402fa52037cc6f9500a66a56866da30eaa34c5679d4e5c3b80b727"
+    },
+    "luci-static/resources/icons/switch.png": {
+      "size": 656,
+      "sha256": "e7b7056206790709bd865e1032821211fe7a91080ebae580b99ebe014eea9dbb"
+    },
+    "luci-static/resources/icons/switch_disabled.png": {
+      "size": 388,
+      "sha256": "8a719dbe963fdb6826d73f97a9ff7fae5f8f38cb26aeed78ef660fcfb53b5556"
+    },
+    "luci-static/resources/icons/topov2_ethconn.png": {
+      "size": 440,
+      "sha256": "6afaedb6e1462da833f994bbe2e56dcb6279783beca827517ebcf3a9c39cba64"
+    },
+    "luci-static/resources/icons/topov2_ponconn.png": {
+      "size": 1487,
+      "sha256": "eb46b6a6143b67308aca754f2eaab7c4a2c2c24e2ca5dd2f1cd32e6d6562dbfe"
+    },
+    "luci-static/resources/icons/topov2_wlanconn.png": {
+      "size": 905,
+      "sha256": "7cea9412b3f3e4f39bb625ab2d01207b0d2eeb11ce1ec92afb26c63858c974b8"
+    },
+    "luci-static/resources/icons/tunnel.png": {
+      "size": 339,
+      "sha256": "403a13f0e3c8acd198f06b21e0e98da313e3a187d192be0a5dee35ed26b53082"
+    },
+    "luci-static/resources/icons/tunnel_disabled.png": {
+      "size": 234,
+      "sha256": "7597acfeda3bd8d1545c55315b21233b46ce1dcb65c81b844ad3d98a546731e9"
+    },
+    "luci-static/resources/icons/vlan.png": {
+      "size": 656,
+      "sha256": "e7b7056206790709bd865e1032821211fe7a91080ebae580b99ebe014eea9dbb"
+    },
+    "luci-static/resources/icons/vlan_disabled.png": {
+      "size": 388,
+      "sha256": "8a719dbe963fdb6826d73f97a9ff7fae5f8f38cb26aeed78ef660fcfb53b5556"
+    },
+    "luci-static/resources/icons/wifi.png": {
+      "size": 745,
+      "sha256": "483bdebe4dfc05a74d1247f1ca738a0a0e90242ee7b78c7fa29d1c290e3e34bc"
+    },
+    "luci-static/resources/icons/wifi_disabled.png": {
+      "size": 480,
+      "sha256": "8f090b481018de712210992dfc367c34e103cc2aa0aff0fbed8ff62817238183"
+    },
+    "luci-static/resources/icons/wifi_signal_offline.png": {
+      "size": 710,
+      "sha256": "0af036c1e922e88995386639508129c79d5df10f23b8ced711389849ce225fd6"
+    },
+    "luci-static/resources/icons/wlan.png": {
+      "size": 1595,
+      "sha256": "fc8dff668fe1c5b7cc80e88eb04b301bd51839e7d83a9d44bbf5b57f6b67058f"
+    },
+    "luci-static/resources/protocol/464xlat.js": {
+      "size": 1001,
+      "sha256": "7e49dae2dd47d1f5fabdd1e94332e9f1fd8c15a3323e08dd69079b9527311d0f"
+    },
+    "luci-static/resources/protocol/6in4.js": {
+      "size": 2738,
+      "sha256": "3b579809a62fd60f9eb37133fa6d3073182371932c7e89e741189dabbdbcab2a"
+    },
+    "luci-static/resources/protocol/6rd.js": {
+      "size": 1844,
+      "sha256": "0a67cde89bbfb5f135a5072e2b2ff0dbb1916156bc0066b2a6d64d3ab3c53a02"
+    },
+    "luci-static/resources/protocol/6to4.js": {
+      "size": 1140,
+      "sha256": "7c5fc35406710136adb79682997be2bb51f3d5cd99837c2795dad30c5166e779"
+    },
+    "luci-static/resources/protocol/dhcp.js": {
+      "size": 1110,
+      "sha256": "d0bf973f0c351424c1d606330a5384960692582e3c7b2430a88b002af20849df"
+    },
+    "luci-static/resources/protocol/dhcpv6.js": {
+      "size": 1306,
+      "sha256": "5fdb7de632473314da8b2bc9cf71715951be1fa0ca25bf4907e7a5e2d62e1f7d"
+    },
+    "luci-static/resources/protocol/dslite.js": {
+      "size": 1730,
+      "sha256": "9597f72175fd3712453ded10c3515bdce2ac9293df1f42537a9afdf8b9aa356f"
+    },
+    "luci-static/resources/protocol/ipip6.js": {
+      "size": 1964,
+      "sha256": "6c4bc2388345d5caf41a44b45bb49c2a737ecf83e8249fe271979093ed18d7ed"
+    },
+    "luci-static/resources/protocol/l2tp.js": {
+      "size": 1243,
+      "sha256": "26103421a23bedf46c397f430785ccb4b5a72524e416375acc5d118761cc4994"
+    },
+    "luci-static/resources/protocol/map.js": {
+      "size": 2455,
+      "sha256": "1d8dca4db374b5faa200fee920a83cf03b6e791edadbab3b487b448f7913c1ad"
+    },
+    "luci-static/resources/protocol/none.js": {
+      "size": 116,
+      "sha256": "d6d321ae2cdb5078d15ea0cd5646ec0534e89480f3260f625371c75517dab696"
+    },
+    "luci-static/resources/protocol/ppp.js": {
+      "size": 3458,
+      "sha256": "03d28ba95257d44552a6aba4118cef4889d7df7a9c18bcc4fc15a607a0a14d05"
+    },
+    "luci-static/resources/protocol/pppoa.js": {
+      "size": 3156,
+      "sha256": "98476a05e9447d68e7060e1f18f127bc64237c284354dac32c8836c88b172b3b"
+    },
+    "luci-static/resources/protocol/pppoe.js": {
+      "size": 2931,
+      "sha256": "7197f2b02212d2ef45bd4a3bbc62d11ae32e0b016802a090987586ce2517318e"
+    },
+    "luci-static/resources/protocol/pptp.js": {
+      "size": 2771,
+      "sha256": "5f81ab3feb0097b449f2b3276e530509dce125457d61180aa5e9c7370948e209"
+    },
+    "luci-static/resources/protocol/static.js": {
+      "size": 5149,
+      "sha256": "a76ff47db87570611ed6571d925be6c7eea5700b87a665a755a53f9b0b04b154"
+    },
+    "luci-static/resources/svg/bandwidth.svg": {
+      "size": 1065,
+      "sha256": "428952de7ccc917962976e986c592286a3007ede906c24737294b825d1b49bc8"
+    },
+    "luci-static/resources/svg/channel_analysis.svg": {
+      "size": 1677,
+      "sha256": "60af494f0ccb0a91090809abbf50e4f4f2c8363676189a96a0b14fd0d4eaed48"
+    },
+    "luci-static/resources/svg/connections.svg": {
+      "size": 1162,
+      "sha256": "4d86cd04ad441e69b4a8cc7a3f981537583a2409067dc1169202b4bf9a2bea30"
+    },
+    "luci-static/resources/svg/load.svg": {
+      "size": 1187,
+      "sha256": "7ca5af93823d258f1daeef6ebf101c17cc9988617537f3d9d384fc66ca0aee24"
+    },
+    "luci-static/resources/svg/wifirate.svg": {
+      "size": 973,
+      "sha256": "b7c402dc75654fdd0265dd633f9cf1812e25c0b647111a059d9844f8b0d64a5d"
+    },
+    "luci-static/resources/svg/wireless.svg": {
+      "size": 1066,
+      "sha256": "48aae26243051dcf67e6232519c50a068e36db6e4b2b601c913bece854002b17"
+    },
+    "luci-static/resources/tools/firewall.js": {
+      "size": 14520,
+      "sha256": "22190810ac18cc5ba403117474aaf5e7d2d8c22a7acf94b6f0f26be2cbed18fa"
+    },
+    "luci-static/resources/tools/network.js": {
+      "size": 40122,
+      "sha256": "de28dcf31f74ad6cc4561f4e62c1ce22512accd28cfe1f20578aedc732b69894"
+    },
+    "luci-static/resources/tools/prng.js": {
+      "size": 1275,
+      "sha256": "08d16f93f36a5c4ac65f87b32f0d3e54b6d3d8fc2ec1607f75bbaae507a63ad7"
+    },
+    "luci-static/resources/tools/views.js": {
+      "size": 994,
+      "sha256": "43ba41fd63a2954d9e2eccc38f33461a9639de7908e7f27fc8ec4e19c8c4b2d6"
+    },
+    "luci-static/resources/tools/widgets.js": {
+      "size": 14628,
+      "sha256": "442af1286fb3e9222f8da070ff49728bf28b78d36e4088b550d202961f5ba926"
+    },
+    "luci-static/resources/view/package-manager.js": {
+      "size": 29449,
+      "sha256": "35c6729c2c7caa889cf1be0714862434e95a7c4222e4b2d8ea1b62997275f672"
+    },
+    "luci-static/resources/view/bootstrap/sysauth.js": {
+      "size": 616,
+      "sha256": "3bc0159e6d8c03718de0499195d5f1b8588ec455176cf1c0af7d4ea4a7b1d9aa"
+    },
+    "luci-static/resources/view/ddns/overview.js": {
+      "size": 33632,
+      "sha256": "99d5eebe5b5d1a61721ad9c7859771e6c281e7b227444508bd0c4001747708e7"
+    },
+    "luci-static/resources/view/firewall/custom.js": {
+      "size": 1034,
+      "sha256": "8f17e4e289ac29263d3b5a42e0b81929cd4b2870bd930588e66e3863157fd1a4"
+    },
+    "luci-static/resources/view/firewall/forwards.js": {
+      "size": 11852,
+      "sha256": "13b5738a7790e4bd1712b7011bbabea25bb56e0d9250ae11285a21b5fc18a7f2"
+    },
+    "luci-static/resources/view/firewall/ipsets.js": {
+      "size": 5085,
+      "sha256": "5662778ae7a213a07cf6fbc4a55d84074ee8949ec5bf2468f8ebf74a4202ef79"
+    },
+    "luci-static/resources/view/firewall/rules.js": {
+      "size": 16794,
+      "sha256": "a4bd802f2947778eb313143395559b58de851e4cebbb9ec00c69586c6053baf5"
+    },
+    "luci-static/resources/view/firewall/snats.js": {
+      "size": 12304,
+      "sha256": "880ec0ea68a2045f9ff2a5813471f76fbddc6be72e0ab095f8516c5bc5e8eabb"
+    },
+    "luci-static/resources/view/firewall/zones.js": {
+      "size": 13542,
+      "sha256": "fe34a53c5cbe3f90d6a8cb395c0773dee6d2471353e495c8ca95c1a49ad64e4f"
+    },
+    "luci-static/resources/view/home/home.js": {
+      "size": 9711,
+      "sha256": "9c4b7c34e18dba77b69ce228f23e6292aeb4e28bb566396402e6ee5745d46188"
+    },
+    "luci-static/resources/view/internet/alg.js": {
+      "size": 6909,
+      "sha256": "1239c75f21ea918e27251f2c63542f2c3bb09e2177b7c2e82e89ca148b0acd07"
+    },
+    "luci-static/resources/view/internet/antidos.js": {
+      "size": 384,
+      "sha256": "2f16718a406e0f711dfad1f36b149b9800a5c826fe83effc1a71973608630d14"
+    },
+    "luci-static/resources/view/internet/ddns.js": {
+      "size": 2389,
+      "sha256": "69e8b92d16d5c84cbc2b25b9a32451df097f0b6e1405be3486186fe971384021"
+    },
+    "luci-static/resources/view/internet/dmz.js": {
+      "size": 1794,
+      "sha256": "f34ff5e72f5930b5da1f26665fd63084c64fce890960ad2117808d37c20e8c13"
+    },
+    "luci-static/resources/view/internet/dslite.js": {
+      "size": 2460,
+      "sha256": "abb4d0be3e3d402b6f3e2dadaaaea6a0681e8ef9d08bbe078bd9fbaad9d0863a"
+    },
+    "luci-static/resources/view/internet/dsliteStatus.js": {
+      "size": 1891,
+      "sha256": "c10ad5eb8b077b5a358ae28a97a5852557bc47557bacebbbab4af69994eb715c"
+    },
+    "luci-static/resources/view/internet/dynamicDDNS.js": {
+      "size": 2588,
+      "sha256": "b98c34527dfc7ae960faec06577f50c57ed6715a47a360f08d4eff0413cf9dc6"
+    },
+    "luci-static/resources/view/internet/firewall.js": {
+      "size": 1841,
+      "sha256": "4174448a13e37330a3a88debfcb15caf7ac533473ef197b20456d5cf73151337"
+    },
+    "luci-static/resources/view/internet/forwards.js": {
+      "size": 2207,
+      "sha256": "874002f325f7acf945cd9ab0dd93813a1eb3541ef963967a306743994918cd7b"
+    },
+    "luci-static/resources/view/internet/interface.js": {
+      "size": 7569,
+      "sha256": "dc255aecbe4a35819283d5762c0b002f70e20495da5ef45416b0b078f94cda17"
+    },
+    "luci-static/resources/view/internet/internetstatus.js": {
+      "size": 2924,
+      "sha256": "bfec60b8af8d23f3ab8e7ba18840bc718e5da385eb4064dfb4fba04e22bd40dd"
+    },
+    "luci-static/resources/view/internet/ipfilter.js": {
+      "size": 2587,
+      "sha256": "021eece218c07c54b996cc5bd8650aa5f46080aa9fcc206af8801140b8843d87"
+    },
+    "luci-static/resources/view/internet/ipratelimit.js": {
+      "size": 2838,
+      "sha256": "cb034c08434ca3f5a621f25ed1c61b8be7f883d4a8296e9e8c76f0a2118c1785"
+    },
+    "luci-static/resources/view/internet/l2tp.js": {
+      "size": 2662,
+      "sha256": "2780183e961b65bc55db7421342ecb3ba700386e61f1b8eee6de6580d8964a31"
+    },
+    "luci-static/resources/view/internet/l2tpstatus.js": {
+      "size": 2311,
+      "sha256": "dea93b938143b79f957d65fec3e286bc5c2d73055d8b37cd7239f680c6d68984"
+    },
+    "luci-static/resources/view/internet/macfilter.js": {
+      "size": 8367,
+      "sha256": "f3fb6820e216051e757731b8ba69ba6a88bbfaa5cde1d7474fbf6b07c5f1d6a4"
+    },
+    "luci-static/resources/view/internet/multicast_wifi.js": {
+      "size": 1555,
+      "sha256": "aff179944e05755b96be4dc7911fa6cf43482a0d3ca7d9201bdcacdc99c9f013"
+    },
+    "luci-static/resources/view/internet/natEntries.js": {
+      "size": 1080,
+      "sha256": "076d267ae7c2482136269f427324d6db79f29310db998fab017cae0a7f30d2e6"
+    },
+    "luci-static/resources/view/internet/parentctrl.js": {
+      "size": 12100,
+      "sha256": "0ffadfe5d51ce7e5db042782522902ae273e9d97dc6ad13c68131adbcdf6992a"
+    },
+    "luci-static/resources/view/internet/pon_loid.js": {
+      "size": 1479,
+      "sha256": "a6404307220f04b3961a8b74f31c4d5797d6649d0e9f11e690997d91f280a656"
+    },
+    "luci-static/resources/view/internet/pon_sn.js": {
+      "size": 1339,
+      "sha256": "5069dbe3dd98848bbc916bfa1958d0c124529bb4d73c90ca7dad8f9024d1a776"
+    },
+    "luci-static/resources/view/internet/poninform.js": {
+      "size": 2565,
+      "sha256": "c25803b9e2f64976301aef890c51e98ce481c50e104061e8f491f75c6b97b578"
+    },
+    "luci-static/resources/view/internet/ratelimit.js": {
+      "size": 1562,
+      "sha256": "abd4fcf74e51971895d847f70dcbe4661e44366ff3cb7eb35df55da2eb677227"
+    },
+    "luci-static/resources/view/internet/remoteservice.js": {
+      "size": 2382,
+      "sha256": "fdcee646dc54dd6beb0fa6d98e47be2ba7fafa6118ff4407fb50bd0be8c60c41"
+    },
+    "luci-static/resources/view/internet/servicecontrol.js": {
+      "size": 3322,
+      "sha256": "55c9afd059c34f7b97330fc968cb8a6b3041a15d6ac936e030bc1133ee4cadc1"
+    },
+    "luci-static/resources/view/internet/sntp.js": {
+      "size": 3728,
+      "sha256": "bfb1063e69f86c01babd1ffd96a160497501408130f9412c93bdc77a6e329b0b"
+    },
+    "luci-static/resources/view/internet/urlfilter.js": {
+      "size": 5160,
+      "sha256": "a71d9f24fe9bf58514b2300fe58dd9ae5420faca4fe22d9f2ea630bc6d193063"
+    },
+    "luci-static/resources/view/localnetwork/accessControlCfg.js": {
+      "size": 2377,
+      "sha256": "23cabd3c4b78c97a2a25870de50a1312f38225dff891fabf0d7ce9147d908a77"
+    },
+    "luci-static/resources/view/localnetwork/accessControlMode.js": {
+      "size": 1107,
+      "sha256": "6724f31785e00964374f9f05b17b90c796bfde83aeb243140ad23558126410f1"
+    },
+    "luci-static/resources/view/localnetwork/bandSteering.js": {
+      "size": 2967,
+      "sha256": "2c1c89d6917488732c5e7a57cd8519cb5c0d17ada73b71775f4675149c0f3cb2"
+    },
+    "luci-static/resources/view/localnetwork/basiceEnable.js": {
+      "size": 5869,
+      "sha256": "5d6720f853799d4e0b428ba4d02e9599d039d7543e53f3dc7beb5dd56a54637c"
+    },
+    "luci-static/resources/view/localnetwork/dhcp.js": {
+      "size": 4279,
+      "sha256": "72162f077f6b4bf035d094b55f0bb96deab5ca834af241d6984281c59ebe0e25"
+    },
+    "luci-static/resources/view/localnetwork/dhcpV6.js": {
+      "size": 2314,
+      "sha256": "51d7cd8c709b8cad836ade7829197fb8048819a15e7081687792bdf0ae6fc8e4"
+    },
+    "luci-static/resources/view/localnetwork/dhcpbinding.js": {
+      "size": 1693,
+      "sha256": "35ed0f0861c6a45a3279c8e88ea498dca44bccd9efa51e8c032788fab35fda93"
+    },
+    "luci-static/resources/view/localnetwork/dhcpv4_status.js": {
+      "size": 2577,
+      "sha256": "b3603f4fc25cb6ac9fbd1a124212a30fb66d5932e2893ccf372634d2afc9aca0"
+    },
+    "luci-static/resources/view/localnetwork/dhcpv6_status.js": {
+      "size": 2796,
+      "sha256": "cc47cb9da538f1c0542197da4ef664e120ec2d7a159359b25518ee4254683255"
+    },
+    "luci-static/resources/view/localnetwork/dns_domainname.js": {
+      "size": 352,
+      "sha256": "e3e55f056d7daa6975079743ea8db145d0e3c93b201fa65173340fc1842bf625"
+    },
+    "luci-static/resources/view/localnetwork/dns_hostname.js": {
+      "size": 885,
+      "sha256": "8b6c1fff0c67951607cfca19b4fb99ed90c518a38a9f340c815ade5b8217efbf"
+    },
+    "luci-static/resources/view/localnetwork/lanClient.js": {
+      "size": 3858,
+      "sha256": "c45e7126e949859fbfaaf7eff8fbcd81e61416f181a76ae8199289a875aa29d3"
+    },
+    "luci-static/resources/view/localnetwork/lanInfo.js": {
+      "size": 2844,
+      "sha256": "351ae059e538b118ae5fe016276a5fc6ace980cf91d0c68cd367573884839274"
+    },
+    "luci-static/resources/view/localnetwork/lanv6addr.js": {
+      "size": 969,
+      "sha256": "01912eedf371d3599a55f9b3cf1c26dded6fc192e6c4a3aa1bd64a66175e8671"
+    },
+    "luci-static/resources/view/localnetwork/mesh.js": {
+      "size": 2847,
+      "sha256": "7cff90f5846321b019fc03f3f49576c99d1007fc4a91879cbbd5d080ddff714f"
+    },
+    "luci-static/resources/view/localnetwork/raservice.js": {
+      "size": 3468,
+      "sha256": "a2fbe74eeafe9912d7d651d810e89ca851122b8f868178d748567763e30eb296"
+    },
+    "luci-static/resources/view/localnetwork/routeStatus.js": {
+      "size": 6893,
+      "sha256": "14d01b0ed707aabc7751b4db8dc8e595d63698863c22cc35ea0e637883ead753"
+    },
+    "luci-static/resources/view/localnetwork/routes.js": {
+      "size": 6713,
+      "sha256": "655adfae5b928c441194ea99c37acd7a1a650be441e2979609acd2a850202928"
+    },
+    "luci-static/resources/view/localnetwork/scanWiFi24g.js": {
+      "size": 2126,
+      "sha256": "9eedd03428fa8b43072de88dcbd31f0e2a10ebd6ebc9567aad34ab8c1972a67d"
+    },
+    "luci-static/resources/view/localnetwork/scanWiFi5g.js": {
+      "size": 2118,
+      "sha256": "42b634da5b229c9ba3860e215e362ee2ea0f6a8477bd931c667a01c936a6a622"
+    },
+    "luci-static/resources/view/localnetwork/upnpCPP.js": {
+      "size": 758,
+      "sha256": "e2c5580ec572b411c07220fedd482464cfc5a2dbf32172e96fd153155ecd0398"
+    },
+    "luci-static/resources/view/localnetwork/upnpportmap.js": {
+      "size": 1665,
+      "sha256": "1c26711abda02d83cf85fbf6aaed99085961b0c199e48922181c9e634b47b118"
+    },
+    "luci-static/resources/view/localnetwork/wlanbasicadconf.js": {
+      "size": 9363,
+      "sha256": "66b42821afea9dcf5fb557e5635f25d18b4582061c96ba3f6a3ad3113615a599"
+    },
+    "luci-static/resources/view/localnetwork/wlanclientstatus.js": {
+      "size": 5364,
+      "sha256": "9da827d2d79220d9382a050cffd3943e57ff0af3ace3277cef6465e5dc31fc64"
+    },
+    "luci-static/resources/view/localnetwork/wlanssid.js": {
+      "size": 9031,
+      "sha256": "5c616620299eceb200b890389f4f3d69257a81932fd9b39e31898f08090c3870"
+    },
+    "luci-static/resources/view/localnetwork/wlanstatus.js": {
+      "size": 6354,
+      "sha256": "75e4430054e70511699498994e8f5e35e25bad101ab19fb7b8fc53940549e160"
+    },
+    "luci-static/resources/view/localnetwork/wps.js": {
+      "size": 1796,
+      "sha256": "d6cc5f00a74fe366687a53ce4832600256d04ab377b2c418e66577e9429e9aec"
+    },
+    "luci-static/resources/view/management/OneKeyCollect.js": {
+      "size": 5398,
+      "sha256": "f2a1ffa817c1e818f29c765ac37cb128d7a59a1a8a0d99b42b38d28438466199"
+    },
+    "luci-static/resources/view/management/arpTable.js": {
+      "size": 3078,
+      "sha256": "db6902c9dae6d2ce4c0b703cdfa25a497c8ea04d2f489b92b2a405b414cb1ecc"
+    },
+    "luci-static/resources/view/management/backup_restore.js": {
+      "size": 3875,
+      "sha256": "2cdf1d5a40c17b8858a664b7a17bb9d6e28e2476f9c51dca87b28ca337132b8d"
+    },
+    "luci-static/resources/view/management/deviceinfo.js": {
+      "size": 3246,
+      "sha256": "c334ae100fe6069fb6da5394659d8317807c42ec949e63f78598bc48e8c4a6dc"
+    },
+    "luci-static/resources/view/management/diagnostics.js": {
+      "size": 4382,
+      "sha256": "2cd282571ebab7df2a74588a3384eab5c1759027c554b3ab01329a014cd68179"
+    },
+    "luci-static/resources/view/management/downloadpdf.js": {
+      "size": 1262,
+      "sha256": "c660717360a55a590edf6987e0c53336bc4cf9e723c3b4db2f729fd744df9ee7"
+    },
+    "luci-static/resources/view/management/flash.js": {
+      "size": 4383,
+      "sha256": "e42579159a4f429baeb296bcdbbd5c07c62e69148aae871d442d01425ac5df35"
+    },
+    "luci-static/resources/view/management/fptlog.js": {
+      "size": 2913,
+      "sha256": "6524136db6f2670495ccddcde7f7091a6fe11e4f4c67f6b878952bfe6bf5d62d"
+    },
+    "luci-static/resources/view/management/hardwarediag.js": {
+      "size": 2920,
+      "sha256": "ac9ef79916034b66a4635bd2a13f946484c7178ca774ff415a387e64a6504f51"
+    },
+    "luci-static/resources/view/management/idletimeout.js": {
+      "size": 1221,
+      "sha256": "4075c5e104b7b1311a58429263e2fbdd4e4560edf488088d1548d69c7ca32cc2"
+    },
+    "luci-static/resources/view/management/loopbasiconf.js": {
+      "size": 2689,
+      "sha256": "125e45e9fc42b05edaa7035e93884550f48a1137ef143f05db294440f45c3bf1"
+    },
+    "luci-static/resources/view/management/macTable.js": {
+      "size": 1552,
+      "sha256": "a1299d945f008a08d6cb1c07d34e656b1883122b3f28eea63cec1c2f8bc72e70"
+    },
+    "luci-static/resources/view/management/mirrorconf.js": {
+      "size": 1921,
+      "sha256": "e82e3421e3c5762b7c02651e285010f43690b52a7c2158774e3df0f736babfae"
+    },
+    "luci-static/resources/view/management/nores.js": {
+      "size": 3620,
+      "sha256": "4e44df2c638db137e7c5755dfd966ab297564b6105258b15f8ef815c18229dfe"
+    },
+    "luci-static/resources/view/management/password.js": {
+      "size": 2663,
+      "sha256": "b08f155466926d380623cbf51726b32589b8bc57996574c4e25d2b8e53c9fdf6"
+    },
+    "luci-static/resources/view/management/portal.js": {
+      "size": 4155,
+      "sha256": "44c3c98fa6ac975ff4d94f694065b3ef56957769ab55ab47c903b05904a3c33f"
+    },
+    "luci-static/resources/view/management/reboot.js": {
+      "size": 1421,
+      "sha256": "aca589cc0612305c9d7f944175e843fc6d4b15d6c5560b69a5621ec9c4c37514"
+    },
+    "luci-static/resources/view/management/reset.js": {
+      "size": 1800,
+      "sha256": "8cb155b5d7f0ccd706f8ddf0ab6263b57af544da295c76b1e3808201470ae0c9"
+    },
+    "luci-static/resources/view/management/schedulereboot.js": {
+      "size": 5222,
+      "sha256": "8bb5cb325700f62f095a50fad67a7c9bcab4321bccc36de6bd02734da6f8cd4d"
+    },
+    "luci-static/resources/view/management/securitylog.js": {
+      "size": 3676,
+      "sha256": "d11763b58b5ce79340733cadfcfd1d0f6a4b2a760686a829d94073a321fb447f"
+    },
+    "luci-static/resources/view/management/switchcontrol.js": {
+      "size": 4826,
+      "sha256": "cf9566462c62a05d28aa0483402c7e47b84d88f8daf443343b1c3f9e98ec5cfe"
+    },
+    "luci-static/resources/view/management/syslog.js": {
+      "size": 5034,
+      "sha256": "4fa8c87a9a3f4f8faf1a55b5dfde488c3b2b5a9c0aad9f9e1695d17b095eea64"
+    },
+    "luci-static/resources/view/management/tr069_remotemgr.js": {
+      "size": 2546,
+      "sha256": "93054531dd0a8fe51c1b21757c155491a9933e9412f70e61ca426623ba0e7587"
+    },
+    "luci-static/resources/view/management/wizard.js": {
+      "size": 3052,
+      "sha256": "a4f7519ff943e879121019859990f1d491c870839c7fc2cb4f5173ec7e950e15"
+    },
+    "luci-static/resources/view/management/wizard_page2.js": {
+      "size": 9867,
+      "sha256": "3724dc2d265bb5c1ef0227676ae1d6c2d2c2c464e42e92d839d09a666068c732"
+    },
+    "luci-static/resources/view/network/dhcp.js": {
+      "size": 40339,
+      "sha256": "3c64d8f1539b19ff0a954a7d5ff23ebac66442252d512c45914f24d80974d818"
+    },
+    "luci-static/resources/view/network/diagnostics.js": {
+      "size": 4382,
+      "sha256": "09fee98183a0510a86c9f3c9c02e5397d670ef967e90090cead0cbb59ff22e00"
+    },
+    "luci-static/resources/view/network/interfaces.js": {
+      "size": 53021,
+      "sha256": "700f824384cffd8a8a6cc0264ecc86993bffe8ebf2112e9e1d8571897d85b82d"
+    },
+    "luci-static/resources/view/network/routes.js": {
+      "size": 6673,
+      "sha256": "4685889298afa1fd66d6af896135ca73659672677ca78e637ab9f952378d368c"
+    },
+    "luci-static/resources/view/network/switch.js": {
+      "size": 9031,
+      "sha256": "f644b03e601445bf00f8893e9d410e973dcba6e256f26439ac9988b6ecc6c1fd"
+    },
+    "luci-static/resources/view/network/wireless.js": {
+      "size": 79184,
+      "sha256": "2531ab516375b7b2dfd7841dd4be27ddd6ed7990932ea0cc097efe042b2018af"
+    },
+    "luci-static/resources/view/status/bandwidth.js": {
+      "size": 7255,
+      "sha256": "798138cc0c5b7ef16b78c806372afe7e1d5804f5660e392b2d84d2d920638773"
+    },
+    "luci-static/resources/view/status/channel_analysis.js": {
+      "size": 12020,
+      "sha256": "064ce0c8d28a0999bd356664f1b221fdaeaf0747484d02837147775e7d950313"
+    },
+    "luci-static/resources/view/status/connections.js": {
+      "size": 10756,
+      "sha256": "75e0dcb7e6a62bf61ff67d41b21638b5255c1780a2061c0a28d87a98b1c97103"
+    },
+    "luci-static/resources/view/status/dmesg.js": {
+      "size": 1616,
+      "sha256": "6eda87f2a440d54100b5de44e0c164126499ef914cf3180962b6dbfbed549079"
+    },
+    "luci-static/resources/view/status/index.js": {
+      "size": 2137,
+      "sha256": "b4aac9d5d31eb3191c29cd7ac7f6a79ac241ad28bd35c18c571abe6beca25a76"
+    },
+    "luci-static/resources/view/status/iptables.js": {
+      "size": 9656,
+      "sha256": "d0a16a173124c85bd24cef821c604d43d4b691c08689c23748a9f027a15b86dd"
+    },
+    "luci-static/resources/view/status/load.js": {
+      "size": 7244,
+      "sha256": "1a445710cf70517c83ef3653e255b257b80901103ffefb762339d03238275610"
+    },
+    "luci-static/resources/view/status/nftables.js": {
+      "size": 18144,
+      "sha256": "7d9b3bfc15623ef68a1c7ead686985c7ef804d96fc00289160ed223023df6ed7"
+    },
+    "luci-static/resources/view/status/processes.js": {
+      "size": 1905,
+      "sha256": "4a1d142d1f3b631676454c82efced920153f3528ffea6a539a6174968b7877ca"
+    },
+    "luci-static/resources/view/status/routes.js": {
+      "size": 9461,
+      "sha256": "5612baf02c965582480a2b8975d4079c27e2a9734831cdf1e6cf150722617048"
+    },
+    "luci-static/resources/view/status/syslog.js": {
+      "size": 1698,
+      "sha256": "f65a19889d386e22587251bc3f334591b08964f01fed15e8e0cb37c5ba7cb258"
+    },
+    "luci-static/resources/view/status/wireless.js": {
+      "size": 8802,
+      "sha256": "8c52f131f8335491a785da771f42425d86bdfa209e2fc6395902a9b2938e2182"
+    },
+    "luci-static/resources/view/status/include/10_system.js": {
+      "size": 1737,
+      "sha256": "5292d1841059012dd09c53b3b8fdf8aaa552aeadcfdd860a51fa88f36af54d91"
+    },
+    "luci-static/resources/view/status/include/20_memory.js": {
+      "size": 1377,
+      "sha256": "6866fd4d1a2b607a34a55cd7efc2a4260d52040aedcd24a7d59deff44844a728"
+    },
+    "luci-static/resources/view/status/include/25_storage.js": {
+      "size": 1725,
+      "sha256": "ecd87b67c0b3be6a318b19c49186bcfcca7cd39a495df7e09f1569048b7f401b"
+    },
+    "luci-static/resources/view/status/include/29_ports.js": {
+      "size": 8681,
+      "sha256": "300bb49e4e662897f2f6c012135413db8c814849f4c8188e3735319dab9a3498"
+    },
+    "luci-static/resources/view/status/include/30_network.js": {
+      "size": 2469,
+      "sha256": "5c9f57552ed7a53dbbe41623b935d9f2a7518cdc0af776d469055b64291f1e6b"
+    },
+    "luci-static/resources/view/status/include/40_dhcp.js": {
+      "size": 4560,
+      "sha256": "b7000bc4b8e5e27db47580ab8843b17d19a868ffeccc52d7125a207128ae8425"
+    },
+    "luci-static/resources/view/status/include/50_dsl.js": {
+      "size": 1162,
+      "sha256": "304f898cb8a8f06bcb56a41cc5cf4edb4c637be7acde007894a2fe125c996a2a"
+    },
+    "luci-static/resources/view/status/include/60_wifi.js": {
+      "size": 9002,
+      "sha256": "ea94e45095113da4029a1c148dadce7d5b865a53cf4fb372a908cc0f9e86095e"
+    },
+    "luci-static/resources/view/status/include/70_ddns.js": {
+      "size": 1015,
+      "sha256": "530a01a33aa16c7b11407e889c9198257e84988da2a954e9df9bb09ee47a357f"
+    },
+    "luci-static/resources/view/status/include/80_upnp.js": {
+      "size": 1859,
+      "sha256": "5490a18987ae45fd82551e92ee6c9502395588fc2b042b764748ede69cf14a57"
+    },
+    "luci-static/resources/view/system/crontab.js": {
+      "size": 975,
+      "sha256": "44d39dbe6fc25b130fd08aeea875f5eb94a298cbdf716d80f1b875931e31a338"
+    },
+    "luci-static/resources/view/system/dropbear.js": {
+      "size": 1390,
+      "sha256": "2cbfad2a3e11843c632f6cdc130ffb5c1db89c502d2eca55bdcdd3a932f9d772"
+    },
+    "luci-static/resources/view/system/flash.js": {
+      "size": 14447,
+      "sha256": "0bc2186ea61bb8537f13119a29bb400e6684a96fefcc8df23c1c18ec310a20b1"
+    },
+    "luci-static/resources/view/system/leds.js": {
+      "size": 2897,
+      "sha256": "a76a3a5cde7eaf1e0ae4b2789fff73aa5cbd539328dd6273cd49c2c482681389"
+    },
+    "luci-static/resources/view/system/mounts.js": {
+      "size": 11473,
+      "sha256": "d667a4fc0e58f7a8c3bdd095356a4ab3179c820c69a5348300b2838fb5d82a5c"
+    },
+    "luci-static/resources/view/system/password.js": {
+      "size": 2671,
+      "sha256": "b2b6ced9438815ac9fec8b837072a54205724cf6cd5e9dda7af773272a88f332"
+    },
+    "luci-static/resources/view/system/reboot.js": {
+      "size": 1321,
+      "sha256": "dfe8b261fab545836203d387b030ba23c573c57b06386d54269d741082b18585"
+    },
+    "luci-static/resources/view/system/sshkeys.js": {
+      "size": 6828,
+      "sha256": "e59a35ffb30f4c35f085411dd631fae05e5cd4d0790db21ec9b5db45cdd1c484"
+    },
+    "luci-static/resources/view/system/startup.js": {
+      "size": 3964,
+      "sha256": "977d63a325ba5e2e9cae1009feb1c4c4820ad8dd6678acfa8a817902c7667698"
+    },
+    "luci-static/resources/view/system/system.js": {
+      "size": 7080,
+      "sha256": "5a3be66440d3502df3689da11f4543d92c5903fa4d33d37b43b35dd5afa27db1"
+    },
+    "luci-static/resources/view/system/uhttpd.js": {
+      "size": 640,
+      "sha256": "7dfd80c12735752ea5e80535eca84436fe2a839052980c67eb980da71e9cc2d6"
+    },
+    "luci-static/resources/view/system/led-trigger/default-on.js": {
+      "size": 201,
+      "sha256": "01d478334bd8f0ba341c0f35a2264ab584512a425c3dd90681e2b3b2278b98bf"
+    },
+    "luci-static/resources/view/system/led-trigger/heartbeat.js": {
+      "size": 560,
+      "sha256": "223d2088b989dd3eeb9a0d265a6e3e7baa8a4cd4d09aad4a01bd01d5d3bd6d2a"
+    },
+    "luci-static/resources/view/system/led-trigger/netdev.js": {
+      "size": 655,
+      "sha256": "6c479025b92a859f8ffe3e35dc68218d83484675c53001737cba23a1b4d1a179"
+    },
+    "luci-static/resources/view/system/led-trigger/none.js": {
+      "size": 460,
+      "sha256": "f58f1552f5019976cf567513d3577b7ebede98e784156459306dc5ee2fb31932"
+    },
+    "luci-static/resources/view/system/led-trigger/timer.js": {
+      "size": 549,
+      "sha256": "59498fbb07aa56d90233e423ac8202d88a324f047f638d80f47293991458e0b4"
+    },
+    "luci-static/resources/view/topology/topo_v2.js": {
+      "size": 27214,
+      "sha256": "34c39e31f3f35f73815ef909f068e16b3ab8743207748b2a84d28fcd31956da5"
+    },
+    "luci-static/resources/view/upnp/upnp.js": {
+      "size": 7455,
+      "sha256": "a0e6ac7a22215d8cf99f602edcecafd05c7a8ab160064c19deae1db578604039"
+    },
+    "uci/ddns.json": {
+      "size": 1173,
+      "sha256": "fa888b60248f2ef41abf03fc2776ca4c397796fbe0dcbe69dbef66781eb60584"
+    },
+    "uci/dhcp.json": {
+      "size": 1552,
+      "sha256": "ca6c69ca092e45178b4055365b573644f4f6a0cfc55f0204ce4afd8ea1c1389b"
+    },
+    "uci/firewall.json": {
+      "size": 6787,
+      "sha256": "233a031b844a98a2a0d11b10334404704505d886b461787bb35b0cefa1ae737c"
+    },
+    "uci/luci.json": {
+      "size": 1945,
+      "sha256": "a7ccb952616c70c438f6bbb634f5b660abf1b1aad1733a26d93e84c1f36966cc"
+    },
+    "uci/network.json": {
+      "size": 1694,
+      "sha256": "f3d58630290d0d251fc793f5823fa075024cce5275de7f4ba80bec50da56b2e4"
+    },
+    "uci/system.json": {
+      "size": 989,
+      "sha256": "44e8866210388015df64379876e48ae3173f91fde12c36fb0908d2471a5e26b0"
+    },
+    "uci/uhttpd.json": {
+      "size": 1835,
+      "sha256": "21fb8e0ab8d980ef228b37f792fcb142902734c61bde0013ffa953de324a741d"
+    },
+    "uci/upnpd.json": {
+      "size": 1090,
+      "sha256": "8e4184c8050b375fdc8462d27197da141c089ddb1154cf8068c033c54d2b65c3"
+    },
+    "uci/wireless.json": {
+      "size": 4333,
+      "sha256": "8e9f4a8e23188a2e453ea24c5bf62a65bdade74de273e96b9a69885f1fa15454"
+    }
+  }
+}

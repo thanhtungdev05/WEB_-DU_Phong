@@ -1,0 +1,47 @@
+{
+  "view": "scheduler",
+  "htm": "/luci-static/resources/view/skgwfpt/scheduler.htm",
+  "js": "/luci-static/resources/view/skgwfpt/scheduler.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/advance/scheduler",
+      "route": "wlan/advance/scheduler",
+      "title": "Scheduler",
+      "view": "scheduler",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "scheduler"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 0,
+  "controls": [],
+  "ubus_reads": [
+    {
+      "object": "rtweb.system",
+      "method": "get_schwifi_fpt",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.ntp",
+      "method": "getNtp",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.system",
+      "method": "set_schwifi_fpt",
+      "args_expr": "Ondata"
+    },
+    {
+      "object": "rtweb.system",
+      "method": "set_schwifi_fpt",
+      "args_expr": "Offdata"
+    }
+  ],
+  "cgi_endpoints": []
+}

@@ -50,6 +50,33 @@
   const elStatPassedCount = document.getElementById('stat-passed-count');
   const elStatInProgressCount = document.getElementById('stat-in-progress-count');
   const elStatUnstartedCount = document.getElementById('stat-unstarted-count');
+  const elHeroFoxStage = document.getElementById('hero-fox-stage');
+  const elHeroFoxPill = document.getElementById('hero-fox-pill');
+  const elFoxSadSource = document.getElementById('pd-fox-sad-src');
+
+  function getDashboardSadFoxSrc() {
+    return (elFoxSadSource && elFoxSadSource.getAttribute('src')) || 'assets/fox-grading-sprite.png';
+  }
+
+  function buildDashboardSadFoxHtml(isCompact) {
+    const cls = isCompact ? 'pd-fox-sad-wrap' : 'pd-fox-sad-wrap pd-fox-sad-wrap--lg';
+    return `<div class="${cls}" aria-hidden="true"><img class="pd-fox-sad-img" src="${escapeHTML(getDashboardSadFoxSrc())}" alt="" decoding="async"></div>`;
+  }
+
+  function updateHeroFoxStage(completionPct, passedLabs, totalAssigned) {
+    if (!elHeroFoxStage) return;
+    const pct = Number(completionPct);
+    const isCelebrate = Number.isFinite(pct) && pct >= 80 && (Number(passedLabs) > 0 || Number(totalAssigned) > 0);
+    elHeroFoxStage.classList.toggle('is-celebrating', isCelebrate);
+    if (!elHeroFoxPill) return;
+    if (isCelebrate) {
+      elHeroFoxPill.textContent = `🏆 Hoàn thành ${pct}%`;
+    } else if (Number.isFinite(pct) && pct > 0) {
+      elHeroFoxPill.textContent = `⚡ Đang tăng tốc (${pct}%)`;
+    } else {
+      elHeroFoxPill.textContent = '🚀 Sẵn sàng thực hành';
+    }
+  }
 
   // Device & Sessions containers
   const elDeviceGrid = document.getElementById('device-progress-grid');
@@ -176,8 +203,9 @@
           throw new Error('Dữ liệu trả về không hợp lệ.');
         }
         _dashboardData = data.data;
-        renderDashboard(_dashboardData);
+        // Unhide dashboard container BEFORE rendering SVG charts so clientWidth is non-zero.
         showLoading(false);
+        renderDashboard(_dashboardData);
       })
       .catch(err => {
         console.error('[PersonalDashboard] Error loading dashboard:', err);
@@ -266,6 +294,7 @@
 
     // 3. Donut Progress
     renderDonutProgress(completionPct, stats);
+    updateHeroFoxStage(completionPct, stats.passed_labs || 0, stats.total_assigned_labs || 0);
 
     // 4. Trend or Frequency Chart
     renderActiveChart();
@@ -495,7 +524,7 @@
     if (!trend || trend.length === 0) {
       elTrendChartContainer.innerHTML = `
         <div class="empty-state-box" style="padding: 20px;">
-          <div class="empty-state-icon">📈</div>
+          ${buildDashboardSadFoxHtml(true)}
           <div class="empty-state-text">Chưa có đủ dữ liệu hoạt động thực hành để vẽ biểu đồ.</div>
         </div>
       `;
@@ -629,7 +658,7 @@
     if (!devices || devices.length === 0) {
       elDeviceGrid.innerHTML = `
         <div class="empty-state-box" style="grid-column: 1 / -1;">
-          <div class="empty-state-icon">📱</div>
+          ${buildDashboardSadFoxHtml(false)}
           <div class="empty-state-text">Chưa có danh sách thiết bị nào được giao cho lớp của bạn.</div>
         </div>
       `;
@@ -779,9 +808,9 @@
     if (_filteredSessions.length === 0) {
       elSessionsBody.innerHTML = `
         <tr>
-          <td colspan="8" style="text-align: center; padding: 36px 16px; color: var(--text-muted);">
-            <div style="font-size: 24px; margin-bottom: 8px;">🔍</div>
-            <div>Không tìm thấy phiên thực hành nào phù hợp với bộ lọc.</div>
+          <td colspan="8" style="text-align: center; padding: 30px 16px; color: var(--text-muted);">
+            ${buildDashboardSadFoxHtml(true)}
+            <div style="margin-top: 6px;">Không tìm thấy phiên thực hành nào phù hợp với bộ lọc.</div>
           </td>
         </tr>
       `;

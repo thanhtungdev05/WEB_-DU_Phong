@@ -1,0 +1,66 @@
+{
+  "view": "pktmirror",
+  "htm": "/luci-static/resources/view/skgwfpt/pktmirror.htm",
+  "js": "/luci-static/resources/view/skgwfpt/pktmirror.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/pktmirror",
+      "route": "system/Diagnostic/pktmirror",
+      "title": "Packet Mirror",
+      "view": "pktmirror",
+      "hidden": false,
+      "order": 60,
+      "action": {
+        "type": "skview",
+        "path": "pktmirror"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 3,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_pktmirror_srcintf",
+      "name": "diag_pktmirror_srcintf"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_pktmirror_direction",
+      "name": "diag_pktmirror_direction"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_start",
+      "name": "button_start"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanStats",
+      "args_expr": "{}"
+    },
+    {
+      "object": "diag.pktmirror",
+      "method": "pktmirror_conf_get",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "diag.pktmirror",
+      "method": "pktmirror_set",
+      "args_expr": "apply_data"
+    }
+  ],
+  "cgi_endpoints": []
+}

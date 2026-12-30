@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.resolve(__dirname, '..', 'app.js'), 'utf8');
 
 assert.match(source, /function applyGuidePopups\(\)/, 'guide mode must expose its tooltip injector');
 const getCurrentLessonSource = source.match(
-  /function getCurrentLesson\(\)\s*\{([\s\S]*?)\n  \}\n\n  function applyGuidePopups/
+  /function getCurrentLesson\(\)\s*\{([\s\S]*?)\r?\n  \}\r?\n\r?\n  function applyGuidePopups/
 );
 assert.ok(getCurrentLessonSource, 'getCurrentLesson must end before the tooltip injector');
 assert.doesNotMatch(

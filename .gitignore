@@ -23,9 +23,10 @@ ENV/
 coverage.xml
 temp/
 # ── Dependencies & Runtime Scratch ────────────────────────────
-vendor/
+/vendor/
 node_modules/
 scratch/
+se-metadata.json
 sim_state.json
 **/sim_state.json
 # trang thai cau hinh luu ben cua gia lap AX3000CV2 firmware 0.5.3
@@ -33,6 +34,8 @@ simulators/sim_ax3000c/fw_053/src/cau_hinh.json
 simulators/sim_be12000/src/state/user-*.json
 simulators/mikrotik_hexs/src/cau_hinh.json
 **/cau_hinh.json
+simulators/ax3000s_ap/src/state.json
+simulators/ax3000gzv3/src/config.json
 
 # ── Logs & Temporary Files ────────────────────────────────────
 *.log
@@ -57,6 +60,7 @@ Desktop.ini
 *.docx
 *.xlsx
 !templates/Mau_Import_KTV.xlsx
+!templates/Mau_Import_DanhBa_AdminCN.xlsx
 *.pptx
 
 # ── Reverse-Engineer & Raw Crawl Data ─────────────────────────
@@ -84,6 +88,8 @@ Desktop.ini
 **/tools_kiem_thu.py
 **/Chay-server.bat
 **/tools/
+!**/luci-static/resources/tools/
+!**/luci-static/resources/tools/*
 
 # ── Internal Dev Notes & Guides ───────────────────────────────
 **/HUONG-DAN*.md
@@ -102,3 +108,6 @@ admin_app/staticfiles/
 admin_app/admin_site/__pycache__/
 admin_app/admin_portal/__pycache__/
 admin_app/*.pyc
+
+# ── Mesh Lab Runtime Workspaces ───────────────────────────────
+data/mesh_lab_workspaces/*.json

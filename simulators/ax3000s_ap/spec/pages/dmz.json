@@ -1,0 +1,88 @@
+{
+  "view": "dmz",
+  "htm": "/luci-static/resources/view/skgwfpt/dmz.htm",
+  "js": "/luci-static/resources/view/skgwfpt/dmz.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/nat/dmz",
+      "route": "advanced/nat/dmz",
+      "title": "DMZ",
+      "view": "dmz",
+      "hidden": false,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "path": "dmz"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 5,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-dmz-enable",
+      "name": "at-dmz-enable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "at-dmz-selectLan",
+      "name": "at-dmz-selectLan"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "at-lan-addr",
+      "name": "at-lan-addr"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "skg_dmz_selectWan",
+      "name": "skg_dmz_selectWan"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "at-dmz-button-apply",
+      "name": "at-dmz-button-apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.firewall",
+      "method": "getFwLevel",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.firewall",
+      "method": "getDMZCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.firewall",
+      "method": "setDMZCfg",
+      "args_expr": "dmzData"
+    }
+  ],
+  "cgi_endpoints": []
+}

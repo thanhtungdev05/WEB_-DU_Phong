@@ -1,0 +1,21 @@
+{
+  "route": "admin/internet/security/filterCriteria",
+  "title": "Internet > Security > Filter Criteria",
+  "views": ["internet/ipfilter", "internet/macfilter", "internet/urlfilter"],
+  "mode": "read_write_uci_and_usecmapi",
+  "level": 4,
+  "har_verified": true,
+  "requests": [
+    {"object": "luci-rpc", "method": "getHostHints"},
+    {"object": "luci", "method": "getConntrackHelpers"},
+    {"object": "uci", "method": "get", "config": "firewall"},
+    {"object": "uci", "method": "get", "config": "dhcp"},
+    {"object": "uci", "method": "add", "config": "firewall", "type": "rule|ipset"},
+    {"object": "uci", "method": "add", "config": "dhcp", "type": "ipset"},
+    {"object": "uci", "method": "set", "config": "firewall|dhcp"},
+    {"object": "uci", "method": "delete", "config": "firewall|dhcp"},
+    {"object": "uci", "method": "apply"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_fwFlushUrl_set_conf", "response": {"data": "{\"ret_code\":0}"}},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_fwFlushUrl_del_conf", "response": {"data": "{\"ret_code\":0}"}}
+  ]
+}

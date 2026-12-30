@@ -1,0 +1,45 @@
+{
+  "values": {
+    "cfg01e48a": {
+      ".anonymous": true,
+      ".type": "system",
+      ".name": "cfg01e48a",
+      ".index": 0,
+      "hostname": "OpenWrt",
+      "timezone": "<+07>-7",
+      "zonename": "Asia/Ho Chi Minh",
+      "ttylogin": "0",
+      "log_size": "128",
+      "urandom_seed": "0",
+      "compat_version": "1.0"
+    },
+    "ntp": {
+      ".anonymous": false,
+      ".type": "timeserver",
+      ".name": "ntp",
+      ".index": 1,
+      "enabled": "1",
+      "enable_server": "0",
+      "server": [
+        "vn.pool.ntp.org",
+        "asia.pool.ntp.org"
+      ]
+    },
+    "RebootTimer": {
+      ".anonymous": false,
+      ".type": "RebootTimer",
+      ".name": "RebootTimer",
+      ".index": 2,
+      "timer_enable": "0",
+      "timer_starttime": "00:00",
+      "timer_endtime": "00:00",
+      "mon": "0",
+      "tue": "0",
+      "wed": "0",
+      "thu": "0",
+      "fri": "0",
+      "sat": "0",
+      "sun": "0"
+    }
+  }
+}

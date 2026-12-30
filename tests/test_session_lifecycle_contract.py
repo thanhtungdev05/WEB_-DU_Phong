@@ -9,7 +9,9 @@ class SessionLifecycleContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.handler = (ROOT / "api" / "lib" / "PostgresSessionHandler.php").read_text(encoding="utf-8")
+        cls.api = (ROOT / "api" / "index.php").read_text(encoding="utf-8")
         cls.portal = (ROOT / "app.js").read_text(encoding="utf-8")
+        cls.login_js = (ROOT / "login" / "app.js").read_text(encoding="utf-8")
         cls.dashboard = (ROOT / "dashboard-authen" / "js" / "app.js").read_text(encoding="utf-8")
         cls.tracking = (ROOT / "api" / "lib" / "tracking_handler.php").read_text(encoding="utf-8")
 
@@ -54,6 +56,29 @@ class SessionLifecycleContractTests(unittest.TestCase):
         self.assertIn("error?.status === 401 || error?.status === 403", self.dashboard)
         self.assertIn("Máy chủ xác thực tạm thời không phản hồi", self.dashboard)
         self.assertIn("redirectAfterDashboardSessionExpiry()", self.dashboard)
+
+    def test_portal_does_not_redirect_on_temporary_auth_service_errors(self):
+        self.assertIn("error && (error.status === 401 || error.status === 403)", self.portal)
+        self.assertIn("function showSessionCheckError(error)", self.portal)
+        self.assertIn("Không kết nối được máy chủ", self.portal)
+        self.assertIn("Phiên đăng nhập đã hết hạn — vui lòng đăng nhập lại", self.portal)
+
+    def test_iam_callback_profile_and_conflict_errors_redirect_with_diagnostic_code(self):
+        self.assertIn("fail_or_redirect_iam_callback(400, 'iam/invalid-profile'", self.api)
+        self.assertIn("fail_or_redirect_iam_callback(409, 'iam/identity-conflict'", self.api)
+        self.assertIn("fail_or_redirect_iam_callback(500, 'iam/upsert-failed'", self.api)
+        for code in (
+            "iam/login-failed",
+            "iam/invalid-state",
+            "iam/missing-code",
+            "iam/invalid-profile",
+            "iam/identity-conflict",
+            "iam/upsert-failed",
+            "auth/account-inactive",
+            "session-expired",
+        ):
+            self.assertIn(f"'{code}':", self.login_js)
+        self.assertIn("function showLoginError(code)", self.login_js)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,92 @@
+{
+  "view": "skgRestore",
+  "htm": "/luci-static/resources/view/skgwfpt/skgRestore.htm",
+  "js": "/luci-static/resources/view/skgwfpt/skgRestore.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/restore",
+      "route": "system/restore",
+      "title": "Backup & Restore",
+      "view": "skgRestore",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "skgRestore"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 6,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "download",
+      "name": "download"
+    },
+    {
+      "tag": "input",
+      "type": "file",
+      "id": "ConfigUpload",
+      "name": "ConfigUpload"
+    },
+    {
+      "tag": "input",
+      "type": "textfield",
+      "id": "filepath",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "filebutton",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "upload",
+      "name": "upload"
+    },
+    {
+      "tag": "button",
+      "type": "",
+      "id": "Submit3",
+      "name": "Submit3"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "file",
+      "method": "exec",
+      "args_expr": "{\"command\":\"/sbin/reboot\",\"params\":null,\"env\":null}"
+    },
+    {
+      "object": "rtweb.system",
+      "method": "restore_backup",
+      "args_expr": "actionData"
+    },
+    {
+      "object": "file",
+      "method": "exec",
+      "args_expr": "{\"command\":\"/bin/tar\",\"params\":[\"-tzf\",\"/tmp/backup.tar.gz\"],\"env\":null}"
+    },
+    {
+      "object": "rtweb.system",
+      "method": "restore_backup",
+      "args_expr": "{\"action\":\"default\"}"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-download",
+    "/cgi-bin/cgi-upload"
+  ]
+}

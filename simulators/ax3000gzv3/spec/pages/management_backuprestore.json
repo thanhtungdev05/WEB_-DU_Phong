@@ -1,0 +1,11 @@
+{
+  "route": "admin/management/system/backuprestore",
+  "title": "Management > System Management > User Configuration",
+  "views": ["management/backup_restore"],
+  "mode": "read_download_safe_upload",
+  "level": 4,
+  "requests": [
+    {"method": "POST", "path": "/cgi-bin/cgi-backup", "response": "backup_real.tar.gz (21328 B)"},
+    {"method": "POST", "path": "/cgi-bin/cgi-upload", "response": {"failure": 1, "message": "Upload is disabled in offline simulator mode."}}
+  ]
+}

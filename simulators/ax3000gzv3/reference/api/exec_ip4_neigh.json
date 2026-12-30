@@ -1,0 +1,4 @@
+{
+  "code": 0,
+  "stdout": "192.168.1.100 dev br-lan lladdr bc:ec:a0:05:5f:8d ref 1 used 0/0/1 probes 0 DELAY\n"
+}

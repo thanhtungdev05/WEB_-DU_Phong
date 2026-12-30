@@ -1,0 +1,14 @@
+{
+  "route": "admin/management/diag/hardwarediag",
+  "title": "Management > Diagnostics > Hardware Diagnosis",
+  "views": ["management/hardwarediag"],
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_switch_get_lan_info"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_pon_get_los_info"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_optical_get_param"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_get_wlanstateconfig"}
+  ],
+  "sync_from": ["admin/localnetwork/WLAN/WLANbasic (WLAN 2.4G & 5G UP/DOWN)"]
+}

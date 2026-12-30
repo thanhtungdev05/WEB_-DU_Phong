@@ -1,0 +1,110 @@
+{
+  "view": "lancfgv6",
+  "htm": "/luci-static/resources/view/skgwfpt/lancfgv6.htm",
+  "js": "/luci-static/resources/view/skgwfpt/lancfgv6.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/network/lancfg/lancfgv6",
+      "route": "network/lancfg/lancfgv6",
+      "title": "IPv6 Configuration",
+      "view": "lancfgv6",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "lancfgv6"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 12,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enableRadvd",
+      "name": "enableRadvd"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "preferred_Life_Time",
+      "name": "preferred_Life_Time"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "valid_Life_Time",
+      "name": "valid_Life_Time"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "min_RA_Interval",
+      "name": "min_RA_Interval"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "max_RA_Interval",
+      "name": "max_RA_Interval"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "M_Flag",
+      "name": "M_Flag"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "O_Flag",
+      "name": "O_Flag"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enableDhcp6s",
+      "name": "enableDhcp6s"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "dnsv6Mode",
+      "name": "dnsv6Mode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dns6Primary",
+      "name": "dns6Primary"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dns6Secondary",
+      "name": "dns6Secondary"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Apply",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.lanv6cfg",
+      "method": "get",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.lanv6cfg",
+      "method": "set",
+      "args_expr": "dhcp6sdata"
+    }
+  ],
+  "cgi_endpoints": []
+}

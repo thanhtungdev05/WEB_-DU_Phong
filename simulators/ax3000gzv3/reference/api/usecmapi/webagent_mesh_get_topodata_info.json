@@ -1,0 +1,3 @@
+{
+  "data": "{\"GetTopoData\":{\"controllerData\":{\"BhStaDataUpBpsRate\":0,\"accdevCount\":1,\"BhStaRssi\":0,\"DeviceName\":\"ZTE:F6201B\",\"RxPower\":0,\"TxPower\":0,\"MacAddr\":\"d4:61:95:a4:b3:1f\",\"AssocTime\":2573,\"SerialNumber\":\"D46195A4B31F\",\"IF_ERRORID\":0,\"IpAddr\":\"192.168.1.1\",\"instID\":\"MESH.CONTROLLER\",\"LinkSpeed\":0,\"GPONSN\":\"ZTEGDA783ED7\",\"SoftwareVer\":\"V9.3.50P10N4C\",\"AccessType\":\"connecting\",\"BhStaSnr\":0,\"BhStaDataDownBpsRate\":0},\"agentlay1\":{\"MGET_INST_NUM\":0},\"agentlay2\":{\"MGET_INST_NUM\":0}}}"
+}

@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Phòng thực hành ảo hóa mạng Mesh Topology Lab FPT Telecom — Kéo thả thiết bị, đấu nối cáp và cấu hình kiểu Cisco Packet Tracer cho KTV.">
   <title>Mesh Topology Lab — FPT NetLab Studio (Cisco Packet Tracer Edition)</title>
-  <link rel="icon" type="image/png" href="/assets/logoFPT.png?v=58a119fe563bd62a">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=4e6f944506590e28">
+  <link rel="apple-touch-icon" href="/assets/logoFPT.png?v=c4742bfa94dcca41">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -279,6 +280,15 @@
       white-space: nowrap;
     }
     .tool-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+    .rib-lbl-mob,
+    .zoom-lbl-mob {
+      display: none;
+    }
+    body.portal-lesson-embed #tool-auto-wire svg,
+    body.portal-lesson-embed #cable-btn-ETH_CAT6A svg,
+    body.portal-lesson-embed #tool-delete svg {
+      display: none !important;
+    }
     .tool-btn:hover { border-color: var(--fpt-blue); color: var(--fpt-blue); }
     .tool-btn.active {
       background: var(--fpt-blue);
@@ -775,6 +785,37 @@
     .node-device:hover .node-svg-figure .device-real-img {
       transform: scale(1.08);
     }
+    .node-svg-figure.hv2-3d-figure {
+      width: 112px;
+      height: 76px;
+      padding: 2px 4px;
+      background: linear-gradient(160deg, rgba(248, 250, 252, 0.96) 0%, rgba(226, 232, 240, 0.92) 100%);
+    }
+    body.dark-theme .node-svg-figure.hv2-3d-figure {
+      background: linear-gradient(160deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.96) 100%);
+    }
+    .hv2-3d-thumb-canvas {
+      width: 104px;
+      height: 70px;
+      display: block;
+      pointer-events: none;
+      filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.35));
+    }
+    .node-3d-badge {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.3px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+      box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
+      pointer-events: none;
+      z-index: 2;
+    }
 
     /* Power LED Badge on Corner of Hardware Icon */
     .node-pwr-dot {
@@ -915,16 +956,63 @@
     }
 
     /* ════════════════════════════════════════════════════════════════
-       5. SLEEK COMPACT BOTTOM DOCK (92px — Device Shelf + Mini Sim Bar)
+       5. SLEEK COMPACT BOTTOM DOCK (Auto-Fit Clean Device Shelf)
        ════════════════════════════════════════════════════════════════ */
     .cpt-bottom-dock {
-      height: 92px;
+      min-height: 92px;
+      height: auto;
       background: var(--bg-palette);
       border-top: 1px solid var(--border-palette);
       display: grid;
-      grid-template-columns: 1fr 350px;
+      grid-template-columns: 1fr;
       flex-shrink: 0;
       z-index: 80;
+    }
+    .cpt-bottom-dock > .device-palette {
+      border-right: none;
+      min-width: 0;
+    }
+
+    /* Streamlined Mesh Lab Workspace & WebGUI Modal: hide noisy telemetry/sync/quickbar bloat */
+    #btn-open-clab,
+    #btn-open-missions,
+    #tool-pdu,
+    #btn-toggle-physics-panel,
+    #btn-apply-fw-sync,
+    .ribbon-right,
+    .cpt-sim-dock,
+    #scenario-floating-hud,
+    #btn-webgui-apply-sync,
+    #btn-webgui-apply-sync-2,
+    #webgui-live-bridge-bar,
+    #webgui-live-bridge-bar-2,
+    #device-subpages-bar,
+    #device-subpages-bar-2,
+    #fw-link-sync-overlay,
+    #fw-link-sync-overlay-2 {
+      display: none !important;
+    }
+
+    /* Mode 1 — Sandbox Tự Do (blank): không hiện hướng dẫn từng bước hay chấm điểm bài học */
+    body.mesh-sandbox-mode #btn-grade-lab,
+    body.mesh-sandbox-mode #btn-open-missions,
+    body.mesh-sandbox-mode #btn-mesh-spec-ribbon,
+    body.mesh-sandbox-mode .btn-mesh-spec-toggle,
+    body.mesh-sandbox-mode #mesh-config-spec-card,
+    body.mesh-sandbox-mode #mesh-config-spec-pill,
+    body.mesh-sandbox-mode #scenario-floating-hud,
+    body.mesh-sandbox-mode .canvas-quick-guide {
+      display: none !important;
+    }
+
+    .btn-mesh-spec-toggle {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Mode 2 — Bài Học Vận Dụng (Thực hành): ẩn thanh gợi ý từng bước trên canvas nhưng giữ Khung Thông Số Đề Bài */
+    body.portal-lesson-embed.portal-lesson-practice .canvas-quick-guide {
+      display: none !important;
     }
 
     .device-palette {
@@ -1054,7 +1142,7 @@
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
       display: none;
       flex-direction: column;
-      z-index: 200;
+      z-index: 500;
       overflow: hidden;
       resize: both;
       color: #f8fafc;
@@ -1165,11 +1253,17 @@
     .cisco-tab-content { flex: 1; display: none; flex-direction: column; overflow: hidden; background: #0f172a; }
     .cisco-tab-content.active { display: flex; }
 
-    .cisco-physical-view { flex: 1; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-    .physical-chassis-box { background: #162032; border: 1px solid #334155; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .cisco-physical-view { flex: 1; padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+    .physical-chassis-box { flex: 1; min-height: 0; background: #162032; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
     .chassis-svg-stage { background: #090d16; border: 1px solid #1e293b; border-radius: 8px; padding: 12px; display: flex; align-items: center; justify-content: center; min-height: 150px; overflow: auto; }
-    .physical-ports-rack { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 8px; }
-    .physical-port-card { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+    .chassis-svg-stage:has(.hv2-3d-host) { flex: 1; min-height: 320px; padding: 0; overflow: hidden; display: flex; align-items: stretch; justify-content: stretch; }
+    .chassis-svg-stage:has(.hv2-3d-host) #phys-chassis-svg-wrap,
+    .chassis-svg-stage:has(.hv2-3d-host) #phys-chassis-svg-wrap-2 { max-width: none !important; width: 100%; height: 100%; display: flex; }
+    .physical-ports-rack { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
+    @media (max-width: 820px) {
+      .physical-ports-rack { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); }
+    }
+    .physical-port-card { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
     .physical-port-card.connected { border-color: #10b981; background: rgba(16, 185, 129, 0.08); }
     .physical-port-card.bottleneck { border-color: #f59e0b; background: rgba(245, 158, 11, 0.1); }
 
@@ -1203,19 +1297,27 @@
       background: #0c1322;
       border-bottom: 1px solid #1e293b;
       flex-shrink: 0;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
+      overflow: hidden;
     }
     .mobile-dev-switcher {
-      display: inline-flex;
+      display: flex;
       align-items: center;
       gap: 4px;
-      flex-shrink: 0;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .mobile-dev-switcher::-webkit-scrollbar {
+      display: none;
     }
     .mobile-dev-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
+      display: block;
+      max-width: 118px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
       padding: 4px 8px;
       border-radius: 5px;
       font-size: 11px;
@@ -1225,6 +1327,7 @@
       color: #cbd5e1;
       cursor: pointer;
       white-space: nowrap;
+      flex: 0 1 auto;
     }
     .mobile-dev-pill.active {
       background: #0284c7;
@@ -1260,7 +1363,7 @@
     .cisco-term-prompt { height: 36px; background: #0c1220; border-top: 1px solid #1e293b; display: flex; align-items: center; padding: 0 12px; gap: 8px; }
     .cisco-term-input { flex: 1; background: transparent; border: none; color: #f8fafc; font-family: var(--font-mono); font-size: 11.5px; outline: none; }
 
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(9, 13, 22, 0.72); backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center; z-index: 300; padding: 16px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(9, 13, 22, 0.72); backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center; z-index: 600; padding: 16px; }
     .modal-box { width: 100%; max-width: 540px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; overflow: hidden; color: #f8fafc; }
     .modal-header { padding: 11px 15px; background: #162032; border-bottom: 1px solid #334155; display: flex; align-items: center; justify-content: space-between; }
     .modal-header h3 { font-size: 12.5px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
@@ -1277,7 +1380,7 @@
       position: fixed; bottom: 104px; left: 50%; transform: translateX(-50%);
       background: rgba(15, 23, 42, 0.95); color: #fff; border: 1px solid #38bdf8;
       padding: 6px 14px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
-      display: none; z-index: 400;
+      display: none; z-index: 580;
     }
 
     .access-restricted-screen { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg-app); }
@@ -1622,6 +1725,144 @@
       color: #fca5a5;
     }
 
+    /* Mascot header inside Mesh Lab Grade Modal */
+    .grade-hero-card {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 16px;
+      background: #1e293b;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      min-height: 108px;
+    }
+    .grade-hero-card.is-pass {
+      background: radial-gradient(circle at 18% 50%, rgba(16, 185, 129, 0.18), transparent 56%), #1e293b;
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+    .grade-hero-card.is-retry {
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+    .ml-grade-fireworks {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      overflow: hidden;
+    }
+    .grade-hero-card.is-pass .ml-grade-fireworks {
+      display: block;
+    }
+    .ml-fw-burst {
+      position: absolute;
+      width: 112px;
+      height: 112px;
+      opacity: 0;
+      animation: mlFwBurst 2s ease-out infinite;
+    }
+    .ml-fw-burst--left { top: -10px; left: 4px; animation-delay: 0s; }
+    .ml-fw-burst--right { top: -6px; right: 6px; animation-delay: 0.7s; }
+    @keyframes mlFwBurst {
+      0% { opacity: 0; transform: scale(0.35) rotate(-10deg); }
+      25% { opacity: 0.9; transform: scale(1.04) rotate(0deg); }
+      75% { opacity: 0.65; transform: scale(1.12) rotate(8deg); }
+      100% { opacity: 0; transform: scale(1.22) rotate(14deg); }
+    }
+    .grade-hero-left {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+      flex: 1;
+    }
+    .ml-grade-fox {
+      flex-shrink: 0;
+      background: transparent !important;
+      border: none !important;
+    }
+    .ml-grade-fox-vp {
+      width: 82px;
+      height: 82px;
+      overflow: hidden;
+      background: transparent !important;
+      border: none !important;
+    }
+    .ml-grade-fox-strip {
+      display: block;
+      width: 200%;
+      height: 100%;
+      max-width: none;
+      object-fit: contain;
+    }
+    .ml-grade-fox.is-pass .ml-grade-fox-vp {
+      filter: drop-shadow(0 6px 14px rgba(16, 185, 129, 0.35));
+      animation: mlFoxCelebrateJump 1.25s cubic-bezier(0.34, 1.4, 0.64, 1) infinite;
+    }
+    .ml-grade-fox.is-pass .ml-grade-fox-strip { transform: translateX(0); }
+    .ml-grade-fox.is-retry .ml-grade-fox-vp {
+      animation: mlFoxSadBreath 2.6s ease-in-out infinite;
+    }
+    .ml-grade-fox.is-retry .ml-grade-fox-strip { transform: translateX(-50%); }
+    @keyframes mlFoxCelebrateJump {
+      0%, 100% { transform: translateY(0) scale(1); }
+      28% { transform: translateY(-10px) scale(1.06); }
+      52% { transform: translateY(-2px) scale(0.98); }
+      74% { transform: translateY(-6px) scale(1.03); }
+    }
+    @keyframes mlFoxSadBreath {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(2px); }
+    }
+    .grade-hero-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .ml-grade-pass-badge {
+      display: none;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.4);
+    }
+    .grade-hero-card.is-pass .ml-grade-pass-badge {
+      display: inline-flex;
+    }
+    .grade-score-pill {
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+      font-size: 24px;
+      font-weight: 900;
+      font-family: var(--font-mono);
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid #10b981;
+      padding: 6px 14px;
+      border-radius: 8px;
+    }
+    .grade-hero-card.is-retry .grade-score-pill {
+      color: #f87171;
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(248, 113, 113, 0.55);
+    }
+    @media (max-width: 640px) {
+      .grade-hero-card { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+      .ml-grade-fox-vp { width: 68px; height: 68px; }
+      .grade-score-pill { align-self: flex-start; font-size: 20px; padding: 4px 12px; }
+    }
+
     /* FPT Matrix Compatibility Table Modal */
     .fpt-matrix-table {
       width: 100%;
@@ -1731,23 +1972,12 @@
     }
     body.portal-lesson-embed .lab-topbar,
     body.portal-lesson-embed .ribbon-right,
-    body.portal-lesson-embed #cable-btn-ETH_CAT5E,
-    body.portal-lesson-embed #cable-btn-FIBER_SC,
-    body.portal-lesson-embed #cable-btn-WIFI_MESH,
     body.portal-lesson-embed #tool-pdu,
-    body.portal-lesson-embed #ws-tab-logical,
-    body.portal-lesson-embed #ws-tab-physical,
     body.portal-lesson-embed #btn-toggle-physics-panel,
     body.portal-lesson-embed #btn-apply-fw-sync,
-    body.portal-lesson-embed .ribbon-sep,
     body.portal-lesson-embed #scenario-floating-hud,
     body.portal-lesson-embed #pdu-scenario-panel,
     body.portal-lesson-embed #ns3-physics-panel,
-    body.portal-lesson-embed .palette-tabs,
-    body.portal-lesson-embed .palette-tabs-bar,
-    body.portal-lesson-embed .palette-header,
-    body.portal-lesson-embed .cisco-tabs-bar,
-    body.portal-lesson-embed .cisco-browser-bar,
     body.portal-lesson-embed #webgui-live-bridge-bar,
     body.portal-lesson-embed #webgui-live-bridge-bar-2,
     body.portal-lesson-embed #device-subpages-bar,
@@ -1759,7 +1989,8 @@
     }
     body.portal-lesson-embed .cpt-bottom-dock {
       grid-template-columns: 1fr !important;
-      height: 78px !important;
+      min-height: 92px !important;
+      height: auto !important;
     }
     body.portal-lesson-embed .palette-header {
       height: 22px !important;
@@ -1806,6 +2037,193 @@
       background: #0369a1 !important;
     }
 
+    /* Khung Thong So Cau Hinh Bai Thuc Hanh Mesh */
+    .mesh-config-spec-card {
+      position: fixed;
+      top: 50px;
+      right: 18px;
+      width: 320px;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 80px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1.5px solid #38bdf8;
+      border-radius: 9px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 18px rgba(56, 189, 248, 0.22);
+      color: #f8fafc;
+      z-index: 480;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      backdrop-filter: blur(10px);
+      animation: cptPopIn 0.15s ease-out;
+      font-family: var(--font-sans, system-ui, sans-serif);
+    }
+    .mesh-config-spec-card.minimized {
+      display: none !important;
+    }
+    .mesh-config-spec-pill {
+      position: fixed;
+      bottom: 86px;
+      right: 18px;
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #ffffff;
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1.5px solid #38bdf8;
+      font-size: 11.5px;
+      font-weight: 800;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 12px rgba(56, 189, 248, 0.35);
+      cursor: pointer;
+      z-index: 220;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .mesh-config-spec-pill:hover {
+      transform: translateY(-2px);
+      background: linear-gradient(135deg, #0369a1, #0284c7);
+    }
+    .mesh-spec-header {
+      background: linear-gradient(90deg, #1e293b, #0f172a);
+      padding: 8px 12px;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: move;
+      user-select: none;
+    }
+    .mesh-spec-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .mesh-spec-badge {
+      background: #0284c7;
+      color: #e0f2fe;
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+    .mesh-spec-ctrls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .mesh-spec-btn-min, .mesh-spec-btn-close {
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .mesh-spec-btn-min:hover, .mesh-spec-btn-close:hover {
+      background: #334155;
+      color: #fff;
+    }
+    .mesh-spec-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .mesh-spec-sec {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mesh-spec-sec.highlight {
+      border-color: #38bdf8;
+      background: rgba(2, 132, 199, 0.12);
+    }
+    .mesh-spec-sec-head {
+      font-size: 11px;
+      font-weight: 800;
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 2px;
+    }
+    .mesh-spec-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10.5px;
+    }
+    .mesh-spec-key {
+      color: #94a3b8;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .mesh-spec-val {
+      color: #f1f5f9;
+      font-weight: 700;
+      font-family: var(--font-mono, monospace);
+      text-align: right;
+      word-break: break-all;
+    }
+    .mesh-spec-val.active-tag {
+      color: #4ade80;
+    }
+    .mesh-spec-val.copyable {
+      background: #0f172a;
+      padding: 1px 5px;
+      border-radius: 3px;
+      border: 1px solid #475569;
+      cursor: pointer;
+      color: #7dd3fc;
+    }
+    .mesh-spec-val.copyable:hover {
+      border-color: #38bdf8;
+      color: #38bdf8;
+      background: #1e293b;
+    }
+    body.portal-lesson-embed .btn-mesh-spec-toggle {
+      display: inline-flex !important;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      height: 26px;
+      width: auto !important;
+      background: rgba(56, 189, 248, 0.15) !important;
+      color: #38bdf8 !important;
+      border: 1px solid #38bdf8 !important;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    body.portal-lesson-embed .btn-mesh-spec-toggle:hover {
+      background: rgba(56, 189, 248, 0.3) !important;
+    }
+    body.portal-lesson-embed #btn-mesh-spec-ribbon {
+      display: inline-flex !important;
+      background: rgba(56, 189, 248, 0.12);
+      border-color: #38bdf8;
+      color: #38bdf8;
+      font-weight: 700;
+    }
+
     .palette-item.palette-item-recommended {
       border-color: #0284c7 !important;
       background: rgba(2, 132, 199, 0.08) !important;
@@ -1846,24 +2264,50 @@
       .node-device .node-quick-bar,
       .node-device.selected .node-quick-bar {
         display: inline-flex !important;
-        top: -22px;
-        padding: 2px 4px;
-        gap: 2px;
-        border-radius: 5px;
-        background: rgba(15, 23, 42, 0.95);
+        top: -36px;
+        padding: 3px 5px;
+        gap: 4px;
+        border-radius: 7px;
+        background: rgba(15, 23, 42, 0.96);
         border: 1px solid #475569;
       }
       .nq-btn {
-        font-size: 9.5px;
-        padding: 2px 5px;
-        min-height: 19px;
-        border-radius: 3px;
-        background: rgba(30, 41, 59, 0.9);
-        border: 1px solid rgba(148, 163, 184, 0.28);
+        font-size: 11px;
+        padding: 4px 8px;
+        min-height: 30px;
+        min-width: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 5px;
+        background: rgba(30, 41, 59, 0.94);
+        border: 1px solid rgba(148, 163, 184, 0.34);
+      }
+      .nq-btn.del {
+        margin-left: 3px;
+        min-width: 32px;
+        color: #fca5a5;
+        border-color: rgba(248, 113, 113, 0.35);
       }
     }
 
     @media (max-width: 900px), (max-height: 500px) {
+      /* Disable expensive stacked blur compositing on mobile GPUs */
+      .ns3-physics-drawer,
+      .fw-link-sync-overlay,
+      .modal-backdrop,
+      .scenario-floating-hud,
+      .mesh-config-spec-card,
+      .canvas-quick-guide {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .ns3-physics-drawer,
+      .fw-link-sync-overlay,
+      .scenario-floating-hud,
+      .mesh-config-spec-card {
+        background: rgba(15, 23, 42, 0.97);
+      }
       .node-device {
         width: 100px;
         padding: 4px;
@@ -1898,11 +2342,11 @@
       }
       .lab-topbar {
         height: auto;
-        min-height: 36px;
-        padding: 3px max(10px, env(safe-area-inset-right, 0px)) 3px max(10px, env(safe-area-inset-left, 0px));
+        min-height: 38px;
+        padding: max(4px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 4px max(10px, env(safe-area-inset-left, 0px));
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
-        gap: 5px;
+        gap: 6px;
       }
       .brand-badge,
       #theme-toggle-text,
@@ -1910,34 +2354,39 @@
         display: none !important;
       }
       .preset-select {
-        max-width: 165px;
+        max-width: 175px;
+        min-height: 30px;
         text-overflow: ellipsis;
       }
       .studio-ribbon {
-        height: 31px;
-        padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
+        height: auto;
+        min-height: 36px;
+        padding: 3px max(8px, env(safe-area-inset-right, 0px)) 3px max(8px, env(safe-area-inset-left, 0px));
         -webkit-overflow-scrolling: touch;
-        gap: 4px;
+        gap: 5px;
+      }
+      body.portal-lesson-embed .studio-ribbon {
+        padding-top: max(3px, env(safe-area-inset-top, 0px));
       }
       .tool-btn {
-        padding: 3px 7px;
-        font-size: 10px;
-        min-height: 23px;
-        border-radius: 4px;
-        gap: 3px;
+        padding: 5px 9px;
+        font-size: 10.5px;
+        min-height: 30px;
+        border-radius: 5px;
+        gap: 4px;
       }
       .tool-btn svg {
-        width: 11px;
-        height: 11px;
+        width: 12px;
+        height: 12px;
       }
       .canvas-quick-guide {
         top: 5px !important;
         left: max(8px, env(safe-area-inset-left, 8px)) !important;
         right: max(8px, env(safe-area-inset-right, 8px)) !important;
         max-width: none !important;
-        padding: 3px 8px !important;
-        font-size: 9.5px !important;
-        line-height: 1.3 !important;
+        padding: 4px 9px !important;
+        font-size: 10px !important;
+        line-height: 1.35 !important;
         gap: 5px !important;
         white-space: normal !important;
         display: -webkit-box !important;
@@ -1966,15 +2415,15 @@
         -webkit-overflow-scrolling: touch;
       }
       .palette-shelf {
-        padding: 3px 8px !important;
+        padding: 4px 8px !important;
         gap: 6px;
         -webkit-overflow-scrolling: touch;
       }
       .palette-item,
       body.portal-lesson-embed .palette-item {
-        padding: 3px 7px !important;
-        min-height: 36px;
-        gap: 5px;
+        padding: 4px 8px !important;
+        min-height: 40px;
+        gap: 6px;
         border-radius: 6px;
       }
       .palette-item-icon-box {
@@ -1982,10 +2431,10 @@
         height: 24px;
       }
       .palette-item-name {
-        font-size: 9.5px;
+        font-size: 10px;
       }
       .palette-item-sub {
-        font-size: 8px;
+        font-size: 8.5px;
       }
       body.mobile-dock-collapsed .palette-shelf,
       body.mobile-dock-collapsed .palette-header {
@@ -2000,33 +2449,91 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: 5px;
         width: 100%;
-        height: 20px;
+        height: auto;
+        min-height: 28px;
+        padding: 3px 8px;
         background: var(--bg-palette-tab);
         color: var(--text-node-title);
         border: none;
         border-bottom: 1px solid var(--border-palette);
-        font-size: 9.5px;
+        font-size: 10.5px;
         font-weight: 700;
         cursor: pointer;
       }
       .scenario-floating-hud {
         top: auto;
         bottom: 6px;
-        padding: 4px 8px;
+        padding: 5px 9px;
         font-size: 10px;
+        max-width: calc(100vw - 16px);
+      }
+      .hud-devices-status {
+        gap: 6px;
+        flex-wrap: wrap;
+        white-space: normal;
+        justify-content: center;
       }
       .ns3-physics-drawer {
         top: 8px;
-        left: 8px;
-        right: 8px;
+        left: max(8px, env(safe-area-inset-left, 8px));
+        right: max(8px, env(safe-area-inset-right, 8px));
         width: auto;
         max-height: calc(100% - 16px);
         overflow-y: auto;
       }
+      .mesh-config-spec-card {
+        top: max(44px, calc(env(safe-area-inset-top, 0px) + 40px)) !important;
+        left: max(8px, env(safe-area-inset-left, 8px)) !important;
+        right: max(8px, env(safe-area-inset-right, 8px)) !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: calc(100dvh - 110px);
+      }
+      @media (min-width: 700px) and (min-height: 501px) {
+        .mesh-config-spec-card {
+          left: auto !important;
+          right: max(12px, env(safe-area-inset-right, 12px)) !important;
+          width: 356px !important;
+          max-width: calc(100vw - 24px) !important;
+          max-height: calc(100dvh - 160px);
+        }
+      }
+      .mesh-config-spec-pill {
+        bottom: max(84px, calc(env(safe-area-inset-bottom, 0px) + 80px));
+        right: max(10px, env(safe-area-inset-right, 10px));
+        min-height: 36px;
+        padding: 7px 14px;
+      }
+      body.mobile-dock-collapsed .mesh-config-spec-pill {
+        bottom: max(46px, calc(env(safe-area-inset-bottom, 0px) + 42px));
+      }
+      body.mesh-device-window-open .mesh-config-spec-pill,
+      body.mesh-kb-open .mesh-config-spec-pill {
+        display: none !important;
+      }
+      body.mesh-kb-open .mobile-dev-quickbar {
+        display: none !important;
+      }
+      body.mesh-kb-open .cisco-titlebar {
+        min-height: 36px;
+        padding-top: max(2px, env(safe-area-inset-top, 0px));
+        padding-bottom: 2px;
+      }
+      .mesh-spec-btn-min,
+      .mesh-spec-btn-close {
+        width: 30px;
+        height: 30px;
+      }
+      .mesh-spec-val.copyable {
+        padding: 4px 8px;
+        min-height: 28px;
+        display: inline-flex;
+        align-items: center;
+      }
 
-      /* Khay chọn cổng cắm cáp ở đáy màn hình Mobile X (44px chuẩn cảm ứng) */
+      /* Khay chọn cổng cắm cáp ở đáy màn hình Mobile (chuẩn cảm ứng 44px) */
       .cpt-port-popup-menu {
         position: fixed !important;
         left: max(8px, env(safe-area-inset-left, 8px)) !important;
@@ -2036,17 +2543,17 @@
         width: auto !important;
         min-width: 0 !important;
         max-height: 64dvh;
-        z-index: 360 !important;
+        z-index: 560 !important;
         border-radius: 12px;
         box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.7);
       }
       .cpt-port-popup-header {
-        padding: 9px 12px;
+        padding: 10px 12px;
         font-size: 12px;
       }
       .cpt-port-popup-list {
         padding: 6px;
-        gap: 5px;
+        gap: 6px;
         overflow-y: auto;
       }
       .cpt-port-popup-item {
@@ -2056,23 +2563,32 @@
         border: 1px solid #1e293b;
       }
 
-      /* Cửa sổ thiết bị Fullscreen Mobile X + Luôn giữ nút Quay lại Sơ đồ */
+      /* Cửa sổ thiết bị Fullscreen Mobile + Luôn giữ nút Quay lại Sơ đồ & vùng an toàn tai thỏ */
       .cisco-dev-window:not(.minimized):not(.split-left):not(.split-right),
       body.portal-lesson-embed .cisco-dev-window:not(.minimized):not(.split-left):not(.split-right) {
         top: 0 !important;
         left: 0 !important;
         width: 100vw !important;
-        height: 100dvh !important;
+        height: var(--mesh-vv-height, 100dvh) !important;
         max-width: 100vw !important;
-        max-height: 100dvh !important;
+        max-height: var(--mesh-vv-height, 100dvh) !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         transform: none !important;
         border-radius: 0 !important;
         border-width: 0 !important;
         resize: none !important;
       }
+      .cisco-dev-window.minimized,
+      .cisco-dev-window.minimized.window-slot-2 {
+        left: max(8px, env(safe-area-inset-left, 8px)) !important;
+        right: max(8px, env(safe-area-inset-right, 8px)) !important;
+        width: auto !important;
+        bottom: max(8px, env(safe-area-inset-bottom, 8px)) !important;
+      }
       .cisco-titlebar {
-        height: 38px;
-        padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
+        height: auto;
+        min-height: 42px;
+        padding: max(4px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
         gap: 6px;
         cursor: default;
       }
@@ -2088,40 +2604,51 @@
         display: none !important;
       }
       .btn-back-canvas-embed,
-      body.portal-lesson-embed .btn-back-canvas-embed {
+      body.portal-lesson-embed .btn-back-canvas-embed,
+      body.portal-lesson-embed .btn-mesh-spec-toggle {
         display: inline-flex !important;
         align-items: center;
         gap: 4px;
-        padding: 4px 9px !important;
-        height: 27px;
+        padding: 5px 10px !important;
+        height: auto;
+        min-height: 32px;
         width: auto !important;
         background: #0284c7 !important;
         color: #ffffff !important;
         border: 1px solid #38bdf8 !important;
-        border-radius: 5px;
+        border-radius: 6px;
         font-size: 11px !important;
         font-weight: 800;
         white-space: nowrap;
       }
       .cisco-win-btn.close {
-        width: 28px;
-        height: 27px;
-        font-size: 13px;
+        width: 32px;
+        height: 32px;
+        font-size: 14px;
       }
       .mobile-dev-quickbar {
         display: flex !important;
-        padding-left: max(8px, env(safe-area-inset-left, 8px));
-        padding-right: max(8px, env(safe-area-inset-right, 8px));
+        padding: 3px max(8px, env(safe-area-inset-right, 8px)) 3px max(8px, env(safe-area-inset-left, 8px));
+      }
+      .mobile-dev-pill {
+        min-height: 28px;
+        padding: 4px 8px;
+        font-size: 10.5px;
+      }
+      .mobile-zoom-btn {
+        min-height: 26px;
+        padding: 3px 8px;
       }
       .cisco-tabs-bar {
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
-        padding: 0 8px;
+        padding: 0 max(8px, env(safe-area-inset-right, 8px)) 0 max(8px, env(safe-area-inset-left, 8px));
       }
       .cisco-tab {
         white-space: nowrap;
         flex-shrink: 0;
-        padding: 5px 9px;
+        min-height: 34px;
+        padding: 6px 10px;
       }
       .cisco-browser-bar {
         overflow-x: auto;
@@ -2133,10 +2660,30 @@
         overscroll-behavior: contain;
         touch-action: pan-x pan-y pinch-zoom;
       }
+      .cfg-input,
+      .cisco-term-input,
+      .browser-url-input {
+        font-size: 16px !important;
+      }
+      .cisco-term-prompt {
+        height: auto;
+        min-height: 44px;
+        padding: 6px 10px;
+      }
       .fw-link-sync-overlay {
-        max-width: calc(100vw - 20px) !important;
-        right: 10px;
-        bottom: 10px;
+        max-width: none !important;
+        width: auto !important;
+        left: max(8px, env(safe-area-inset-left, 8px));
+        right: max(8px, env(safe-area-inset-right, 8px));
+        bottom: max(8px, env(safe-area-inset-bottom, 8px));
+      }
+      .fw-link-sync-overlay.minimized,
+      .fw-link-sync-overlay.collapsed {
+        left: auto;
+        width: min(260px, calc(100vw - 16px)) !important;
+      }
+      .fw-link-sync-body {
+        max-height: 36dvh;
       }
       .cpt-config-layout {
         grid-template-columns: 1fr;
@@ -2155,24 +2702,87 @@
       .port-selector-grid {
         grid-template-columns: 1fr;
       }
+      .osi-grid {
+        grid-template-columns: 1fr;
+      }
+      .osi-layer-row {
+        grid-template-columns: 56px 1fr;
+      }
       .modal-backdrop {
-        padding: 8px;
+        padding: max(8px, env(safe-area-inset-top, 8px)) max(8px, env(safe-area-inset-right, 8px)) max(8px, env(safe-area-inset-bottom, 8px)) max(8px, env(safe-area-inset-left, 8px));
       }
       .modal-box {
-        max-height: 92dvh;
+        max-height: 90dvh !important;
         display: flex;
         flex-direction: column;
       }
+      .modal-body {
+        max-height: 68dvh !important;
+      }
+      .modal-close-btn {
+        min-width: 34px;
+        min-height: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
       .toast-box {
-        bottom: 78px;
+        top: max(56px, calc(env(safe-area-inset-top, 0px) + 50px));
+        bottom: auto;
         max-width: calc(100vw - 24px);
         white-space: normal;
         text-align: center;
       }
     }
 
-    /* Chế độ xoay dọc Mobile X (<= 640px): Chia đôi xếp Trên / Dưới thay vì cột hẹp 180px */
+    /* Chế độ xoay dọc Mobile (<= 640px): Chia đôi xếp Trên / Dưới + Ribbon & Quickbar vừa 375px */
     @media (max-width: 640px) {
+      .rib-lbl-full,
+      .zoom-lbl-full {
+        display: none !important;
+      }
+      .rib-lbl-mob,
+      .zoom-lbl-mob {
+        display: inline !important;
+      }
+      body.portal-lesson-embed .studio-ribbon {
+        padding: 3px max(4px, env(safe-area-inset-right, 4px)) 3px max(4px, env(safe-area-inset-left, 4px));
+        gap: 3px;
+        overflow: hidden;
+      }
+      body.portal-lesson-embed .studio-ribbon .ribbon-left {
+        width: 100%;
+        justify-content: space-between;
+        gap: 3px;
+        min-width: 0;
+      }
+      body.portal-lesson-embed .studio-ribbon .tool-btn {
+        padding: 4px 4px;
+        font-size: 9.5px;
+        min-height: 30px;
+        gap: 2px;
+      }
+      body.portal-lesson-embed #tool-select svg {
+        width: 11px;
+        height: 11px;
+      }
+      .mobile-dev-quickbar {
+        padding: 3px max(6px, env(safe-area-inset-right, 6px)) 3px max(6px, env(safe-area-inset-left, 6px)) !important;
+        gap: 4px !important;
+      }
+      .mobile-dev-pill {
+        max-width: 102px;
+        padding: 4px 6px !important;
+        font-size: 10px !important;
+        min-height: 28px !important;
+        line-height: 18px;
+      }
+      .mobile-zoom-btn {
+        padding: 3px 6px !important;
+        font-size: 10px !important;
+        min-height: 26px !important;
+      }
+      #btn-dual-device-split,
       #cisco-win-split-btn,
       #cisco-win-split-btn-2 {
         display: none !important;
@@ -2189,11 +2799,12 @@
         left: 0 !important;
         width: 100vw !important;
         height: 50dvh !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         border-radius: 0 !important;
       }
     }
 
-    /* Chế độ xoay ngang Mobile X (812 x 375): Siêu gọn chiều cao, tránh tai thỏ 2 bên */
+    /* Chế độ xoay ngang Mobile (<= 500px cao): Siêu gọn chiều cao, tránh tai thỏ 2 bên */
     @media (max-height: 500px) and (orientation: landscape) {
       .node-device {
         width: 92px;
@@ -2221,27 +2832,30 @@
       }
       .node-device .node-quick-bar,
       .node-device.selected .node-quick-bar {
-        top: -20px;
-        padding: 1.5px 3px;
-        gap: 2px;
+        top: -32px;
+        padding: 2px 4px;
+        gap: 3px;
       }
       .nq-btn {
-        font-size: 8.5px;
-        padding: 1.5px 4px;
-        min-height: 17px;
+        font-size: 10px;
+        padding: 3px 6px;
+        min-height: 26px;
+        min-width: 30px;
       }
       .lab-topbar {
-        min-height: 28px;
-        padding-top: 2px;
+        min-height: 30px;
+        padding-top: max(2px, env(safe-area-inset-top, 0px));
         padding-bottom: 2px;
       }
       .studio-ribbon {
-        height: 27px;
+        min-height: 30px;
+        padding-top: 2px;
+        padding-bottom: 2px;
       }
       .tool-btn {
-        padding: 2px 7px;
-        min-height: 20px;
-        font-size: 9.5px;
+        padding: 3px 8px;
+        min-height: 26px;
+        font-size: 10px;
       }
       .canvas-quick-guide {
         -webkit-line-clamp: 1;
@@ -2261,29 +2875,38 @@
       }
       .palette-item,
       body.portal-lesson-embed .palette-item {
-        padding: 2px 6px !important;
-        min-height: 30px;
+        padding: 3px 7px !important;
+        min-height: 34px;
       }
       .palette-item-icon-box {
         width: 24px;
         height: 19px;
       }
       .mobile-dock-toggle-btn {
-        height: 18px;
-        font-size: 9px;
+        min-height: 24px;
+        font-size: 9.5px;
       }
       .cisco-titlebar {
-        height: 31px;
+        min-height: 34px;
+        padding-top: max(2px, env(safe-area-inset-top, 0px));
+        padding-bottom: 2px;
       }
       .mobile-dev-quickbar {
         padding-top: 2px;
         padding-bottom: 2px;
+      }
+      #cisco-win-split-btn,
+      #cisco-win-split-btn-2,
+      #btn-dual-device-split {
+        display: none !important;
       }
       .cisco-dev-window.split-left {
         top: 0 !important;
         left: 0 !important;
         width: 50vw !important;
         height: 100dvh !important;
+        padding-left: env(safe-area-inset-left, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         border-radius: 0 !important;
       }
       .cisco-dev-window.split-right {
@@ -2291,7 +2914,788 @@
         left: 50vw !important;
         width: 50vw !important;
         height: 100dvh !important;
+        padding-right: env(safe-area-inset-right, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         border-radius: 0 !important;
+      }
+    }
+
+    /* ════════════════════════════════════════════════════════════════
+       3D INTERACTIVE TOPOLOGY BOARD (MẠNG 3D + MOBILE OPTIMIZED)
+       ════════════════════════════════════════════════════════════════ */
+    #ws-tab-3d {
+      border-color: rgba(14, 165, 233, 0.45);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(37, 99, 235, 0.12));
+      color: #0369a1;
+      font-weight: 800;
+    }
+    body.dark-theme #ws-tab-3d {
+      color: #7dd3fc;
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(37, 99, 235, 0.20));
+      border-color: rgba(56, 189, 248, 0.48);
+    }
+    #ws-tab-3d.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb) !important;
+      color: #ffffff !important;
+      border-color: #38bdf8 !important;
+      box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
+    }
+    #net-canvas.mode-3d #canvas-svg,
+    #net-canvas.mode-3d #canvas-nodes,
+    #net-canvas.mode-3d .floorplan-overlay,
+    #net-canvas.mode-3d .canvas-quick-guide {
+      display: none !important;
+    }
+    .mesh-3d-board {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      overflow: hidden;
+      background: #e2e8f0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .mesh-3d-board.m3d-dark {
+      background: #0f172a;
+    }
+    .m3d-canvas-host {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .m3d-labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 42;
+    }
+    .m3d-node-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      pointer-events: auto;
+      white-space: nowrap;
+      max-width: 185px;
+      transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .mesh-3d-board.m3d-dark .m3d-node-label {
+      background: rgba(15, 23, 42, 0.92);
+      border-color: rgba(71, 85, 105, 0.85);
+      color: #f8fafc;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+    .m3d-node-label.selected {
+      border-color: #0284c7 !important;
+      box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.42), 0 6px 16px rgba(2, 132, 199, 0.28);
+      transform: translate(-50%, -104%) scale(1.04);
+    }
+    .m3d-node-label.wiring-src {
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 0 2.5px rgba(245, 158, 11, 0.42);
+    }
+    .m3d-lbl-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      flex-shrink: 0;
+    }
+    .m3d-node-label.power-off .m3d-lbl-dot {
+      background: #ef4444;
+    }
+    .m3d-lbl-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .m3d-lbl-ip {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #0284c7;
+      opacity: 0.9;
+    }
+    .mesh-3d-board.m3d-dark .m3d-lbl-ip {
+      color: #38bdf8;
+    }
+    .m3d-link-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .m3d-link-label.selected {
+      border-color: #38bdf8;
+      background: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.45);
+      transform: translate(-50%, -50%) scale(1.08);
+    }
+    .m3d-link-label.down {
+      border-color: rgba(248, 113, 113, 0.55);
+      color: #fecaca;
+    }
+
+    .m3d-port-chip {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: none;
+      align-items: center;
+      gap: 3px;
+      padding: 2.5px 6px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.90);
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      color: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      cursor: pointer;
+      pointer-events: auto;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+    }
+    .m3d-port-chip.occupied {
+      border-color: #22c55e;
+      color: #86efac;
+    }
+    .m3d-port-chip.target-compat {
+      border-color: #38bdf8;
+      background: rgba(2, 132, 199, 0.94);
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.38);
+    }
+    .m3d-port-chip.snapped {
+      border-color: #4ade80;
+      background: #16a34a;
+      color: #ffffff;
+      transform: translate(-50%, -50%) scale(1.12);
+      box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.45);
+    }
+
+    .m3d-top-hud {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      z-index: 45;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .m3d-top-right-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      min-width: 0;
+    }
+    .m3d-ports-toggle-btn.active {
+      background: #0284c7 !important;
+      border-color: #38bdf8 !important;
+      color: #ffffff !important;
+    }
+    .m3d-top-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      background: rgba(255, 255, 255, 0.92);
+      color: #0f172a;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+    }
+    .mesh-3d-board.m3d-dark .m3d-top-pill {
+      background: rgba(15, 23, 42, 0.90);
+      border-color: rgba(71, 85, 105, 0.75);
+      color: #f8fafc;
+    }
+    .m3d-hint-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 65%;
+    }
+
+    .m3d-cam-dock {
+      position: absolute;
+      left: 50%;
+      bottom: max(12px, env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 45;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      max-width: calc(100% - 20px);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .m3d-cam-dock::-webkit-scrollbar {
+      display: none;
+    }
+    .mesh-3d-board.m3d-dark .m3d-cam-dock {
+      background: rgba(15, 23, 42, 0.92);
+      border-color: rgba(71, 85, 105, 0.75);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+    }
+    .m3d-cam-btn {
+      flex-shrink: 0;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .mesh-3d-board.m3d-dark .m3d-cam-btn {
+      color: #cbd5e1;
+    }
+    .m3d-cam-btn.active {
+      background: #0284c7;
+      color: #ffffff !important;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
+    }
+
+    .m3d-selected-sheet {
+      position: absolute;
+      left: 50%;
+      bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 46;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      width: min(560px, calc(100% - 20px));
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1.5px solid #0284c7;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+      color: #0f172a;
+    }
+    .mesh-3d-board.m3d-dark .m3d-selected-sheet {
+      background: rgba(15, 23, 42, 0.96);
+      border-color: #38bdf8;
+      color: #f8fafc;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+    }
+    .m3d-sheet-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .m3d-sheet-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .m3d-sheet-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #22c55e;
+      flex-shrink: 0;
+    }
+    .m3d-sheet-name {
+      font-size: 12.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .m3d-sheet-ip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: #0284c7;
+      white-space: nowrap;
+    }
+    .mesh-3d-board.m3d-dark .m3d-sheet-ip {
+      color: #38bdf8;
+    }
+    .m3d-sheet-close {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(148, 163, 184, 0.14);
+      color: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .m3d-sheet-actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+      gap: 6px;
+    }
+    .m3d-act-btn {
+      padding: 7px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: #f1f5f9;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .mesh-3d-board.m3d-dark .m3d-act-btn {
+      background: #1e293b;
+      color: #f1f5f9;
+      border-color: #334155;
+    }
+    .m3d-act-btn.primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff !important;
+    }
+    .m3d-act-btn.cyan {
+      background: rgba(6, 182, 212, 0.15);
+      border-color: rgba(6, 182, 212, 0.45);
+      color: #0e7490;
+    }
+    .mesh-3d-board.m3d-dark .m3d-act-btn.cyan {
+      color: #67e8f9;
+    }
+    .m3d-act-btn.amber {
+      background: rgba(245, 158, 11, 0.15);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #b45309;
+    }
+    .mesh-3d-board.m3d-dark .m3d-act-btn.amber {
+      color: #fcd34d;
+    }
+    .m3d-act-btn.danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #b91c1c;
+    }
+    .mesh-3d-board.m3d-dark .m3d-act-btn.danger {
+      color: #fca5a5;
+    }
+
+    .m3d-hover-tooltip {
+      position: absolute;
+      z-index: 49;
+      pointer-events: none;
+      display: none;
+      max-width: 245px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.65);
+      color: #f8fafc;
+      font-size: 11px;
+      line-height: 1.35;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+      white-space: normal;
+    }
+    .m3d-hover-tooltip strong {
+      color: #38bdf8;
+      display: block;
+      font-size: 11.5px;
+      margin-bottom: 1px;
+    }
+    .m3d-hover-tooltip span {
+      color: #cbd5e1;
+      font-size: 10px;
+    }
+
+    .m3d-device-ports-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .m3d-dev-port-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.42);
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mesh-3d-board.m3d-dark .m3d-dev-port-pill {
+      background: #0f172a;
+      border-color: #334155;
+      color: #e2e8f0;
+    }
+    .m3d-dev-port-pill em {
+      font-style: normal;
+      font-size: 10px;
+      color: #0284c7;
+      font-weight: 800;
+    }
+    .m3d-dev-port-pill.occupied {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(34, 197, 94, 0.12);
+    }
+    .m3d-dev-port-pill.occupied em {
+      color: #ea580c;
+    }
+    .mesh-3d-board.m3d-dark .m3d-dev-port-pill.occupied em {
+      color: #fb923c;
+    }
+
+    .m3d-hand-banner {
+      position: absolute;
+      left: 50%;
+      bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 47;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      width: min(560px, calc(100% - 20px));
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.96);
+      border: 1.5px solid #34d399;
+      box-shadow: 0 12px 28px rgba(6, 78, 59, 0.45);
+      color: #ecfdf5;
+    }
+    .m3d-hand-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .m3d-hand-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .m3d-hand-pulse {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.35);
+      flex-shrink: 0;
+    }
+    .m3d-hand-text {
+      font-size: 11.5px;
+      font-weight: 800;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .m3d-hand-cancel-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 23, 42, 0.45);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .m3d-hand-targets {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding-bottom: 1px;
+    }
+    .m3d-hand-targets::-webkit-scrollbar {
+      display: none;
+    }
+    .m3d-hand-chip {
+      flex-shrink: 0;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: rgba(15, 23, 42, 0.72);
+      color: #e0f2fe;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .m3d-hand-chip.snapped {
+      background: #16a34a;
+      border-color: #86efac;
+      color: #ffffff;
+    }
+    .m3d-hand-chip.occupied {
+      border-color: rgba(251, 191, 36, 0.55);
+      color: #fde68a;
+    }
+
+    @media (max-width: 900px), (max-height: 500px) {
+      .m3d-top-hud {
+        top: 6px;
+        left: max(8px, env(safe-area-inset-left, 8px));
+        right: max(8px, env(safe-area-inset-right, 8px));
+      }
+      .m3d-top-pill {
+        min-height: 36px;
+        padding: 6px 10px;
+        font-size: 11px;
+      }
+      .m3d-hint-pill {
+        display: none;
+      }
+      .m3d-cam-dock {
+        bottom: max(8px, env(safe-area-inset-bottom, 0px));
+        max-width: calc(100% - 14px);
+        padding: 4px 5px;
+        gap: 4px;
+      }
+      .m3d-cam-btn {
+        min-height: 38px;
+        padding: 6px 10px;
+        font-size: 11px;
+      }
+      .m3d-selected-sheet,
+      .m3d-hand-banner {
+        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+        width: calc(100% - 16px);
+        padding: 8px 9px;
+      }
+      .m3d-hover-tooltip {
+      position: absolute;
+      z-index: 49;
+      pointer-events: none;
+      display: none;
+      max-width: 245px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.65);
+      color: #f8fafc;
+      font-size: 11px;
+      line-height: 1.35;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+      white-space: normal;
+    }
+    .m3d-hover-tooltip strong {
+      color: #38bdf8;
+      display: block;
+      font-size: 11.5px;
+      margin-bottom: 1px;
+    }
+    .m3d-hover-tooltip span {
+      color: #cbd5e1;
+      font-size: 10px;
+    }
+
+    .m3d-device-ports-row {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .m3d-device-ports-row::-webkit-scrollbar {
+        display: none;
+      }
+      .m3d-dev-port-pill {
+        min-height: 34px;
+        padding: 5px 9px;
+        flex-shrink: 0;
+      }
+      .m3d-hand-chip,
+      .m3d-hand-cancel-btn {
+        min-height: 38px;
+        padding: 6px 11px;
+      }
+      .m3d-sheet-close {
+        width: 36px;
+        height: 36px;
+      }
+      .m3d-sheet-actions {
+        grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      }
+      .m3d-act-btn {
+        min-height: 44px;
+        font-size: 11.5px;
+      }
+      .m3d-node-label {
+        padding: 3.5px 7px;
+        font-size: 9.5px;
+        max-width: 190px;
+      }
+      .m3d-lbl-ip {
+        font-size: 8.5px;
+      }
+      .m3d-port-chip {
+        padding: 1.5px 4.5px;
+        font-size: 8px;
+        border-radius: 4px;
+      }
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      .m3d-selected-sheet,
+      .m3d-hand-banner {
+        bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+        width: min(560px, calc(100% - 20px));
+        padding: 5px 8px;
+        gap: 4px;
+      }
+      .m3d-dev-port-pill {
+        min-height: 28px;
+        padding: 3px 7px;
+        font-size: 10px;
+      }
+      .m3d-sheet-actions {
+        grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+      }
+      .m3d-act-btn {
+        min-height: 34px;
+        font-size: 10.5px;
+      }
+      .m3d-cam-btn {
+        min-height: 32px;
+        padding: 4px 9px;
+      }
+    }
+
+    /* ════════════════════════════════════════════════════════════════
+       IPAD / TABLET RESPONSIVE (Portrait 768-900px & Landscape 901-1366px)
+       ════════════════════════════════════════════════════════════════ */
+    @media (min-width: 901px) and (max-width: 1366px) and (hover: none) and (pointer: coarse),
+           (min-width: 901px) and (max-width: 1180px) {
+      .lab-topbar {
+        height: auto;
+        min-height: 44px;
+        padding: max(4px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 4px max(10px, env(safe-area-inset-left, 0px));
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 8px;
+      }
+      .studio-ribbon {
+        height: auto;
+        min-height: 42px;
+        padding: 4px max(10px, env(safe-area-inset-right, 0px)) 4px max(10px, env(safe-area-inset-left, 0px));
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .studio-ribbon .ribbon-left {
+        flex-wrap: nowrap;
+        gap: 5px;
+      }
+      .tool-btn {
+        min-height: 34px;
+        padding: 5px 10px;
+        font-size: 11px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .palette-shelf {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .palette-item {
+        min-height: 44px;
+      }
+      .cisco-dev-window:not(.minimized):not(.split-left):not(.split-right) {
+        width: min(94vw, 1120px) !important;
+        height: min(88dvh, 760px) !important;
+        max-width: calc(100vw - 16px) !important;
+        max-height: calc(100dvh - 16px) !important;
+      }
+      .cisco-dev-window.split-left,
+      .cisco-dev-window.split-right {
+        height: calc(100dvh - 12px) !important;
+      }
+      .cisco-tab {
+        min-height: 34px;
+        padding: 6px 11px;
+      }
+      .cisco-iframe-wrap {
+        overflow: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior: contain;
+        touch-action: pan-x pan-y pinch-zoom;
+      }
+      .ns3-physics-drawer,
+      .fw-link-sync-overlay,
+      .modal-backdrop,
+      .scenario-floating-hud,
+      .mesh-config-spec-card,
+      .canvas-quick-guide {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .m3d-cam-btn,
+      .m3d-act-btn,
+      .m3d-dev-port-pill {
+        min-height: 36px;
       }
     }
 
@@ -2306,7 +3710,7 @@
   <header class="lab-topbar">
     <div class="brand-wrap">
       <a href="/portal.html" title="Về Portal FPT">
-        <img class="brand-logo-img" src="/assets/logoFPT.png?v=58a119fe563bd62a" alt="FPT Telecom" onerror="this.style.display='none'">
+        <img class="brand-logo-img" src="/assets/logoFPT.png?v=c4742bfa94dcca41" alt="FPT Telecom" onerror="this.style.display='none'">
       </a>
       <span class="brand-title">FPT NETLAB</span>
       <span class="brand-badge">Mesh Topology Lab</span>
@@ -2314,15 +3718,21 @@
     </div>
 
     <div class="preset-selector-wrap">
-      <span class="preset-label">Bài Thực Hành:</span>
+      <span class="preset-label">Chế Độ Lab:</span>
       <select id="preset-select" class="preset-select" onchange="loadPresetTopology(this.value)">
-        <option value="p3_mesh" selected>📶 Phần: Cấu Hình MESH WIFI (AX3000HV2 ↔ AX3000CV2)</option>
+        <option value="blank" selected>📄 Canvas Trống (Tự do thiết kế 23 thiết bị)</option>
+        <option value="p3_mesh">📶 Mẫu: MESH WIFI (AX3000HV2 ↔ AX3000CV2)</option>
         <option value="p3_mesh_ax3000cv2">⚡ MESH AP: AX3000C V2 ↔ AX3000C V2</option>
         <option value="p3_mesh_ax3000gzv2">⚡ MESH ONT: AX3000GZ V2 ↔ AX3000C V2</option>
+        <option value="p3_mesh_ax3000gzv3">⚡ MESH ONT: AX3000GZV3 ↔ AX3000C V2</option>
+        <option value="p3_mesh_ax3000hv2">⚡ MESH ONT: AX3000HV2 ↔ AX3000C V2</option>
+        <option value="p3_mesh_ax3000hv2_ap">⚡ MESH ONT: AX3000HV2 ↔ AP AX3000S</option>
+        <option value="p3_mesh_ax3000s_ap">⚡ MESH ONT: AX3000S ↔ AP AX3000S</option>
+        <option value="p3_mesh_zte">⚡ MESH ONT: BE12000Z ↔ AP BE15000Z</option>
+        <option value="p3_mesh_ont_be6500c">⚡ MESH ONT: BE6500C ↔ AP BE6500C</option>
         <option value="p3_dhcp">🌐 Phần: Cấu Hình DHCP</option>
         <option value="p3_bridge">🌉 Phần: Cấu Hình BRIDGE</option>
         <option value="p3_static">📌 Phần: Cấu Hình STATIC</option>
-        <option value="blank">📄 Canvas Trống (Tự do thiết kế 21 thiết bị)</option>
       </select>
     </div>
 
@@ -2355,10 +3765,10 @@
   <div id="access-restricted-screen" class="access-restricted-screen" style="display: none;">
     <div class="restricted-card">
       <div class="restricted-icon-wrap">🔒</div>
-      <div class="restricted-badge">🧪 TÍNH NĂNG ĐANG THỬ NGHIỆM (BETA)</div>
+      <div class="restricted-badge">🔐 XÁC THỰC TRUY CẬP PHÒNG LAB</div>
       <h2 class="restricted-title">Giới Hạn Quyền Truy Cập Phòng Lab</h2>
       <p class="restricted-desc">
-        Chức năng <strong>Lab Đấu Nối Mô Hình Mesh (ZTE)</strong> hiện đang trong giai đoạn thử nghiệm chuyên sâu (Beta), tạm thời chỉ mở cho tài khoản <strong>Nhà phát triển (DEV)</strong>.
+        Vui lòng đăng nhập tài khoản hệ thống hợp lệ trên <strong>FPT NetLab Portal</strong> để mở khóa và sử dụng phòng <strong>Lab Đấu Nối Mô Hình Mesh (ZTE)</strong>.
       </p>
       <div class="restricted-user-box">
         <div class="restricted-user-row">
@@ -2388,7 +3798,7 @@
     <div class="ribbon-left">
       <button id="tool-select" class="tool-btn active" onclick="setStudioTool('select')" title="Di chuyển & Chọn thiết bị (Phím V)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
-        <span>Chọn (V)</span>
+        <span><span class="rib-lbl-full">Chọn (V)</span><span class="rib-lbl-mob">Chọn</span></span>
       </button>
 
       <button id="tool-auto-wire" class="tool-btn auto-bolt" onclick="setCableMode('AUTO')" title="Tia sét Cisco: Click Thiết bị 1 ➔ Click Thiết bị 2 để tự động chọn cáp & cổng tối ưu (Phím C)">
@@ -2434,14 +3844,20 @@
       <button id="ws-tab-physical" class="tool-btn" onclick="setWorkspaceMode('physical')" title="Mặt bằng lắp đặt căn hộ khách hàng">
         <span>🏠 Mặt Bằng</span>
       </button>
+      <button id="ws-tab-3d" class="tool-btn" onclick="setWorkspaceMode(studioState.workspaceMode === '3d' ? 'logical' : '3d')" title="Chuyển Bảng 3D Tương Tác (Tối ưu Mobile & Desktop)">
+        <span>🧊 Bảng 3D</span>
+      </button>
       <button id="btn-toggle-physics-panel" class="tool-btn" onclick="toggleNs3PhysicsPanel()" title="Mô phỏng Vật lý ns-3: Suy hao Công suất Quang PON (dBm) & Tường cản sóng Wi-Fi">
         <span>🔬 Vật Lý ns-3</span>
       </button>
       <button id="btn-toggle-port-labels" class="tool-btn active" onclick="togglePortLabels()" title="Ẩn / Hiện tên cổng trên dây cáp">
-        <span>🏷️ Tên Cổng</span>
+        <span><span class="rib-lbl-full">🏷️ Tên Cổng</span><span class="rib-lbl-mob">🏷️ Cổng</span></span>
       </button>
       <button id="btn-dual-device-split" class="tool-btn" onclick="toggleDualDeviceSplitView()" title="Xếp 2 cửa sổ thiết bị song song (Left 50% / Right 50%) để cấu hình và so sánh trực tiếp">
         <span>⚡ Xếp 2 Cửa Sổ (50/50)</span>
+      </button>
+      <button id="btn-mesh-spec-ribbon" class="tool-btn" onclick="toggleMeshConfigSpecCard()" title="Bật / Tắt Khung Thông Số Cấu Hình">
+        <span><span class="rib-lbl-full">📋 Khung Cấu Hình</span><span class="rib-lbl-mob">📋 Thông số</span></span>
       </button>
       <span id="btn-apply-fw-sync" class="hud-chip good" style="cursor:pointer;" onclick="triggerAutoCrossDeviceSync(true)" title="Tự động truyền cấu hình thời gian thực từ Thiết bị A qua dây cáp sang Thiết bị B (Zero-Click Auto-Sync)">
         <span class="hud-dot"></span> <span id="auto-sync-ribbon-text">Auto-Sync Cáp (A➔B): BẬT</span>
@@ -2467,7 +3883,7 @@
       <div class="canvas-quick-guide">
         <span>📌 <b>Bước 1 &amp; 2:</b> Kéo đúng 2 thiết bị của bài học từ kệ dưới lên Canvas ➔ <b>Double-click</b> thiết bị để mở giao diện cấu hình Mode Mesh, PPPoE &amp; Wi-Fi</span>
         <span>•</span>
-        <span>🔌 <b>Bước 3:</b> Bấm <b>Nối Cáp Mạng</b> để nối dây (LAN-LAN hoặc LAN-WAN cho ZTE)</span>
+        <span>🔌 <b>Bước 3 (Đấu nối cáp chuẩn FPT):</b> Bấm <b>Nối Cáp Mạng</b> ➔ Chọn cổng <b>LAN 1</b> (Chính) ➔ Chọn cổng <b>LAN 1</b> (Phụ)</span>
         <span>•</span>
         <span>🕸️ <b>Bước 4:</b> Kiểm tra Sơ đồ Topology Mesh và bấm <b>Nộp bài</b></span>
       </div>
@@ -2618,10 +4034,10 @@
         <button id="mobile-dock-toggle-btn" class="mobile-dock-toggle-btn" type="button" onclick="toggleMobileBottomDock()">▾ Thu gọn kệ thiết bị</button>
         <div class="palette-header">
           <div class="palette-tabs-bar">
-            <span class="palette-title">📦 KỆ 21 THIẾT BỊ:</span>
-            <button class="palette-tab-btn active" onclick="filterPalette('all', event)">Tất Cả (21)</button>
+            <span class="palette-title">📦 KỆ 23 THIẾT BỊ:</span>
+            <button class="palette-tab-btn active" onclick="filterPalette('all', event)">Tất Cả (23)</button>
             <button class="palette-tab-btn" onclick="filterPalette('wifi7', event)">Wi-Fi 7 (4)</button>
-            <button class="palette-tab-btn" onclick="filterPalette('wifi6', event)">Wi-Fi 6 (6)</button>
+            <button class="palette-tab-btn" onclick="filterPalette('wifi6', event)">Wi-Fi 6 (8)</button>
             <button class="palette-tab-btn" onclick="filterPalette('wifi5', event)">Wi-Fi 5 (4)</button>
             <button class="palette-tab-btn" onclick="filterPalette('enterprise', event)">Router SMB & Lõi (4)</button>
             <button class="palette-tab-btn" onclick="filterPalette('client', event)">Đầu Cuối (3)</button>
@@ -2670,6 +4086,7 @@
       </div>
       <div class="cisco-title-controls">
         <button class="cisco-win-btn btn-back-canvas-embed" onclick="closeDeviceWindow(1)" title="Đóng giao diện thiết bị để quay lại Sơ đồ Canvas">⬅ Sơ đồ Canvas</button>
+        <button class="cisco-win-btn btn-mesh-spec-toggle" onclick="toggleMeshConfigSpecCard()" title="Xem khung thông số cấu hình bài thực hành">📋 Thông số</button>
         <button id="cisco-win-split-btn" class="cisco-win-btn split-btn" onclick="toggleDualDeviceSplitView()" title="Chia đôi màn hình 50/50 song song 2 thiết bị">⚡ 50/50</button>
         <button id="cisco-win-min-btn" class="cisco-win-btn" onclick="toggleMinimizeDeviceWindow(1)" title="Thu nhỏ xuống góc dưới">—</button>
         <button id="cisco-win-compact-btn" class="cisco-win-btn" onclick="toggleCompactDeviceWindow(1)" title="Thu gọn kích thước cửa sổ">🗗</button>
@@ -2680,7 +4097,7 @@
     <div id="mobile-dev-quickbar" class="mobile-dev-quickbar">
       <div id="mobile-dev-switcher" class="mobile-dev-switcher"></div>
       <div id="mobile-zoom-pills" class="mobile-zoom-pills">
-        <button type="button" class="mobile-zoom-btn" data-zoom="fit" onclick="setMobileWebGuiScale('fit', 1)">Toàn cảnh</button>
+        <button type="button" class="mobile-zoom-btn" data-zoom="fit" onclick="setMobileWebGuiScale('fit', 1)"><span class="zoom-lbl-full">Toàn cảnh</span><span class="zoom-lbl-mob">Fit</span></button>
         <button type="button" class="mobile-zoom-btn active" data-zoom="75" onclick="setMobileWebGuiScale('75', 1)">75%</button>
         <button type="button" class="mobile-zoom-btn" data-zoom="100" onclick="setMobileWebGuiScale('100', 1)">100%</button>
       </div>
@@ -2703,8 +4120,9 @@
               <div id="phys-model-desc" style="font-size:10.5px;color:#94a3b8;">Click trực tiếp vào công tắc nguồn hoặc cổng cắm trên bản vẽ mặt sau bên dưới</div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
-              <button class="tool-btn" onclick="zoomChassis(0.15, 1)">🔍+</button>
-              <button class="tool-btn" onclick="zoomChassis(-0.15, 1)">🔎-</button>
+              <button id="phys-btn-3d-toggle" class="tool-btn" onclick="toggleChassis3dMode(1)" style="display:none;background:#0c4a6e;border-color:#0284c7;color:#bae6fd;">📐 Xem 2D</button>
+              <button id="phys-btn-zoom-in" class="tool-btn phys-2d-zoom-btn" onclick="zoomChassis(0.15, 1)">🔍+</button>
+              <button id="phys-btn-zoom-out" class="tool-btn phys-2d-zoom-btn" onclick="zoomChassis(-0.15, 1)">🔎-</button>
               <button id="phys-btn-power" class="tool-btn" onclick="toggleDevicePowerAction(1)" style="background:#064e3b;border-color:#10b981;color:#a7f3d0;">⚡ 12V BẬT</button>
               <button id="phys-btn-wps" class="tool-btn" onclick="triggerDeviceWpsAction(1)">🔘 WPS / Mesh</button>
             </div>
@@ -2712,7 +4130,7 @@
           <div class="chassis-svg-stage">
             <div id="phys-chassis-svg-wrap" style="transition: transform 0.15s ease; transform-origin: center center; width: 100%; max-width: 760px;"></div>
           </div>
-          <div style="font-size:10.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;">DANH SÁCH CỔNG VẬT LÝ:</div>
+          <div id="phys-ports-heading" style="font-size:10px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;">CỔNG VẬT LÝ</div>
           <div id="phys-ports-list" class="physical-ports-rack"></div>
         </div>
       </div>
@@ -2776,15 +4194,8 @@
         <button class="cisco-win-btn" onclick="reloadDeviceIframe(1)" title="Tải lại">🔄</button>
         <span style="font-size:10.5px;color:#94a3b8;font-weight:700;">URL:</span>
         <input id="browser-url-bar" class="browser-url-input" type="text" readonly value="http://192.168.1.1">
-        <span id="btn-webgui-apply-sync" style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:5px;font-size:10px;background:rgba(16,185,129,0.16);border:1px solid #10b981;color:#34d399;font-weight:800;white-space:nowrap;" title="Mọi thay đổi cấu hình trên Thiết bị A sẽ tự động truyền qua dây cáp sang Thiết bị B mà không cần bấm nút">🟢 Auto-Sync (A ➔ B): TỰ ĐỘNG</span>
-        <button class="cisco-win-btn" style="width:auto;padding:0 9px;font-size:10.5px;background:rgba(56,189,248,0.14);border-color:#38bdf8;color:#7dd3fc;font-weight:700;" onclick="toggleFwLinkSyncOverlay(1)" title="Ẩn / Hiện Khung Trạng thái Liên kết Dây cáp (A ➔ B)">🔗 Khung Liên Kết Cáp</button>
         <button class="cisco-win-btn" style="width:auto;padding:0 8px;font-size:10.5px;" onclick="openSimInNewTab(1)">↗ Mở Tab Mới</button>
       </div>
-      <div id="webgui-live-bridge-bar" style="padding:5px 12px;background:#0c1220;border-bottom:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;color:#cbd5e1;flex-shrink:0;">
-        <span id="webgui-phy-status">🟢 Tầng Vật Lý (Sơ đồ ➔ Web GUI): Quang PON UP (-18.2 dBm) • LAN/WAN Link UP</span>
-        <span id="webgui-sim-badge" style="font-family:var(--font-mono);color:#38bdf8;font-weight:700;">Active Sim: sim_be12000</span>
-      </div>
-      <div id="device-subpages-bar" class="device-subpages-bar"></div>
       <div class="cisco-iframe-wrap" style="position:relative;">
         <div id="cisco-iframe-stage" class="cisco-iframe-stage">
           <iframe id="device-sim-iframe" class="cisco-iframe-frame" src="about:blank" title="Giao diện Web Admin Thiết Bị 1"></iframe>
@@ -2843,6 +4254,7 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
       </div>
       <div class="cisco-title-controls">
         <button class="cisco-win-btn btn-back-canvas-embed" onclick="closeDeviceWindow(2)" title="Đóng giao diện thiết bị để quay lại Sơ đồ Canvas">⬅ Sơ đồ Canvas</button>
+        <button class="cisco-win-btn btn-mesh-spec-toggle" onclick="toggleMeshConfigSpecCard()" title="Xem khung thông số cấu hình bài thực hành">📋 Thông số</button>
         <button id="cisco-win-split-btn-2" class="cisco-win-btn split-btn" onclick="toggleDualDeviceSplitView()" title="Chia đôi màn hình 50/50 song song 2 thiết bị">⚡ 50/50</button>
         <button id="cisco-win-min-btn-2" class="cisco-win-btn" onclick="toggleMinimizeDeviceWindow(2)" title="Thu nhỏ xuống góc dưới">—</button>
         <button id="cisco-win-compact-btn-2" class="cisco-win-btn" onclick="toggleCompactDeviceWindow(2)" title="Thu gọn kích thước cửa sổ">🗗</button>
@@ -2853,7 +4265,7 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
     <div id="mobile-dev-quickbar-2" class="mobile-dev-quickbar">
       <div id="mobile-dev-switcher-2" class="mobile-dev-switcher"></div>
       <div id="mobile-zoom-pills-2" class="mobile-zoom-pills">
-        <button type="button" class="mobile-zoom-btn" data-zoom="fit" onclick="setMobileWebGuiScale('fit', 2)">Toàn cảnh</button>
+        <button type="button" class="mobile-zoom-btn" data-zoom="fit" onclick="setMobileWebGuiScale('fit', 2)"><span class="zoom-lbl-full">Toàn cảnh</span><span class="zoom-lbl-mob">Fit</span></button>
         <button type="button" class="mobile-zoom-btn active" data-zoom="75" onclick="setMobileWebGuiScale('75', 2)">75%</button>
         <button type="button" class="mobile-zoom-btn" data-zoom="100" onclick="setMobileWebGuiScale('100', 2)">100%</button>
       </div>
@@ -2876,8 +4288,9 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
               <div id="phys-model-desc-2" style="font-size:10.5px;color:#94a3b8;">Click trực tiếp vào công tắc nguồn hoặc cổng cắm trên bản vẽ mặt sau bên dưới</div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
-              <button class="tool-btn" onclick="zoomChassis(0.15, 2)">🔍+</button>
-              <button class="tool-btn" onclick="zoomChassis(-0.15, 2)">🔎-</button>
+              <button id="phys-btn-3d-toggle-2" class="tool-btn" onclick="toggleChassis3dMode(2)" style="display:none;background:#0c4a6e;border-color:#0284c7;color:#bae6fd;">📐 Xem 2D</button>
+              <button id="phys-btn-zoom-in-2" class="tool-btn phys-2d-zoom-btn" onclick="zoomChassis(0.15, 2)">🔍+</button>
+              <button id="phys-btn-zoom-out-2" class="tool-btn phys-2d-zoom-btn" onclick="zoomChassis(-0.15, 2)">🔎-</button>
               <button id="phys-btn-power-2" class="tool-btn" onclick="toggleDevicePowerAction(2)" style="background:#064e3b;border-color:#10b981;color:#a7f3d0;">⚡ 12V BẬT</button>
               <button id="phys-btn-wps-2" class="tool-btn" onclick="triggerDeviceWpsAction(2)">🔘 WPS / Mesh</button>
             </div>
@@ -2885,7 +4298,7 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
           <div class="chassis-svg-stage">
             <div id="phys-chassis-svg-wrap-2" style="transition: transform 0.15s ease; transform-origin: center center; width: 100%; max-width: 760px;"></div>
           </div>
-          <div style="font-size:10.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;">DANH SÁCH CỔNG VẬT LÝ:</div>
+          <div id="phys-ports-heading-2" style="font-size:10px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;">CỔNG VẬT LÝ</div>
           <div id="phys-ports-list-2" class="physical-ports-rack"></div>
         </div>
       </div>
@@ -2949,15 +4362,8 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
         <button class="cisco-win-btn" onclick="reloadDeviceIframe(2)" title="Tải lại">🔄</button>
         <span style="font-size:10.5px;color:#94a3b8;font-weight:700;">URL:</span>
         <input id="browser-url-bar-2" class="browser-url-input" type="text" readonly value="http://192.168.1.2">
-        <span id="btn-webgui-apply-sync-2" style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:5px;font-size:10px;background:rgba(16,185,129,0.16);border:1px solid #10b981;color:#34d399;font-weight:800;white-space:nowrap;" title="Mọi thay đổi cấu hình trên Thiết bị A sẽ tự động truyền qua dây cáp sang Thiết bị B mà không cần bấm nút">🟢 Auto-Sync (A ➔ B): TỰ ĐỘNG</span>
-        <button class="cisco-win-btn" style="width:auto;padding:0 9px;font-size:10.5px;background:rgba(56,189,248,0.14);border-color:#38bdf8;color:#7dd3fc;font-weight:700;" onclick="toggleFwLinkSyncOverlay(2)" title="Ẩn / Hiện Khung Trạng thái Liên kết Dây cáp (A ➔ B)">🔗 Khung Liên Kết Cáp</button>
         <button class="cisco-win-btn" style="width:auto;padding:0 8px;font-size:10.5px;" onclick="openSimInNewTab(2)">↗ Mở Tab Mới</button>
       </div>
-      <div id="webgui-live-bridge-bar-2" style="padding:5px 12px;background:#0c1220;border-bottom:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;color:#cbd5e1;flex-shrink:0;">
-        <span id="webgui-phy-status-2">🟢 Tầng Vật Lý (Sơ đồ ➔ Web GUI): LAN/WAN Link UP</span>
-        <span id="webgui-sim-badge-2" style="font-family:var(--font-mono);color:#a5b4fc;font-weight:700;">Active Sim: sim_ax3000c</span>
-      </div>
-      <div id="device-subpages-bar-2" class="device-subpages-bar"></div>
       <div class="cisco-iframe-wrap" style="position:relative;">
         <div id="cisco-iframe-stage-2" class="cisco-iframe-stage">
           <iframe id="device-sim-iframe-2" class="cisco-iframe-frame" src="about:blank" title="Giao diện Web Admin Thiết Bị 2"></iframe>
@@ -3091,13 +4497,41 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
         <button class="modal-close-btn" onclick="closeGradeModal()">&times;</button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;max-height:calc(92vh - 120px);overflow-y:auto;">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#1e293b;border-radius:8px;border:1px solid #334155;">
-          <div>
-            <div id="grade-scenario-title" style="font-size:11px;color:#38bdf8;font-weight:700;">TIÊU CHUẨN ĐÀO TẠO KTV FPT</div>
-            <div id="grade-status-text" style="font-size:16px;font-weight:800;color:#10b981;margin:2px 0;">🎉 ĐẠT TIÊU CHUẨN KTV FPT</div>
-            <div id="grade-time-text" style="font-size:11px;color:#94a3b8;">Thời gian: 02:45</div>
+        <div id="ml-grade-hero" class="grade-hero-card is-pass">
+          <div id="ml-grade-fireworks" class="ml-grade-fireworks" aria-hidden="true">
+            <svg class="ml-fw-burst ml-fw-burst--left" viewBox="0 0 120 120" fill="none">
+              <line x1="60" y1="60" x2="60" y2="12" stroke="#facc15" stroke-width="3" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="98" y2="26" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="106" y2="62" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="22" y2="26" stroke="#fb7185" stroke-width="3" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="14" y2="62" stroke="#a78bfa" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="60" cy="8" r="3" fill="#facc15"/><circle cx="102" cy="23" r="3" fill="#34d399"/><circle cx="18" cy="23" r="3" fill="#fb7185"/>
+            </svg>
+            <svg class="ml-fw-burst ml-fw-burst--right" viewBox="0 0 120 120" fill="none">
+              <line x1="60" y1="60" x2="60" y2="12" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="98" y2="26" stroke="#facc15" stroke-width="3" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="96" y2="92" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="22" y2="26" stroke="#fb923c" stroke-width="3" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="24" y2="92" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="60" cy="8" r="3" fill="#38bdf8"/><circle cx="102" cy="23" r="3" fill="#facc15"/><circle cx="18" cy="23" r="3" fill="#fb923c"/>
+            </svg>
           </div>
-          <div id="grade-score" style="font-size:26px;font-weight:900;font-family:var(--font-mono);color:#34d399;background:rgba(16,185,129,0.18);border:1px solid #10b981;padding:6px 16px;border-radius:8px;">100/100</div>
+          <div class="grade-hero-left">
+            <div id="ml-grade-fox" class="ml-grade-fox is-pass" aria-hidden="true">
+              <div class="ml-grade-fox-vp">
+                <img class="ml-grade-fox-strip" src="/assets/fox-grading-sprite.png?v=87c7ce70f072370c" alt="" decoding="async">
+              </div>
+            </div>
+            <div>
+              <div id="grade-scenario-title" style="font-size:11px;color:#38bdf8;font-weight:700;">TIÊU CHUẨN ĐÀO TẠO KTV FPT</div>
+              <div class="grade-hero-title-row">
+                <div id="grade-status-text" style="font-size:16px;font-weight:800;color:#10b981;margin:2px 0;">🎉 ĐẠT TIÊU CHUẨN KTV FPT</div>
+                <span id="ml-grade-pass-badge" class="ml-grade-pass-badge">100/100 ĐẠT CHUẨN</span>
+              </div>
+              <div id="grade-time-text" style="font-size:11px;color:#94a3b8;">Thời gian: 02:45</div>
+            </div>
+          </div>
+          <div id="grade-score" class="grade-score-pill">100/100</div>
         </div>
 
         <!-- 1. Mini Topology Inspector -->
@@ -3428,18 +4862,47 @@ Type '?' or 'help' for available commands. Press TAB to autocomplete.
     </div>
   </div>
 
+  <!-- KHUNG THÔNG SỐ CẤU HÌNH BÀI THỰC HÀNH MESH (HUD / QUICK REFERENCE) -->
+  <div id="mesh-config-spec-card" class="mesh-config-spec-card" onclick="event.stopPropagation()">
+    <div class="mesh-spec-header" id="mesh-spec-drag-handle">
+      <div class="mesh-spec-title">
+        <span class="mesh-spec-badge">THÔNG SỐ BÀI 7</span>
+        <span id="mesh-spec-lesson-title">Khung Cấu Hình Chuẩn</span>
+      </div>
+      <div class="mesh-spec-ctrls">
+        <button type="button" class="mesh-spec-btn-min" onclick="toggleMeshConfigSpecCard(event)" title="Thu gọn / Mở rộng khung">—</button>
+        <button type="button" class="mesh-spec-btn-close" onclick="closeMeshConfigSpecCard(event)" title="Ẩn khung (Bấm 📋 Khung Cấu Hình để mở lại)">✕</button>
+      </div>
+    </div>
+    <div class="mesh-spec-body" id="mesh-spec-body"></div>
+  </div>
+
+  <div id="mesh-config-spec-pill" class="mesh-config-spec-pill" onclick="openMeshConfigSpecCard(event)" title="Bấm để mở Khung Thông Số Cấu Hình">
+    <span>📋 Khung Cấu Hình</span>
+    <span style="font-size:9px;">▲</span>
+  </div>
+
   <div id="toast-box" class="toast-box">Thông báo</div>
 
   <!-- FPT NetLab Studio Modular Architecture -->
-  <script src="/js/mesh-lab/catalog.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/physics-ns3.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/network-stack.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/canvas.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/pdu-dispatcher.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/chassis-view.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/firmware-sync.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/cli-terminal.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/containerlab.js?v=20261125mobilex4"></script>
-  <script src="/js/mesh-lab/main.js?v=20261125mobilex4"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/assets/vendor/three/build/three.module.js",
+      "three/addons/": "/assets/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+  <script src="/js/mesh-lab/catalog.js?v=7a3de905a831e7ed"></script>
+  <script src="/js/mesh-lab/physics-ns3.js?v=7bd214337ea6961a"></script>
+  <script src="/js/mesh-lab/network-stack.js?v=3908475e040a5ff9"></script>
+  <script src="/js/mesh-lab/canvas.js?v=eaf33ce13cad6234"></script>
+  <script src="/js/mesh-lab/pdu-dispatcher.js?v=9f9dbbb803f7996a"></script>
+  <script src="/js/mesh-lab/chassis-view.js?v=c59528d7d6f2e31c"></script>
+  <script src="/js/mesh-lab/firmware-sync.js?v=810b5752ddef38d0"></script>
+  <script src="/js/mesh-lab/cli-terminal.js?v=4227c991af34eaae"></script>
+  <script src="/js/mesh-lab/containerlab.js?v=8597d215ac99496b"></script>
+  <script src="/js/mesh-lab/main.js?v=8adfa9712e223d1a"></script>
+  <script src="/js/mesh-lab/mesh-3d-loader.js?v=dbee86cd1afa383d"></script>
 </body>
 </html>

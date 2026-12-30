@@ -1,0 +1,12 @@
+{
+  "route": "admin/internet/rateLimit/ipLimit",
+  "title": "Internet > IP Rate Limit > IP Rate Limit",
+  "views": ["internet/ipratelimit"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_ip_limit_get"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_ip_limit_set", "payload": {"InstID": "str", "IpAddress": "str", "UpBW": "str", "DsBW": "str"}}
+  ],
+  "sync_notes": "Supports add/edit/delete using real DEV.IpLimitN InstID schema; cross-syncs HostName/MACAddress/InterfaceType from webagent_access_dev_get; HAR verified ret_code=0."
+}

@@ -1,0 +1,14 @@
+{
+  "route": "admin/management/log",
+  "title": "Management > Log Management",
+  "views": ["management/syslog", "management/securitylog", "management/fptlog"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_OSS_log_conf_get"},
+    {"object": "uci", "method": "get", "config": "network", "section": "lan"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_OSS_log_conf_set", "payload": {"LogLevel": "int", "ServiceEnable": "bool", "LogEnable": "bool", "ServiceIp": "str?", "SecLogEnable": "bool?"}},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_OSS_log_file_get", "payload": {"LogType": "system|security|wifi", "IpAddr": "str"}}
+  ],
+  "sync_notes": "Incrementally merges syslog and securitylog fields into webagent_OSS_log_conf_get so saving one tab does not clobber the other; HAR verified ret_code=0."
+}

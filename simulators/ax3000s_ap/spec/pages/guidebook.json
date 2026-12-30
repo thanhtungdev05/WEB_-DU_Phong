@@ -1,0 +1,33 @@
+{
+  "view": "guidebook",
+  "htm": "/luci-static/resources/view/skgwfpt/guidebook.htm",
+  "js": "/luci-static/resources/view/skgwfpt/guidebook.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/Guide",
+      "route": "status/Guide",
+      "title": "Download User Guide",
+      "view": "guidebook",
+      "hidden": false,
+      "order": 55,
+      "action": {
+        "type": "skview",
+        "path": "guidebook"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 0,
+  "controls": [],
+  "ubus_reads": [
+    {
+      "object": "rtweb.system",
+      "method": "get_tmpfile",
+      "args_expr": "actionData"
+    }
+  ],
+  "ubus_writes": [],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-download"
+  ]
+}

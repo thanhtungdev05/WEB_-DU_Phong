@@ -1,0 +1,14 @@
+{
+  "route": "admin/management/system/flash",
+  "title": "Management > System Management > Software Upgrade",
+  "views": ["management/flash"],
+  "mode": "read_safe_refusal",
+  "level": 4,
+  "requests": [
+    {"object": "file", "method": "stat", "path": "/lib/upgrade/platform.sh"},
+    {"http": "POST", "path": "/cgi-bin/cgi-upload", "response": {"failure": 1, "message": "File upload is disabled in offline simulator."}},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_upgrade_start", "status": 8, "note": "Safe refusal in offline simulator"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_upgrade_status", "status": 4}
+  ],
+  "sync_notes": "Preserves exact HAR stat response for /lib/upgrade/platform.sh so UI renders, while safely blocking firmware upload/flash on simulator."
+}

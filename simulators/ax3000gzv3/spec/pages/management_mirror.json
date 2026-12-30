@@ -1,0 +1,12 @@
+{
+  "route": "admin/management/diag/mirror",
+  "title": "Management > Diagnostics > Mirror Configuration",
+  "views": ["management/mirrorconf"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_mirror_get_conf"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_mirror_set_conf", "payload": {"data": [{"MirrorEnable": "0|1", "MirrorSrc": "str", "MirrorDest": "eth0..eth3"}]}}
+  ],
+  "sync_notes": "Normalizes MirrorEnable (0/1) to boolean false/true in webagent_mirror_get_conf to match radio widget values and persists to config.json; HAR verified ret_code=0."
+}

@@ -1,0 +1,17 @@
+{
+  "route": "admin/internet/sntp",
+  "title": "Internet > SNTP",
+  "views": ["internet/sntp"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "rc", "method": "list", "params": {"name": "sysntpd"}},
+    {"object": "luci", "method": "getTimezones"},
+    {"object": "system", "method": "info"},
+    {"object": "uci", "method": "get", "config": "luci"},
+    {"object": "uci", "method": "get", "config": "system"},
+    {"object": "uci", "method": "set", "config": "system"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "sync_notes": "Filters rc.list by name when supplied, updates system.localtime live, and persists zonename/timezone/ntp.server via uci.system."
+}

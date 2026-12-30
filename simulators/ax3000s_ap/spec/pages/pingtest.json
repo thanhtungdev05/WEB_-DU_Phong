@@ -1,0 +1,89 @@
+{
+  "view": "pingtest",
+  "htm": "/luci-static/resources/view/skgwfpt/pingtest.htm",
+  "js": "/luci-static/resources/view/skgwfpt/pingtest.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/pingtest",
+      "route": "system/Diagnostic/pingtest",
+      "title": "Ping Test",
+      "view": "pingtest",
+      "hidden": false,
+      "order": 30,
+      "action": {
+        "path": "pingtest",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 5,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "diag_ping_url",
+      "name": "diag_ping_url"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_ping_protocol",
+      "name": "diag_ping_protocol"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "diag_ping_interface",
+      "name": "diag_ping_interface"
+    },
+    {
+      "tag": "textarea",
+      "type": "",
+      "id": "diag_ping_result",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_start",
+      "name": "button_start"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "diag.ping",
+      "method": "ping_conf_get",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "diag.ping",
+      "method": "ping_conf_get",
+      "args_expr": "start_data"
+    },
+    {
+      "object": "diag.ping",
+      "method": "ping_result",
+      "args_expr": "start_data"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "diag.ping",
+      "method": "ping_param_config",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "diag.ping",
+      "method": "ping_start",
+      "args_expr": "start_data"
+    }
+  ],
+  "cgi_endpoints": []
+}

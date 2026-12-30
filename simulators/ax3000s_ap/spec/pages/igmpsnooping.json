@@ -1,0 +1,51 @@
+{
+  "view": "igmpsnooping",
+  "htm": "/luci-static/resources/view/skgwfpt/igmpsnooping.htm",
+  "js": "/luci-static/resources/view/skgwfpt/igmpsnooping.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/iptv/igmpsnooping",
+      "route": "advanced/iptv/igmpsnooping",
+      "title": "Snooping",
+      "view": "igmpsnooping",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "path": "igmpsnooping",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 2,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "igmpsnooping_chkSnooping",
+      "name": "chkSnooping"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "iptvSnoopSave_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.iptv",
+      "method": "getIptvInfo",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.iptv",
+      "method": "setIptvConf",
+      "args_expr": "{\"snooping_enable\":enable}"
+    }
+  ],
+  "cgi_endpoints": []
+}

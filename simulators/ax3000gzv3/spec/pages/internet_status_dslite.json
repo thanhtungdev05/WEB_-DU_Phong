@@ -1,0 +1,20 @@
+{
+  "route": "admin/internet/status/dslitestatus",
+  "title": "Internet > Status > DSLite",
+  "view": "internet/dsliteStatus",
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "network.interface", "method": "dump"},
+    {"object": "uci", "method": "get", "config": "network"}
+  ],
+  "fields": [
+    {"label": "Connection Name", "source": "uci.network.dslite._name || '--'"},
+    {"label": "WAN Connection", "value": "WAN"},
+    {"label": "Interface IPv4 Address", "source": "dslite_net ? dslite_net._ubus('ipv4-address')[0].address : '--'"},
+    {"label": "AFTR", "source": "uci.network.dslite.peeraddr || '--'"},
+    {"label": "Connection Status", "source": "dslite_net ? (dslite_net._ubus('up') ? 'Online' : 'Offline') : '--'"}
+  ],
+  "sync_from": ["admin/internet/wan/dslite"],
+  "sync_notes": "Reads Connection Name (_name) and AFTR (peeraddr) directly from uci.network.dslite, and tunnel runtime from network.interface.dump synced via config_store."
+}

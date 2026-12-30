@@ -1,0 +1,798 @@
+{
+  "view": "quickset",
+  "htm": "/luci-static/resources/view/skgwfpt/quickset.htm",
+  "js": "/luci-static/resources/view/skgwfpt/quickset.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wizard",
+      "route": "wizard",
+      "title": "Wizard",
+      "view": "quickset",
+      "hidden": true,
+      "order": 10,
+      "action": {
+        "type": "skview",
+        "hidden": 1,
+        "path": "quickset"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 102,
+  "controls": [
+    {
+      "tag": "select",
+      "type": "",
+      "id": "connMode",
+      "name": "connMode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipprotostatic",
+      "name": "ipproto"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipprotodhcp",
+      "name": "ipproto"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipprotopppoe",
+      "name": "ipproto"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Cancel",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "userName",
+      "name": "userName"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "uPsd",
+      "name": "uPsd"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "vlanMode",
+      "name": "vlanMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "vlanID",
+      "name": "vlanID"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "multiVID",
+      "name": "multiVID"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "d8021",
+      "name": "d8021"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "mtu",
+      "name": "mtu"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "dialMode",
+      "name": "dialMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "idleTime",
+      "name": "idleTime"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "EnableStaticIp",
+      "name": "EnableStaticIp"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "pppStaticIPAddress",
+      "name": "pppStaticIPAddress"
+    },
+    {
+      "tag": "input",
+      "type": "txt",
+      "id": "pppStaticSubnetMask",
+      "name": "pppStaticSubnetMask"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "pppStaticStartAddress",
+      "name": "pppStaticStartAddress"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "pppStaticEndAddress",
+      "name": "pppStaticEndAddress"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Apply",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ethIpAddress",
+      "name": "ethIpAddress"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ethSubnetMask",
+      "name": "ethSubnetMask"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dhcpEthStart",
+      "name": "dhcpEthStart"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dhcpEthEnd",
+      "name": "dhcpEthEnd"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "dhcpLeasedTime",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID",
+      "name": "Txt_SSID"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_AuthMode",
+      "name": "Sel_AuthMode"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk",
+      "name": "Pwd_WpaPsk"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "IOTEnable",
+      "name": "IOT"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "IOTDisable",
+      "name": "IOT"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "IOTBSEnable",
+      "name": "IOTBS"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "IOTBSDisable",
+      "name": "IOTBS"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_SSID_IOT",
+      "name": "Txt_SSID_IOT"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "Pwd_WpaPsk_IOT",
+      "name": "Pwd_WpaPsk_IOT"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_apply",
+      "name": "button_apply"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dhcpSrvType1",
+      "name": "dhcpSrvType"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dhcpSrvType2",
+      "name": "dhcpSrvType"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dhcpSrvType3",
+      "name": "dhcpSrvType"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsmode3",
+      "name": "dnsmode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsmode1",
+      "name": "dnsmode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsmode2",
+      "name": "dnsmode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dnsPrimary",
+      "name": "dnsPrimary"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dnsSecondary",
+      "name": "dnsSecondary"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dhcpSrvAddr",
+      "name": "dhcpSrvAddr"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "lancfg_StaticipAdd",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "lancfg_StaticipDel",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "staticIpAll_Sel",
+      "name": "selectAll"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_RadioEnable",
+      "name": "Chk_RadioEnable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_SsidEnable",
+      "name": "Chk_SsidEnable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_Encryption",
+      "name": "Sel_Encryption"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_HideEnable",
+      "name": "Chk_HideEnable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_PhyMode",
+      "name": "Sel_PhyMode"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_BandWidth",
+      "name": "Sel_BandWidth"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_Channel",
+      "name": "Sel_Channel"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Txt_acsTime",
+      "name": "Txt_acsTime"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_guardInterval",
+      "name": "Sel_guardInterval"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "Sel_TxPower",
+      "name": "Sel_TxPower"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "DMUOFDMA_Enable",
+      "name": "DMUOFDMA_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "UMUOFDMA_Enable",
+      "name": "UMUOFDMA_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "DMUMIMO_Enable",
+      "name": "DMUMIMO_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "UMUMIMO_Enable",
+      "name": "UMUMIMO_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "WMM_Enable",
+      "name": "WMM_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Control_Enable",
+      "name": "Control_Enable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "client_num",
+      "name": "client_num"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_add",
+      "name": "btn_add"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_edit",
+      "name": "btn_edit"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_del",
+      "name": "btn_del"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "seletall",
+      "name": "seletall"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enable",
+      "name": "enable"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "defaultroute",
+      "name": "defaultroute"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "serviceMode",
+      "name": "serviceMode"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "IpVersion",
+      "name": "IpVersion"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipAddr",
+      "name": "ipAddr"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "netMask",
+      "name": "netMask"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "defGW",
+      "name": "defGW"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "firstDns",
+      "name": "firstDns"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "secondDns",
+      "name": "secondDns"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "nat",
+      "name": "nat"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "fullConeNat",
+      "name": "fullConeNat"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "enblIANA",
+      "name": "enblIANA"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "defaultroutev6",
+      "name": "defaultroutev6"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "wanAddress6",
+      "name": "wanAddress6"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "wanAddress6prefix",
+      "name": "wanAddress6prefix"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "wanGateway6",
+      "name": "wanGateway6"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enblPD",
+      "name": "enblPD"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "delegatePrefix",
+      "name": "delegatePrefix"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "delegatePrefixLen",
+      "name": "delegatePrefixLen"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsv6enable",
+      "name": "dnsv6mode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dnsv6disable",
+      "name": "dnsv6mode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dns6Primary",
+      "name": "dns6Primary"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dns6Secondary",
+      "name": "dns6Secondary"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enbl6RD",
+      "name": "enbl6RD"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipv6RDModeAuto",
+      "name": "ipv6RDMode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "ipv6RDModeManual",
+      "name": "ipv6RDMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipv6rdBrAddr",
+      "name": "ipv6rdBrAddr"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipv6rdIpv4MaskLen",
+      "name": "ipv6rdIpv4MaskLen"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipv6rdPrefix",
+      "name": "ipv6rdPrefix"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "ipv6rdPrefixLen",
+      "name": "ipv6rdPrefixLen"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enblDSLite",
+      "name": "enblDSLite"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dsliteModeAuto",
+      "name": "dsliteMode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "dsliteModeManual",
+      "name": "dsliteMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "dsLiteServer",
+      "name": "dsLiteServer"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.dhcpserver",
+      "method": "get",
+      "args_expr": "{\"mode\":mode}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.dhcpserver",
+      "method": "get",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.staticip",
+      "method": "getStaticIP",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanMLOGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanInfoGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "wlanMeshGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBandSteeringGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioGet",
+      "args_expr": "{\"band\":\"2.4G\"}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicGet",
+      "args_expr": "{\"band\":\"2.4G\",\"index\":15}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet_encrypt",
+      "args_expr": "{\"bss\":data}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet_encrypt",
+      "args_expr": "{\"bss\":iotdata}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet_encrypt",
+      "args_expr": "{\"bss\":iotdata5G}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "getWanCfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.portinfo",
+      "method": "get_lanlist",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.pon.sfu",
+      "method": "get_onuType",
+      "args_expr": "{}"
+    },
+    {
+      "object": "skapi.feature",
+      "method": "get",
+      "args_expr": "{\"feature\":\"ft_pppoe_static_ip_support\"}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.lancfg",
+      "method": "setLanCfg",
+      "args_expr": "{\"ipaddr\":getValue(\"ethIpAddress\""
+    },
+    {
+      "object": "rtweb.dhcpserver",
+      "method": "set",
+      "args_expr": "dhcpdata"
+    },
+    {
+      "object": "rtweb.session",
+      "method": "destroy",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.staticip",
+      "method": "delStaticIP",
+      "args_expr": "{\"ipaddr\":delip,\"mac\":delmac}"
+    },
+    {
+      "object": "rtweb.staticip",
+      "method": "addStaticIP",
+      "args_expr": "data"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "reload",
+      "args_expr": "{\"band\":2}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicSet",
+      "args_expr": "{\"bss\":basicData}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBandSteeringSet",
+      "args_expr": "{\"index\":3,\"bandsteering_enable\":iot_bs_enable,\"bsSetssid\":1}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioSet",
+      "args_expr": "{\"radios\":data}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "del_WanConnection",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "add_WanConnection_encrypt",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "setWanCfg_encrypt",
+      "args_expr": "apply_data"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/luci/admin/network/lancfg/lancfgv4"
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "route": "admin/internet/status/internetstatus",
+  "title": "Internet > Status > WAN",
+  "view": "internet/internetstatus",
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "file", "method": "read", "path": "/proc/sys/net/netfilter/nf_conntrack_count"},
+    {"object": "file", "method": "read", "path": "/proc/sys/net/netfilter/nf_conntrack_max"},
+    {"object": "network.interface", "method": "dump"},
+    {"object": "uci", "method": "get", "config": "network"},
+    {"object": "uci", "method": "get", "config": "firewall"}
+  ],
+  "fields": [
+    {"label": "Connection Name", "value": "WAN"},
+    {"label": "Type", "source": "network.getWANNetworks() sid=='wan' -> getI18n() or 'Not connected'"},
+    {"label": "IP Version", "value": "IPv4/v6"},
+    {"label": "NAT", "source": "uci firewall.wanzone.masq === '1' ? 'On' : 'Off'"},
+    {"label": "IP Address", "source": "wan_net.getIPAddrs() or '0.0.0.0/0.0.0.0'"},
+    {"label": "DNS", "source": "wan_net.getDNSAddrs() or '0.0.0.0/0.0.0.0/0.0.0.0'"},
+    {"label": "IPv4 Gateway", "source": "wan_net.getGatewayAddr() or '0.0.0.0'"},
+    {"label": "IPv4 Connection Status", "source": "wan_net._ubus('up') ? 'Connected' : 'Disconnected'"},
+    {"label": "IPv4 Online Duration", "source": "wan_net.getUptime() or '0h 0m 0s'"},
+    {"label": "LLA", "source": "wan_net.getIP6Addrs() or '::'"},
+    {"label": "GUA", "source": "wan6_nets[0].getIP6Addrs() or '::'"},
+    {"label": "DNS", "source": "wan6_nets[0].getDNS6Addrs() or '::/::/::'"},
+    {"label": "IPv6 Gateway", "source": "wan6_nets[0].getGateway6Addr() or '::'"},
+    {"label": "IPv6 Connection Status", "source": "ipv6_connected ? 'Connected' : 'Disconnected'"},
+    {"label": "IPv6 Online Duration", "source": "wan6_nets[0].getUptime() or '0h 0m 0s'"},
+    {"label": "WAN MAC", "source": "uci network.wan.macaddr || ''"}
+  ],
+  "sync_from": ["admin/internet/wan/interface"],
+  "sync_notes": "Reflects firewall.wanzone.masq (NAT On/Off), network.wan.macaddr, and network.interface.dump synced from uci.network.wan."
+}

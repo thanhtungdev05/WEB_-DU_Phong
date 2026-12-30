@@ -1,0 +1,62 @@
+{
+  "view": "skgupgrade",
+  "htm": "/luci-static/resources/view/skgwfpt/skgupgrade.htm",
+  "js": "/luci-static/resources/view/skgwfpt/skgupgrade.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/upgrade",
+      "route": "system/upgrade",
+      "title": "Firmware Upgrade",
+      "view": "skgupgrade",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "path": "skgupgrade",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 2,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "file",
+      "id": "filename",
+      "name": "filename"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "upgrade_btn",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [],
+  "ubus_writes": [
+    {
+      "object": "rtweb.system",
+      "method": "set_reboot_type",
+      "args_expr": "data"
+    },
+    {
+      "object": "file",
+      "method": "exec",
+      "args_expr": "{\"command\":\"/sbin/sysupgrade\",\"params\":[\"-u\",\"/tmp/firmware.bin\"],\"env\":null}"
+    },
+    {
+      "object": "file",
+      "method": "exec",
+      "args_expr": "{\"command\":\"/sbin/sysupgrade\",\"params\":[\"--test\",\"/tmp/firmware.bin\"],\"env\":null}"
+    },
+    {
+      "object": "system",
+      "method": "validate_firmware_image",
+      "args_expr": "{\"path\":\"/tmp/firmware.bin\"}"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-upload"
+  ]
+}

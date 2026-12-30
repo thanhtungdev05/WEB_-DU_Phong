@@ -49,12 +49,16 @@ _HV2_TOP_TOKEN_RE = re.compile(
     r'\b(?:window\.)?top\.(Content_[A-Za-z0-9_]+|g_url|json_string|gateWayName|ModelName)\b'
 )
 _HV2_TOP_LOC_RE = re.compile(r'\b(?:window\.)?top\.(?:window\.)?location\b')
+_HV2_PARENT_LOC_RE = re.compile(r'\b(?:window\.)?parent\.(?:window\.)?location\b')
 _HV2_TOP_TEST_NAV_RE = re.compile(r'\b(?:window\.)?top\.test\.nav\.location\b')
+_HV2_TARGET_TOP_RE = re.compile(r'(\btarget\s*=\s*)(["\']?)_top\2', re.IGNORECASE)
 
 _HV2_IFRAME_STYLE = (
     '<style data-hv2-responsive="1">'
     '@media(max-width:960px){html,body{max-width:100%;overflow-x:auto!important}'
     'table[width]{max-width:100%!important}}'
+    '@media(pointer:coarse){input,select,textarea{font-size:16px!important}}'
+    'html.ftc-mesh-mobile-doc input,html.ftc-mesh-mobile-doc select,html.ftc-mesh-mobile-doc textarea{font-size:16px!important}'
     '</style>'
 )
 
@@ -64,10 +68,13 @@ _HV2_FRAMESET_SCRIPT = (
     '(function(){function fitFs(){try{'
     'var w=window.innerWidth||(document.documentElement&&document.documentElement.clientWidth)||0;'
     'if(!w)return;'
+    'var isMobileParam=/(?:\\?|&)mobile=1(?:&|$)/.test(window.location.search||"");'
+    'var parentW=0;try{if(window.parent&&window.parent!==window)parentW=window.parent.innerWidth||0;}catch(_e){}'
+    'var isCompact=(w<960)||isMobileParam||(parentW>0&&parentW<960);'
     'var fs=document.getElementsByTagName("frameset");'
-    'if(w<960){'
+    'if(isCompact){'
     'if(fs.length>1)fs[1].cols="0,*,0,0";'
-    'if(fs.length>2)fs[2].cols="215,*";'
+    'if(fs.length>2)fs[2].cols=(isMobileParam||(parentW>0&&parentW<640))?"168,*":"215,*";'
     '}else{'
     'if(fs.length>1)fs[1].cols="*,956,*,0";'
     'if(fs.length>2)fs[2].cols="266.5,*";'
@@ -98,9 +105,10 @@ def _hv2_shim_script(sim_id: str) -> str:
 
 
 def _rewrite_hv2_js(js: str) -> str:
-    root_expr = '(window.__hv2Root?window.__hv2Root():window.parent)'
-    js = _HV2_TOP_TEST_NAV_RE.sub(f'(({root_expr}.nav||window.parent).location)', js)
+    root_expr = '(window.__hv2Root?window.__hv2Root():window)'
+    js = _HV2_TOP_TEST_NAV_RE.sub(f'(({root_expr}.nav||{root_expr}).location)', js)
     js = _HV2_TOP_LOC_RE.sub(f'{root_expr}.location', js)
+    js = _HV2_PARENT_LOC_RE.sub(f'{root_expr}.location', js)
     js = _HV2_TOP_TOKEN_RE.sub(rf'{root_expr}.\1', js)
     return js
 
@@ -122,6 +130,7 @@ def rewrite_sim_urls(content: str, sim_id: str = "sim_ax3000hv2") -> str:
     content = re_cgibin.sub(f'/{sim_id}/cgi-bin/', content)
     content = re_assets.sub(rf'/{sim_id}/\1', content)
     content = _rewrite_hv2_js(content)
+    content = _HV2_TARGET_TOP_RE.sub(r'\1\2_self\2', content)
     if 'data-hv2-shim="1"' not in content and ("<head" in content.lower() or "<frameset" in content.lower() or "<html" in content.lower()):
         is_fs = "<frameset" in content.lower()
         shim = (_HV2_FRAMESET_SCRIPT if is_fs else _HV2_IFRAME_STYLE) + _hv2_shim_script(sim_id)
@@ -144,7 +153,7 @@ USER_STATES = {}
 # thi /internal/reset luon tra 403 (mac dinh an toan).
 _ADMIN_TOKEN = os.environ.get("FTC_SIM_ADMIN_TOKEN", "")
 _SESSION_TTL = float(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800)
-_MAX_SESSIONS = 10000
+_MAX_SESSIONS = max(10, int(os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS", "10000") or 10000))
 _LAST_SEEN = {}
 _HV2_STATIC_CACHE = {}
 _HV2_TEXT_CACHE = {}
@@ -231,6 +240,15 @@ def apply_sim_state_to_html(html_str, show_success=False, page_path="", state=No
         save_payload = {
             "meshEnabled": str(st_safe_msg.get("mesh_active", "1")) != "0",
         }
+        p_path_lower = (page_path or "").lower()
+        if "mesh_basic_setting" in p_path_lower and show_success:
+            save_payload["meshSaved"] = True
+            save_payload["meshRole"] = "controller" if str(st_safe_msg.get("mesh_Role", "1")) == "1" else "agent"
+        if st_safe_msg.get("pppUserName") or st_safe_msg.get("Username"):
+            save_payload["pppoeUser"] = str(st_safe_msg.get("pppUserName") or st_safe_msg.get("Username"))
+        if st_safe_msg.get("pppPassword") or st_safe_msg.get("Password"):
+            save_payload["pppoePass"] = str(st_safe_msg.get("pppPassword") or st_safe_msg.get("Password"))
+        save_payload["savedPage"] = p_path_lower
         if st_safe_msg.get("ESSID"):
             save_payload["ssid"] = str(st_safe_msg["ESSID"])
         if st_safe_msg.get("ESSID_5g"):
@@ -250,7 +268,7 @@ def apply_sim_state_to_html(html_str, show_success=False, page_path="", state=No
         if "bandsteering_enable" in st_safe_msg:
             save_payload["bandSteering"] = str(st_safe_msg["bandsteering_enable"]) != "0"
         save_payload_js = json.dumps(save_payload, ensure_ascii=False)
-        show_badge_js = "true" if (show_success and "wifi_basic" in (page_path or "").lower()) else "false"
+        is_fresh_js = "true" if show_success else "false"
         save_js = f"""<script type="text/javascript">
 document._ftcIsSaved = true;
 window.addEventListener("DOMContentLoaded", function() {{
@@ -258,20 +276,15 @@ window.addEventListener("DOMContentLoaded", function() {{
     // Lang nghe thay doi input -> reset co neu nguoi dung sua lai
     document.addEventListener('input', function() {{ document._ftcIsSaved = false; }});
     document.addEventListener('change', function() {{ document._ftcIsSaved = false; }});
-    // Hien thong bao xac nhan luu CHI khi chay trong Mesh Lab (khong anh huong portal.html)
-    if ({show_badge_js} && window.__FPT_MESH_NODE_ID) {{
-        var badgeHost = document.getElementById('firstDiv');
-        if (badgeHost) {{
-            badgeHost.innerHTML = '<span style="display:inline-block;margin-left:10px;padding:4px 10px;border-radius:4px;background:#e6f9ef;border:1px solid #18cd6c;color:#0f7a43;font-weight:bold;font-size:12px;font-family:Arial,sans-serif;">&#10003; Saved &amp; Synced to Mesh AP</span>';
-        }}
-    }}
     // Thong bao len Portal (app.js) / Mesh Lab qua postMessage
-    try {{
-        window.top.postMessage({{ type: 'FTC_SAVE_SUCCESS', source: 'ax3000hv2', nodeId: window.__FPT_MESH_NODE_ID || '', simId: 'sim_ax3000hv2', data: {save_payload_js} }}, '*');
-    }} catch(e) {{}}
+    var msgPayload = {{ type: 'FTC_SAVE_SUCCESS', source: 'ax3000hv2', isFreshSave: {is_fresh_js}, nodeId: window.__FPT_MESH_NODE_ID || '', simId: 'sim_ax3000hv2', data: {save_payload_js} }};
+    try {{ window.top.postMessage(msgPayload, '*'); }} catch(e) {{}}
+    try {{ if (window.parent && window.parent.parent && window.parent.parent !== window.top) window.parent.parent.postMessage(msgPayload, '*'); }} catch(e) {{}}
 }});
 try {{
-    window.top.postMessage({{ type: 'FTC_SAVE_SUCCESS', source: 'ax3000hv2', nodeId: window.__FPT_MESH_NODE_ID || '', simId: 'sim_ax3000hv2', data: {save_payload_js} }}, '*');
+    var msgPayloadInit = {{ type: 'FTC_SAVE_SUCCESS', source: 'ax3000hv2', isFreshSave: {is_fresh_js}, nodeId: window.__FPT_MESH_NODE_ID || '', simId: 'sim_ax3000hv2', data: {save_payload_js} }};
+    window.top.postMessage(msgPayloadInit, '*');
+    if (window.parent && window.parent.parent && window.parent.parent !== window.top) window.parent.parent.postMessage(msgPayloadInit, '*');
 }} catch(e) {{}}
 </script>"""
         if re.search(r'</head>', html_str, re.IGNORECASE):
@@ -465,9 +478,26 @@ try {{
     return html_str
 
 
+_FTC_AX3000HV2_OPEN_GUARD = (
+    b'<script>'
+    b'(function(){try{'
+    b'if(window._ftcHv2NavGuard)return;window._ftcHv2NavGuard=true;'
+    b'if(typeof window.open==="function"&&!window._ftcHv2OrigOpen){'
+    b'window._ftcHv2OrigOpen=window.open;'
+    b'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcHv2OrigOpen.apply(window,arguments);};}'
+    b'}catch(_err){}})();'
+    b'</script>'
+)
+
+
 class H(BaseHTTPRequestHandler):
     def _send(self, data, ctype, code=200, cache_control="no-store"):
         try:
+            if "text/html" in ctype and isinstance(data, (bytes, bytearray)) and b"_ftcHv2NavGuard" not in data:
+                if b"</head>" in data:
+                    data = data.replace(b"</head>", _FTC_AX3000HV2_OPEN_GUARD + b"</head>", 1)
+                elif b"</body>" in data:
+                    data = data.replace(b"</body>", _FTC_AX3000HV2_OPEN_GUARD + b"</body>", 1)
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))

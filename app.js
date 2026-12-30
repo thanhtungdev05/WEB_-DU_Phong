@@ -23,34 +23,151 @@
   // Đảm bảo định danh phiên KTV độc lập theo từng trình duyệt, chống đụng độ NAT IP trong phòng đào tạo
   // và giữ bền vững qua 3 tầng (sessionStorage + localStorage + Cookie 24h) khi chuyển sóng 4G/5G hoặc reload tab di động
   function getKtvClientId() {
-    let cid = '';
+    let cid = (typeof window !== 'undefined' && window._ktvClientId) ? String(window._ktvClientId) : '';
     try {
-      cid = sessionStorage.getItem('ktv_client_id') || localStorage.getItem('ktv_client_id') || '';
-      if (!cid && document.cookie) {
+      if (!cid) { try { cid = sessionStorage.getItem('ktv_client_id') || ''; } catch (_) { } }
+      if (!cid) { try { cid = localStorage.getItem('ktv_client_id') || ''; } catch (_) { } }
+      if (!cid && typeof document !== 'undefined' && document.cookie) {
         const match = document.cookie.match(/(?:^|;\s*)ktv_client_id=([^;]+)/);
         if (match) cid = match[1];
       }
       if (!cid) {
         cid = 'ktv_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10);
       }
+      if (typeof window !== 'undefined') {
+        window._ktvClientId = cid;
+      }
       try { sessionStorage.setItem('ktv_client_id', cid); } catch (_) { }
       try { localStorage.setItem('ktv_client_id', cid); } catch (_) { }
-      if (typeof document !== 'undefined') {
-        document.cookie = 'ktv_client_id=' + cid + '; Max-Age=86400; Path=/; SameSite=Lax';
+      if (!window._serverManagedKtvId && typeof document !== 'undefined') {
+        try { document.cookie = 'ktv_client_id=' + cid + '; Max-Age=86400; Path=/; SameSite=Lax'; } catch (_) { }
       }
     } catch (e) {
       if (!cid) cid = 'ktv_' + Date.now().toString(36);
+      if (typeof window !== 'undefined') window._ktvClientId = cid;
     }
     return cid;
   }
+  function applyServerKtvId(serverKtvId) {
+    const cleaned = String(serverKtvId || '').trim();
+    if (!cleaned) return;
+    if (typeof window !== 'undefined') {
+      window._serverManagedKtvId = true;
+      window._ktvClientId = cleaned;
+    }
+    try { sessionStorage.setItem('ktv_client_id', cleaned); } catch (_) { }
+    try { localStorage.setItem('ktv_client_id', cleaned); } catch (_) { }
+  }
   window.getKtvClientId = getKtvClientId;
+
+  let _meshGrantsByLab = Object.create(null);
+  let _meshGrantsLoaded = false;
+  let _meshGrantsPromise = null;
+
+  function isSuperAdminUser(user) {
+    if (!user) return false;
+    const role = String(user.role || '').toUpperCase();
+    return Boolean(user.manage_database || user.permissions?.manageDatabase || role === 'SUPER_ADMIN' || role === 'DEV');
+  }
+
+  function clearMeshClientState() {
+    _meshGrantsByLab = Object.create(null);
+    _meshGrantsLoaded = false;
+    _meshGrantsPromise = null;
+    try {
+      window._serverManagedKtvId = false;
+      window._ktvClientId = '';
+    } catch (_) { }
+    try {
+      sessionStorage.removeItem('ktv_client_id');
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('ftc_mesh_grant:')) {
+          sessionStorage.removeItem(key);
+        }
+      }
+    } catch (_) { }
+    try { localStorage.removeItem('ktv_client_id'); } catch (_) { }
+  }
+
+  function isMeshGrantExpired(token) {
+    const raw = String(token || '').trim();
+    if (!raw) return true;
+    const dot = raw.indexOf('.');
+    if (dot <= 0) return true;
+    try {
+      let b64 = raw.slice(0, dot).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const payload = JSON.parse(atob(b64));
+      if (!payload || typeof payload.exp !== 'number') return false;
+      return (Date.now() / 1000) >= (payload.exp - 60);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function preloadMeshLabGrants() {
+    if (_meshGrantsPromise) return _meshGrantsPromise;
+    _meshGrantsPromise = fetch('/api/index.php/learning/mesh-grant', {
+      credentials: 'include',
+      cache: 'no-store'
+    })
+      .then(function (res) {
+        if (!res || !res.ok) return null;
+        return res.json().then(function (payload) {
+          if (payload && payload.ktv_id) applyServerKtvId(payload.ktv_id);
+          if (payload && payload.grants && typeof payload.grants === 'object') {
+            _meshGrantsByLab = Object.create(null);
+            Object.keys(payload.grants).forEach(function (lid) {
+              if (payload.grants[lid]) _meshGrantsByLab[lid] = String(payload.grants[lid]);
+            });
+            _meshGrantsLoaded = true;
+          }
+          return _meshGrantsByLab;
+        });
+      })
+      .catch(function () { return _meshGrantsByLab; })
+      .finally(function () {
+        _meshGrantsPromise = null;
+      });
+    return _meshGrantsPromise;
+  }
+
+  function ensureMeshLessonGrant(labId, forceRefresh = false) {
+    const lid = String(labId || '').trim();
+    if (!lid) return Promise.resolve('');
+    const existing = _meshGrantsByLab[lid];
+    if (!forceRefresh && existing && !isMeshGrantExpired(existing)) return Promise.resolve(existing);
+    delete _meshGrantsByLab[lid];
+    return fetch('/api/index.php/learning/mesh-grant?lab_id=' + encodeURIComponent(lid), {
+      credentials: 'include',
+      cache: 'no-store'
+    })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (payload) {
+        if (payload && payload.ktv_id) applyServerKtvId(payload.ktv_id);
+        const token = (payload && payload.grant) ? String(payload.grant) : '';
+        if (token) _meshGrantsByLab[lid] = token;
+        return token;
+      })
+      .catch(function () { return ''; });
+  }
+  if (typeof window !== 'undefined') {
+    window._ftcRefreshMeshGrant = function (labId) {
+      return ensureMeshLessonGrant(labId || currentLessonId, true);
+    };
+  }
 
   // ── State ────────────────────────────────────────────────────────
   let currentDeviceId = null;
   let currentLessonId = null;
+  let currentMenuSection = 'device'; // 'device' (Cấu hình thiết bị) | 'applied' (Bài học vận dụng)
+  let currentAppliedTopic = 'mesh';  // 'mesh' | 'dhcp' | 'bridge' | 'static'
   let _currentLesson = null;  // lesson object hiện tại (dùng cho clearFields)
   let currentMode = 'guide'; // 'guide' (có popups) hoặc 'practice' (không có popups)
   let guideSyncInterval = null;
+  let _activeFrameLoadToken = 0;
+  let _activeFrameTimeoutId = null;
 
   // ── Tracking State ───────────────────────────────────────────────
   // Lưu thông tin phiên thực hành hiện tại để gửi Tracking API khi kết thúc
@@ -79,7 +196,7 @@
       const minDim = (typeof window !== 'undefined' && window.screen && typeof window.screen.width === 'number')
         ? Math.min(window.screen.width, window.screen.height)
         : (typeof window !== 'undefined' && typeof window.innerWidth === 'number' ? window.innerWidth : 0);
-      const isCompactScreen = minDim > 0 && minDim <= 950;
+      const isCompactScreen = minDim > 0 && minDim <= 1180;
       const isNarrowWidth = typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 900;
       return Boolean((hasTouch && isCompactScreen) || isNarrowWidth);
     } catch (_) {
@@ -94,19 +211,59 @@
       const maxTouch = (typeof navigator !== 'undefined' && typeof navigator.maxTouchPoints === 'number') ? navigator.maxTouchPoints : 0;
       const isIOS = /iPad|iPhone|iPod/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
       const isAndroid = /Android/i.test(ua);
+      const innerW = (typeof window !== 'undefined' && typeof window.innerWidth === 'number') ? window.innerWidth : 0;
+      const isTablet = Boolean(
+        (isIOS && (/iPad/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1))) ||
+        (maxTouch > 0 && innerW >= 768 && innerW <= 1366)
+      );
       const isMobile = isMobileOrTouch() || isIOS || isAndroid;
-      return { isMobile, isIOS, isAndroid };
+      return { isMobile, isTablet, isIOS, isAndroid };
     } catch (_) {
-      return { isMobile: false, isIOS: false, isAndroid: false };
+      return { isMobile: false, isTablet: false, isIOS: false, isAndroid: false };
     }
   }
+
+  let _wasMeshLabViewport = false;
+  let _unexpectedBlankRecoverCount = 0;
+  let _resetVisualViewportBaselineFn = null;
 
   function syncPortalViewportForMeshLab(isMeshLab) {
     try {
       const vp = document.querySelector('meta[name="viewport"]');
       if (!vp) return;
       if (isMeshLab && isMobileOrTouch()) {
+        _wasMeshLabViewport = true;
         vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover');
+        if (typeof _resetVisualViewportBaselineFn === 'function') {
+          _resetVisualViewportBaselineFn();
+          if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(_resetVisualViewportBaselineFn);
+          } else {
+            setTimeout(_resetVisualViewportBaselineFn, 0);
+          }
+        }
+      } else if (_wasMeshLabViewport) {
+        _wasMeshLabViewport = false;
+        vp.setAttribute('content', 'width=1280, initial-scale=0.1, user-scalable=yes');
+        if (typeof _resetVisualViewportBaselineFn === 'function') {
+          _resetVisualViewportBaselineFn();
+        }
+        const finalizeViewport = function () {
+          try {
+            vp.setAttribute('content', 'width=1280, user-scalable=yes');
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+              window.scrollTo(0, 0);
+            }
+            if (typeof _resetVisualViewportBaselineFn === 'function') {
+              _resetVisualViewportBaselineFn();
+            }
+          } catch (_) { }
+        };
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(finalizeViewport);
+        } else {
+          setTimeout(finalizeViewport, 0);
+        }
       } else {
         vp.setAttribute('content', 'width=1280, user-scalable=yes');
       }
@@ -115,15 +272,17 @@
 
   function syncMobilePlatformClasses() {
     try {
-      const { isMobile, isIOS, isAndroid } = detectMobilePlatform();
+      const { isMobile, isTablet, isIOS, isAndroid } = detectMobilePlatform();
       const root = typeof document !== 'undefined' ? document.documentElement : null;
       if (root && root.classList) {
         root.classList.toggle('mobile-device-mode', Boolean(isMobile));
+        root.classList.toggle('tablet-device-mode', Boolean(isTablet));
         root.classList.toggle('platform-ios', Boolean(isIOS));
         root.classList.toggle('platform-android', Boolean(isAndroid));
       }
       if (typeof document !== 'undefined' && document.body && document.body.classList) {
         document.body.classList.toggle('mobile-device-mode', Boolean(isMobile));
+        document.body.classList.toggle('tablet-device-mode', Boolean(isTablet));
         document.body.classList.toggle('platform-ios', Boolean(isIOS));
         document.body.classList.toggle('platform-android', Boolean(isAndroid));
       }
@@ -197,11 +356,17 @@
   // ── DOM Refs ─────────────────────────────────────────────────────
   const sidebar = document.getElementById('sidebar');
   const btnCollapse = document.getElementById('btn-collapse');
+  const menuTabDevice = document.getElementById('menu-tab-device');
+  const menuTabApplied = document.getElementById('menu-tab-applied');
+  const deviceSelectorWrap = document.getElementById('device-selector-wrap');
+  const appliedSelectorWrap = document.getElementById('applied-selector-wrap');
   const deviceSelect = document.getElementById('device-select');
+  const appliedTopicSelect = document.getElementById('applied-topic-select');
   const navList = document.getElementById('nav-list');
   const breadcrumb = document.getElementById('breadcrumb');
   const statusText = document.getElementById('status-text');
   const heroScreen = document.getElementById('hero-screen');
+  const sidebarLogoHome = document.getElementById('sidebar-logo-home');
   const lessonScreen = document.getElementById('lesson-screen');
   const loadingOverlay = document.getElementById('loading-overlay');
 
@@ -216,6 +381,177 @@
   const practiceScreen = document.getElementById('practice-screen');
   const deviceIframe = document.getElementById('device-iframe');
   const iframeLoading = document.getElementById('iframe-loading');
+  const iframeLoadingText = document.getElementById('iframe-loading-text');
+  const iframeLoadingSub = document.getElementById('iframe-loading-sub');
+  const iframeLoadingActions = document.getElementById('iframe-loading-actions');
+  const btnRetryIframe = document.getElementById('btn-retry-iframe');
+  const btnDismissIframeLoading = document.getElementById('btn-dismiss-iframe-loading');
+  let _iframeRetryUrl = '';
+  let _iframeRetrySimId = '';
+  let _iframeRetryDeviceId = '';
+  let _iframeSlowRetryCount = 0;
+
+  const _reportedClientErrors = new Set();
+  const CLIENT_ERROR_MAX_PER_SESSION = 8;
+
+  function reportPortalClientError(category, details) {
+    try {
+      if (!category || _reportedClientErrors.size >= CLIENT_ERROR_MAX_PER_SESSION) return;
+      const d = details || {};
+      const dedupKey = String(category) + '|' + String(d.device_id || '') + '|' + String(d.lesson_id || '') + '|' + String(d.http_status || '') + '|' + String(d.reason || '').slice(0, 60);
+      if (_reportedClientErrors.has(dedupKey)) return;
+      _reportedClientErrors.add(dedupKey);
+      const vp = (typeof window !== 'undefined' && window.innerWidth && window.innerHeight)
+        ? `${window.innerWidth}x${window.innerHeight}`
+        : '';
+      const payload = {
+        category: String(category),
+        ktv_client_id: (typeof getKtvClientId === 'function') ? getKtvClientId() : '',
+        device_id: String(d.device_id || currentDeviceId || '').slice(0, 64),
+        lesson_id: String(d.lesson_id || currentLessonId || '').slice(0, 64),
+        viewport: vp.slice(0, 32),
+        path: String(d.path || (typeof window !== 'undefined' && window.location ? window.location.pathname : '')).slice(0, 160),
+        http_status: typeof d.http_status === 'number' ? d.http_status : null,
+        reason: String(d.reason || '').slice(0, 220)
+      };
+      if (typeof fetch === 'function') {
+        fetch('/api/index.php/tracking/client-error', {
+          method: 'POST',
+          credentials: 'include',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(function () { });
+      }
+    } catch (_) { }
+  }
+
+  function resetIframeLoadingState() {
+    if (window._iframeLoadingTimeout) {
+      clearTimeout(window._iframeLoadingTimeout);
+      window._iframeLoadingTimeout = null;
+    }
+    if (iframeLoading) iframeLoading.classList.remove('is-slow');
+    if (iframeLoadingText) iframeLoadingText.textContent = 'Đang tải giao diện thiết bị...';
+    if (iframeLoadingSub) iframeLoadingSub.textContent = 'Chú cáo kỹ thuật viên đang khởi tạo phiên thực hành';
+    if (iframeLoadingActions) iframeLoadingActions.style.display = 'none';
+  }
+
+  function replaceDeviceIframeLocation(targetUrl) {
+    if (!deviceIframe || !targetUrl) return;
+    try {
+      const cw = deviceIframe.contentWindow;
+      if (cw && cw.location && typeof cw.location.replace === 'function') {
+        cw.location.replace(targetUrl);
+        return;
+      }
+    } catch (_) { }
+    deviceIframe.src = targetUrl;
+  }
+
+  function clearDeviceIframeToBlank() {
+    if (!deviceIframe) return;
+    const prevPhase = deviceIframe.dataset.loadingPhase;
+    deviceIframe.dataset.loadingPhase = 'blank';
+    let curHref = '';
+    try {
+      curHref = (deviceIframe.contentWindow && deviceIframe.contentWindow.location && deviceIframe.contentWindow.location.href) || '';
+    } catch (_) { }
+    const curSrc = (deviceIframe.getAttribute && deviceIframe.getAttribute('src')) || deviceIframe.src || '';
+    if (prevPhase !== 'target' && curHref === 'about:blank' && (!curSrc || curSrc === 'about:blank')) return;
+    replaceDeviceIframeLocation('about:blank');
+  }
+
+  function navigateDeviceIframeTarget(rawUrl, simId) {
+    if (!deviceIframe || !rawUrl) return;
+    if (simId) document.cookie = 'current_sim=' + simId + ';path=/;SameSite=Lax';
+    const urlObj = new URL(rawUrl, window.location.origin);
+    urlObj.searchParams.set('_t', Date.now());
+    urlObj.searchParams.set('_ktv', getKtvClientId());
+    deviceIframe.dataset.loadingPhase = 'target';
+    replaceDeviceIframeLocation(urlObj.toString());
+  }
+
+  function recoverUnexpectedBlankDeviceIframe() {
+    try {
+      if (!deviceIframe || !practiceScreen || !practiceScreen.classList || !practiceScreen.classList.contains('visible')) {
+        return false;
+      }
+      if (deviceIframe.dataset.loadingPhase === 'blank') return false;
+      let loadedHref = '';
+      try {
+        loadedHref = (deviceIframe.contentWindow && deviceIframe.contentWindow.location && deviceIframe.contentWindow.location.href) || '';
+      } catch (_) { }
+      if (loadedHref !== 'about:blank') return false;
+      if (_iframeRetryUrl && _unexpectedBlankRecoverCount < 2) {
+        _unexpectedBlankRecoverCount += 1;
+        reportPortalClientError('iframe_blank', {
+          device_id: currentDeviceId,
+          lesson_id: currentLessonId,
+          path: _iframeRetryUrl,
+          reason: 'unexpected_about_blank_history_recover'
+        });
+        if (iframeLoading) iframeLoading.classList.remove('hidden');
+        if (iframeLoadingText) iframeLoadingText.textContent = 'Đang khôi phục giao diện thiết bị...';
+        if (iframeLoadingSub) iframeLoadingSub.textContent = 'Phát hiện khung thiết bị vừa lùi về trang trống, đang tự động nạp lại...';
+        navigateDeviceIframeTarget(_iframeRetryUrl, _iframeRetrySimId);
+        return true;
+      }
+    } catch (_) { }
+    return false;
+  }
+
+  function showIframeSlowLoading(autoRetrying) {
+    if (!iframeLoading) return;
+    iframeLoading.classList.add('is-slow');
+    if (iframeLoadingText) iframeLoadingText.textContent = 'Thiết bị đang tải chậm, đang thử tải lại...';
+    if (iframeLoadingSub) {
+      iframeLoadingSub.textContent = autoRetrying
+        ? 'Đang tự động kết nối lại khung thiết bị (giữ nguyên tiến độ bài học)...'
+        : 'Kết nối vẫn chậm. Bạn có thể bấm "Tải lại khung thiết bị" để thử lại ngay.';
+    }
+    if (iframeLoadingActions) iframeLoadingActions.style.display = 'flex';
+  }
+
+  function handleIframeSlowTimeout() {
+    if (!iframeLoading || iframeLoading.classList.contains('hidden')) return;
+    if (_iframeRetryDeviceId && currentDeviceId !== _iframeRetryDeviceId) return;
+    const canAutoRetry = _iframeSlowRetryCount < 1 && Boolean(_iframeRetryUrl);
+    showIframeSlowLoading(canAutoRetry);
+    reportPortalClientError('iframe_slow', {
+      device_id: currentDeviceId,
+      lesson_id: currentLessonId,
+      path: _iframeRetryUrl,
+      reason: canAutoRetry ? 'iframe_slow_8s_autoretry' : 'iframe_slow_after_retry'
+    });
+    console.warn('[Iframe] Tải chậm >8s: chuyển chú cáo sang trạng thái tải chậm' + (canAutoRetry ? ' và tự tải lại khung.' : '.'));
+    if (canAutoRetry) {
+      _iframeSlowRetryCount += 1;
+      const expectedToken = _activeFrameLoadToken;
+      navigateDeviceIframeTarget(_iframeRetryUrl, _iframeRetrySimId);
+      window._iframeLoadingTimeout = setTimeout(function () {
+        if (expectedToken !== _activeFrameLoadToken) return;
+        if (!iframeLoading || iframeLoading.classList.contains('hidden')) return;
+        showIframeSlowLoading(false);
+      }, 12000);
+    }
+  }
+
+  function retryCurrentDeviceIframe() {
+    if (!_iframeRetryUrl || !deviceIframe) return;
+    if (_iframeRetryDeviceId && currentDeviceId !== _iframeRetryDeviceId) return;
+    resetIframeLoadingState();
+    _iframeSlowRetryCount = 0;
+    if (iframeLoading) iframeLoading.classList.remove('hidden');
+    if (iframeLoadingText) iframeLoadingText.textContent = 'Đang tải lại giao diện thiết bị...';
+    if (iframeLoadingSub) iframeLoadingSub.textContent = 'Chú cáo kỹ thuật viên đang kết nối lại thiết bị...';
+    const expectedToken = _activeFrameLoadToken;
+    window._iframeLoadingTimeout = setTimeout(function () {
+      if (expectedToken !== _activeFrameLoadToken) return;
+      handleIframeSlowTimeout();
+    }, 8000);
+    navigateDeviceIframeTarget(_iframeRetryUrl, _iframeRetrySimId);
+  }
   const btnBackLesson = document.getElementById('btn-back-lesson');
   const btnOpenNewTab = document.getElementById('btn-open-new-tab');
   const btnSubmitLab = document.getElementById('btn-submit-lab');
@@ -258,6 +594,8 @@
   // Track current iframe URL
   let currentIframeUrl = '';
   let trackingSaveInFlight = false;
+  let _trackingLastAuthCheckAt = 0;
+  const TRACKING_AUTH_FRESH_MS = 10 * 60 * 1000;
   let currentUserRequest = null;
   let sessionHeartbeatInterval = null;
   const SESSION_HEARTBEAT_INTERVAL_MS = 20 * 60 * 1000;
@@ -283,24 +621,44 @@
   }
   window.fetchWithTimeout = fetchWithTimeout;
 
-  // Tự động thử lại khi mạng di động 4G/5G chuyển trạm (handover) hoặc rớt gói tạm thời
-  function fetchWithRetry(url, options, timeoutMs, maxRetries) {
+  function computeRetryDelayMs(attempt, retryOptions) {
+    const opts = retryOptions || {};
+    const baseMs = typeof opts.baseDelayMs === 'number' ? opts.baseDelayMs : 350;
+    const jitterMs = typeof opts.jitterMs === 'number' ? opts.jitterMs : 200;
+    const maxDelayMs = typeof opts.maxDelayMs === 'number' ? opts.maxDelayMs : 8000;
+    const growth = opts.exponential
+      ? baseMs * Math.pow(2, Math.max(0, attempt - 1))
+      : attempt * baseMs;
+    return Math.min(maxDelayMs, Math.round(growth + Math.random() * jitterMs));
+  }
+
+  // Tự động thử lại có độ trễ ngẫu nhiên (jitter) khi mạng di động 4G/5G chuyển trạm hoặc máy chủ cao điểm tạm thời
+  function fetchWithRetry(url, options, timeoutMs, maxRetries, retryOptions) {
     const retries = typeof maxRetries === 'number' ? maxRetries : 2;
     const timeout = typeof timeoutMs === 'number' ? timeoutMs : 6000;
+    const opts = retryOptions || {};
     let attempt = 0;
+    function shouldRetryStatus(status) {
+      if (status === 408 || status === 429 || status === 502 || status === 503 || status === 504) {
+        return true;
+      }
+      return Boolean(opts.retry500 && status === 500);
+    }
     function execute() {
       attempt += 1;
       return fetchWithTimeout(url, options, timeout).then(function (response) {
-        if ((response.status === 502 || response.status === 503 || response.status === 504) && attempt <= retries) {
+        if (shouldRetryStatus(response.status) && attempt <= retries) {
+          const delayMs = computeRetryDelayMs(attempt, opts);
           return new Promise(function (resolve) {
-            setTimeout(resolve, attempt * 350);
+            setTimeout(resolve, delayMs);
           }).then(execute);
         }
         return response;
       }).catch(function (error) {
         if (attempt <= retries) {
+          const delayMs = computeRetryDelayMs(attempt, opts);
           return new Promise(function (resolve) {
-            setTimeout(resolve, attempt * 350);
+            setTimeout(resolve, delayMs);
           }).then(execute);
         }
         throw error;
@@ -328,9 +686,7 @@
       });
     } catch (_) { }
     try {
-      if (deviceIframe.src && deviceIframe.src !== 'about:blank') {
-        deviceIframe.src = 'about:blank';
-      }
+      clearDeviceIframeToBlank();
     } catch (_) { }
   }
   window.releaseSimulatorIframeMemory = releaseSimulatorIframeMemory;
@@ -342,8 +698,8 @@
       const mainEl = document.getElementById('main');
       if (mainEl && typeof mainEl.addEventListener === 'function') {
         const dismissSidebarOnMobile = function (e) {
-          if (!practiceScreen || !practiceScreen.classList.contains('visible')) return;
-          if (isMobileOrTouch() && sidebar && sidebar.classList && !sidebar.classList.contains('collapsed')) {
+          const isMobileDrawer = (window.innerWidth <= 900) || (typeof isMobileOrTouch === 'function' && isMobileOrTouch());
+          if (isMobileDrawer && sidebar && sidebar.classList && !sidebar.classList.contains('collapsed')) {
             const toggleBtn = e && e.target && e.target.closest ? e.target.closest('.topbar-toggle-btn') : null;
             if (!toggleBtn) sidebar.classList.add('collapsed');
           }
@@ -353,6 +709,7 @@
       }
 
       let baselineHeight = typeof window.innerHeight === 'number' ? window.innerHeight : 0;
+      let lastLayoutWidth = typeof window.innerWidth === 'number' ? window.innerWidth : 0;
       let _vvRafId = null;
       const syncVisualViewport = function () {
         if (_vvRafId) return;
@@ -366,6 +723,11 @@
 
             const currentScale = (vv && typeof vv.scale === 'number') ? vv.scale : 1;
             const isZooming = currentScale > 1.05;
+            const layoutW = typeof window.innerWidth === 'number' ? window.innerWidth : lastLayoutWidth;
+            if (layoutW && lastLayoutWidth && Math.abs(layoutW - lastLayoutWidth) > 80) {
+              baselineHeight = currentH;
+            }
+            if (layoutW) lastLayoutWidth = layoutW;
 
             if (!isZooming && currentH > baselineHeight) baselineHeight = currentH;
             const layoutH = typeof window.innerHeight === 'number' ? window.innerHeight : baselineHeight;
@@ -379,6 +741,21 @@
                 document.body.classList.remove('keyboard-open');
               }
             }
+
+            if (practiceBubbleContainer && practiceBubbleContainer.style.display !== 'none' &&
+                practiceBubbleContainer.style.left && practiceBubbleContainer.style.left !== 'auto') {
+              const curLeft = parseFloat(practiceBubbleContainer.style.left);
+              const curTop = parseFloat(practiceBubbleContainer.style.top);
+              const contW = practiceBubbleContainer.offsetWidth || 56;
+              const contH = practiceBubbleContainer.offsetHeight || 56;
+              const maxW = typeof window.innerWidth === 'number' ? window.innerWidth : 1280;
+              if (!isNaN(curLeft)) {
+                practiceBubbleContainer.style.left = `${Math.max(8, Math.min(maxW - contW - 8, curLeft))}px`;
+              }
+              if (!isNaN(curTop)) {
+                practiceBubbleContainer.style.top = `${Math.max(8, Math.min(layoutH - contH - 8, curTop))}px`;
+              }
+            }
           } catch (_) { }
         });
       };
@@ -389,8 +766,17 @@
       window.addEventListener('resize', syncVisualViewport, { passive: true });
       window.addEventListener('orientationchange', function () {
         baselineHeight = 0;
+        lastLayoutWidth = typeof window.innerWidth === 'number' ? window.innerWidth : 0;
         setTimeout(syncVisualViewport, 150);
       });
+      _resetVisualViewportBaselineFn = function () {
+        baselineHeight = 0;
+        lastLayoutWidth = typeof window.innerWidth === 'number' ? window.innerWidth : 0;
+        if (document.body && document.body.classList) {
+          document.body.classList.remove('keyboard-open');
+        }
+        syncVisualViewport();
+      };
       syncVisualViewport();
 
       window.addEventListener('offline', function () {
@@ -430,7 +816,7 @@
     try {
       // Some firmware login shells keep a configuration-looking #/home hash.
       // The credential controls in the rendered DOM are therefore authoritative.
-      if (doc.querySelector('#Frm_Username, #Frm_Password, .login-fpt, form[action*="login"]')) {
+      if (doc.querySelector('#Frm_Username, #Frm_Password, #luci_username, #luci_password, form#fLogin, .login-fpt, form[action*="login"]')) {
         return true;
       }
       const href = (doc.location && doc.location.href ? doc.location.href : '').toLowerCase();
@@ -455,23 +841,548 @@
     return false;
   }
 
+  function getActiveSimValidationWarning(doc) {
+    if (!doc || typeof doc.querySelector !== 'function') return '';
+    try {
+      const warnEl = doc.querySelector('.panel.warn, #Sky_panel.panel-waring, .panel-waring');
+      if (!warnEl) return '';
+      if (warnEl.style && warnEl.style.display === 'none') return '';
+      const txt = (warnEl.textContent || '').trim();
+      return txt || 'Cấu hình không hợp lệ trên thiết bị';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function centerAx3000sPanelsInViewport(doc, opts) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return;
+    try {
+      const panels = doc.querySelectorAll('.panel');
+      if (!panels || panels.length === 0) return;
+
+      const iframe = (typeof deviceIframe !== 'undefined' && deviceIframe)
+        ? deviceIframe
+        : (typeof document !== 'undefined' && document.getElementById ? document.getElementById('device-iframe') : null);
+      if (!iframe || typeof iframe.getBoundingClientRect !== 'function') return;
+
+      const iframeRect = iframe.getBoundingClientRect();
+      if (!iframeRect || iframeRect.height <= 0 || iframeRect.width <= 0) return;
+
+      const iframeWrap = (iframe.closest ? iframe.closest('.iframe-wrap') : null) || iframe.parentElement;
+      const wrapRect = (iframeWrap && typeof iframeWrap.getBoundingClientRect === 'function')
+        ? iframeWrap.getBoundingClientRect()
+        : iframeRect;
+
+      const winH = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : wrapRect.bottom;
+      const winW = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : wrapRect.right;
+
+      const clipTop = Math.max(wrapRect.top, 0);
+      const clipBottom = Math.min(wrapRect.bottom, winH);
+      const clipLeft = Math.max(wrapRect.left, 0);
+      const clipRight = Math.min(wrapRect.right, winW);
+
+      const visTop = Math.max(0, clipTop - iframeRect.top);
+      const visBottom = Math.min(iframeRect.height, clipBottom - iframeRect.top);
+      const visLeft = Math.max(0, clipLeft - iframeRect.left);
+      const visRight = Math.min(iframeRect.width, clipRight - iframeRect.left);
+
+      const visH = Math.max(0, visBottom - visTop);
+      const visW = Math.max(0, visRight - visLeft);
+      if (visH <= 0 || visW <= 0) return;
+
+      const backimgs = doc.querySelectorAll('.backimg');
+      for (let i = 0; i < backimgs.length; i++) {
+        const bg = backimgs[i];
+        if (bg && bg.style && typeof bg.style.setProperty === 'function') {
+          bg.style.setProperty('z-index', '2147483645', 'important');
+        }
+      }
+
+      for (let i = 0; i < panels.length; i++) {
+        const panelEl = panels[i];
+        if (!panelEl || !panelEl.style) continue;
+        const isWarn = Boolean(panelEl.classList && panelEl.classList.contains('warn'));
+        const forceShowWarn = Boolean(opts && opts.forceShowWarn && isWarn);
+        if (!forceShowWarn && panelEl.style.display === 'none') continue;
+
+        if (forceShowWarn) {
+          panelEl.style.setProperty('display', 'block', 'important');
+          panelEl.style.setProperty('opacity', '1', 'important');
+          panelEl.style.setProperty('visibility', 'visible', 'important');
+        }
+
+        const panelH = panelEl.offsetHeight || 110;
+        const panelW = panelEl.offsetWidth || 320;
+
+        const maxTopInIframe = Math.max(12, iframeRect.height - panelH - 12);
+        let targetTop;
+        if (panelH + 24 <= visH) {
+          const idealTop = visTop + (visH - panelH) / 2;
+          targetTop = Math.max(visTop + 12, Math.min(visBottom - panelH - 12, idealTop));
+        } else {
+          targetTop = visTop + 12;
+        }
+        targetTop = Math.max(12, Math.min(maxTopInIframe, targetTop));
+
+        panelEl.style.setProperty('position', 'fixed', 'important');
+        panelEl.style.setProperty('top', Math.round(targetTop) + 'px', 'important');
+        panelEl.style.setProperty('bottom', 'auto', 'important');
+        panelEl.style.setProperty('z-index', '2147483647', 'important');
+
+        if (iframeRect.width > visW + 4) {
+          const maxLeftInIframe = Math.max(12, iframeRect.width - panelW - 12);
+          let targetLeft;
+          if (panelW + 24 <= visW) {
+            const idealLeft = visLeft + (visW - panelW) / 2;
+            targetLeft = Math.max(visLeft + 12, Math.min(visRight - panelW - 12, idealLeft));
+          } else {
+            targetLeft = visLeft + 12;
+          }
+          targetLeft = Math.max(12, Math.min(maxLeftInIframe, targetLeft));
+          panelEl.style.setProperty('left', Math.round(targetLeft) + 'px', 'important');
+          panelEl.style.setProperty('right', 'auto', 'important');
+          panelEl.style.setProperty('margin-left', '0', 'important');
+          panelEl.style.setProperty('margin-right', '0', 'important');
+        } else {
+          panelEl.style.removeProperty('left');
+          panelEl.style.removeProperty('right');
+          panelEl.style.removeProperty('margin-left');
+          panelEl.style.removeProperty('margin-right');
+        }
+      }
+    } catch (_) { }
+  }
+
+  function ensureAx3000sWarnHook(doc) {
+    if (!doc) return;
+    if (typeof currentDeviceId === 'undefined' || (currentDeviceId !== 'ax3000s' && currentDeviceId !== 'ax3000s_ap')) {
+      return;
+    }
+    try {
+      const simWin = doc.defaultView || doc.parentWindow;
+      const origWarnShow = simWin && simWin.warninfo_show;
+      if (typeof origWarnShow === 'function' && !origWarnShow._ftcWrapped) {
+        const wrappedWarnShow = function (msg) {
+          doc._ftcIsSaved = false;
+          doc._ftc2gSaved = false;
+          doc._ftcSaveRejected = true;
+          doc._ftcLastValidationError = String(msg || '').trim() || 'Cấu hình không hợp lệ trên thiết bị';
+          if (typeof currentLessonId !== 'undefined' && (currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02')) {
+            if (typeof window !== 'undefined') window._ftc2gSaved = false;
+          }
+          try {
+            if (typeof doc.querySelectorAll === 'function') {
+              const staleWarns = doc.querySelectorAll('.panel.warn');
+              for (let i = 0; i < staleWarns.length; i++) {
+                const w = staleWarns[i];
+                if (w && w.remove) w.remove();
+                else if (w && w.parentNode) w.parentNode.removeChild(w);
+              }
+              if (typeof doc.querySelector !== 'function' || !doc.querySelector('.panel:not(.warn)')) {
+                const staleBgs = doc.querySelectorAll('.backimg');
+                for (let i = 0; i < staleBgs.length; i++) {
+                  const bg = staleBgs[i];
+                  if (bg && bg.remove) bg.remove();
+                  else if (bg && bg.parentNode) bg.parentNode.removeChild(bg);
+                }
+              }
+            }
+          } catch (_) { }
+          const res = origWarnShow.apply(simWin, arguments);
+          try {
+            if (simWin.$) {
+              simWin.$('.panel.warn').stop(true, true).show();
+            }
+          } catch (_) { }
+          centerAx3000sPanelsInViewport(doc, { forceShowWarn: true });
+          const raf = (typeof requestAnimationFrame === 'function')
+            ? requestAnimationFrame
+            : (simWin && typeof simWin.requestAnimationFrame === 'function' ? simWin.requestAnimationFrame.bind(simWin) : null);
+          if (raf) {
+            raf(function () {
+              centerAx3000sPanelsInViewport(doc, { forceShowWarn: true });
+            });
+          }
+          setTimeout(function () {
+            centerAx3000sPanelsInViewport(doc, { forceShowWarn: true });
+          }, 60);
+          return res;
+        };
+        wrappedWarnShow._ftcWrapped = true;
+        wrappedWarnShow._ftcOrig = origWarnShow;
+        simWin.warninfo_show = wrappedWarnShow;
+        if (typeof window !== 'undefined' && window.warninfo_show === origWarnShow) {
+          window.warninfo_show = wrappedWarnShow;
+        }
+      } else if (typeof origWarnShow === 'function' && origWarnShow._ftcWrapped && origWarnShow._ftcOrig &&
+                 typeof window !== 'undefined' && window.warninfo_show === origWarnShow._ftcOrig) {
+        window.warninfo_show = origWarnShow;
+      }
+    } catch (_) { }
+  }
+
   function isSaveRequiredDevice(deviceId) {
     if (!deviceId) return false;
     const id = String(deviceId).trim().toLowerCase();
-    return id === 'ax3000c' || id === 'ax3000hv2' || id === 'ax3000s' ||
+    return id === 'ax3000c' || id === 'ax3000hv2' || id === 'ax3000s' || id === 'ax3000s_ap' ||
+           id === 'ax3000gzv3' ||
            id === 'ont_be6500c' || id === 'be6500c' || id === 'be12000' || id === 'ax1800gz' ||
            id === 'vigor2927' || id === 'mikrotik_hexs' || id === 'ac1000cv2';
   }
 
-  function populateDeviceDropdown(devices) {
-    deviceSelect.replaceChildren();
-    devices.forEach(device => {
-      const opt = document.createElement('option');
-      opt.value = device.id;
-      opt.textContent = device.name;
-      deviceSelect.appendChild(opt);
+  const DEVICE_DROPDOWN_GROUPS = [
+    { label: 'Wi-Fi 7 (ONT & AP)', ids: ['be12000', 'be15000', 'ont_be6500c', 'be6500c'] },
+    { label: 'Wi-Fi 6 (ONT & AP)', ids: ['ax3000gz', 'ax3000gz_v2', 'ax3000gzv3', 'ax3000hv2', 'ax3000s', 'ax3000s_ap', 'ax1800gz', 'ax3000c'] },
+    { label: 'Wi-Fi 5 (ONT)', ids: ['ac1000f', 'ac1000hi', 'ac1000z', 'ac1000cv2'] },
+    { label: 'Router Doanh nghiệp (SMB)', ids: ['vigor2927', 'mikrotik_hexs'] }
+  ];
+
+  const APPLIED_TOPIC_META = {
+    mesh: {
+      id: 'mesh',
+      label: '📶 Cấu hình Mesh Wi-Fi',
+      navTitle: 'Cấu hình Mesh Wi-Fi',
+      categoryHeading: 'CẤU HÌNH MESH WI-FI',
+      badge: 'Mesh'
+    },
+    dhcp: {
+      id: 'dhcp',
+      label: '🌐 Cấu hình DHCP (Router nhánh)',
+      navTitle: 'Cấu hình DHCP',
+      categoryHeading: 'CẤU HÌNH DHCP',
+      badge: 'DHCP'
+    },
+    bridge: {
+      id: 'bridge',
+      label: '🌉 Cấu hình Bridge (AP)',
+      navTitle: 'Cấu hình Bridge',
+      categoryHeading: 'CẤU HÌNH BRIDGE',
+      badge: 'Bridge'
+    },
+    static: {
+      id: 'static',
+      label: '📌 Cấu hình IP Tĩnh (Static)',
+      navTitle: 'Cấu hình Static',
+      categoryHeading: 'CẤU HÌNH STATIC',
+      badge: 'Static'
+    },
+    applied: {
+      id: 'applied',
+      label: '⚡ Bài học vận dụng khác',
+      navTitle: 'Vận dụng tổng hợp',
+      categoryHeading: 'BÀI HỌC VẬN DỤNG',
+      badge: 'Lab'
+    }
+  };
+
+  function isAppliedLesson(lesson) {
+    return Boolean(lesson && (lesson.section === 'applied' || lesson.isMeshTopologyLab));
+  }
+
+  function getLessonAppliedTopic(lesson) {
+    if (!lesson) return 'mesh';
+    const raw = String(lesson.appliedTopic || '').trim().toLowerCase();
+    if (raw) return raw;
+    return lesson.isMeshTopologyLab ? 'mesh' : 'applied';
+  }
+
+  function getAppliedTopicMeta(topicId) {
+    const key = String(topicId || 'mesh').trim().toLowerCase();
+    return APPLIED_TOPIC_META[key] || APPLIED_TOPIC_META.applied;
+  }
+
+  function getAllowedLessonsForDevice(device, sectionFilter = 'all') {
+    if (!device || !Array.isArray(device.categories)) return [];
+    const seen = new Set();
+    const list = [];
+    device.categories.forEach(category => {
+      (category.lessons || []).forEach(lesson => {
+        const normLab = normalizeLabId(lesson && lesson.id);
+        if (!normLab || !_catalogLabIds.has(normLab) || seen.has(normLab)) return;
+        const applied = isAppliedLesson(lesson);
+        if (sectionFilter === 'device' && applied) return;
+        if (sectionFilter === 'applied' && !applied) return;
+        seen.add(normLab);
+        list.push(lesson);
+      });
     });
+    return list.sort((left, right) => (_catalogLabOrder.get(normalizeLabId(left.id)) ?? Number.MAX_SAFE_INTEGER)
+      - (_catalogLabOrder.get(normalizeLabId(right.id)) ?? Number.MAX_SAFE_INTEGER));
+  }
+
+  function getVisibleAppliedEntries(topicFilter = null) {
+    const sourceDevices = (_lastVisibleDevices && _lastVisibleDevices.length > 0) ? _lastVisibleDevices : DEVICES;
+    const seenLabs = new Set();
+    const entries = [];
+    sourceDevices.forEach(device => {
+      const appliedLessons = getAllowedLessonsForDevice(device, 'applied');
+      appliedLessons.forEach(lesson => {
+        const normLab = normalizeLabId(lesson.id);
+        if (!normLab || seenLabs.has(normLab)) return;
+        const topic = getLessonAppliedTopic(lesson);
+        if (topicFilter && topic !== topicFilter) return;
+        seenLabs.add(normLab);
+        entries.push({ device, lesson, topic });
+      });
+    });
+    return entries;
+  }
+
+  function getAppliedNavShortLabel(lesson, device) {
+    if (!lesson) return '';
+    if (lesson.appliedLabel) return String(lesson.appliedLabel).trim();
+    const raw = String(lesson.shortTitle || lesson.displayTitle || lesson.title || lesson.id || '').trim();
+    const cleaned = raw
+      .replace(/^Bài\s*\d+\s*[-—:]\s*/iu, '')
+      .replace(/^Cấu hình\s+Mesh\s+/iu, '')
+      .replace(/\s+với\s+/giu, ' ↔ ')
+      .trim();
+    if (cleaned) return cleaned;
+    return device ? `${device.name} — ${lesson.id}` : String(lesson.id || '');
+  }
+
+  function getAppliedNavBadge(lesson, topicId) {
+    if (lesson && lesson.appliedBadge) return String(lesson.appliedBadge).trim();
+    return getAppliedTopicMeta(topicId).badge;
+  }
+
+  function syncDeviceSelectPromptState(isNeedsSelection) {
+    if (!deviceSelect || !deviceSelect.classList) return;
+    deviceSelect.classList.toggle('needs-selection', Boolean(isNeedsSelection));
+  }
+
+  function renderSidebarPickDeviceHint() {
+    if (!navList) return;
+    navList.innerHTML = `
+      <div class="sidebar-pick-hint">
+        <div class="sidebar-pick-icon" aria-hidden="true">☝️</div>
+        <div class="sidebar-pick-title">Chưa chọn thiết bị giả lập</div>
+        <div class="sidebar-pick-desc">Bấm nút nổi màu xanh ở trên để chọn đúng model ONT / Router cần cấu hình.</div>
+        <button type="button" class="sidebar-pick-mesh-btn" id="btn-pick-hint-mesh">🕸️ Hoặc mở Bài học vận dụng</button>
+      </div>`;
+    const meshBtn = typeof navList.querySelector === 'function'
+      ? (navList.querySelector('#btn-pick-hint-mesh') || navList.querySelector('.sidebar-pick-mesh-btn'))
+      : null;
+    if (meshBtn && typeof meshBtn.addEventListener === 'function') {
+      meshBtn.addEventListener('click', () => switchMenuSection('applied', 'mesh'));
+    }
+  }
+
+  function populateDeviceDropdown(devices) {
+    if (!deviceSelect) return;
+    deviceSelect.replaceChildren();
+    if (!Array.isArray(devices) || devices.length === 0) {
+      syncDeviceSelectPromptState(false);
+      deviceSelect.disabled = true;
+      return;
+    }
+
+    if (typeof document.createElement === 'function') {
+      const promptOpt = document.createElement('option');
+      promptOpt.value = '';
+      promptOpt.textContent = '👉 HÃY CHỌN THIẾT BỊ GIẢ LẬP:';
+      promptOpt.hidden = true;
+      deviceSelect.appendChild(promptOpt);
+    }
+
+    const groupBucket = new Map();
+    DEVICE_DROPDOWN_GROUPS.forEach(group => {
+      groupBucket.set(group.label, []);
+    });
+    const otherBucket = [];
+    const deviceGroupMap = new Map();
+    DEVICE_DROPDOWN_GROUPS.forEach(group => {
+      group.ids.forEach((id, orderIdx) => {
+        deviceGroupMap.set(id, { label: group.label, order: orderIdx });
+      });
+    });
+
+    devices.forEach(device => {
+      const normId = normalizeDeviceId(device.id);
+      const info = deviceGroupMap.get(normId);
+      if (info) {
+        groupBucket.get(info.label).push({ device, order: info.order });
+      } else {
+        otherBucket.push(device);
+      }
+    });
+
+    if (typeof document.createElement === 'function') {
+      let appendedGroups = 0;
+      DEVICE_DROPDOWN_GROUPS.forEach(group => {
+        const items = groupBucket.get(group.label) || [];
+        if (!items.length) return;
+        items.sort((a, b) => a.order - b.order);
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = group.label;
+        items.forEach(({ device }) => {
+          const opt = document.createElement('option');
+          opt.value = device.id;
+          opt.textContent = device.name;
+          optgroup.appendChild(opt);
+        });
+        deviceSelect.appendChild(optgroup);
+        appendedGroups += 1;
+      });
+      if (otherBucket.length > 0) {
+        if (appendedGroups > 0) {
+          const optgroup = document.createElement('optgroup');
+          optgroup.label = 'Thiết bị khác';
+          otherBucket.forEach(device => {
+            const opt = document.createElement('option');
+            opt.value = device.id;
+            opt.textContent = device.name;
+            optgroup.appendChild(opt);
+          });
+          deviceSelect.appendChild(optgroup);
+        } else {
+          otherBucket.forEach(device => {
+            const opt = document.createElement('option');
+            opt.value = device.id;
+            opt.textContent = device.name;
+            deviceSelect.appendChild(opt);
+          });
+        }
+      }
+    } else {
+      devices.forEach(device => {
+        const opt = document.createElement('option');
+        opt.value = device.id;
+        opt.textContent = device.name;
+        deviceSelect.appendChild(opt);
+      });
+    }
     deviceSelect.disabled = devices.length === 0;
+  }
+
+  function populateAppliedTopicDropdown() {
+    if (!appliedTopicSelect) return;
+    const allEntries = getVisibleAppliedEntries(null);
+    const countsByTopic = new Map();
+    allEntries.forEach(entry => {
+      countsByTopic.set(entry.topic, (countsByTopic.get(entry.topic) || 0) + 1);
+    });
+
+    appliedTopicSelect.replaceChildren();
+    const orderedTopics = ['mesh', 'dhcp', 'bridge', 'static', 'applied'];
+    const availableTopics = [];
+    orderedTopics.forEach(topicId => {
+      const count = countsByTopic.get(topicId) || 0;
+      if (count <= 0) return;
+      availableTopics.push(topicId);
+      const meta = getAppliedTopicMeta(topicId);
+      const opt = document.createElement('option');
+      opt.value = topicId;
+      opt.textContent = `${meta.label} (${count})`;
+      appliedTopicSelect.appendChild(opt);
+    });
+
+    if (availableTopics.length === 0) {
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = 'mesh';
+      emptyOpt.textContent = 'Chưa có bài học vận dụng';
+      appliedTopicSelect.appendChild(emptyOpt);
+      appliedTopicSelect.disabled = true;
+      return;
+    }
+
+    if (!availableTopics.includes(currentAppliedTopic)) {
+      currentAppliedTopic = availableTopics[0];
+    }
+    appliedTopicSelect.value = currentAppliedTopic;
+    appliedTopicSelect.disabled = false;
+  }
+
+  function syncMenuSectionUi(sectionKey, topicKey = null) {
+    const resolvedSection = sectionKey === 'applied' ? 'applied' : 'device';
+    currentMenuSection = resolvedSection;
+    if (topicKey) {
+      currentAppliedTopic = String(topicKey).trim().toLowerCase();
+    }
+
+    if (menuTabDevice) {
+      const active = resolvedSection === 'device';
+      menuTabDevice.classList.toggle('active', active);
+      menuTabDevice.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (menuTabApplied) {
+      const active = resolvedSection === 'applied';
+      menuTabApplied.classList.toggle('active', active);
+      menuTabApplied.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (deviceSelectorWrap) {
+      deviceSelectorWrap.hidden = resolvedSection !== 'device';
+    }
+    if (appliedSelectorWrap) {
+      appliedSelectorWrap.hidden = resolvedSection !== 'applied';
+    }
+    if (appliedTopicSelect && currentAppliedTopic) {
+      const hasOpt = Array.from(appliedTopicSelect.options || []).some(o => o.value === currentAppliedTopic);
+      if (hasOpt) appliedTopicSelect.value = currentAppliedTopic;
+    }
+  }
+
+  function switchMenuSection(nextSection, nextTopic = null) {
+    const resolvedSection = nextSection === 'applied' ? 'applied' : 'device';
+    const topicChanged = Boolean(nextTopic && nextTopic !== currentAppliedTopic);
+    if (resolvedSection === currentMenuSection && !topicChanged) {
+      return;
+    }
+    if (!confirmLeavePracticeSession()) {
+      if (appliedTopicSelect) appliedTopicSelect.value = currentAppliedTopic;
+      return;
+    }
+    if (practiceScreen && practiceScreen.classList.contains('visible')) {
+      backToLesson();
+    }
+
+    syncMenuSectionUi(resolvedSection, nextTopic);
+
+    if (resolvedSection === 'applied') {
+      const entries = getVisibleAppliedEntries(currentAppliedTopic);
+      const currentEntry = entries.find(e => normalizeLabId(e.lesson.id) === normalizeLabId(currentLessonId));
+      if (currentEntry) {
+        renderNavList(currentEntry.device);
+        const itemEl = navList ? navList.querySelector(`[data-lesson-id="${currentEntry.lesson.id}"]`) : null;
+        if (itemEl) itemEl.classList.add('active');
+        return;
+      }
+      renderAppliedNavList(currentAppliedTopic);
+      if (entries.length > 0) {
+        const firstEntry = entries[0];
+        const firstItem = navList ? navList.querySelector(`[data-lesson-id="${firstEntry.lesson.id}"]`) : null;
+        selectLesson(firstEntry.device, firstEntry.lesson, firstItem);
+      } else {
+        showHero();
+        setBreadcrumb(['Bài học vận dụng', getAppliedTopicMeta(currentAppliedTopic).navTitle]);
+      }
+      return;
+    }
+
+    const visiblePool = (_lastVisibleDevices && _lastVisibleDevices.length > 0) ? _lastVisibleDevices : DEVICES;
+    let targetDevice = currentDeviceId
+      ? visiblePool.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(currentDeviceId))
+      : null;
+    if (!targetDevice && deviceSelect && deviceSelect.value) {
+      targetDevice = visiblePool.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(deviceSelect.value));
+    }
+    if (targetDevice && getAllowedLessonsForDevice(targetDevice, 'device').length === 0) {
+      targetDevice = visiblePool.find(d => getAllowedLessonsForDevice(d, 'device').length > 0) || targetDevice;
+    }
+    if (targetDevice) {
+      selectDevice(targetDevice.id);
+    } else if (visiblePool.length > 0) {
+      currentDeviceId = null;
+      currentLessonId = null;
+      if (deviceSelect) deviceSelect.value = '';
+      syncDeviceSelectPromptState(true);
+      renderSidebarPickDeviceHint();
+      showHero();
+      setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
+    } else {
+      showHero();
+      setBreadcrumb(['Chưa có bài luyện tập']);
+    }
   }
 
   function synchronizePortalCatalog(catalogDevices) {
@@ -524,11 +1435,51 @@
     return visibleDevices;
   }
 
+  function returnToLandingHero() {
+    if (!confirmLeavePracticeSession()) return;
+    if (practiceScreen && practiceScreen.classList && practiceScreen.classList.contains('visible')) {
+      backToLesson();
+    }
+    currentLessonId = null;
+    if (navList && typeof navList.querySelectorAll === 'function') {
+      navList.querySelectorAll('.nav-item.active').forEach(el => el.classList.remove('active'));
+    }
+    showHero();
+    setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
+  }
+
+  function buildSidebarEmptyFoxHtml() {
+    const gmImg = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector('#gm-fox-mascot img')
+      : null;
+    const rawSrc = (gmImg && typeof gmImg.getAttribute === 'function' && gmImg.getAttribute('src')) || 'assets/fox-grading-sprite.png';
+    const safeSrc = typeof escapeHTML === 'function' ? escapeHTML(rawSrc) : rawSrc;
+    return `<div class="empty-fox-sad-wrap" aria-hidden="true"><img class="empty-fox-sad-img" src="${safeSrc}" alt="" decoding="async"></div>`;
+  }
+
+  function createSidebarEmptyFoxElement() {
+    const gmImg = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector('#gm-fox-mascot img')
+      : null;
+    const rawSrc = (gmImg && typeof gmImg.getAttribute === 'function' && gmImg.getAttribute('src')) || 'assets/fox-grading-sprite.png';
+    const wrap = document.createElement('div');
+    wrap.className = 'empty-fox-sad-wrap';
+    wrap.setAttribute('aria-hidden', 'true');
+    const img = document.createElement('img');
+    img.className = 'empty-fox-sad-img';
+    img.src = rawSrc;
+    img.alt = '';
+    wrap.appendChild(img);
+    return wrap;
+  }
   function selectInitialCatalogDevice(visibleDevices) {
+
     const urlParams = new URLSearchParams(window.location.search);
     const reqDevice = urlParams.get('device');
     const reqLab = urlParams.get('lab');
     const reqMode = urlParams.get('mode');
+    const hasExplicitTarget = Boolean(reqDevice || reqLab);
+
     let initialDev = null;
     if (reqDevice) {
       const normReq = normalizeDeviceId(reqDevice);
@@ -536,15 +1487,59 @@
         return normalizeDeviceId(device.id) === normReq;
       });
     }
-    if (!initialDev && visibleDevices.length > 0) {
-      initialDev = visibleDevices[0];
+    if (!initialDev && reqLab) {
+      const normReqLab = normalizeLabId(reqLab);
+      const ownerMatch = visibleDevices.find(function (device) {
+        return (device.categories || []).some(function (cat) {
+          return (cat.lessons || []).some(function (les) {
+            return normalizeLabId(les.id) === normReqLab;
+          });
+        });
+      });
+      if (ownerMatch) initialDev = ownerMatch;
     }
-    if (initialDev) {
+    if (!initialDev && currentDeviceId) {
+      const normCurrent = normalizeDeviceId(currentDeviceId);
+      initialDev = visibleDevices.find(function (device) {
+        return normalizeDeviceId(device.id) === normCurrent;
+      });
+      if (initialDev && practiceScreen && practiceScreen.classList.contains('visible')) {
+        deviceSelect.value = initialDev.id;
+        return;
+      }
+      if (initialDev && lessonScreen && lessonScreen.classList.contains('visible')) {
+        selectDevice(initialDev.id, reqLab, reqMode);
+        return;
+      }
+    }
+    if (hasExplicitTarget && initialDev) {
       selectDevice(initialDev.id, reqLab, reqMode);
       return;
     }
+    if (visibleDevices.length > 0) {
+      if (initialDev) {
+        currentDeviceId = initialDev.id;
+        currentLessonId = null;
+        if (deviceSelect) deviceSelect.value = initialDev.id;
+        syncDeviceSelectPromptState(false);
+        syncMenuSectionUi('device');
+        renderNavList(initialDev);
+        showHero();
+        setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
+        return;
+      }
+      currentDeviceId = null;
+      currentLessonId = null;
+      if (deviceSelect) deviceSelect.value = '';
+      syncDeviceSelectPromptState(true);
+      syncMenuSectionUi('device');
+      renderSidebarPickDeviceHint();
+      showHero();
+      setBreadcrumb(['Trang chủ', 'HÃY CHỌN THIẾT BỊ GIẢ LẬP']);
+      return;
+    }
     currentDeviceId = null;
-    navList.innerHTML = '<div class="empty-state"><p>Chưa có thiết bị luyện tập đang hoạt động.</p></div>';
+    navList.innerHTML = `<div class="empty-state">${buildSidebarEmptyFoxHtml()}<p>Chưa có thiết bị luyện tập đang hoạt động.</p></div>`;
     showHero();
     setBreadcrumb(['Chưa có bài luyện tập']);
   }
@@ -572,6 +1567,8 @@
     const visibleDevices = DEVICES.slice();
     _lastVisibleDevices = visibleDevices;
     populateDeviceDropdown(visibleDevices);
+    populateAppliedTopicDropdown();
+    syncMenuSectionUi('device');
     selectInitialCatalogDevice(visibleDevices);
   }
 
@@ -580,13 +1577,44 @@
     return /^[a-f0-9]{8,64}$/.test(fingerprint) ? fingerprint : 'no-version';
   }
 
-  function loadLearningCatalog() {
+  let _catalogPrefetchPromise = null;
+
+  function startLearningCatalogPrefetch() {
+    if (_catalogPrefetchPromise) return _catalogPrefetchPromise;
     const url = '/api/index.php/learning/catalog?v=' + catalogCacheKey();
-    return fetchWithRetry(url, { credentials: 'include' }, 6000, 2)
+    _catalogPrefetchPromise = fetchWithRetry(url, { credentials: 'include' }, 10000, 2, { exponential: true, baseDelayMs: 500, retry500: true })
       .then(function (response) {
-        if (!response.ok) throw new Error('Không thể tải danh sách bài luyện tập.');
+        if (!response.ok) {
+          const err = new Error('Không thể tải danh sách bài luyện tập.');
+          err.status = response.status;
+          throw err;
+        }
         return response.json();
       })
+      .catch(function (err) {
+        _catalogPrefetchPromise = null;
+        throw err;
+      });
+    // Prevent unhandled rejection when unauthenticated users redirect to login.
+    _catalogPrefetchPromise.catch(function () {});
+    return _catalogPrefetchPromise;
+  }
+
+  function loadLearningCatalog() {
+    const url = '/api/index.php/learning/catalog?v=' + catalogCacheKey();
+    const requestPromise = _catalogPrefetchPromise
+      ? _catalogPrefetchPromise
+      : fetchWithRetry(url, { credentials: 'include' }, 10000, 2, { exponential: true, baseDelayMs: 500, retry500: true })
+          .then(function (response) {
+            if (!response.ok) {
+              const err = new Error('Không thể tải danh sách bài luyện tập.');
+              err.status = response.status;
+              throw err;
+            }
+            return response.json();
+          });
+    _catalogPrefetchPromise = null;
+    return requestPromise
       .then(function (data) {
         const catalogDevices = Array.isArray(data.devices) ? data.devices : [];
         _catalogDeviceIds = new Set(catalogDevices.map(databaseDeviceToPortalId));
@@ -594,27 +1622,115 @@
         const visibleDevices = buildVisibleCatalogDevices(catalogDevices);
         _lastVisibleDevices = visibleDevices;
         populateDeviceDropdown(visibleDevices);
+        populateAppliedTopicDropdown();
+        syncMenuSectionUi(currentMenuSection, currentAppliedTopic);
         selectInitialCatalogDevice(visibleDevices);
       });
   }
 
   // ── Init ─────────────────────────────────────────────────────────
   function init() {
+    if (typeof DEVICES === 'undefined' || !Array.isArray(DEVICES) || DEVICES.length === 0) {
+      try {
+        if (typeof sessionStorage !== 'undefined' && !sessionStorage.getItem('ftc_bundle_recover')) {
+          reportPortalClientError('bundle_missing', { reason: 'window.DEVICES missing at init' });
+          sessionStorage.setItem('ftc_bundle_recover', '1');
+          window.location.replace('/portal.html?_v=' + Date.now());
+          return;
+        }
+      } catch (_) { }
+      if (deviceSelect) {
+        const errOpt = document.createElement('option');
+        errOpt.textContent = 'Lỗi nạp dữ liệu thiết bị';
+        deviceSelect.replaceChildren(errOpt);
+        deviceSelect.disabled = true;
+      }
+      if (navList) {
+        navList.innerHTML = `<div class="empty-state">${buildSidebarEmptyFoxHtml()}<p>Không tải được dữ liệu thiết bị. Vui lòng bấm F5 để tải lại trang.</p><div class="nav-f5-actions"><button type="button" id="btn-empty-f5-reload" class="nav-f5-reload-btn">🔄 Bấm F5 tải lại trang</button></div></div>`;
+        const emptyF5Btn = document.getElementById('btn-empty-f5-reload');
+        if (emptyF5Btn) {
+          emptyF5Btn.addEventListener('click', () => {
+            if (window.location && typeof window.location.reload === 'function') window.location.reload();
+          });
+        }
+      }
+      return;
+    }
+    try {
+      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('ftc_bundle_recover');
+    } catch (_) { }
+    try {
+      // Leave initial empty-document state before pushing portal history so location.replace inside
+      // #device-iframe never mutates earlier Hero/Lesson session history entries in Chromium.
+      if (deviceIframe && deviceIframe.contentDocument && typeof deviceIframe.contentDocument.open === 'function') {
+        deviceIframe.contentDocument.open();
+        deviceIframe.contentDocument.write('');
+        deviceIframe.contentDocument.close();
+      }
+    } catch (_) { }
+    syncPortalHistory('hero', 'replace');
+    if (!window._ftcClientTelemetryBound && typeof window.addEventListener === 'function') {
+      window._ftcClientTelemetryBound = true;
+      window.addEventListener('error', function (ev) {
+        try {
+          const fname = String((ev && ev.filename) || '');
+          const msg = String((ev && ev.message) || '');
+          if (!msg || fname.indexOf('content.js') !== -1 || fname.indexOf('extension') !== -1 || msg.indexOf('useCache') !== -1) return;
+          reportPortalClientError('js_error', { path: fname, reason: msg });
+        } catch (_) { }
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        try {
+          const r = ev && ev.reason;
+          const msg = (r && (r.stack || r.message)) ? String(r.stack || r.message) : String(r || '');
+          if (!msg || msg.indexOf('useCache') !== -1 || msg.indexOf('content.js') !== -1 || msg.indexOf('extension') !== -1) return;
+          reportPortalClientError('unhandled_rejection', { reason: msg });
+        } catch (_) { }
+      });
+    }
     const loadingOption = document.createElement('option');
     loadingOption.textContent = 'Đang tải bài luyện tập...';
     deviceSelect.replaceChildren(loadingOption);
     deviceSelect.disabled = true;
-
+    if (appliedTopicSelect) {
+      const appliedLoadOpt = document.createElement('option');
+      appliedLoadOpt.textContent = 'Đang tải chuyên đề...';
+      appliedTopicSelect.replaceChildren(appliedLoadOpt);
+      appliedTopicSelect.disabled = true;
+    }
 
     // Bind events
+    if (menuTabDevice) {
+      menuTabDevice.addEventListener('click', () => switchMenuSection('device'));
+    }
+    if (menuTabApplied) {
+      menuTabApplied.addEventListener('click', () => switchMenuSection('applied'));
+    }
+    if (appliedTopicSelect) {
+      appliedTopicSelect.addEventListener('change', () => {
+        switchMenuSection('applied', appliedTopicSelect.value);
+      });
+    }
+    if (sidebarLogoHome) {
+      sidebarLogoHome.addEventListener('click', returnToLandingHero);
+      sidebarLogoHome.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          returnToLandingHero();
+        }
+      });
+    }
     deviceSelect.addEventListener('change', () => {
+      if (!deviceSelect.value) return;
       if (!confirmLeavePracticeSession()) {
-        deviceSelect.value = currentDeviceId;
+        deviceSelect.value = currentDeviceId || '';
+        syncDeviceSelectPromptState(!currentDeviceId);
         return;
       }
       if (practiceScreen && practiceScreen.classList.contains('visible')) {
         backToLesson();
       }
+      syncMenuSectionUi('device');
       selectDevice(deviceSelect.value);
     });
     btnCollapse.addEventListener('click', toggleSidebar);
@@ -628,13 +1744,52 @@
       });
     }
     window.addEventListener('beforeunload', (e) => {
-      if (practiceScreen && practiceScreen.classList.contains('visible') &&
+      if (trackingSaveInFlight || (practiceScreen && practiceScreen.classList.contains('visible') &&
           currentMode === 'practice' &&
-          _trackingSession && !_trackingSession.finalized) {
+          _trackingSession && !_trackingSession.finalized)) {
         e.preventDefault();
         e.returnValue = '';
       }
     });
+    window.addEventListener('pageshow', () => {
+      setTimeout(recoverUnexpectedBlankDeviceIframe, 50);
+    });
+    if (!window._ftcPortalPopstateBound) {
+      window._ftcPortalPopstateBound = true;
+      window.addEventListener('popstate', handlePortalPopstate);
+    }
+    if (btnRetryIframe) {
+      btnRetryIframe.addEventListener('click', () => {
+        retryCurrentDeviceIframe();
+      });
+    }
+    if (btnDismissIframeLoading) {
+      btnDismissIframeLoading.addEventListener('click', () => {
+        resetIframeLoadingState();
+        if (iframeLoading) iframeLoading.classList.add('hidden');
+      });
+    }
+    const triggerPortalF5Reload = (forceDirect = false) => {
+      const stillLoadingIframe = Boolean(iframeLoading && iframeLoading.classList && !iframeLoading.classList.contains('hidden'));
+      if (!forceDirect && !stillLoadingIframe && practiceScreen && practiceScreen.classList && practiceScreen.classList.contains('visible')) {
+        if (!confirmLeavePracticeSession()) return;
+      }
+      if (window.location && typeof window.location.reload === 'function') {
+        window.location.reload();
+      }
+    };
+    const btnFoxF5Reload = document.getElementById('btn-fox-f5-reload');
+    if (btnFoxF5Reload) {
+      btnFoxF5Reload.addEventListener('click', () => triggerPortalF5Reload(true));
+    }
+    const btnOverlayF5Reload = document.getElementById('btn-overlay-f5-reload');
+    if (btnOverlayF5Reload) {
+      btnOverlayF5Reload.addEventListener('click', () => triggerPortalF5Reload(true));
+    }
+    const btnSidebarF5Reload = document.getElementById('btn-sidebar-f5-reload');
+    if (btnSidebarF5Reload) {
+      btnSidebarF5Reload.addEventListener('click', () => triggerPortalF5Reload(false));
+    }
     if (btnOpenNewTab) btnOpenNewTab.addEventListener('click', () => {
       if (currentIframeUrl) window.open(currentIframeUrl, '_blank', 'noopener');
     });
@@ -708,6 +1863,29 @@
       // Nhận tín hiệu Save thành công từ simulator AX3000H v2 (qua postMessage cross-origin)
       if (event.data && event.data.type === 'FTC_SAVE_SUCCESS') {
         window._hasClickedSaveInGuide = true;
+        if (event.data.data && event.data.data.meshSaved) {
+          window._hv2MeshStep1Saved = true;
+        }
+        if (event.data.isFreshSave !== false && event.data.data && typeof event.data.data === 'object') {
+          const d = event.data.data;
+          const sp = String(d.savedPage || '');
+          if (sp.includes('home_wan') && d.pppoeUser === 'sgfdl-210208-218' && d.pppoePass === 'fpt12345') {
+            window._hv2WanStep2Saved = true;
+          }
+          if (sp.includes('wifi_basic') && d.ssid === 'FPT Telecom' && d.password === 'fpt12345' && (!d.ssid5g || d.ssid5g === 'FPT Telecom') && (!d.password5g || d.password5g === 'fpt12345')) {
+            window._ftcWifiStep2Saved = true;
+          }
+        }
+        try {
+          if (_currentLesson && _currentLesson.isMeshTopologyLab && !event.data._forwardedFromPortal && deviceIframe && deviceIframe.contentWindow && event.source !== deviceIframe.contentWindow) {
+            deviceIframe.contentWindow.postMessage(Object.assign({}, event.data, { _forwardedFromPortal: true }), window.location.origin);
+          }
+        } catch (_) {}
+        if (currentMode === 'guide') {
+          setTimeout(applyGuidePopups, 60);
+          setTimeout(applyGuidePopups, 220);
+          setTimeout(applyGuidePopups, 450);
+        }
         // Delay nhỏ để frame đã load xong và đặt document._ftcIsSaved = true trước khi đọc
         setTimeout(function () {
           try {
@@ -733,15 +1911,30 @@
 
     // When iframe loads, trigger popups if in guide mode + clear fields
     deviceIframe.addEventListener('load', () => {
+      let loadedHref = '';
+      try {
+        loadedHref = (deviceIframe.contentWindow && deviceIframe.contentWindow.location && deviceIframe.contentWindow.location.href) || '';
+      } catch (_) { }
+      if (deviceIframe.dataset.loadingPhase === 'blank') {
+        return;
+      }
+      if (loadedHref === 'about:blank') {
+        recoverUnexpectedBlankDeviceIframe();
+        return;
+      }
       if (window._iframeLoadingTimeout) {
         clearTimeout(window._iframeLoadingTimeout);
         window._iframeLoadingTimeout = null;
       }
+      resetIframeLoadingState();
       iframeLoading.classList.add('hidden');
       try {
         syncMobilePlatformClasses();
         const loadedDocs = getAllAccessibleDocuments(deviceIframe.contentWindow);
-        loadedDocs.forEach(doc => ensureMobileScrollAndTouchSupport(doc));
+        loadedDocs.forEach(doc => {
+          ensureMobileScrollAndTouchSupport(doc);
+          ensureAx3000sWarnHook(doc);
+        });
       } catch (_) { }
       if (currentMode === 'guide') {
         setTimeout(applyGuidePopups, 100);
@@ -818,6 +2011,32 @@
     }
     window.triggerSaveFlashEffect = triggerSaveFlashEffect;
 
+    if (!window._ftcAx3000sPanelScrollBound) {
+      window._ftcAx3000sPanelScrollBound = true;
+      const syncAx3000sPanels = function () {
+        if (currentDeviceId !== 'ax3000s' && currentDeviceId !== 'ax3000s_ap') return;
+        if (!practiceScreen || !practiceScreen.classList || !practiceScreen.classList.contains('visible')) return;
+        if (!deviceIframe || !deviceIframe.contentWindow) return;
+        try {
+          const allDocs = getAllAccessibleDocuments(deviceIframe.contentWindow);
+          allDocs.forEach(doc => {
+            if (doc && doc.querySelector && doc.querySelector('.panel')) {
+              centerAx3000sPanelsInViewport(doc);
+            }
+          });
+        } catch (_) { }
+      };
+      const iframeWrapEl = deviceIframe && deviceIframe.closest
+        ? deviceIframe.closest('.iframe-wrap')
+        : document.querySelector('.iframe-wrap');
+      if (iframeWrapEl && typeof iframeWrapEl.addEventListener === 'function') {
+        iframeWrapEl.addEventListener('scroll', syncAx3000sPanels, { passive: true });
+      }
+      if (typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', syncAx3000sPanels, { passive: true });
+      }
+    }
+
     // Periodic sync interval while practice screen is active
     if (!guideSyncInterval) {
       guideSyncInterval = setInterval(() => {
@@ -873,13 +2092,19 @@
                 }
               }
 
-              // AX3000GZ V2 / AC1000Z tải nhiều panel bằng AJAX. Đồng bộ dày ngay sau click để
-              // tooltip của bước kế tiếp xuất hiện trước khi KTV có thể thao tác tiếp.
+              // AX3000GZ V2 / AC1000Z / AX3000S / AX3000GZV3 tải panel/modal động sau khi trang load.
+              // Đồng bộ dày ngay sau click để xóa field trong modal và cập nhật tooltip kịp thời.
               const isAx3000gzV2 = currentDeviceId === 'ONT_ax3000gz_v2' || currentDeviceId === 'ax3000gz_v2' ||
-                currentDeviceId === 'ac1000z' || currentDeviceId === 'ONT_ac1000z';
-              if (isAx3000gzV2 && !doc._ftcGuideBurstSyncBound) {
+                currentDeviceId === 'ac1000z' || currentDeviceId === 'ONT_ac1000z' ||
+                currentDeviceId === 'ax3000s' || currentDeviceId === 'ONT_ax3000s';
+              const isAx3000gzV3 = currentDeviceId === 'ax3000gzv3';
+              if ((isAx3000gzV2 || isAx3000gzV3) && !doc._ftcGuideBurstSyncBound) {
                 doc._ftcGuideBurstSyncBound = true;
                 doc.addEventListener('click', function () {
+                  if (isAx3000gzV3) {
+                    setTimeout(clearLessonFields, 20);
+                    setTimeout(clearLessonFields, 150);
+                  }
                   if (currentMode !== 'guide') return;
                   if (doc._ftcGuideBurstSyncTimer) {
                     clearInterval(doc._ftcGuideBurstSyncTimer);
@@ -887,6 +2112,7 @@
                   let refreshCount = 0;
                   setTimeout(applyGuidePopups, 0);
                   doc._ftcGuideBurstSyncTimer = setInterval(function () {
+                    if (isAx3000gzV3) clearLessonFields();
                     applyGuidePopups();
                     refreshCount += 1;
                     if (refreshCount >= 25) {
@@ -973,6 +2199,15 @@
                 }, true);
               }
 
+              if (currentDeviceId === 'ax3000s' || currentDeviceId === 'ax3000s_ap') {
+                ensureAx3000sWarnHook(doc);
+                try {
+                  if (doc.querySelector && doc.querySelector('.panel')) {
+                    centerAx3000sPanelsInViewport(doc);
+                  }
+                } catch (_) { }
+              }
+
               if (!doc._ftcSaveListenerAttached) {
 
                 // Ràng buộc đăng nhập thiết bị bắt buộc nhập admin / admin
@@ -982,7 +2217,7 @@
                   const locNow = (doc.location && doc.location.href) ? doc.location.href.toLowerCase() : '';
                   const hshNow = (doc.location && doc.location.hash) ? doc.location.hash.toLowerCase() : '';
                   const isMainNow = hshNow.includes('#/home') || hshNow.includes('#/network') || hshNow.includes('#/system') || hshNow.includes('#/status') || hshNow.includes('#/device');
-                  return !isMainNow && (locNow.includes('login') || hshNow.includes('login') || Boolean(doc.querySelector('.login-fpt, form[action*="login"], #Frm_Username, #Frm_Password, #login, form#login')));
+                  return !isMainNow && (locNow.includes('login') || hshNow.includes('login') || Boolean(doc.querySelector('.login-fpt, form[action*="login"], form#fLogin, #luci_username, #luci_password, #Frm_Username, #Frm_Password, #login, form#login')));
                 };
                 const isLogin = isDynamicLoginState();
 
@@ -991,7 +2226,7 @@
                   if (!doc._ftcLoginInputsCleared) {
                     doc._ftcLoginInputsCleared = true;
                     doc.querySelectorAll('input').forEach(inp => {
-                      if ((inp.type === 'text' || inp.type === 'password' || !inp.type) && inp.id !== 'LoginId' && inp.type !== 'submit' && inp.type !== 'button') {
+                      if ((inp.type === 'text' || inp.type === 'password' || !inp.type) && inp.id !== 'LoginId' && inp.type !== 'submit' && inp.type !== 'button' && inp !== doc.activeElement && !inp._ftcUserModified && !hasCurrentAttemptInteraction(inp)) {
                         inp.value = '';
                         if (inp.defaultValue) inp.defaultValue = '';
                       }
@@ -1229,7 +2464,8 @@
                           (el.type === 'submit' && el.tagName === 'INPUT');
 
                         if (isSaveOrApply) {
-                          const isAx3000sBai2_2g = (currentLessonId === 'LAB_AX3000S_02') && 
+                          const isAx3000sFamily = (currentDeviceId === 'ax3000s' || currentDeviceId === 'ax3000s_ap');
+                          const isAx3000sBai2_2g = (currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && 
                             (
                               Boolean(doc.querySelector && (doc.querySelector('[id="11n_BandWidth"]') || doc.getElementById('11n_BandWidth') || (function(){ try { return doc.querySelector('#11n_BandWidth'); } catch(e){ return null; } })())) ||
                               (doc.location && ((doc.location.href && doc.location.href.toLowerCase().includes('wlanbasicsetting2g')) || (doc.location.hash && doc.location.hash.toLowerCase().includes('wlanbasicsetting2g')))) ||
@@ -1242,9 +2478,26 @@
                           const mkText = (mkAnchor ? mkAnchor.textContent : (el.value || el.textContent || '')).trim().toLowerCase();
                           const isMkApplyOnly = (currentDeviceId === 'mikrotik_hexs') && (mkText === 'apply');
 
-                          if (isMkApplyOnly) {
-                            window._ftcMkApplyOnly = true;
-                            doc._ftcIsSaved = false;
+                          if (isAx3000sFamily) {
+                            doc._ftcSaveRejected = false;
+                            doc._ftcLastValidationError = '';
+                          } else if (isAx3000gzV3) {
+                            const modalScope = (el.closest && el.closest('.cbi-modal')) || doc.querySelector('#view') || doc;
+                            const invalidEl = modalScope && modalScope.querySelector ? modalScope.querySelector('input.cbi-input-invalid, select.cbi-input-invalid') : null;
+                            if (invalidEl) {
+                              doc._ftcSaveRejected = true;
+                              doc._ftcLastValidationError = 'Thông số nhập không hợp lệ theo kiểm tra của thiết bị.';
+                              doc._ftcIsSaved = false;
+                            } else {
+                              doc._ftcSaveRejected = false;
+                              doc._ftcLastValidationError = '';
+                              doc._ftcIsSaved = true;
+                              window._hasClickedSaveInGuide = true;
+                            }
+                          } else if (isMkApplyOnly) {
+                            const isGuideApplyOnly = (currentMode === 'guide');
+                            window._ftcMkApplyOnly = isGuideApplyOnly;
+                            doc._ftcIsSaved = !isGuideApplyOnly;
                           } else {
                             if (currentDeviceId === 'mikrotik_hexs') {
                               window._ftcMkApplyOnly = false;
@@ -1258,12 +2511,12 @@
                             _trackingSession.savedAttemptId = _trackingSession.attemptId;
                             doc._ftcSavedAttemptId = _trackingSession.attemptId;
                           }
-                          if (isAx3000gzV2) {
+                          if (isAx3000gzV2 || isAx3000gzV3) {
                             try {
                               if (typeof window.onSimulatorSave === 'function') {
                                 window.onSimulatorSave(doc.defaultView || doc.parentWindow);
                               }
-                            } catch (ex) { console.warn('[FTC] ax3000gz_v2 onSimulatorSave sync error:', ex); }
+                            } catch (ex) { console.warn('[FTC] onSimulatorSave sync error:', ex); }
                           }
                           if (currentDeviceId === 'mikrotik_hexs') {
                             window._ftcMkChanTooltip = true;
@@ -1274,7 +2527,7 @@
                               }
                             } catch (ex) { console.warn('[FTC] mikrotik onSimulatorSave sync error:', ex); }
                           }
-                          if (isAx3000sBai2_2g) {
+                          if (isAx3000sBai2_2g && !isAx3000sFamily) {
                             doc._ftc2gSaved = true;
                             window._ftc2gSaved = true;
                             // Snapshot các giá trị 2.4G vào session cache ngay thời điểm click Save
@@ -1283,7 +2536,11 @@
                               const keyEl = doc.querySelector('#Pwd_WpaPsk, input[name="Pwd_WpaPsk"]');
                               const bwEl = doc.querySelector('#Sel_BandWidth, select[name="Sel_BandWidth"]');
                               if (!window._sessionRuleCache) window._sessionRuleCache = {};
-                              window._sessionRuleCacheScope = 'ax3000s:LAB_AX3000S_02';
+                              if (currentLessonId === 'LAB_AX3000S_AP_02') {
+                                window._sessionRuleCacheScope = 'ax3000s_ap:LAB_AX3000S_AP_02';
+                              } else {
+                                window._sessionRuleCacheScope = 'ax3000s:LAB_AX3000S_02';
+                              }
                               if (ssidEl) {
                                 const sVal = (ssidEl.value || '').trim();
                                 window._sessionRuleCache['wifi_ssid'] = { actualValue: sVal, isSaved: true, isMatch: (sVal === 'FPT Telecom') };
@@ -1318,7 +2575,9 @@
                               }
                             });
                           } catch (err) { }
-                          triggerSaveFlashEffect(doc, el);
+                          if (!isAx3000sFamily) {
+                            triggerSaveFlashEffect(doc, el);
+                          }
 
                           if (currentDeviceId === 'ac1000cv2' || currentDeviceId === 'sim_ac1000cv2') {
                             try {
@@ -1606,10 +2865,74 @@
                             setTimeout(function () { if (statusMsg) statusMsg.textContent = ''; }, 3000);
                           }
 
-                          window._hasClickedSaveInGuide = true;
-                          setTimeout(function () {
-                            try { if (typeof window.onSimulatorSave === 'function') window.onSimulatorSave(doc.defaultView || doc.parentWindow); } catch(ex) { console.warn('[FTC] onSimulatorSave error:', ex); }
-                          }, (isOntBai6 || isPortFwdAdd) ? 350 : 50);
+                          if (isAx3000sFamily) {
+                            setTimeout(function () {
+                              const warnMsg = getActiveSimValidationWarning(doc);
+                              if (warnMsg || doc._ftcSaveRejected) {
+                                doc._ftcIsSaved = false;
+                                doc._ftc2gSaved = false;
+                                doc._ftcSaveRejected = true;
+                                doc._ftcLastValidationError = warnMsg || doc._ftcLastValidationError || 'Cấu hình không hợp lệ trên thiết bị';
+                                if (isAx3000sBai2_2g) {
+                                  window._ftc2gSaved = false;
+                                }
+                                centerAx3000sPanelsInViewport(doc, { forceShowWarn: true });
+                                window._hasClickedSaveInGuide = true;
+                              } else {
+                                doc._ftcIsSaved = true;
+                                doc._ftcSaveRejected = false;
+                                doc._ftcLastValidationError = '';
+                                window._hasClickedSaveInGuide = true;
+                                if (isAx3000sBai2_2g) {
+                                  doc._ftc2gSaved = true;
+                                  window._ftc2gSaved = true;
+                                  // Snapshot các giá trị 2.4G vào session cache ngay thời điểm click Save
+                                  try {
+                                    const ssidEl = doc.querySelector('#Txt_SSID, input[name="Txt_SSID"]');
+                                    const keyEl = doc.querySelector('#Pwd_WpaPsk, input[name="Pwd_WpaPsk"]');
+                                    const bwEl = doc.querySelector('#Sel_BandWidth, select[name="Sel_BandWidth"]');
+                                    if (!window._sessionRuleCache) window._sessionRuleCache = {};
+                                    if (currentLessonId === 'LAB_AX3000S_AP_02') {
+                                      window._sessionRuleCacheScope = 'ax3000s_ap:LAB_AX3000S_AP_02';
+                                    } else {
+                                      window._sessionRuleCacheScope = 'ax3000s:LAB_AX3000S_02';
+                                    }
+                                    if (ssidEl) {
+                                      const sVal = (ssidEl.value || '').trim();
+                                      window._sessionRuleCache['wifi_ssid'] = { actualValue: sVal, isSaved: true, isMatch: (sVal === 'FPT Telecom') };
+                                    }
+                                    if (keyEl) {
+                                      const kVal = (keyEl.value || '').trim();
+                                      window._sessionRuleCache['wifi_key'] = { actualValue: kVal, isSaved: true, isMatch: (kVal === '19006600') };
+                                    }
+                                    if (bwEl) {
+                                      const bVal = (bwEl.value || '').trim();
+                                      window._sessionRuleCache['wifi_bw'] = { actualValue: bVal, isSaved: true, isMatch: (bVal === '20Mhz') };
+                                    }
+                                  } catch (e) { }
+
+                                  let statusMsg = doc.getElementById('ftc-ax3000s-save-status');
+                                  if (!statusMsg) {
+                                    statusMsg = doc.createElement('span');
+                                    statusMsg.id = 'ftc-ax3000s-save-status';
+                                    statusMsg.style.cssText = 'color:#15803d;font-weight:bold;font-size:13px;margin-left:12px;vertical-align:middle;';
+                                    if (el.parentNode) el.parentNode.insertBefore(statusMsg, el.nextSibling);
+                                  }
+                                  statusMsg.textContent = ' Đã lưu cấu hình Wi-Fi 2.4G thành công!';
+                                  setTimeout(function () { if (statusMsg) statusMsg.textContent = ''; }, 3500);
+                                }
+                                triggerSaveFlashEffect(doc, el);
+                              }
+                              try { if (typeof window.onSimulatorSave === 'function') window.onSimulatorSave(doc.defaultView || doc.parentWindow); } catch(ex) { console.warn('[FTC] onSimulatorSave error:', ex); }
+                            }, 50);
+                          } else if (isAx3000gzV3) {
+                            // Đã gọi window.onSimulatorSave đồng bộ tại thời điểm click (trước khi modal LuCI tự đóng).
+                          } else {
+                            window._hasClickedSaveInGuide = true;
+                            setTimeout(function () {
+                              try { if (typeof window.onSimulatorSave === 'function') window.onSimulatorSave(doc.defaultView || doc.parentWindow); } catch(ex) { console.warn('[FTC] onSimulatorSave error:', ex); }
+                            }, (isOntBai6 || isPortFwdAdd) ? 350 : 50);
+                          }
                         }
                       }
                     }
@@ -1976,7 +3299,7 @@
                 }
 
                 function isEventOnAx3000s2g(e, d) {
-                  if (currentLessonId !== 'LAB_AX3000S_02') return true;
+                  if (currentLessonId !== 'LAB_AX3000S_02' && currentLessonId !== 'LAB_AX3000S_AP_02') return true;
                   const targetEl = e.target;
                   const isInput2g = Boolean(targetEl && (
                     targetEl.id === 'Txt_SSID' || targetEl.name === 'Txt_SSID' ||
@@ -2028,6 +3351,8 @@
                     }
                   }
                   if (e.isTrusted) {
+                    doc._ftcSaveRejected = false;
+                    doc._ftcLastValidationError = '';
                     if (isEventOnAx3000s2g(e, doc)) {
                       window._hasSuccHintStored = false;
                       window._hasClickedSaveInGuide = false;
@@ -2075,6 +3400,8 @@
                     }
                   }
                   if (e.isTrusted) {
+                    doc._ftcSaveRejected = false;
+                    doc._ftcLastValidationError = '';
                     if (isEventOnAx3000s2g(e, doc)) {
                       window._hasSuccHintStored = false;
                       window._hasClickedSaveInGuide = false;
@@ -2104,13 +3431,15 @@
                   }
                   if (e.isTrusted) {
                     // Nếu đã lưu 2.4G thành công, không hủy cờ lưu khi phát sinh sự kiện change thông thường
-                    if (currentLessonId === 'LAB_AX3000S_02' && (doc._ftc2gSaved || window._ftc2gSaved)) {
+                    if ((currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && (doc._ftc2gSaved || window._ftc2gSaved)) {
                       return;
                     }
                     // Nếu sự kiện change phát sinh do người dùng vừa click nút Save/Apply (blur khỏi input trong vòng 1.5s), không hủy cờ Save
                     if (doc._ftcLastSaveInteraction && (Date.now() - doc._ftcLastSaveInteraction < 1500)) {
                       return;
                     }
+                    doc._ftcSaveRejected = false;
+                    doc._ftcLastValidationError = '';
                     if (isEventOnAx3000s2g(e, doc)) {
                       window._hasSuccHintStored = false;
                       window._hasClickedSaveInGuide = false;
@@ -2278,27 +3607,26 @@
               window._hasSuccHintStored = false;
             }
 
-            // Bỏ gọi evaluateLesson() định kỳ trong chế độ Thực hành hoặc bài Mesh (tránh Synchronous XHR khóa màn hình; bài Mesh chỉ chấm tươi khi bấm Nộp bài)
-            const isMeshTopologyLesson = Boolean(lesson && lesson.isMeshTopologyLab);
-            const evalResult = (currentMode === 'practice' || isMeshTopologyLesson) ? null : evaluateLesson(device, lesson);
             let btnGuideErrors = document.getElementById('btn-guide-errors');
-            const noConfig = isNoConfigDevice();
 
             if (currentMode === 'practice') {
               // ⚡ CHẾ ĐỘ THỰC HÀNH:
-              // 1. Nút "Xem lỗi sai" LUÔN LUÔN ẨN (không tiết lộ lỗi trước khi nộp bài)
-              if (btnGuideErrors) {
+              // Bỏ qua evaluateLesson() mỗi 400ms vì không hiển thị lỗi trước khi nộp bài.
+              if (btnGuideErrors && btnGuideErrors.style.display !== 'none') {
                 btnGuideErrors.style.display = 'none';
               }
-              // 2. Nút "Nộp bài & Chấm điểm" LUÔN KHẢ DỤNG để học viên nộp bài bất kỳ lúc nào (đúng hay sai đều nộp được)
-              if (btnSubmitLab) {
+              if (btnSubmitLab && (btnSubmitLab.disabled || btnSubmitLab.style.opacity !== '1')) {
                 btnSubmitLab.disabled = false;
                 btnSubmitLab.style.opacity = '1';
                 btnSubmitLab.style.cursor = 'pointer';
-                btnSubmitLab.style.animation = 'submitBtnPulse 2.5s infinite';
+                btnSubmitLab.style.animation = 'submitBtnPulse 2.5s ease-in-out infinite';
               }
             } else {
               // 💡 CHẾ ĐỘ HƯỚNG DẪN:
+              // Bỏ gọi evaluateLesson() định kỳ trong bài Mesh (tránh Synchronous XHR khóa màn hình; bài Mesh chỉ chấm tươi khi bấm Nộp bài)
+              const isMeshTopologyLesson = Boolean(lesson && lesson.isMeshTopologyLab);
+              const evalResult = isMeshTopologyLesson ? null : evaluateLesson(device, lesson);
+              const noConfig = isNoConfigDevice();
               const trangDangLamSach = evalResult
                 ? ((typeof evalResult.trangHienTaiDat === 'boolean')
                   ? evalResult.trangHienTaiDat : evalResult.passed)
@@ -2376,12 +3704,13 @@
     fetchCurrentUser();
   }
 
-  function redirectToLogin() {
+  function redirectToLogin(errorCode) {
     const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
     if (isLocalHost) {
       window.location.replace('/api/index.php/dev/bypass?next=' + encodeURIComponent(window.location.origin + '/portal.html'));
     } else {
-      window.location.replace('/login/index.html');
+      const suffix = errorCode ? '?error=' + encodeURIComponent(errorCode) : '';
+      window.location.replace('/login/index.html' + suffix);
     }
   }
 
@@ -2422,8 +3751,10 @@
       const btnIamLogout = document.getElementById('btn-iam-logout');
       if (btnIamLogout) {
         btnIamLogout.addEventListener('click', function () {
+          clearMeshClientState();
           fetch('/api/index.php/auth/logout', { method: 'POST', credentials: 'include' })
-            .then(function () {
+            .finally(function () {
+              clearMeshClientState();
               window.location.href = '/login/index.html';
             });
         });
@@ -2459,16 +3790,41 @@
       role_name: u.roleName || u.role_name || '',
       is_admin: Boolean(u.isAdmin ?? u.is_admin ?? u.permissions?.admin),
       can_export_reports: Boolean(u.canExportReports ?? u.can_export_reports ?? u.permissions?.exportReports),
+      manage_database: Boolean(u.permissions?.manageDatabase),
+      permissions: u.permissions || null,
       job_title: u.job_title || u.jobTitle || ''
     } : null;
+    _trackingLastAuthCheckAt = _currentUser ? Date.now() : 0;
     renderUserProfile();
     const btnMeshLab = document.getElementById('btn-mesh-lab');
     if (btnMeshLab) {
-      const role = String(_currentUser?.role || '').toUpperCase();
-      const canAccessMeshLab = Boolean(_currentUser && role === 'DEV');
+      const canAccessMeshLab = Boolean(_currentUser && !_guestGuideMode);
       btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
+      if (!btnMeshLab.dataset.freshResetBound) {
+        btnMeshLab.dataset.freshResetBound = '1';
+        btnMeshLab.addEventListener('click', function () {
+          clearMeshLabWorkspaceStorageAndBackend(null);
+        });
+      }
     }
     return _currentUser;
+  }
+
+  function clearSimulatorSessionStorage(iframeWin) {
+    try {
+      const st = iframeWin && iframeWin.sessionStorage;
+      if (!st) return;
+      const keepKeys = new Set([
+        'ktv_client_id',
+        'ftc_consumed_iam_state'
+      ]);
+      const keysToRemove = [];
+      for (let i = 0; i < st.length; i++) {
+        const k = st.key(i);
+        if (k && !keepKeys.has(k)) keysToRemove.push(k);
+      }
+      keysToRemove.forEach(function (k) { st.removeItem(k); });
+    } catch (_) { }
   }
 
   function requestCurrentUserSession() {
@@ -2476,7 +3832,7 @@
     currentUserRequest = fetchWithRetry('/api/index.php/auth/session', {
       credentials: 'include',
       cache: 'no-store'
-    }, 6000, 2)
+    }, 10000, 2, { exponential: true, baseDelayMs: 500, retry500: true })
       .then(function (res) {
         if (res.ok) return res.json();
         return res.json().catch(function () { return {}; }).then(function (payload) {
@@ -2487,6 +3843,9 @@
         });
       })
       .then(function (data) {
+        if (data && data.ktv_id) {
+          applyServerKtvId(data.ktv_id);
+        }
         const user = applyCurrentUser(data && data.user ? data.user : null);
         if (user) {
           markSessionHeartbeatSuccess();
@@ -2523,6 +3882,24 @@
     return databaseAvailabilityRequest;
   }
 
+  function isLocalPortalHost() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    const h = String(window.location.hostname || '').toLowerCase();
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+  }
+
+  let _localGuestAuthClearPromise = null;
+  function clearStaleLocalGuestAuthCookie() {
+    if (!isLocalPortalHost() || typeof fetch !== 'function') return Promise.resolve();
+    if (_localGuestAuthClearPromise) return _localGuestAuthClearPromise;
+    _localGuestAuthClearPromise = fetch('/api/index.php/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store'
+    }).catch(function () { return null; });
+    return _localGuestAuthClearPromise;
+  }
+
   function activateGuestGuideMode() {
     if (_guestGuideMode) return;
     _guestGuideMode = true;
@@ -2535,6 +3912,7 @@
     if (btnMeshLab) {
       btnMeshLab.style.display = 'none';
     }
+    clearStaleLocalGuestAuthCookie();
     renderUserProfile();
     if (statusText) statusText.textContent = 'Guest Guide Mode · Không lưu tiến độ';
     loadStaticGuestGuideCatalog();
@@ -2546,7 +3924,10 @@
         activateGuestGuideMode();
         return null;
       }
-      redirectToLogin();
+      const code = error && error.code === 'auth/account-inactive'
+        ? 'auth/account-inactive'
+        : '';
+      redirectToLogin(code);
       return null;
     });
   }
@@ -2602,6 +3983,9 @@
         clearInterval(sessionHeartbeatInterval);
         sessionHeartbeatInterval = null;
       }
+      if (!user && statusText) {
+        statusText.textContent = 'Phiên đăng nhập đã hết hạn — vui lòng đăng nhập lại';
+      }
     }).catch(function (error) {
       console.warn('[Auth] Chưa thể gia hạn phiên đăng nhập:', error);
     }).finally(function () {
@@ -2630,6 +4014,14 @@
           activateGuestGuideMode();
           return;
         }
+        reportPortalClientError(
+          (error && error.name === 'AbortError') ? 'api_timeout' : 'api_error',
+          {
+            path: '/api/index.php/learning/catalog',
+            http_status: error && typeof error.status === 'number' ? error.status : null,
+            reason: (error && error.message) ? error.message : 'catalog_load_failed'
+          }
+        );
         _catalogDeviceIds = new Set();
         _catalogLabIds = new Set();
         _catalogLabNames = new Map();
@@ -2638,6 +4030,7 @@
         populateDeviceDropdown([]);
         const errorState = document.createElement('div');
         errorState.className = 'empty-state';
+        errorState.appendChild(createSidebarEmptyFoxElement());
         const message = document.createElement('p');
         message.textContent = 'Không thể tải danh sách bài luyện tập đang hoạt động.';
         const retry = document.createElement('button');
@@ -2649,7 +4042,29 @@
           retry.textContent = 'Đang tải...';
           loadCatalogWithOfflineFallback();
         });
-        errorState.append(message, retry);
+        const reloadPageBtn = document.createElement('button');
+        reloadPageBtn.type = 'button';
+        reloadPageBtn.className = 'nav-f5-reload-btn';
+        reloadPageBtn.textContent = '🔄 Bấm F5';
+        reloadPageBtn.addEventListener('click', function () {
+          if (window.location && typeof window.location.reload === 'function') window.location.reload();
+        });
+        const actionWrap = document.createElement('div');
+        actionWrap.className = 'nav-f5-actions';
+        actionWrap.append(retry, reloadPageBtn);
+        errorState.append(message, actionWrap);
+        if (deviceSelect) {
+          const errOpt = document.createElement('option');
+          errOpt.textContent = 'Chưa tải được danh mục thiết bị';
+          deviceSelect.replaceChildren(errOpt);
+          deviceSelect.disabled = true;
+        }
+        if (appliedTopicSelect) {
+          const appliedErrOpt = document.createElement('option');
+          appliedErrOpt.textContent = 'Chưa tải được chuyên đề';
+          appliedTopicSelect.replaceChildren(appliedErrOpt);
+          appliedTopicSelect.disabled = true;
+        }
         navList.replaceChildren(errorState);
         showHero();
         setBreadcrumb(['Chưa tải được danh mục']);
@@ -2658,12 +4073,18 @@
   }
 
   function fetchCurrentUser() {
+    // Fire catalog fetch concurrently with /auth/session to save 1 full RTT on boot.
+    startLearningCatalogPrefetch();
     return requestCurrentUserSession()
       .then(function (user) {
         if (!user) {
+          _catalogPrefetchPromise = null;
           return enterGuestModeOrRedirect();
         }
-        if (user.is_admin) {
+        const canViewAdminDashboard = Boolean(
+          user && (user.is_admin || user.permissions?.admin || user.permissions?.viewDashboard)
+        );
+        if (canViewAdminDashboard) {
           const btnDashboard = document.getElementById('btn-dashboard');
           if (btnDashboard) {
             btnDashboard.style.display = '';
@@ -2674,19 +4095,105 @@
         }
         const btnMeshLab = document.getElementById('btn-mesh-lab');
         if (btnMeshLab) {
-          const role = String(user.role || '').toUpperCase();
-          const canAccessMeshLab = Boolean(user && role === 'DEV');
+          const canAccessMeshLab = Boolean(user && !_guestGuideMode);
           btnMeshLab.style.display = canAccessMeshLab ? '' : 'none';
         }
         startSessionHeartbeat();
-        return loadCatalogWithOfflineFallback().then(function () {
+        return Promise.all([
+          loadCatalogWithOfflineFallback(),
+          preloadMeshLabGrants()
+        ]).then(function () {
           return _guestGuideMode ? null : user;
         });
       })
       .catch(function (error) {
         console.warn('[Tracking] Không thể lấy thông tin user từ API:', error);
-        return enterGuestModeOrRedirect(error);
+        // Only an explicit 401/403 means "not signed in". Network errors, timeouts
+        // and 5xx must not eject a user who may hold a valid session.
+        if (error && (error.status === 401 || error.status === 403)) {
+          return enterGuestModeOrRedirect(error);
+        }
+        return isDatabaseUnavailableForGuestMode(error).then(function (databaseUnavailable) {
+          if (databaseUnavailable) {
+            activateGuestGuideMode();
+            return null;
+          }
+          reportPortalClientError(
+            (error && error.name === 'AbortError') ? 'api_timeout' : 'api_error',
+            {
+              path: '/api/index.php/auth/session',
+              http_status: error && typeof error.status === 'number' ? error.status : null,
+              reason: (error && error.message) ? error.message : 'auth_session_failed'
+            }
+          );
+          showSessionCheckError(error);
+          return null;
+        });
       });
+  }
+
+  function showSessionCheckError(error) {
+    if (statusText) statusText.textContent = 'Không kiểm tra được phiên đăng nhập';
+    const section = document.getElementById('user-profile-section');
+    if (!section) return;
+    const box = document.createElement('div');
+    box.className = 'auth-container';
+    box.setAttribute('role', 'alert');
+    const text = document.createElement('span');
+    text.className = 'auth-role';
+    const status = error && error.status ? ` (HTTP ${error.status})` : '';
+    text.textContent = `Không kết nối được máy chủ${status}. Bạn vẫn đang đăng nhập.`;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn-auth btn-login';
+    retry.textContent = 'Thử lại';
+    retry.addEventListener('click', function () {
+      retry.disabled = true;
+      retry.textContent = 'Đang thử...';
+      fetchCurrentUser();
+    });
+    box.append(text, retry);
+    section.replaceChildren(box);
+    if (deviceSelect) {
+      const errOpt = document.createElement('option');
+      errOpt.textContent = 'Chưa kiểm tra được phiên đăng nhập';
+      deviceSelect.replaceChildren(errOpt);
+      deviceSelect.disabled = true;
+    }
+    if (appliedTopicSelect) {
+      const appliedErrOpt = document.createElement('option');
+      appliedErrOpt.textContent = 'Chưa kiểm tra được phiên đăng nhập';
+      appliedTopicSelect.replaceChildren(appliedErrOpt);
+      appliedTopicSelect.disabled = true;
+    }
+    if (navList) {
+      const navBox = document.createElement('div');
+      navBox.className = 'empty-state';
+      navBox.appendChild(createSidebarEmptyFoxElement());
+      const navMsg = document.createElement('p');
+      navMsg.textContent = `Không kết nối được máy chủ${status}. Bấm Thử lại để nạp danh sách bài học.`;
+      const navRetry = document.createElement('button');
+      navRetry.type = 'button';
+      navRetry.className = 'btn btn-secondary';
+      navRetry.textContent = 'Thử lại';
+      navRetry.addEventListener('click', function () {
+        navRetry.disabled = true;
+        navRetry.textContent = 'Đang thử...';
+        fetchCurrentUser();
+      });
+      const navReloadBtn = document.createElement('button');
+      navReloadBtn.type = 'button';
+      navReloadBtn.className = 'nav-f5-reload-btn';
+      navReloadBtn.textContent = '🔄 Bấm F5';
+      navReloadBtn.addEventListener('click', function () {
+        if (window.location && typeof window.location.reload === 'function') window.location.reload();
+      });
+      const navActions = document.createElement('div');
+      navActions.className = 'nav-f5-actions';
+      navActions.append(navRetry, navReloadBtn);
+      navBox.append(navMsg, navActions);
+      navList.replaceChildren(navBox);
+    }
   }
 
   // ── Device Selection ─────────────────────────────────────────────
@@ -2698,6 +4205,11 @@
     const device = DEVICES.find(d => normalizeDeviceId(d.id) === normDevId);
     if (!device) return;
 
+    _activeFrameLoadToken += 1;
+    if (_activeFrameTimeoutId) {
+      clearTimeout(_activeFrameTimeoutId);
+      _activeFrameTimeoutId = null;
+    }
     currentDeviceId = device.id;
     currentLessonId = null;
     window._sessionRuleCache = {};
@@ -2707,19 +4219,12 @@
     resetDeviceSession(device.id);
 
     // Sync dropdown
-    deviceSelect.value = device.id;
+    if (deviceSelect) deviceSelect.value = device.id;
+    syncDeviceSelectPromptState(false);
 
-    // Render nav list
-    renderNavList(device);
-
-    // Automatically select requested or first lesson if available
-    const allAllowedLessons = (device.categories?.flatMap(category => category.lessons || []) || [])
-      .filter(lesson => {
-        const normLab = normalizeLabId(lesson.id);
-        return _catalogLabIds.has(normLab);
-      })
-      .sort((left, right) => (_catalogLabOrder.get(normalizeLabId(left.id)) ?? Number.MAX_SAFE_INTEGER)
-        - (_catalogLabOrder.get(normalizeLabId(right.id)) ?? Number.MAX_SAFE_INTEGER));
+    // Collect all active lessons of this device to support deep-linking into either
+    // standard device configuration or applied/Mesh lessons.
+    const allAllowedLessons = getAllowedLessonsForDevice(device, 'all');
 
     let chosenLesson = null;
     if (targetLabId) {
@@ -2732,9 +4237,18 @@
           || normTarget.endsWith(lid);
       });
     }
-    if (!chosenLesson && allAllowedLessons.length > 0) {
-      chosenLesson = allAllowedLessons[0];
+    if (chosenLesson && isAppliedLesson(chosenLesson)) {
+      syncMenuSectionUi('applied', getLessonAppliedTopic(chosenLesson));
+    } else {
+      syncMenuSectionUi('device');
+      if (!chosenLesson) {
+        const deviceOnlyLessons = allAllowedLessons.filter(l => !isAppliedLesson(l));
+        chosenLesson = deviceOnlyLessons[0] || null;
+      }
     }
+
+    // Render nav list for the resolved menu section
+    renderNavList(device);
     if (chosenLesson) {
       const lessonItem = navList.querySelector(`[data-lesson-id="${chosenLesson.id}"]`) || navList.querySelector('.nav-item');
       selectLesson(device, chosenLesson, lessonItem);
@@ -2753,29 +4267,103 @@
   }
 
   // ── Render Nav ───────────────────────────────────────────────────
+  function renderAppliedNavList(topicKey) {
+    navList.innerHTML = '';
+    const resolvedTopic = String(topicKey || currentAppliedTopic || 'mesh').trim().toLowerCase();
+    const meta = getAppliedTopicMeta(resolvedTopic);
+    const entries = getVisibleAppliedEntries(resolvedTopic);
+
+    if (!entries.length) {
+      const emptyBox = document.createElement('div');
+      emptyBox.className = 'empty-state';
+      emptyBox.innerHTML = `${buildSidebarEmptyFoxHtml()}<p>Chưa có bài học vận dụng đang hoạt động trong chuyên đề này.</p>`;
+      const switchBtn = document.createElement('button');
+      switchBtn.type = 'button';
+      switchBtn.className = 'nav-quick-switch-btn';
+      switchBtn.textContent = '🛠️ Về Cấu hình thiết bị';
+      switchBtn.addEventListener('click', () => switchMenuSection('device'));
+      emptyBox.appendChild(switchBtn);
+      navList.appendChild(emptyBox);
+      return;
+    }
+
+    const catTitle = document.createElement('div');
+    catTitle.className = 'nav-category-title';
+    catTitle.textContent = `${meta.categoryHeading} (${entries.length})`;
+    navList.appendChild(catTitle);
+
+    entries.forEach((entry, idx) => {
+      const item = document.createElement('div');
+      item.className = 'nav-item nav-item-applied';
+      item.dataset.lessonId = entry.lesson.id;
+      item.dataset.deviceId = entry.device.id;
+
+      const fullTitle = entry.lesson.displayTitle || entry.lesson.title || entry.lesson.id;
+      const shortLabel = getAppliedNavShortLabel(entry.lesson, entry.device);
+      const badge = getAppliedNavBadge(entry.lesson, resolvedTopic);
+
+      const numSpan = document.createElement('span');
+      numSpan.className = 'nav-num';
+      numSpan.textContent = `Bài ${idx + 1}`;
+
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'nav-label';
+      labelSpan.title = fullTitle;
+      labelSpan.textContent = shortLabel;
+
+      const badgeSpan = document.createElement('span');
+      badgeSpan.className = 'nav-applied-badge';
+      badgeSpan.textContent = badge;
+
+      item.append(numSpan, labelSpan, badgeSpan);
+      item.addEventListener('click', () => {
+        if (!confirmLeavePracticeSession()) return;
+        if (practiceScreen && practiceScreen.classList.contains('visible')) {
+          backToLesson();
+        }
+        selectLesson(entry.device, entry.lesson, item);
+      });
+      navList.appendChild(item);
+    });
+  }
+
   function renderNavList(device) {
+    if (currentMenuSection === 'applied') {
+      renderAppliedNavList(currentAppliedTopic);
+      return;
+    }
     navList.innerHTML = '';
 
-    if (!device.categories || device.categories.length === 0) {
+    if (!device || !device.categories || device.categories.length === 0) {
       navList.innerHTML = `
         <div class="empty-state">
-          <div class="empty-icon">📁</div>
+          ${buildSidebarEmptyFoxHtml()}
           <p>Chưa có bài học nào<br>cho thiết bị này.</p>
         </div>`;
       return;
     }
 
+    let renderedConfigCount = 0;
+    let hasAppliedForDevice = false;
+
     device.categories.forEach(cat => {
-      const lessons = (cat.lessons || []).filter(lesson => {
+      const activeLessons = (cat.lessons || []).filter(lesson => {
         const normLab = normalizeLabId(lesson.id);
         return _catalogLabIds.has(normLab);
-      }).sort((left, right) => (_catalogLabOrder.get(normalizeLabId(left.id)) ?? Number.MAX_SAFE_INTEGER)
-        - (_catalogLabOrder.get(normalizeLabId(right.id)) ?? Number.MAX_SAFE_INTEGER));
+      });
+      if (activeLessons.some(isAppliedLesson)) {
+        hasAppliedForDevice = true;
+      }
+      const lessons = activeLessons.filter(lesson => !isAppliedLesson(lesson))
+        .sort((left, right) => (_catalogLabOrder.get(normalizeLabId(left.id)) ?? Number.MAX_SAFE_INTEGER)
+          - (_catalogLabOrder.get(normalizeLabId(right.id)) ?? Number.MAX_SAFE_INTEGER));
       if (!lessons.length) return;
+      renderedConfigCount += lessons.length;
+
       // Category title
       const catTitle = document.createElement('div');
       catTitle.className = 'nav-category-title';
-      catTitle.textContent = cat.title;
+      catTitle.textContent = (cat.title === 'HỌC TẬP' ? 'CẤU HÌNH THIẾT BỊ' : cat.title);
       navList.appendChild(catTitle);
 
       // Lessons
@@ -2792,7 +4380,7 @@
 
         item.innerHTML = `
           <span class="nav-num">${numPart}</span>
-          <span class="nav-label" title="${shownTitle}">- ${labelPart}</span>`;
+          <span class="nav-label" title="${escapeHTML(shownTitle)}">- ${escapeHTML(labelPart)}</span>`;
 
         item.addEventListener('click', () => {
           if (!confirmLeavePracticeSession()) return;
@@ -2804,10 +4392,50 @@
         navList.appendChild(item);
       });
     });
+
+    if (renderedConfigCount === 0) {
+      const emptyBox = document.createElement('div');
+      emptyBox.className = 'empty-state';
+      emptyBox.innerHTML = `${buildSidebarEmptyFoxHtml()}<p>Thiết bị này chưa có bài cấu hình đơn lẻ.</p>`;
+      if (hasAppliedForDevice) {
+        const switchBtn = document.createElement('button');
+        switchBtn.type = 'button';
+        switchBtn.className = 'nav-quick-switch-btn';
+        switchBtn.textContent = '🕸️ Mở Bài học vận dụng';
+        switchBtn.addEventListener('click', () => switchMenuSection('applied', 'mesh'));
+        emptyBox.appendChild(switchBtn);
+      }
+      navList.appendChild(emptyBox);
+    }
   }
 
   // ── Lesson Selection ─────────────────────────────────────────────
   function selectLesson(device, lesson, itemEl) {
+    _activeFrameLoadToken += 1;
+    if (_activeFrameTimeoutId) {
+      clearTimeout(_activeFrameTimeoutId);
+      _activeFrameTimeoutId = null;
+    }
+    if (device && device.id) {
+      currentDeviceId = device.id;
+      if (deviceSelect && deviceSelect.value !== device.id) {
+        deviceSelect.value = device.id;
+      }
+      syncDeviceSelectPromptState(false);
+    }
+    const lessonIsApplied = isAppliedLesson(lesson);
+    const targetSection = lessonIsApplied ? 'applied' : 'device';
+    const targetTopic = lessonIsApplied ? getLessonAppliedTopic(lesson) : null;
+    if (currentMenuSection !== targetSection || (lessonIsApplied && targetTopic && currentAppliedTopic !== targetTopic)) {
+      syncMenuSectionUi(targetSection, targetTopic);
+      renderNavList(device);
+    } else if (navList && !navList.querySelector(`[data-lesson-id="${lesson.id}"]`)) {
+      renderNavList(device);
+    }
+    const resolvedItemEl = itemEl && navList && navList.contains(itemEl)
+      ? itemEl
+      : (navList ? navList.querySelector(`[data-lesson-id="${lesson.id}"]`) : null);
+
     currentLessonId = lesson.id;
     window._sessionRuleCache = {};
     window._sessionRuleCacheScope = null;
@@ -2817,36 +4445,81 @@
     resetDeviceSession(device.id);
 
     // Update nav active state
-    navList.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
-    if (itemEl) itemEl.classList.add('active');
+    if (navList) {
+      navList.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    }
+    if (resolvedItemEl) resolvedItemEl.classList.add('active');
 
     // Breadcrumb
-    const secName = 'Học Tập';
-    setBreadcrumb([device.name, secName, lesson.displayTitle || lesson.title]);
+    if (lessonIsApplied) {
+      const topicMeta = getAppliedTopicMeta(getLessonAppliedTopic(lesson));
+      setBreadcrumb(['Bài học vận dụng', topicMeta.navTitle, getAppliedNavShortLabel(lesson, device)]);
+    } else {
+      setBreadcrumb([device.name, 'Cấu hình thiết bị', lesson.displayTitle || lesson.title]);
+    }
 
     // Render lesson card
-    renderLessonCard(lesson);
+    renderLessonCard(lesson, device);
 
     // Switch view to show lesson card
     showLesson();
   }
 
   // ── Render Lesson Card ───────────────────────────────────────────
-  function renderLessonCard(lesson) {
+  const LESSON_DIAGRAM_HASHES = {
+    'assets/mesh_ax3000cv2_pair_diagram.jpg': '/assets/mesh_ax3000cv2_pair_diagram.jpg?v=5e330828098037dd',
+    'assets/mesh_ax3000hv2_cv2_diagram.jpg': '/assets/mesh_ax3000hv2_cv2_diagram.jpg?v=416b064ea73cadc2',
+    'assets/mesh_ax3000hv2_ap_ax3000s_diagram.jpg': '/assets/mesh_ax3000hv2_ap_ax3000s_diagram.jpg?v=634274b5bee3f1d4',
+    'assets/mesh_be12000_be15000_diagram.jpg': '/assets/mesh_be12000_be15000_diagram.jpg?v=bc2ea4a59d17a1c1',
+    'assets/mesh_ont_be6500c_ap_be6500c_diagram.jpg': '/assets/mesh_ont_be6500c_ap_be6500c_diagram.jpg?v=b687cd02e52e9d22',
+    'assets/mesh_ax3000s_ap_diagram.jpg': '/assets/mesh_ax3000s_ap_diagram.jpg?v=a77e7a0c950b3d83',
+    'assets/mesh_ax3000gzv3_cv2_diagram.jpg': '/assets/mesh_ax3000gzv3_cv2_diagram.jpg?v=2006d6a7d8f836bf',
+  };
+
+  function formatLessonInstructionHtml(instr) {
+    let renderedInstr = String(instr || '');
+    Object.keys(LESSON_DIAGRAM_HASHES).forEach(relPath => {
+      const versionedUrl = LESSON_DIAGRAM_HASHES[relPath];
+      renderedInstr = renderedInstr.split('/' + relPath + '?v=1').join(versionedUrl);
+      renderedInstr = renderedInstr.split(relPath + '?v=1').join(versionedUrl);
+    });
+    return renderedInstr;
+  }
+
+  function appendLessonInstructions(containerEl, instructions) {
+    instructions.forEach(instr => {
+      const div = document.createElement('div');
+      div.className = 'instruction-item';
+      div.innerHTML = formatLessonInstructionHtml(instr);
+      if (typeof div.querySelectorAll === 'function') {
+        div.querySelectorAll('img').forEach(img => {
+          img.addEventListener('error', () => {
+            if (img.dataset && img.dataset.ftcImgRetried) return;
+            if (img.dataset) img.dataset.ftcImgRetried = '1';
+            const rawSrc = img.getAttribute('src') || '';
+            if (!rawSrc) return;
+            const sep = rawSrc.includes('?') ? '&' : '?';
+            img.setAttribute('src', rawSrc + sep + '_r=' + Date.now());
+          }, { once: true });
+        });
+      }
+      containerEl.appendChild(div);
+    });
+  }
+
+  function renderLessonCard(lesson, explicitDevice) {
     const shownTitle = lesson.displayTitle || lesson.title;
     lcTitle.textContent = shownTitle.toUpperCase();
     lcSubtitle.textContent = lesson.subtitle || '';
 
     // Build instruction list
     lcInstr.innerHTML = '';
-    lesson.instructions.forEach(instr => {
-      const div = document.createElement('div');
-      div.className = 'instruction-item';
-      div.innerHTML = instr;
-      lcInstr.appendChild(div);
-    });
+    appendLessonInstructions(lcInstr, Array.isArray(lesson.instructions) ? lesson.instructions : []);
 
-    const device = DEVICES.find(d => d.id === currentDeviceId);
+    const device = explicitDevice || DEVICES.find(d => d.id === currentDeviceId);
+    if (device && device.id) {
+      currentDeviceId = device.id;
+    }
 
 
     if (btnGuide) btnGuide.style.display = '';
@@ -2855,15 +4528,34 @@
       btnPrac.className = 'btn-guide teal';
     }
 
-    function buildLessonLaunchUrl(modeName) {
+    function buildLessonLaunchUrl(modeName, grantToken) {
       if (lesson && lesson.isMeshTopologyLab) {
         const baseMeshUrl = lesson.meshPracticeUrl
           || ('/mesh-lab.html?embed=1&lab=' + encodeURIComponent(lesson.id)
               + '&device=' + encodeURIComponent(device.id)
               + '&scenario=' + encodeURIComponent(lesson.meshLabScenario || 'p3_mesh_ax3000cv2'));
-        return baseMeshUrl + (baseMeshUrl.includes('?') ? '&' : '?') + 'mode=' + encodeURIComponent(modeName) + '&_t=' + Date.now();
+        const ktv = getKtvClientId();
+        const grant = String(grantToken || _meshGrantsByLab[lesson.id] || '').trim();
+        let fullUrl = baseMeshUrl + (baseMeshUrl.includes('?') ? '&' : '?') + 'mode=' + encodeURIComponent(modeName);
+        if (ktv) fullUrl += '&_ktv=' + encodeURIComponent(ktv);
+        if (grant) fullUrl += '&grant=' + encodeURIComponent(grant);
+        return fullUrl + '&_t=' + Date.now();
       }
       return device.loginUrl + (device.loginUrl.includes('?') ? '&' : '?') + 'lab=' + encodeURIComponent(lesson.id) + '&mode=' + encodeURIComponent(modeName) + '&_t=' + Date.now();
+    }
+
+    function launchLessonInMode(modeName, modeLabel, enableGuide) {
+      if (!device) return;
+      currentDeviceId = device.id;
+      currentLessonId = lesson.id;
+      currentMode = modeName;
+      if (lesson && lesson.isMeshTopologyLab && _guestGuideMode && isLocalPortalHost()) {
+        clearStaleLocalGuestAuthCookie().then(function () {
+          openInFrame(device, lesson, buildLessonLaunchUrl(modeName), modeLabel, enableGuide);
+        });
+        return;
+      }
+      openInFrame(device, lesson, buildLessonLaunchUrl(modeName), modeLabel, enableGuide);
     }
 
     // 💡 Hướng dẫn — mở giao diện thiết bị và BẬT POPUP HƯỚNG DẪN TỪNG BƯỚC
@@ -2872,9 +4564,7 @@
         redirectToLogin();
         return;
       }
-      currentMode = 'guide';
-      const loginUrl = buildLessonLaunchUrl('guide');
-      openInFrame(device, lesson, loginUrl, '💡 Hướng dẫn', true);
+      launchLessonInMode('guide', '💡 Hướng dẫn', true);
     };
 
     // ⚡ Thực hành — mở trang login của thiết bị và TẮT POPUP (bắt buộc học viên login vào)
@@ -2883,9 +4573,7 @@
         redirectToLogin();
         return;
       }
-      currentMode = 'practice';
-      const loginUrl = buildLessonLaunchUrl('practice');
-      openInFrame(device, lesson, loginUrl, '⚡ Thực hành', false);
+      launchLessonInMode('practice', '⚡ Thực hành', false);
     };
   }
 
@@ -2893,6 +4581,18 @@
   function openInFrame(device, lesson, url, modeLabel, enableGuide) {
     if (!device || !url) return;
 
+    const frameLoadToken = ++_activeFrameLoadToken;
+    if (_activeFrameTimeoutId) {
+      clearTimeout(_activeFrameTimeoutId);
+      _activeFrameTimeoutId = null;
+    }
+    currentDeviceId = device.id;
+    if (lesson && lesson.id) {
+      currentLessonId = lesson.id;
+    }
+    if (deviceSelect && deviceSelect.value !== device.id) {
+      deviceSelect.value = device.id;
+    }
     currentIframeUrl = url;
     currentMode = enableGuide ? 'guide' : 'practice';
 
@@ -2945,8 +4645,8 @@
       sessionStorage.removeItem('ftc_ac1000f_wan_PPPPassword');
       localStorage.removeItem('ftc_sim_wifi24');
       localStorage.removeItem('ftc_sim_wifi5g');
-      if (deviceIframe && deviceIframe.contentWindow && deviceIframe.contentWindow.sessionStorage) {
-        try { deviceIframe.contentWindow.sessionStorage.clear(); } catch (_) { }
+      if (deviceIframe && deviceIframe.contentWindow) {
+        clearSimulatorSessionStorage(deviceIframe.contentWindow);
       }
     } catch (e) { }
 
@@ -2957,6 +4657,28 @@
     // Reset cờ theo dõi click Save cho phiên hướng dẫn mới
     window._hasClickedSaveInGuide = false;
     window._hasSuccHintStored = false;
+    window._hv2MeshStep1Saved = false;
+    window._sApMeshStep1Saved = false;
+    window._cv2MeshStep1Saved = false;
+    window._sMeshStep1Saved = false;
+    window._gzv3MeshOnConfirmed = false;
+    window._gzv3MeshStep1Saved = false;
+    window._be12kMeshOnConfirmed = false;
+    window._be12kMeshStep1Saved = false;
+    window._be12kWanStep2Saved = false;
+    window._be12kWifiStep2Saved = false;
+    window._be6500cWanStep2Saved = false;
+    window._be6500cWifiStep2Saved = false;
+    window._hv2WanStep2Saved = false;
+    window._cv2WanStep2Saved = false;
+    window._sWanStep2Saved = false;
+    window._gzv3WanStep2Saved = false;
+    window._gzv3WifiStep2Saved = false;
+    window._sWifi2gSaved = false;
+    window._sWifi5gSaved = false;
+    window._ftcWifiStep2Saved = false;
+    window._ftcTopoChecked = false;
+    window.__lastGrading4Step = null;
 
     // ── Ghi nhận thời điểm BẮT ĐẦU phiên thực hành (Tracking) ──
     const targetDevId = (device && device.id) ? device.id : currentDeviceId;
@@ -2964,6 +4686,8 @@
     window._sessionRuleCache = {};
     window._sessionRuleCacheScope = `${targetDevId}:${targetLabId}`;
     const attemptId = crypto.randomUUID ? crypto.randomUUID() : ('attempt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
+    window._ftcCurrentAttemptId = attemptId;
+    window._ftcMkKhoState = null;
     _trackingSession = {
       device: device,
       lesson: lesson,
@@ -2990,8 +4714,14 @@
     startPracticeTimer();
 
     // Reset iframe loading state
+    resetIframeLoadingState();
+    _iframeSlowRetryCount = 0;
+    _unexpectedBlankRecoverCount = 0;
+    _iframeRetryUrl = url;
+    _iframeRetrySimId = simId;
+    _iframeRetryDeviceId = device.id;
     iframeLoading.classList.remove('hidden');
-    deviceIframe.src = 'about:blank';
+    clearDeviceIframeToBlank();
     if (window._iframeLoadingTimeout) {
       clearTimeout(window._iframeLoadingTimeout);
       window._iframeLoadingTimeout = null;
@@ -3031,9 +4761,11 @@
 
     // Load URL into iframe
     Promise.resolve(resetPromise).then(resetSucceeded => {
+      if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
       const requiresVerifiedReset = normalizeDeviceId(currentDeviceId) === 'ax3000gz_v2' || normalizeDeviceId(currentDeviceId) === 'ac1000z';
       if (requiresVerifiedReset && resetSucceeded !== true) {
-        iframeLoading.classList.add('hidden');
+        resetIframeLoadingState();
+      iframeLoading.classList.add('hidden');
         stopPracticeTimer();
         if (btnSubmitLab) btnSubmitLab.disabled = true;
         if (serverWarning) {
@@ -3052,40 +4784,236 @@
       }
       window._iframeLoadingTimeout = setTimeout(function () {
         if (iframeLoading && !iframeLoading.classList.contains('hidden')) {
-          iframeLoading.classList.add('hidden');
-          console.warn('[Iframe] Failsafe timeout 8s: tự động ẩn loading spinner để tránh chặn KTV.');
+          handleIframeSlowTimeout();
+          /* slow-load handled by handleIframeSlowTimeout */
         }
       }, 8000);
 
-      setTimeout(() => {
-        // Force reload even if only hash changes, after the current user's
-        // simulator state has been reset.
-        const urlObj = new URL(url, window.location.origin);
-        urlObj.searchParams.set('_t', Date.now());
-        urlObj.searchParams.set('_ktv', getKtvClientId());
-        deviceIframe.src = urlObj.toString();
+      _activeFrameTimeoutId = setTimeout(() => {
+        if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
+        navigateDeviceIframeTarget(url, simId);
       }, 80);
     }).catch(function (error) {
+      if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
       console.warn('[Iframe] Lỗi khi reset phiên trước khi nạp iframe:', error);
       if (window._iframeLoadingTimeout) {
         clearTimeout(window._iframeLoadingTimeout);
       }
       window._iframeLoadingTimeout = setTimeout(function () {
         if (iframeLoading && !iframeLoading.classList.contains('hidden')) {
-          iframeLoading.classList.add('hidden');
+          handleIframeSlowTimeout();
         }
       }, 8000);
-      setTimeout(() => {
-        const urlObj = new URL(url, window.location.origin);
-        urlObj.searchParams.set('_t', Date.now());
-        urlObj.searchParams.set('_ktv', getKtvClientId());
-        deviceIframe.src = urlObj.toString();
+      _activeFrameTimeoutId = setTimeout(() => {
+        if (frameLoadToken !== _activeFrameLoadToken || currentDeviceId !== device.id) return;
+        navigateDeviceIframeTarget(url, simId);
       }, 80);
     });
   }
 
+  // ── In-App Browser Back History (Hero <-> Lesson <-> Practice) ───
+  let _applyingPortalPopstate = false;
+  let _portalHistorySeq = 0;
+  let _lastPortalHistoryState = null;
+
+  function buildPortalHistoryState(view, deviceId, lessonId) {
+    _portalHistorySeq += 1;
+    if (view === 'hero') {
+      return { _ftcPortalNav: true, view: 'hero', deviceId: null, lessonId: null, seq: _portalHistorySeq };
+    }
+    return {
+      _ftcPortalNav: true,
+      view: view,
+      deviceId: deviceId || currentDeviceId || null,
+      lessonId: lessonId || currentLessonId || null,
+      seq: _portalHistorySeq
+    };
+  }
+
+  function samePortalHistoryContent(a, b) {
+    return Boolean(
+      a && b && a._ftcPortalNav && b._ftcPortalNav &&
+      a.view === b.view &&
+      a.deviceId === b.deviceId &&
+      a.lessonId === b.lessonId
+    );
+  }
+
+  function syncPortalHistory(view, mode) {
+    if (_applyingPortalPopstate) return;
+    try {
+      const hist = typeof window !== 'undefined' ? window.history : null;
+      if (!hist) return;
+      const curState = hist.state;
+      const candidate = buildPortalHistoryState(view, currentDeviceId, currentLessonId);
+      const targetUrl = (typeof window !== 'undefined' && window.location && window.location.href)
+        ? window.location.href
+        : undefined;
+      if (mode === 'replace' || samePortalHistoryContent(curState, candidate)) {
+        if (curState && typeof curState.seq === 'number' && samePortalHistoryContent(curState, candidate)) {
+          candidate.seq = curState.seq;
+        }
+        if (typeof hist.replaceState === 'function') {
+          hist.replaceState(candidate, '', targetUrl);
+          _lastPortalHistoryState = candidate;
+        }
+        return;
+      }
+      if (
+        mode === 'replace-from-practice' &&
+        curState && curState._ftcPortalNav &&
+        curState.view === 'practice' &&
+        typeof hist.replaceState === 'function'
+      ) {
+        hist.replaceState(candidate, '', targetUrl);
+        _lastPortalHistoryState = candidate;
+        return;
+      }
+      if (typeof hist.pushState === 'function') {
+        hist.pushState(candidate, '', targetUrl);
+        _lastPortalHistoryState = candidate;
+      }
+    } catch (_) { }
+  }
+
+  function restorePortalLessonFromHistory(targetDeviceId, targetLessonId) {
+    if (typeof DEVICES === 'undefined' || !Array.isArray(DEVICES)) {
+      showLesson();
+      return;
+    }
+    const desiredDevId = targetDeviceId || currentDeviceId;
+    const normDev = desiredDevId ? normalizeDeviceId(desiredDevId) : '';
+    const device = normDev ? DEVICES.find(d => normalizeDeviceId(d.id) === normDev) : null;
+    if (!device) {
+      showLesson();
+      return;
+    }
+    const desiredLabId = targetLessonId || currentLessonId;
+    const normLab = desiredLabId ? normalizeLabId(desiredLabId) : '';
+    let foundLesson = null;
+    for (const cat of (device.categories || [])) {
+      const hit = (cat.lessons || []).find(l => normalizeLabId(l.id) === normLab || l.id === desiredLabId);
+      if (hit) { foundLesson = hit; break; }
+    }
+    if (typeof isAppliedLesson === 'function' && typeof syncMenuSectionUi === 'function' && foundLesson) {
+      const targetSec = isAppliedLesson(foundLesson) ? 'applied' : 'device';
+      const targetTopic = isAppliedLesson(foundLesson) && typeof getLessonAppliedTopic === 'function'
+        ? getLessonAppliedTopic(foundLesson)
+        : null;
+      syncMenuSectionUi(targetSec, targetTopic);
+    }
+    if (normalizeDeviceId(currentDeviceId) !== normalizeDeviceId(device.id)) {
+      currentDeviceId = device.id;
+      if (deviceSelect) deviceSelect.value = device.id;
+      if (typeof renderNavList === 'function') renderNavList(device);
+    }
+    if (foundLesson) {
+      const itemEl = navList ? navList.querySelector(`[data-lesson-id="${foundLesson.id}"]`) : null;
+      selectLesson(device, foundLesson, itemEl);
+    } else {
+      showLesson();
+    }
+  }
+
+  function handlePortalPopstate(event) {
+    const state = event && event.state;
+    const prevState = _lastPortalHistoryState;
+    const isPracticeOpen = Boolean(practiceScreen && practiceScreen.classList && practiceScreen.classList.contains('visible'));
+
+    if (!state || !state._ftcPortalNav) {
+      if (isPracticeOpen) {
+        setTimeout(recoverUnexpectedBlankDeviceIframe, 50);
+      }
+      return;
+    }
+
+    const isGoingBack = Boolean(prevState && typeof prevState.seq === 'number' && typeof state.seq === 'number' && state.seq < prevState.seq);
+
+    // Clicking Back inside router subpages can emit popstate targeting the active practice entry; keep practice open.
+    if (isPracticeOpen && state.view === 'practice' && state.lessonId === currentLessonId) {
+      _lastPortalHistoryState = state;
+      setTimeout(recoverUnexpectedBlankDeviceIframe, 50);
+      return;
+    }
+
+    if (isPracticeOpen) {
+      if (!confirmLeavePracticeSession()) {
+        syncPortalHistory('practice', 'push');
+        setTimeout(recoverUnexpectedBlankDeviceIframe, 50);
+        return;
+      }
+      _applyingPortalPopstate = true;
+      try {
+        backToLesson();
+        if (state.view === 'hero') {
+          showHero();
+          const dev = (typeof DEVICES !== 'undefined' && currentDeviceId)
+            ? DEVICES.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(currentDeviceId))
+            : null;
+          setBreadcrumb(dev ? [dev.name] : ['Trang chủ']);
+        } else {
+          restorePortalLessonFromHistory(state.deviceId, state.lessonId);
+        }
+        _lastPortalHistoryState = state;
+      } finally {
+        _applyingPortalPopstate = false;
+      }
+      return;
+    }
+
+    // Pressing Browser Forward from lesson/hero toward a closed practice entry keeps user safely on its lesson card.
+    if (state.view === 'practice') {
+      _applyingPortalPopstate = true;
+      try {
+        restorePortalLessonFromHistory(state.deviceId, state.lessonId);
+      } finally {
+        _applyingPortalPopstate = false;
+      }
+      syncPortalHistory('lesson', 'replace');
+      return;
+    }
+
+    // Skip redundant lesson duplicate left behind when user returned via UI "< Quay lại" and now presses Browser Back.
+    if (
+      isGoingBack &&
+      state.view === 'lesson' &&
+      lessonScreen && lessonScreen.classList && lessonScreen.classList.contains('visible') &&
+      samePortalHistoryContent(prevState, state)
+    ) {
+      _lastPortalHistoryState = state;
+      setTimeout(() => {
+        try {
+          if (window.history && typeof window.history.back === 'function') {
+            window.history.back();
+          }
+        } catch (_) { }
+      }, 0);
+      return;
+    }
+
+    _applyingPortalPopstate = true;
+    try {
+      if (state.view === 'hero') {
+        showHero();
+        const dev = (typeof DEVICES !== 'undefined' && currentDeviceId)
+          ? DEVICES.find(d => normalizeDeviceId(d.id) === normalizeDeviceId(currentDeviceId))
+          : null;
+        setBreadcrumb(dev ? [dev.name] : ['Trang chủ']);
+      } else {
+        restorePortalLessonFromHistory(state.deviceId, state.lessonId);
+      }
+      _lastPortalHistoryState = state;
+    } finally {
+      _applyingPortalPopstate = false;
+    }
+  }
+
   // ── View Switchers ───────────────────────────────────────────────
   function showHero() {
+    resetIframeLoadingState();
+    if (practiceScreen) practiceScreen.classList.remove('mesh-lab-active');
+    document.body.classList.remove('mesh-lab-active');
+    syncPortalViewportForMeshLab(false);
     releaseSimulatorIframeMemory();
     heroScreen.style.display = 'flex';
     lessonScreen.classList.remove('visible');
@@ -3093,11 +5021,23 @@
     document.body.classList.remove('practice-screen-active');
     hidePracticeBubble();
     if (sidebar && sidebar.classList) {
-      sidebar.classList.remove('collapsed');
+      if (window.innerWidth <= 900 || (typeof isMobileOrTouch === 'function' && isMobileOrTouch())) {
+        sidebar.classList.add('collapsed');
+      } else {
+        sidebar.classList.remove('collapsed');
+      }
+    }
+    syncPortalHistory('hero', 'push');
+    if (navList && typeof navList.querySelectorAll === 'function') {
+      navList.querySelectorAll('.nav-item.active').forEach(el => el.classList.remove('active'));
     }
   }
 
   function showLesson() {
+    resetIframeLoadingState();
+    if (practiceScreen) practiceScreen.classList.remove('mesh-lab-active');
+    document.body.classList.remove('mesh-lab-active');
+    syncPortalViewportForMeshLab(false);
     releaseSimulatorIframeMemory();
     heroScreen.style.display = 'none';
     practiceScreen.classList.remove('visible');
@@ -3110,10 +5050,13 @@
     if (sidebar && sidebar.classList) {
       if (window.innerWidth <= 900) {
         sidebar.classList.add('collapsed');
+      } else if (typeof isMobileOrTouch === 'function' && isMobileOrTouch()) {
+        sidebar.classList.add('collapsed');
       } else {
         sidebar.classList.remove('collapsed');
       }
     }
+    syncPortalHistory('lesson', 'replace-from-practice');
   }
 
   function showPractice() {
@@ -3126,14 +5069,16 @@
     if (sidebar && sidebar.classList) {
       sidebar.classList.add('collapsed');
     }
+    syncPortalHistory('practice', 'push');
   }
 
-  // Trên màn hình điện thoại (<= 640px), chạm vào vùng nội dung bên phải sẽ tự đóng menu nổi #sidebar
+  // Trên màn hình điện thoại (<= 640px) hoặc chế độ mobile 1280px, chạm vào vùng nội dung bên phải sẽ tự đóng menu nổi #sidebar
   (function bindMobileSidebarAutoDismiss() {
     const contentEl = document.getElementById('content');
     if (!contentEl || !sidebar) return;
     contentEl.addEventListener('click', function () {
-      if (window.innerWidth <= 640 && !sidebar.classList.contains('collapsed')) {
+      const isMobileDrawer = (window.innerWidth <= 900) || (typeof isMobileOrTouch === 'function' && isMobileOrTouch());
+      if (isMobileDrawer && !sidebar.classList.contains('collapsed')) {
         sidebar.classList.add('collapsed');
       }
     });
@@ -3300,7 +5245,8 @@
       if (e.target && e.target.closest && e.target.closest('button')) return;
 
       const isTouch = e.type.startsWith('touch');
-      const point = isTouch ? e.touches[0] : e;
+      const point = isTouch ? (e.touches && e.touches[0]) : e;
+      if (!point) return;
       const rect = practiceBubbleContainer.getBoundingClientRect();
 
       _practiceBubbleDragData = {
@@ -3313,7 +5259,8 @@
 
       const onPointerMove = (moveEvt) => {
         if (!_practiceBubbleDragData) return;
-        const movePoint = isTouch ? moveEvt.touches[0] : moveEvt;
+        const movePoint = isTouch ? (moveEvt.touches && moveEvt.touches[0]) : moveEvt;
+        if (!movePoint) return;
         const dx = movePoint.clientX - _practiceBubbleDragData.startX;
         const dy = movePoint.clientY - _practiceBubbleDragData.startY;
 
@@ -3346,6 +5293,7 @@
       const onPointerUp = () => {
         window.removeEventListener(isTouch ? 'touchmove' : 'mousemove', onPointerMove);
         window.removeEventListener(isTouch ? 'touchend' : 'mouseup', onPointerUp);
+        if (isTouch) window.removeEventListener('touchcancel', onPointerUp);
         setTimeout(() => {
           if (_practiceBubbleDragData) _practiceBubbleDragData.hasMoved = false;
         }, 50);
@@ -3353,6 +5301,7 @@
 
       window.addEventListener(isTouch ? 'touchmove' : 'mousemove', onPointerMove, { passive: false });
       window.addEventListener(isTouch ? 'touchend' : 'mouseup', onPointerUp);
+      if (isTouch) window.addEventListener('touchcancel', onPointerUp);
     };
 
     handleEl.addEventListener('mousedown', onPointerDown);
@@ -3369,12 +5318,16 @@
     if (practiceBubbleContent) {
       practiceBubbleContent.innerHTML = '';
       if (lesson.instructions && Array.isArray(lesson.instructions) && lesson.instructions.length > 0) {
-        lesson.instructions.forEach(instr => {
-          const div = document.createElement('div');
-          div.className = 'instruction-item';
-          div.innerHTML = instr;
-          practiceBubbleContent.appendChild(div);
-        });
+        if (typeof appendLessonInstructions === 'function') {
+          appendLessonInstructions(practiceBubbleContent, lesson.instructions);
+        } else {
+          lesson.instructions.forEach(instr => {
+            const div = document.createElement('div');
+            div.className = 'instruction-item';
+            div.innerHTML = instr;
+            practiceBubbleContent.appendChild(div);
+          });
+        }
       } else {
         const div = document.createElement('div');
         div.className = 'instruction-item';
@@ -3386,10 +5339,12 @@
     practiceBubbleContainer.style.display = 'block';
 
     if (!practiceBubbleContainer.style.left) {
-      if (isMobileOrTouch() && document.body.classList.contains('mesh-lab-active')) {
-        practiceBubbleContainer.style.right = '12px';
-        practiceBubbleContainer.style.bottom = '82px';
-        practiceBubbleContainer.style.top = 'auto';
+      const isMeshMobile = (typeof isMobileOrTouch === 'function' && isMobileOrTouch()) &&
+        document.body && document.body.classList && document.body.classList.contains('mesh-lab-active');
+      if (isMeshMobile) {
+        practiceBubbleContainer.style.right = '10px';
+        practiceBubbleContainer.style.top = '88px';
+        practiceBubbleContainer.style.bottom = 'auto';
         practiceBubbleContainer.style.left = 'auto';
       } else {
         practiceBubbleContainer.style.right = '20px';
@@ -3482,11 +5437,9 @@
     window._sessionRuleCacheScope = null;
     window._ftc2gSaved = false;
 
-    try {
-      if (deviceIframe && deviceIframe.contentWindow && deviceIframe.contentWindow.sessionStorage) {
-        deviceIframe.contentWindow.sessionStorage.clear();
-      }
-    } catch (_) { }
+    if (typeof deviceIframe !== 'undefined' && deviceIframe && deviceIframe.contentWindow) {
+      clearSimulatorSessionStorage(deviceIframe.contentWindow);
+    }
 
     if (typeof window.vg2927Bai6Reset === 'function') {
       try { window.vg2927Bai6Reset(); } catch (error) { }
@@ -3568,6 +5521,8 @@
       resetEndpoints.add('/sim_ONT_be6500c/api/reset');
     } else if (normDev === 'be12000') {
       resetEndpoints.add('/sim_be12000/api/reset');
+    } else if (normDev === 'ax3000s_ap') {
+      resetEndpoints.add('/sim_ax3000s_ap/api/reset');
     } else if (normDev === 'ax1800gz') {
       resetEndpoints.add('/sim_ax1800gz/api/reset');
     } else if (normDev === 'be15000') {
@@ -3576,13 +5531,9 @@
       resetEndpoints.add('/sim_vigor2927/api/reset');
     } else if (normDev === 'mikrotik_hexs') {
       resetEndpoints.add('/sim_mikrotik_hexs/api/reset');
-      resetEndpoints.add('/sim_mikrotik_hexs/ftc_dat_lai');
     }
-    if (devResetUrl) {
+    if (devResetUrl && normDev !== 'mikrotik_hexs') {
       resetEndpoints.add(devResetUrl);
-    }
-    if (currentLessonId === 'LAB_AX3000CV2_07' || (window._currentLesson && window._currentLesson.isMeshTopologyLab)) {
-      resetEndpoints.add('/api/mesh-lab/reset');
     }
 
     const doFetch = (typeof fetchWithTimeout === 'function')
@@ -3604,9 +5555,15 @@
             'X-KTV-Session-ID': ktvId
           }
         }, 3000).then(function (response) {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return true;
-        }).catch(function () {
+          if (response.ok) return true;
+          if (response.status === 404 || response.status === 405 || response.status === 501) {
+            const methodErr = new Error(`HTTP ${response.status}`);
+            methodErr.allowGetFallback = true;
+            throw methodErr;
+          }
+          return false;
+        }).catch(function (err) {
+          if (!err || !err.allowGetFallback) return false;
           return doFetch(resetUrl, {
             method: 'GET',
             credentials: 'same-origin',
@@ -3625,9 +5582,9 @@
     const requireSuccessfulReset = normDev === 'ax3000gz_v2' || normDev === 'ac1000z';
     const resetExecutionPromise = Promise.all(resetPromises).then(function (results) {
       if (!requireSuccessfulReset) return true;
-      return results.some(Boolean) || true;
+      return results.some(Boolean);
     }).catch(function () {
-      return true;
+      return !requireSuccessfulReset;
     });
     window._inFlightResets[targetDev] = resetExecutionPromise;
     resetExecutionPromise.finally(function () {
@@ -3648,11 +5605,62 @@
     return true;
   }
 
+  function clearMeshLabWorkspaceStorageAndBackend(lessonRef) {
+    try {
+      const keysToRemove = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith('fpt_mesh_ws_v1_')) keysToRemove.push(k);
+      }
+      keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+    } catch (_) {}
+    try {
+      const ktv = (typeof getKtvClientId === 'function') ? getKtvClientId() : '';
+      const lid = (lessonRef && lessonRef.id) ? lessonRef.id : currentLessonId;
+      const grant = lid && _meshGrantsByLab[lid] ? String(_meshGrantsByLab[lid]).trim() : '';
+      const qs = [];
+      if (ktv) qs.push('_ktv=' + encodeURIComponent(ktv));
+      if (grant) qs.push('grant=' + encodeURIComponent(grant));
+      const resetUrl = '/api/mesh-lab/reset' + (qs.length ? '?' + qs.join('&') : '');
+      const hdrs = { 'Content-Type': 'application/json' };
+      if (grant) hdrs['X-FTC-Mesh-Grant'] = grant;
+      fetch(resetUrl, {
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
+        headers: hdrs,
+        body: JSON.stringify({})
+      }).catch(function () {});
+    } catch (_) {}
+  }
+
   function backToLesson() {
     if (trackingSaveInFlight) return;
+    const leavingDevice = DEVICES.find(d => d.id === currentDeviceId);
+    const leavingLesson = leavingDevice && Array.isArray(leavingDevice.lessons)
+      ? leavingDevice.lessons.find(l => l.id === currentLessonId)
+      : null;
+    const wasMeshLabActive = Boolean(
+      (document.body && document.body.classList.contains('mesh-lab-active')) ||
+      (leavingLesson && leavingLesson.isMeshTopologyLab)
+    );
     if (practiceScreen) practiceScreen.classList.remove('mesh-lab-active');
     document.body.classList.remove('mesh-lab-active');
     syncPortalViewportForMeshLab(false);
+    resetIframeLoadingState();
+    if (wasMeshLabActive && deviceIframe && deviceIframe.contentWindow) {
+      try {
+        deviceIframe.contentWindow._meshLabSuppressAutosave = true;
+        if (typeof deviceIframe.contentWindow.cancelMeshWorkspaceAutosave === 'function') {
+          deviceIframe.contentWindow.cancelMeshWorkspaceAutosave();
+        }
+      } catch (_) {}
+    }
+    _activeFrameLoadToken += 1;
+    if (_activeFrameTimeoutId) {
+      clearTimeout(_activeFrameTimeoutId);
+      _activeFrameTimeoutId = null;
+    }
     if (window._iframeLoadingTimeout) {
       clearTimeout(window._iframeLoadingTimeout);
       window._iframeLoadingTimeout = null;
@@ -3691,6 +5699,9 @@
     }
 
     releaseSimulatorIframeMemory();
+    if (wasMeshLabActive) {
+      clearMeshLabWorkspaceStorageAndBackend(leavingLesson);
+    }
     currentIframeUrl = '';
     hidePracticeBubble();
     clearGuidePopups();
@@ -3721,7 +5732,7 @@
       activeLesId === 'ac1000cv2-bai2' || activeLesId === 'LAB_AC1000CV2_02' ||
       activeLesId === 'ac1000cv2-bai3' || activeLesId === 'LAB_AC1000CV2_03'
     );
-    if (window._hasClickedSaveInGuide && activeLesId !== 'LAB_AX3000S_02' && !isAc1000cV2MultiStep) return;
+    if (window._hasClickedSaveInGuide && activeLesId !== 'LAB_AX3000S_02' && activeLesId !== 'LAB_AX3000S_AP_02' && !isAc1000cV2MultiStep) return;
     if (!_currentLesson) return;
 
     // NGOẠI LỆ ĐẶC BIỆT: Không xóa trắng các ô của bài DHCP (giữ nguyên dải IP/thông số mặc định có sẵn)
@@ -3740,11 +5751,11 @@
             d._ftcIsSaved === true ||
             (d.location && d.location.search && d.location.search.includes('save_success=1')) ||
             (d._ftcLastSaveInteraction && (d._ftcIsSaved === true || (d.location && d.location.search && d.location.search.includes('save_success=1')))) ||
-            (currentLessonId === 'LAB_AX3000S_02' && (d._ftc2gSaved === true || window._ftc2gSaved === true))
+            ((currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && (d._ftc2gSaved === true || window._ftc2gSaved === true))
           );
         } catch (e) { return false; }
       });
-      if ((isAnyDocSaved || (currentLessonId === 'LAB_AX3000S_02' && window._ftc2gSaved === true)) && !isAc1000cV2MultiStep) {
+      if ((isAnyDocSaved || ((currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && window._ftc2gSaved === true)) && !isAc1000cV2MultiStep) {
         window._hasClickedSaveInGuide = true;
         allDocs.forEach(d => {
           if (d.location && d.location.search && d.location.search.includes('save_success=1')) {
@@ -3760,7 +5771,7 @@
       const allDocs = getAllAccessibleDocuments(deviceIframe.contentWindow);
       allDocs.forEach(doc => {
         if (
-          (currentLessonId === 'LAB_AX3000S_02' && (doc._ftc2gSaved || window._ftc2gSaved)) ||
+          ((currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') && (doc._ftc2gSaved || window._ftc2gSaved)) ||
           doc._ftcIsSaved === true ||
           (doc.location && doc.location.search && doc.location.search.includes('save_success=1')) ||
           (doc._ftcLastSaveInteraction && (doc._ftcIsSaved || (doc.location && doc.location.search && doc.location.search.includes('save_success=1'))))
@@ -3810,6 +5821,37 @@
 
   // ── Grading & Evaluation Engine ──────────────────────────────────
   window.ftcLayCheDo = function () { return currentMode; };
+  window.mkDongBoTrangThaiKho = function (baiNum) {
+    const baiKey = 'bai' + String(baiNum || '').trim();
+    const ktvId = (typeof getKtvClientId === 'function' ? getKtvClientId() : '') || 'ktv_default';
+    const url = '/sim_mikrotik_hexs/ftc_trang_thai?bai=' + encodeURIComponent(String(baiNum || '')) +
+      '&_ktv=' + encodeURIComponent(ktvId) + '&_t=' + Date.now();
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timerId = controller ? setTimeout(function () {
+      try { controller.abort(); } catch (e) { }
+    }, 1500) : null;
+    return fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller ? controller.signal : undefined
+    }).then(function (res) {
+      if (!res || !res.ok) return null;
+      return res.json();
+    }).then(function (data) {
+      if (data && data.ok && data[baiKey]) {
+        if (!window._ftcMkKhoState || typeof window._ftcMkKhoState !== 'object') {
+          window._ftcMkKhoState = {};
+        }
+        window._ftcMkKhoState[baiKey] = data[baiKey];
+        return data[baiKey];
+      }
+      return null;
+    }).catch(function () {
+      return null;
+    }).finally(function () {
+      if (timerId) clearTimeout(timerId);
+    });
+  };
 
   function evaluateLesson(device, lesson) {
     if (!lesson) return null;
@@ -3908,7 +5950,10 @@
             });
             if (isAllowedByLesson) return;
 
-            // Bỏ qua radio/select điều khiển bật/tắt chế độ phụ trợ như DNS Relay, DHCP, Wi-Fi IoT / WiFi5 enable, SSID broadcast
+            // Bỏ qua radio/checkbox/select điều khiển bật/tắt chế độ phụ trợ như DNS Relay, DHCP, Wi-Fi IoT / WiFi5 enable, SSID broadcast
+            const elIdLower = (el.id || '').toLowerCase();
+            const elTypeLower = (el.type || '').toLowerCase();
+            const isToggleControl = (elTypeLower === 'radio' || elTypeLower === 'checkbox');
             const isAuxToggle = (el.name && (
               el.name.toLowerCase() === 'dnstyperadio' ||
               el.name.toLowerCase() === 'dhcptyperadio' ||
@@ -3916,11 +5961,11 @@
               el.name.toLowerCase().includes('wifi5') ||
               el.name.toLowerCase().includes('essid_hide')
             )) ||
-            (el.id && (
-              el.id.toLowerCase().includes('dnsrelay') ||
-              el.id.toLowerCase().includes('dhcp') ||
-              el.id.toLowerCase().includes('wifi5_enable') ||
-              el.id.toLowerCase().includes('enable_wifi')
+            (elIdLower && (
+              elIdLower.includes('dnsrelay') ||
+              (isToggleControl && elIdLower.includes('dhcp')) ||
+              elIdLower.includes('wifi5_enable') ||
+              elIdLower.includes('enable_wifi')
             ));
             if (isAuxToggle) return;
 
@@ -4249,6 +6294,21 @@
       return value;
     }
 
+    function getDocValidationWarning(doc) {
+      if (!doc || typeof doc.querySelector !== 'function') return '';
+      try {
+        const warnEl = doc.querySelector('.panel.warn, #Sky_panel.panel-waring, .panel-waring');
+        if (!warnEl) return '';
+        if (warnEl.style && warnEl.style.display === 'none') return '';
+        const txt = (warnEl.textContent || '').trim();
+        return txt || 'Cấu hình không hợp lệ trên thiết bị';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    let deviceValidationError = '';
+
     rules.forEach(rule => {
       let actualValue = '';
       let elementFound = false;
@@ -4256,6 +6316,7 @@
       let isMatch = false;
       let missingCurrentAttemptInteraction = false;
       let missingCurrentAttemptSave = false;
+      let saveRejectedByDevice = false;
 
       // Khai báo trước vòng lặp: nhánh "fallback về session cache" bên dưới đọc
       // effectiveDeviceId/currentLessonKey, nếu khai báo sau sẽ rơi vào TDZ.
@@ -4271,9 +6332,9 @@
         try {
           let els = Array.from(doc.querySelectorAll(rule.selector));
           if (els.length > 0) {
-            // Cho bài 2 AX3000S: Ràng buộc wifi_bw chỉ áp dụng cho băng tần 2.4G,
+            // Cho bài 2 AX3000S / AP AX3000S: Ràng buộc wifi_bw chỉ áp dụng cho băng tần 2.4G,
             // bỏ qua dropdown bandwidth của trang 5G để không bị xung đột với 80Mhz mặc định của 5G.
-            if (evaluatedLessonId === 'LAB_AX3000S_02' && rule.id === 'wifi_bw') {
+            if ((evaluatedLessonId === 'LAB_AX3000S_02' || evaluatedLessonId === 'LAB_AX3000S_AP_02') && rule.id === 'wifi_bw') {
               els = els.filter(el => {
                 let is5g = false;
                 try {
@@ -4302,9 +6363,22 @@
             }
 
             elementFound = true;
-            const isDocSaved = doc._ftcIsSaved || (doc.location && doc.location.search && doc.location.search.includes('save_success=1') && doc._ftcIsSaved !== false);
-            const isSessionSaved = (window._hasClickedSaveInGuide === true && doc._ftcIsSaved !== false);
-            const isAx3000s2gSaved = evaluatedLessonId === 'LAB_AX3000S_02' && Boolean(doc._ftc2gSaved || window._ftc2gSaved);
+            const activeWarn = getDocValidationWarning(doc);
+            if (activeWarn) {
+              doc._ftcIsSaved = false;
+              doc._ftcSaveRejected = true;
+              doc._ftcLastValidationError = activeWarn;
+            }
+            const isRejectedDoc = Boolean(doc._ftcSaveRejected);
+            if (isRejectedDoc) {
+              saveRejectedByDevice = true;
+              if (!deviceValidationError) {
+                deviceValidationError = doc._ftcLastValidationError || activeWarn || 'Cấu hình không hợp lệ trên thiết bị';
+              }
+            }
+            const isDocSaved = !isRejectedDoc && (doc._ftcIsSaved || (doc.location && doc.location.search && doc.location.search.includes('save_success=1') && doc._ftcIsSaved !== false));
+            const isSessionSaved = !isRejectedDoc && (window._hasClickedSaveInGuide === true && doc._ftcIsSaved !== false);
+            const isAx3000s2gSaved = !isRejectedDoc && (evaluatedLessonId === 'LAB_AX3000S_02' || evaluatedLessonId === 'LAB_AX3000S_AP_02') && Boolean(doc._ftc2gSaved || window._ftc2gSaved);
             if (isDocSaved || isSessionSaved || isAx3000s2gSaved) isSaved = true;
 
             // Thiết bị ZTE (BE12000...) dùng template ẩn (#template_Internet) + các bản clone có hậu tố
@@ -4476,7 +6550,7 @@
           actualValue = cached.actualValue;
           isSaved = cached.isSaved;
           isMatch = cached.isMatch;
-        } else if (evaluatedLessonId === 'LAB_AX3000S_02') {
+        } else if (evaluatedLessonId === 'LAB_AX3000S_02' || evaluatedLessonId === 'LAB_AX3000S_AP_02') {
           // Fallback cho AX3000S bài 2: nếu đã bấm lưu 2.4G và simulator lưu vào SIM.RADIOS[0]
           for (const d of allDocs) {
             try {
@@ -4531,9 +6605,12 @@
         }
       }
 
+      const hasSaveForRuleCheck = isSaved || saveRejectedByDevice;
       if (isMatch) {
         // Bắt buộc trang chứa phần tử phải được bấm Save/Apply thành công
-        if (isSaveRequiredDevice(effectiveDeviceId) && !isSaved) {
+        // (Nếu đã bấm Save & Apply nhưng thiết bị từ chối lưu do lỗi validation,
+        // vẫn chấm đúng/sai theo giá trị từng tiêu chí và báo lỗi từ chối lưu ở 1 mục riêng.)
+        if (isSaveRequiredDevice(effectiveDeviceId) && !hasSaveForRuleCheck) {
           isMatch = false;
         }
       }
@@ -4563,7 +6640,7 @@
         } else {
           const isActuallyInDom = allDocs.some(d => {
             try {
-              if (evaluatedLessonId === 'LAB_AX3000S_02' && rule.id === 'wifi_bw') {
+              if ((evaluatedLessonId === 'LAB_AX3000S_02' || evaluatedLessonId === 'LAB_AX3000S_AP_02') && rule.id === 'wifi_bw') {
                 const sel = d.querySelector(rule.selector);
                 if (!sel) return false;
                 let is5g = false;
@@ -4615,7 +6692,7 @@
           msg = 'Chưa thao tác trường này trong lượt làm hiện tại';
         } else if (missingCurrentAttemptSave) {
           msg = 'Chưa bấm Apply sau khi thay đổi trong lượt làm hiện tại';
-        } else if (isSaveRequiredDevice(effectiveDeviceId) && elementFound && !isSaved) {
+        } else if (isSaveRequiredDevice(effectiveDeviceId) && elementFound && !hasSaveForRuleCheck) {
           msg = 'Chưa bấm Save để lưu cấu hình';
         } else {
           msg = `Mong muốn: "${gradingDisplayValue(rule, expectedVal)}", Thực tế: "${gradingDisplayValue(rule, actualValue) || 'Trống'}"`;
@@ -4634,21 +6711,47 @@
         id: rule.id,
         name: rule.name,
         expected: displayExpected,
-        actual: (isSaveRequiredDevice(effectiveDeviceId) && elementFound && !isSaved) ? `${displayActual} (Chưa lưu)` : (displayActual || '(Chưa nhập / Chưa tìm thấy)'),
+        actual: (isSaveRequiredDevice(effectiveDeviceId) && elementFound && !hasSaveForRuleCheck) ? `${displayActual} (Chưa lưu)` : (displayActual || '(Chưa nhập / Chưa tìm thấy)'),
         passed: isMatch,
         message: msg
       });
     });
 
+    allDocs.forEach(doc => {
+      try {
+        const activeWarn = getDocValidationWarning(doc);
+        if (activeWarn) {
+          doc._ftcIsSaved = false;
+          doc._ftcSaveRejected = true;
+          doc._ftcLastValidationError = activeWarn;
+        }
+        if (doc._ftcSaveRejected && !deviceValidationError) {
+          deviceValidationError = doc._ftcLastValidationError || activeWarn || 'Cấu hình không hợp lệ trên thiết bị';
+        }
+      } catch (e) { }
+    });
+
     // === BỘ LỌC AUTO-BASELINE (TÌM THAO TÁC THỪA NGOÀI HƯỚNG DẪN) ===
     let unexpectedErrors = evaluateAutoBaseline(allDocs, rules, lesson);
 
-    // Cập nhật kết quả passed: Chỉ pass khi đủ rule VÀ không có thao tác ngoài hướng dẫn
+    // Cập nhật kết quả passed: Chỉ pass khi đủ rule, không có lỗi xác thực thiết bị VÀ không có thao tác ngoài hướng dẫn
     const criteria = rules;
     const hasUnexpected = unexpectedErrors.length > 0;
-    const passed = (passedCount === criteria.length) && !hasUnexpected;
+    const hasDeviceValidationError = Boolean(deviceValidationError);
+    const passed = (passedCount === criteria.length) && !hasUnexpected && !hasDeviceValidationError;
 
-    let finalTotalRules = rules.length + unexpectedErrors.length;
+    let finalTotalRules = rules.length + unexpectedErrors.length + (hasDeviceValidationError ? 1 : 0);
+
+    if (hasDeviceValidationError) {
+      details.push({
+        id: 'device_validation_error',
+        name: 'Lỗi xác thực trên thiết bị (Chưa lưu được cấu hình)',
+        expected: 'Thiết bị lưu cấu hình thành công (không có cảnh báo lỗi)',
+        actual: deviceValidationError,
+        passed: false,
+        message: 'Thiết bị báo lỗi, chưa lưu được cấu hình: ' + deviceValidationError
+      });
+    }
 
     // Đẩy TẤT CẢ lỗi thao tác ngoài hướng dẫn vào danh sách details
     unexpectedErrors.forEach(err => {
@@ -4671,56 +6774,124 @@
     };
   }
 
+  let _submitInFlight = false;
+
   function submitLab() {
+    if (_submitInFlight) return;
     const device = DEVICES.find(d => d.id === currentDeviceId);
     const lesson = getCurrentLesson();
     if (!device || !lesson) return;
 
     // Dừng đồng hồ và lấy thời gian chính xác
     const durationSec = stopPracticeTimer();
+    let meshGradePreSynced = false;
 
-    // Chấm điểm (Luôn buộc chấm tươi 100% từ Backend đối với bài học Mesh khi bấm Nộp bài)
-    window._forceFreshMeshGrade = true;
-    let evalResult = null;
-    try {
-      evalResult = evaluateLesson(device, lesson);
-    } finally {
-      window._forceFreshMeshGrade = false;
-    }
+    const setSubmitBtnBusy = function (busy) {
+      if (!btnSubmitLab) return;
+      if (busy) {
+        btnSubmitLab.disabled = true;
+        if ('textContent' in btnSubmitLab) {
+          if (!btnSubmitLab._ftcOrigLabel) {
+            btnSubmitLab._ftcOrigLabel = btnSubmitLab.textContent;
+          }
+          btnSubmitLab.textContent = '⏳ Đang chấm...';
+        }
+      } else {
+        if (currentMode === 'practice') {
+          btnSubmitLab.disabled = false;
+        }
+        if ('textContent' in btnSubmitLab && btnSubmitLab._ftcOrigLabel) {
+          btnSubmitLab.textContent = btnSubmitLab._origLabel || btnSubmitLab._ftcOrigLabel;
+        }
+      }
+    };
 
-    // Lưu kết quả tạm để nút modal dùng khi cần thiết
-    _lastEvalResult = evalResult;
-    _lastSubmitDurationSec = durationSec;
+    const finalizeSubmission = function () {
+      _submitInFlight = false;
+      setSubmitBtnBusy(false);
 
-    if (!evalResult || evalResult.gradable === false) {
-      setTrackingSaveStatus('warning', 'Bài thực hành chưa có đủ tiêu chí chấm nên kết quả không được ghi nhận.');
-      showGradingModal(evalResult, device, lesson, currentMode, durationSec);
-      return;
-    }
+      // Chấm điểm (chỉ buộc XHR đồng bộ nếu async syncMeshGradingStateForSubmit chưa nạp kết quả tươi cho lượt nộp này)
+      if (typeof window !== 'undefined') window._forceFreshMeshGrade = !meshGradePreSynced;
+      let evalResult = null;
+      try {
+        evalResult = evaluateLesson(device, lesson);
+      } finally {
+        if (typeof window !== 'undefined') window._forceFreshMeshGrade = false;
+      }
 
-    // =========================================================================
-    // [GỬI TEAM DATA] LƯU Ý VỀ LUỒNG TRACKING API 
-    // - Vị trí: Tracking được gọi ngay khi KTV ấn nút "Nộp Bài" (submitLab).
-    // - Phân luồng: 
-    //   + Chế độ Hướng dẫn (guide): CHỈ gửi log khi ĐẠT 100% (passed = true). 
-    //     Các lần KTV nộp thử bị Rớt (FAIL) sẽ bị bỏ qua để tránh rác DB.
-    //   + Chế độ Thực hành (practice): LUÔN gửi log (Cả PASS và FAIL) ngay lúc bấm.
-    // =========================================================================
-    setTrackingSaveStatus('', '');
-    if (_guestGuideMode) {
-      setTrackingSaveStatus('warning', 'Chế độ khách chỉ chấm tại trình duyệt; kết quả và tiến độ không được lưu.');
-      showGradingModal(evalResult, device, lesson, currentMode, durationSec);
-      return;
-    }
-    if (currentMode === 'practice' || (currentMode === 'guide' && evalResult.passed)) {
-      const savePromise = sendTrackingTimer(evalResult, durationSec);
-      Promise.resolve(savePromise).finally(function () {
+      // Lưu kết quả tạm để nút modal dùng khi cần thiết
+      _lastEvalResult = evalResult;
+      _lastSubmitDurationSec = durationSec;
+
+      if (!evalResult || evalResult.gradable === false) {
+        setTrackingSaveStatus('warning', 'Bài thực hành chưa có đủ tiêu chí chấm nên kết quả không được ghi nhận.');
         showGradingModal(evalResult, device, lesson, currentMode, durationSec);
-      });
-    } else {
-      setTrackingSaveStatus('warning', 'Lần thử ở chế độ Hướng dẫn chưa đạt nên không được ghi vào tiến độ.');
-      showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+        return;
+      }
+
+      // =========================================================================
+      // [GỬI TEAM DATA] LƯU Ý VỀ LUỒNG TRACKING API 
+      // - Vị trí: Tracking được gọi ngay khi KTV ấn nút "Nộp Bài" (submitLab).
+      // - Phân luồng: 
+      //   + Chế độ Hướng dẫn (guide): CHỈ gửi log khi ĐẠT 100% (passed = true). 
+      //     Các lần KTV nộp thử bị Rớt (FAIL) sẽ bị bỏ qua để tránh rác DB.
+      //   + Chế độ Thực hành (practice): LUÔN gửi log (Cả PASS và FAIL) ngay lúc bấm.
+      // =========================================================================
+      setTrackingSaveStatus('', '');
+      if (_guestGuideMode) {
+        setTrackingSaveStatus('warning', 'Chế độ khách chỉ chấm tại trình duyệt; kết quả và tiến độ không được lưu.');
+        showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+        return;
+      }
+      if (currentMode === 'practice' || (currentMode === 'guide' && evalResult.passed)) {
+        // Bắt đầu lưu song song (khóa nút đóng/làm lại cho đến khi lưu xong hoặc vào outbox) và mở bảng điểm ngay lập tức
+        const savePromise = sendTrackingTimer(evalResult, durationSec);
+        showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+        Promise.resolve(savePromise).catch(function () { return false; });
+      } else {
+        setTrackingSaveStatus('warning', 'Lần thử ở chế độ Hướng dẫn chưa đạt nên không được ghi vào tiến độ.');
+        showGradingModal(evalResult, device, lesson, currentMode, durationSec);
+      }
+    };
+
+    if (
+      lesson &&
+      lesson.isMeshTopologyLab &&
+      deviceIframe &&
+      deviceIframe.contentWindow &&
+      typeof deviceIframe.contentWindow.syncMeshGradingStateForSubmit === 'function'
+    ) {
+      _submitInFlight = true;
+      setSubmitBtnBusy(true);
+      Promise.resolve()
+        .then(function () {
+          return deviceIframe.contentWindow.syncMeshGradingStateForSubmit(lesson.id);
+        })
+        .then(function (ok) {
+          meshGradePreSynced = Boolean(ok);
+        })
+        .catch(function (err) {
+          console.warn('[Grading] syncMeshGradingStateForSubmit fallback:', err);
+        })
+        .finally(finalizeSubmission);
+      return;
     }
+
+    if (typeof lesson.syncStateForGrading === 'function') {
+      _submitInFlight = true;
+      setSubmitBtnBusy(true);
+      Promise.resolve()
+        .then(function () {
+          return lesson.syncStateForGrading(device, lesson, currentMode);
+        })
+        .catch(function (err) {
+          console.warn('[Grading] syncStateForGrading fallback:', err);
+        })
+        .finally(finalizeSubmission);
+      return;
+    }
+
+    finalizeSubmission();
   }
 
   function showGradingModal(res, device, lesson, mode, durationSec) {
@@ -4735,14 +6906,25 @@
     if (gmMetaMode) gmMetaMode.textContent = (mode === 'guide' ? '💡 Hướng dẫn' : '⚡ Thực hành');
     if (gmMetaTime) gmMetaTime.textContent = timeStr;
 
+    const gmHeaderEl = typeof document.getElementById === 'function' ? document.getElementById('gm-header') : null;
+    const gmFoxMascot = typeof document.getElementById === 'function' ? document.getElementById('gm-fox-mascot') : null;
     if (res.passed) {
+      if (gmHeaderEl && gmHeaderEl.classList) {
+        gmHeaderEl.classList.add('is-pass');
+        gmHeaderEl.classList.remove('is-retry');
+      }
+      if (gmFoxMascot && gmFoxMascot.classList) {
+        gmFoxMascot.classList.add('is-pass');
+        gmFoxMascot.classList.remove('is-retry');
+      }
       if (gmIcon) gmIcon.textContent = '🎉';
       if (gmTitle) gmTitle.textContent = isNoConfigDevice() ? 'KẾT QUẢ: HOÀN THÀNH' : 'KẾT QUẢ: ĐẠT';
       if (isNoConfigDevice()) {
-        if (gmSubtitle) gmSubtitle.textContent = 'Đã ghi nhận khảo sát thiết bị ONT BE15000 thành công!';
+        const deviceLabel = (device && device.name) ? device.name : 'AP BE15000Z';
+        if (gmSubtitle) gmSubtitle.textContent = `Đã ghi nhận khảo sát thiết bị ${deviceLabel} thành công!`;
         if (gmStatusBox) gmStatusBox.className = 'gm-status-box';
         if (gmStatusTitle) gmStatusTitle.textContent = '✔ ĐÃ HOÀN THÀNH XEM THIẾT BỊ';
-        if (gmStatusDesc) gmStatusDesc.textContent = 'Đã lưu kết quả khảo sát thiết bị ONT BE15000 vào hệ thống dashboard.';
+        if (gmStatusDesc) gmStatusDesc.textContent = `Đã lưu kết quả khảo sát thiết bị ${deviceLabel} vào hệ thống dashboard.`;
       } else {
         if (gmSubtitle) gmSubtitle.textContent = 'Chúc mừng bạn đã cấu hình chính xác bài thực hành!';
         if (gmStatusBox) gmStatusBox.className = 'gm-status-box';
@@ -4753,6 +6935,14 @@
       if (btnModalClose) btnModalClose.style.display = '';
       if (btnModalRetry) btnModalRetry.style.display = 'none';
     } else {
+      if (gmHeaderEl && gmHeaderEl.classList) {
+        gmHeaderEl.classList.add('is-retry');
+        gmHeaderEl.classList.remove('is-pass');
+      }
+      if (gmFoxMascot && gmFoxMascot.classList) {
+        gmFoxMascot.classList.add('is-retry');
+        gmFoxMascot.classList.remove('is-pass');
+      }
       if (gmIcon) gmIcon.textContent = '⚠️';
       if (gmTitle) gmTitle.textContent = 'KẾT QUẢ: CHƯA ĐẠT';
       if (gmSubtitle) gmSubtitle.textContent = 'Một số thông số cấu hình chưa đúng với yêu cầu đề bài.';
@@ -4772,8 +6962,9 @@
             btnModalRetry.innerHTML = '<span>↩ Quay lại làm từ đầu</span>';
           }
         }
+        // CHUA DAT: an nut "Hoan tat", chi giu nut sua loi / lam lai
+        if (btnModalClose) btnModalClose.style.display = 'none';
       }
-      if (btnModalClose) btnModalClose.style.display = 'none';
 
     // Render danh sách checklist — chỉ hiện tiêu chí SAI, giữ header phân biệt phần
     if (gmChecklistBody) {
@@ -4866,7 +7057,7 @@
         mode: session.mode,
         started_at: session.startedAt
       })
-    }, 6000, 2)
+    }, 5000, 1, { exponential: true, baseDelayMs: 400 })
       .then(function (res) {
         if (!res.ok) {
           return res.json().catch(function () { return {}; }).then(function (err) {
@@ -4951,7 +7142,7 @@
       retry.textContent = recoveryAction === 'login' ? 'Đăng nhập lại' : 'Thử lưu lại';
       retry.addEventListener('click', function () {
         if (recoveryAction === 'login') {
-          redirectToLogin();
+          redirectToLogin('session-expired');
           return;
         }
         sendTrackingTimer(_lastEvalResult, _lastSubmitDurationSec, _lastTrackingPayload);
@@ -5122,23 +7313,43 @@
     if (_guestGuideMode) return Promise.resolve(false);
     if (!_trackingSession) return; // Chưa có phiên nào được bắt đầu
     const session = _trackingSession;
+    if (trackingSaveInFlight) return;
+    const authRecentlyVerified = Boolean(
+      !authenticationChecked &&
+      !retryPayload &&
+      _currentUser &&
+      _trackingLastAuthCheckAt &&
+      (Date.now() - _trackingLastAuthCheckAt < TRACKING_AUTH_FRESH_MS)
+    );
     if (session.startPromise && !session.startSettled) {
-      return session.startPromise.then(function () {
-        return sendTrackingTimer(evalResult, durationSec, retryPayload, authenticationChecked);
+      trackingSaveInFlight = true;
+      setTrackingActionsDisabled(true);
+      setTrackingSaveStatus('saving', 'Đang lưu kết quả và cập nhật tiến độ...');
+      return Promise.race([
+        Promise.resolve(session.startPromise).catch(function () { return false; }),
+        new Promise(function (resolve) { setTimeout(resolve, 1200); })
+      ]).then(function () {
+        trackingSaveInFlight = false;
+        return sendTrackingTimer(evalResult, durationSec, retryPayload, authenticationChecked || authRecentlyVerified);
       });
     }
-    if (trackingSaveInFlight) return;
-    if (!authenticationChecked) {
+    if (!authenticationChecked && !authRecentlyVerified) {
+      trackingSaveInFlight = true;
+      setTrackingActionsDisabled(true);
       setTrackingSaveStatus('saving', 'Đang kiểm tra phiên đăng nhập trước khi lưu kết quả...');
       return requestCurrentUserSession()
         .then(function (user) {
+          trackingSaveInFlight = false;
           if (!user) {
+            setTrackingActionsDisabled(false);
             setTrackingSaveStatus('error', 'Phiên đăng nhập đã hết hạn. Kết quả chưa được lưu; vui lòng đăng nhập lại.', 'login');
             return false;
           }
           return sendTrackingTimer(evalResult, durationSec, retryPayload, true);
         })
         .catch(function (error) {
+          trackingSaveInFlight = false;
+          setTrackingActionsDisabled(false);
           console.warn('[Tracking] Không thể kiểm tra phiên đăng nhập:', error);
           if (isTransientTrackingError(error) && _currentUser
             && enqueueTrackingResult(buildTrackingPayload(session, evalResult, durationSec, retryPayload, _currentUser))) {
@@ -5150,6 +7361,7 @@
         });
     }
     if (!_currentUser) {
+      setTrackingActionsDisabled(false);
       setTrackingSaveStatus('error', 'Phiên đăng nhập đã hết hạn. Kết quả chưa được lưu; vui lòng đăng nhập lại.', 'login');
       return Promise.resolve(false);
     }
@@ -5166,7 +7378,13 @@
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
-    }, 8000, 2)
+    }, 6000, 2, {
+      exponential: true,
+      baseDelayMs: 450,
+      jitterMs: 450,
+      maxDelayMs: 3500,
+      retry500: true
+    })
       .then(function (res) {
         if (!res.ok) {
           return res.json().catch(function () { return {}; }).then(function (err) {
@@ -5199,6 +7417,7 @@
       .catch(function (err) {
         console.warn('[Tracking] Không thể gửi dữ liệu tracking:', err);
         if (err.status === 401 || err.code === 'auth/unauthenticated') {
+          _trackingLastAuthCheckAt = 0;
           applyCurrentUser(null);
           setTrackingSaveStatus('error', 'Phiên đăng nhập đã hết hạn. Kết quả chưa được lưu; vui lòng đăng nhập lại.', 'login');
         } else {
@@ -5329,10 +7548,43 @@
 
   window.addEventListener('message', function (ev) {
     if (!ev || !ev.data || typeof ev.data !== 'object') return;
-    if (ev.data.type === 'fpt_mesh_fw_saved' || ev.data.type === 'FTC_MESH_LAB_SAVED' || ev.data.type === 'FTC_CANVAS_TOPOLOGY_CHANGED') {
-      window._hasClickedSaveInGuide = true;
+    if (ev.data.type === 'FTC_MESH_TOPO_CHECKED') {
+      window._ftcTopoChecked = true;
       if (currentMode === 'guide') {
         setTimeout(applyGuidePopups, 30);
+        setTimeout(applyGuidePopups, 120);
+        setTimeout(applyGuidePopups, 300);
+      }
+    }
+    if (ev.data.type === 'fpt_mesh_fw_saved' || ev.data.type === 'FTC_MESH_LAB_SAVED' || ev.data.type === 'FTC_CANVAS_TOPOLOGY_CHANGED') {
+      window._hasClickedSaveInGuide = true;
+      if (ev.data.type === 'FTC_MESH_LAB_SAVED') {
+        if (ev.data.config && ev.data.config.meshExplicitAgent) {
+          window._sApMeshStep1Saved = true;
+        }
+        if (ev.data.grading) {
+          window.__lastGrading4Step = ev.data.grading;
+          if (ev.data.grading.primary_mesh_saved) {
+            window._hv2MeshStep1Saved = true;
+            window._gzv3MeshStep1Saved = true;
+          }
+          if (ev.data.grading.secondary_mesh_explicit_agent) {
+            window._sApMeshStep1Saved = true;
+          }
+        }
+      }
+      if (ev.data.type === 'fpt_mesh_fw_saved' && ev.data.url && String(ev.data.url).toLowerCase().includes('mesh_basic_setting')) {
+        window._hv2MeshStep1Saved = true;
+      }
+      if (ev.data.type === 'fpt_mesh_fw_saved' && ev.data.url && String(ev.data.url).toLowerCase().includes('webagent_set_meshenable')) {
+        window._gzv3MeshOnConfirmed = true;
+        window._gzv3MeshStep1Saved = true;
+      }
+      if (currentMode === 'guide') {
+        setTimeout(applyGuidePopups, 30);
+        setTimeout(applyGuidePopups, 120);
+        setTimeout(applyGuidePopups, 300);
+        setTimeout(applyGuidePopups, 600);
       }
     }
   });
@@ -5344,6 +7596,26 @@
 
   function getMeshTopologyGuidePopupsForDoc(deviceId, lesson, doc) {
     if (!doc) return [];
+
+    // TẦNG 0: Document cấp cao nhất của Portal (portal.html)
+    if (doc.getElementById && doc.getElementById('btn-submit-lab')) {
+      const isTopoChecked = Boolean(window._ftcTopoChecked);
+      if (isTopoChecked) {
+        return [{
+          selector: '#btn-submit-lab',
+          text: (lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_AX3000HV2_08')
+            ? 'Bước 29: Bấm nút "Nộp bài & Chấm điểm" để hoàn tất bài thực hành!'
+            : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+              ? 'Bước 28: Bấm nút "Nộp bài & Chấm điểm" để hoàn tất bài thực hành!'
+              : ((lesson.id === 'LAB_ONT_BE6500C_07')
+                ? 'Bước 23: Bấm nút "Nộp bài & Chấm điểm" để hoàn tất bài thực hành!'
+                : 'Bước 24: Bấm nút "Nộp bài & Chấm điểm" để hoàn tất bài thực hành!')),
+          position: 'bottom'
+        }];
+      }
+      return [];
+    }
+
     const storeKey = 'TOOLTIPS_' + deviceId.toUpperCase();
     const store = window[storeKey] || {};
 
@@ -5355,10 +7627,13 @@
         ? lesson.meshRequiredDevices
         : ['ax3000c', 'ax3000c'];
       let netNodes = (st && Array.isArray(st.nodes))
-        ? st.nodes.filter(n => n && n.category !== 'core' && n.category !== 'client')
+        ? st.nodes.filter(n => n && n.category !== 'core' && n.category !== 'client' && n.role !== 'core' && n.catalogKey !== 'olt_cloud' && n.catalogKey !== 'switch_2960')
         : [];
       if (netNodes.length === 0) {
-        const domNodes = Array.from(doc.querySelectorAll('.canvas-node:not(.core):not(.client)'));
+        const domNodes = Array.from(doc.querySelectorAll('.canvas-node:not(.core):not(.client):not(.infra)')).filter(el => {
+          const ck = String(el.dataset.catalogKey || '').trim();
+          return ck !== 'olt_cloud' && ck !== 'switch_2960';
+        });
         if (domNodes.length > 0) {
           netNodes = domNodes.map(el => ({
             id: el.id || el.dataset.nodeId,
@@ -5371,25 +7646,112 @@
       const ciscoWin2 = doc.getElementById('cisco-device-window-2');
       const win1Open = Boolean(ciscoWin1 && ciscoWin1.style.display === 'flex' && !ciscoWin1.classList.contains('minimized'));
       const win2Open = Boolean(ciscoWin2 && ciscoWin2.style.display === 'flex' && !ciscoWin2.classList.contains('minimized'));
+      const netCanvasEl = doc.getElementById('net-canvas');
+      const m3dBoardEl = doc.getElementById('mesh-3d-board');
+      const is3dBoard = Boolean(
+        (st && st.workspaceMode === '3d') ||
+        (netCanvasEl && netCanvasEl.classList && netCanvasEl.classList.contains('mode-3d')) ||
+        (m3dBoardEl && m3dBoardEl.style && m3dBoardEl.style.display !== 'none' && m3dBoardEl.offsetParent !== null)
+      );
+      const selectedSheetEl3d = doc.getElementById('m3d-selected-sheet');
+      const selectedNodeId3d = (is3dBoard && selectedSheetEl3d && selectedSheetEl3d.style && selectedSheetEl3d.style.display !== 'none')
+        ? String(selectedSheetEl3d.dataset.nodeId || '')
+        : '';
+      const handBannerEl3d = doc.getElementById('m3d-hand-banner');
+      const isHandCarrying3d = Boolean(
+        is3dBoard && handBannerEl3d && handBannerEl3d.style && handBannerEl3d.style.display !== 'none'
+      );
+      const makeNodeOpenStep = (targetNode, textStr, extraOffsetY = -22) => {
+        if (!targetNode) return [];
+        if (is3dBoard) {
+          if (selectedNodeId3d === String(targetNode.id)) {
+            return [{
+              selector: `#m3d-selected-sheet[data-node-id="${targetNode.id}"] [data-m3d-action="openConfig"]`,
+              text: `${textStr} — Bấm nút "⚙️ Cấu hình"`,
+              position: 'top'
+            }];
+          }
+          return [{
+            selector: `.m3d-node-label[data-node-id="${targetNode.id}"]`,
+            text: `${textStr} (Chạm thiết bị ➔ bấm ⚙️ Cấu hình)`,
+            position: 'top'
+          }];
+        }
+        return [{
+          selector: `.canvas-node[data-node-id="${targetNode.id}"]`,
+          text: textStr,
+          position: 'top',
+          offsetY: extraOffsetY
+        }];
+      };
 
       const g4Canvas = (win && win.__lastGrading4Step) ? win.__lastGrading4Step : (window.__lastGrading4Step || null);
       const rulesCanvas = (g4Canvas && Array.isArray(g4Canvas.rules)) ? g4Canvas.rules : [];
       const detailsCanvas = (g4Canvas && Array.isArray(g4Canvas.details)) ? g4Canvas.details : [];
       const rStep1Canvas = rulesCanvas.find(r => r.id === 'step1_mesh_mode');
+      const rWanIpModeCanvas = detailsCanvas.find(d => d.id === 'step2_wan_ip_mode');
       const rPppUserCanvas = detailsCanvas.find(d => d.id === 'step2_pppoe_user');
       const rPppPassCanvas = detailsCanvas.find(d => d.id === 'step2_pppoe_pass');
       const rWifiSsidCanvas = detailsCanvas.find(d => d.id === 'step2_wifi_ssid');
       const rWifiPassCanvas = detailsCanvas.find(d => d.id === 'step2_wifi_pass');
       const rWiringCanvas = rulesCanvas.find(r => r.id === 'step3_wiring');
 
-      const step1DoneCanvas = Boolean(rStep1Canvas && rStep1Canvas.passed);
-      const step2DoneCanvas = Boolean(
-        rPppUserCanvas && rPppUserCanvas.passed &&
-        rPppPassCanvas && rPppPassCanvas.passed &&
-        rWifiSsidCanvas && rWifiSsidCanvas.passed &&
-        rWifiPassCanvas && rWifiPassCanvas.passed
+      const hv2MeshSavedCanvas = Boolean(window._hv2MeshStep1Saved || (win && win._hv2MeshStep1Saved) || (g4Canvas && g4Canvas.primary_mesh_saved));
+      const sMeshSavedCanvas = Boolean(window._sMeshStep1Saved || (win && win._sMeshStep1Saved) || (g4Canvas && g4Canvas.primary_mesh_saved));
+      const gzv3MeshSavedCanvas = Boolean(window._gzv3MeshStep1Saved || (win && win._gzv3MeshStep1Saved) || (g4Canvas && g4Canvas.primary_mesh_saved));
+      const be12kMeshSavedCanvas = Boolean(window._be12kMeshStep1Saved || (win && win._be12kMeshStep1Saved) || (g4Canvas && g4Canvas.primary_mesh_saved));
+      const cv2MeshSavedCanvas = Boolean(window._cv2MeshStep1Saved || (win && win._cv2MeshStep1Saved));
+      const sApMeshSavedCanvas = Boolean(window._sApMeshStep1Saved || (win && win._sApMeshStep1Saved) || (g4Canvas && g4Canvas.secondary_mesh_explicit_agent));
+      const step1DoneCanvas = (lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08')
+        ? Boolean(hv2MeshSavedCanvas)
+        : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+          ? Boolean(sMeshSavedCanvas || (rStep1Canvas && rStep1Canvas.passed))
+          : (lesson.id === 'LAB_AX3000GZV3_07'
+            ? Boolean(gzv3MeshSavedCanvas)
+            : (lesson.id === 'LAB_BE12000_07'
+              ? Boolean(be12kMeshSavedCanvas)
+              : (lesson.id === 'LAB_ONT_BE6500C_07'
+                ? true
+                : Boolean(cv2MeshSavedCanvas || (rStep1Canvas && rStep1Canvas.passed))))));
+      const wanSavedCanvas = (lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08')
+        ? Boolean(window._hv2WanStep2Saved || (win && win._hv2WanStep2Saved) || (rPppUserCanvas && rPppUserCanvas.passed && rPppPassCanvas && rPppPassCanvas.passed))
+        : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+          ? Boolean(window._sWanStep2Saved || (win && win._sWanStep2Saved) || (rPppUserCanvas && rPppUserCanvas.passed && rPppPassCanvas && rPppPassCanvas.passed))
+          : (lesson.id === 'LAB_AX3000GZV3_07'
+            ? Boolean(window._gzv3WanStep2Saved || (win && win._gzv3WanStep2Saved) || (rPppUserCanvas && rPppUserCanvas.passed && rPppPassCanvas && rPppPassCanvas.passed))
+            : (lesson.id === 'LAB_BE12000_07'
+              ? Boolean(window._be12kWanStep2Saved || (win && win._be12kWanStep2Saved) || (rPppUserCanvas && rPppUserCanvas.passed && rPppPassCanvas && rPppPassCanvas.passed))
+              : (lesson.id === 'LAB_ONT_BE6500C_07'
+                ? Boolean(window._be6500cWanStep2Saved || (win && win._be6500cWanStep2Saved) || (rPppUserCanvas && rPppUserCanvas.passed && rPppPassCanvas && rPppPassCanvas.passed && (!rWanIpModeCanvas || rWanIpModeCanvas.passed)))
+                : Boolean(window._cv2WanStep2Saved || (win && win._cv2WanStep2Saved) || (rPppUserCanvas && rPppUserCanvas.passed && rPppPassCanvas && rPppPassCanvas.passed))))));
+      const hasSavedWifiCanvas = Boolean(
+        window._ftcWifiStep2Saved ||
+        window._gzv3WifiStep2Saved ||
+        window._be12kWifiStep2Saved ||
+        window._be6500cWifiStep2Saved ||
+        (win && (win._ftcWifiStep2Saved || win._gzv3WifiStep2Saved || win._be12kWifiStep2Saved || win._be6500cWifiStep2Saved)) ||
+        window._sWifi5gSaved || (win && win._sWifi5gSaved) || (!(lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') && rWifiSsidCanvas && rWifiSsidCanvas.passed && rWifiPassCanvas && rWifiPassCanvas.passed)
       );
-      const wiringDoneCanvas = Boolean(rWiringCanvas && rWiringCanvas.passed);
+      const step2DoneCanvas = Boolean(
+        wanSavedCanvas &&
+        hasSavedWifiCanvas
+      );
+      const hasLiveLanLinkCanvas = (Array.isArray(links) && Array.isArray(netNodes) && netNodes.length >= 2) && links.some(l => {
+        if (!l) return false;
+        const idA = String(netNodes[0].id || '');
+        const idB = String(netNodes[1].id || '');
+        const sId = String(l.srcId || l.from || '');
+        const tId = String(l.tgtId || l.to || '');
+        const connectsPair = (sId === idA && tId === idB) || (sId === idB && tId === idA);
+        if (!connectsPair) return false;
+        const sp = String(l.srcPort || l.fromPort || '').toUpperCase();
+        const tp = String(l.tgtPort || l.toPort || '').toUpperCase();
+        return sp.includes('LAN') && tp.includes('LAN');
+      });
+      const wiringDoneCanvas = Boolean(
+        (rWiringCanvas && rWiringCanvas.passed) ||
+        ((lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08' || lesson.id === 'LAB_AX3000CV2_07' || lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08' || lesson.id === 'LAB_AX3000GZV3_07' || lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_ONT_BE6500C_07') && hasLiveLanLinkCanvas)
+      );
 
       if (win1Open || win2Open) {
         const activeBtn = win2Open ? doc.getElementById('tab-btn-webgui-2') : doc.getElementById('tab-btn-webgui');
@@ -5400,11 +7762,63 @@
             position: 'bottom'
           }];
         }
-        if (lesson.id === 'LAB_AX3000CV2_07' && step1DoneCanvas && step2DoneCanvas && !wiringDoneCanvas) {
+        if (lesson.id === 'LAB_AX3000HV2_08') {
+          const isNarrowDoc = (doc.documentElement && doc.documentElement.clientWidth > 0 && doc.documentElement.clientWidth <= 640);
+          const openNodeIdCanvas = (st && ((win2Open && st.activeWindowSlots && st.activeWindowSlots[2]) || (win1Open && st.activeWindowSlots && st.activeWindowSlots[1]) || st.activeDeviceWindowNodeId)) || '';
+          const openCanvasNode = netNodes.find(n => n && String(n.id) === String(openNodeIdCanvas)) || null;
+          const openIsApSap = Boolean(openCanvasNode && openCanvasNode.catalogKey === 'ax3000s_ap');
+          if (openIsApSap && sApMeshSavedCanvas && !wiringDoneCanvas) {
+            return [{
+              selector: '.btn-back-canvas-embed',
+              text: (step1DoneCanvas && step2DoneCanvas)
+                ? 'Bước 24: Bấm "⬅ Quay lại Sơ đồ Canvas" để đấu nối cáp LAN ➔ LAN'
+                : 'Đã lưu AP AX3000S (Agent)! Bấm "⬅ Quay lại Sơ đồ Canvas" để cấu hình ONT AX3000HV2',
+              position: isNarrowDoc ? 'bottom' : 'left'
+            }];
+          }
+          if (!openIsApSap && step1DoneCanvas && step2DoneCanvas && !sApMeshSavedCanvas && !wiringDoneCanvas) {
+            return [{
+              selector: '.btn-back-canvas-embed',
+              text: 'Bước 18: Bấm "⬅ Quay lại Sơ đồ Canvas" để mở AP AX3000S chỉnh tay Agent',
+              position: isNarrowDoc ? 'bottom' : 'left'
+            }];
+          }
+          if (!openIsApSap && step1DoneCanvas && step2DoneCanvas && sApMeshSavedCanvas && !wiringDoneCanvas) {
+            return [{
+              selector: '.btn-back-canvas-embed',
+              text: 'Bước 24: Bấm "⬅ Quay lại Sơ đồ Canvas" để đấu nối cáp LAN ➔ LAN',
+              position: isNarrowDoc ? 'bottom' : 'left'
+            }];
+          }
+        }
+        if ((lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000CV2_07' || lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08' || lesson.id === 'LAB_AX3000GZV3_07' || lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_ONT_BE6500C_07') && step1DoneCanvas && step2DoneCanvas && !wiringDoneCanvas) {
           const isNarrowDoc = (doc.documentElement && doc.documentElement.clientWidth > 0 && doc.documentElement.clientWidth <= 640);
           return [{
             selector: '.btn-back-canvas-embed',
-            text: 'Bước 18: Bấm "⬅ Quay lại Sơ đồ Canvas"',
+            text: (lesson.id === 'LAB_BE12000_07')
+              ? 'Bước 23: Bấm "⬅ Quay lại Sơ đồ Canvas" để đấu nối cáp LAN ➔ LAN'
+              : (lesson.id === 'LAB_ONT_BE6500C_07'
+                ? 'Bước 15: Bấm "⬅ Quay lại Sơ đồ Canvas" để đấu nối cáp LAN ➔ LAN'
+                : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+                  ? 'Bước 22: Bấm "⬅ Sơ đồ Canvas" để quay lại đấu nối cáp'
+                  : (lesson.id === 'LAB_AX3000GZV3_07'
+                    ? 'Bước 17: Bấm "⬅ Quay lại Sơ đồ Canvas"'
+                    : 'Bước 18: Bấm "⬅ Quay lại Sơ đồ Canvas"'))),
+            position: isNarrowDoc ? 'bottom' : 'left'
+          }];
+        }
+        const hasPortalSubmitBtn = Boolean(document.getElementById && document.getElementById('btn-submit-lab'));
+        if (!hasPortalSubmitBtn && (lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08' || lesson.id === 'LAB_AX3000CV2_07' || lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08' || lesson.id === 'LAB_AX3000GZV3_07' || lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_ONT_BE6500C_07') && wiringDoneCanvas && (window._ftcTopoChecked || (win && win._ftcTopoChecked))) {
+          const isNarrowDoc = (doc.documentElement && doc.documentElement.clientWidth > 0 && doc.documentElement.clientWidth <= 640);
+          return [{
+            selector: '.btn-back-canvas-embed',
+            text: (lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_AX3000HV2_08')
+              ? 'Bước 29: Bấm "⬅ Quay lại Sơ đồ Canvas" để nộp bài và chấm điểm'
+              : (lesson.id === 'LAB_ONT_BE6500C_07'
+                ? 'Bước 23: Bấm "⬅ Quay lại Sơ đồ Canvas" để nộp bài và chấm điểm'
+                : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+                  ? 'Bước 28: Bấm "⬅ Sơ đồ Canvas" để quay lại nộp bài và chấm điểm'
+                  : 'Bước 24: Bấm "⬅ Sơ đồ Canvas" để quay lại nộp bài và chấm điểm')),
             position: isNarrowDoc ? 'bottom' : 'left'
           }];
         }
@@ -5425,6 +7839,20 @@
         }
       }
       if (wrongNode) {
+        if (is3dBoard) {
+          if (selectedNodeId3d === String(wrongNode.id)) {
+            return [{
+              selector: `#m3d-selected-sheet[data-node-id="${wrongNode.id}"] [data-m3d-action="deleteNode"]`,
+              text: `Sai thiết bị! Bài học này chỉ dùng ${lesson.meshPairLabel || 'cặp thiết bị chuẩn'}. Bấm "🗑️ Xóa"`,
+              position: 'top'
+            }];
+          }
+          return [{
+            selector: `.m3d-node-label[data-node-id="${wrongNode.id}"]`,
+            text: `Sai thiết bị! Bài học này chỉ dùng ${lesson.meshPairLabel || 'cặp thiết bị chuẩn'}. Chạm thiết bị này rồi bấm 🗑️ Xóa`,
+            position: 'top'
+          }];
+        }
         return [{
           selector: `.canvas-node[data-node-id="${wrongNode.id}"]`,
           text: `Sai thiết bị! Bài học này chỉ dùng ${lesson.meshPairLabel || '2 thiết bị AX3000CV2'}. Bấm nút ✕ trên thiết bị này để xóa`,
@@ -5435,132 +7863,578 @@
       if (netNodes.length < 2) {
         const nextIdx = netNodes.length;
         const targetKey = reqDevs[nextIdx] || reqDevs[0] || 'ax3000c';
-        if (lesson.id === 'LAB_AX3000CV2_07') {
+        const getDragMissingKey = (primKey, secKey) => (nextIdx === 0)
+          ? primKey
+          : (!netNodes.some(n => n.catalogKey === primKey) ? primKey : secKey);
+        const isDockCollapsed = Boolean(doc.body && doc.body.classList && doc.body.classList.contains('mobile-dock-collapsed'));
+        const dockBtn = doc.getElementById('mobile-dock-toggle-btn');
+        const resolvePaletteStep = (sel, text) => {
+          const matchedEl = doc.querySelector(sel);
+          if ((isDockCollapsed || (matchedEl && matchedEl.offsetParent === null)) && dockBtn && dockBtn.offsetParent !== null) {
+            return [{
+              selector: '#mobile-dock-toggle-btn',
+              text: `Mở Kệ Thiết Bị để chọn: ${text}`,
+              position: 'top'
+            }];
+          }
           return [{
-            selector: `.palette-item[data-device="${targetKey}"], .palette-item[data-key="${targetKey}"]`,
-            text: nextIdx === 0
-              ? 'Bước 1: Kéo AX3000CV2 thứ 1 (Controller) lên Canvas'
-              : 'Bước 2: Kéo tiếp AX3000CV2 thứ 2 (Agent) lên Canvas',
+            selector: sel,
+            text,
             position: 'top'
           }];
+        };
+        if (lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') {
+          const sSecKey = 'ax3000s_ap';
+          const sSecName = 'AP AX3000S';
+          const missingKey = getDragMissingKey('ax3000s', sSecKey);
+          return resolvePaletteStep(
+            `.palette-item[data-device="${missingKey}"], .palette-item[data-key="${missingKey}"]`,
+            nextIdx === 0
+              ? 'Bước 1: Kéo ONT AX3000S (Controller) lên Canvas'
+              : (missingKey === 'ax3000s'
+                ? 'Bước 2: Kéo tiếp ONT AX3000S (Controller) lên Canvas'
+                : `Bước 2: Kéo tiếp ${sSecName} (Agent) lên Canvas`)
+          );
         }
-        return [{
-          selector: `.palette-item[data-device="${targetKey}"], .palette-item[data-key="${targetKey}"]`,
-          text: nextIdx === 0
+        if (lesson.id === 'LAB_AX3000GZV3_07') {
+          const missingKey = getDragMissingKey('ax3000gzv3', 'ax3000c');
+          return resolvePaletteStep(
+            `.palette-item[data-device="${missingKey}"], .palette-item[data-key="${missingKey}"]`,
+            nextIdx === 0
+              ? 'Bước 1: Kéo ONT AX3000GZV3 (Controller) lên Canvas'
+              : (missingKey === 'ax3000gzv3'
+                ? 'Bước 2: Kéo tiếp ONT AX3000GZV3 (Controller) lên Canvas'
+                : 'Bước 2: Kéo tiếp AP AX3000CV2 (Agent) lên Canvas')
+          );
+        }
+        if (lesson.id === 'LAB_BE12000_07') {
+          const missingKey = getDragMissingKey('be12000', 'be15000');
+          return resolvePaletteStep(
+            `.palette-item[data-device="${missingKey}"], .palette-item[data-key="${missingKey}"]`,
+            nextIdx === 0
+              ? 'Bước 1: Kéo ONT BE12000Z (Controller) lên Canvas'
+              : (missingKey === 'be12000'
+                ? 'Bước 2: Kéo tiếp ONT BE12000Z (Controller) lên Canvas'
+                : 'Bước 2: Kéo tiếp AP BE15000Z (Agent) lên Canvas')
+          );
+        }
+        if (lesson.id === 'LAB_ONT_BE6500C_07') {
+          const missingKey = getDragMissingKey('ont_be6500c', 'be6500c');
+          return resolvePaletteStep(
+            `.palette-item[data-device="${missingKey}"], .palette-item[data-key="${missingKey}"]`,
+            nextIdx === 0
+              ? 'Bước 1: Kéo ONT BE6500C (Controller) lên Canvas'
+              : (missingKey === 'ont_be6500c'
+                ? 'Bước 2: Kéo tiếp ONT BE6500C (Controller) lên Canvas'
+                : 'Bước 2: Kéo tiếp AP BE6500C (Agent) lên Canvas')
+          );
+        }
+        if (lesson.id === 'LAB_AX3000HV2_08') {
+          const missingKey = getDragMissingKey('ax3000hv2', 'ax3000s_ap');
+          return resolvePaletteStep(
+            `.palette-item[data-device="${missingKey}"], .palette-item[data-key="${missingKey}"]`,
+            nextIdx === 0
+              ? 'Bước 1: Kéo ONT AX3000HV2 (Controller) lên Canvas'
+              : (missingKey === 'ax3000hv2'
+                ? 'Bước 2: Kéo tiếp ONT AX3000HV2 (Controller) lên Canvas'
+                : 'Bước 2: Kéo tiếp AP AX3000S (Agent) lên Canvas')
+          );
+        }
+        if (lesson.id === 'LAB_AX3000HV2_07') {
+          const missingKey = getDragMissingKey('ax3000hv2', 'ax3000c');
+          return resolvePaletteStep(
+            `.palette-item[data-device="${missingKey}"], .palette-item[data-key="${missingKey}"]`,
+            nextIdx === 0
+              ? 'Bước 1: Kéo ONT AX3000HV2 (Controller) lên Canvas'
+              : (missingKey === 'ax3000hv2'
+                ? 'Bước 2: Kéo tiếp ONT AX3000HV2 (Controller) lên Canvas'
+                : 'Bước 2: Kéo tiếp AP AX3000CV2 (Agent) lên Canvas')
+          );
+        }
+        if (lesson.id === 'LAB_AX3000CV2_07') {
+          return resolvePaletteStep(
+            `.palette-item[data-device="${targetKey}"], .palette-item[data-key="${targetKey}"]`,
+            nextIdx === 0
+              ? 'Bước 1: Kéo AX3000CV2 thứ 1 (Controller) lên Canvas'
+              : 'Bước 2: Kéo tiếp AX3000CV2 thứ 2 (Agent) lên Canvas'
+          );
+        }
+        return resolvePaletteStep(
+          `.palette-item[data-device="${targetKey}"], .palette-item[data-key="${targetKey}"]`,
+          nextIdx === 0
             ? 'Kéo thả thiết bị AX3000CV2 thứ 1 (Thiết bị Chính - Controller) từ kệ lên Canvas'
-            : 'Kéo thả tiếp thiết bị AX3000CV2 thứ 2 (Thiết bị Phụ - Agent) từ kệ lên Canvas',
-          position: 'top'
-        }];
+            : 'Kéo thả tiếp thiết bị AX3000CV2 thứ 2 (Thiết bị Phụ - Agent) từ kệ lên Canvas'
+        );
       }
 
+      const primaryKeyCanvas = (lesson.id === 'LAB_BE12000_07')
+        ? 'be12000'
+        : ((lesson.id === 'LAB_ONT_BE6500C_07')
+          ? 'ont_be6500c'
+          : ((lesson.id === 'LAB_AX3000GZV3_07')
+            ? 'ax3000gzv3'
+            : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+              ? 'ax3000s'
+              : ((lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08') ? 'ax3000hv2' : null))));
+      const primaryCanvasNode = primaryKeyCanvas
+        ? (netNodes.find(n => n && n.catalogKey === primaryKeyCanvas) || netNodes[0])
+        : netNodes[0];
+      const secondaryCanvasNode = primaryKeyCanvas
+        ? (netNodes.find(n => n && n !== primaryCanvasNode) || netNodes[1])
+        : netNodes[1];
+
       if (!step1DoneCanvas || !step2DoneCanvas) {
-        if (lesson.id === 'LAB_AX3000CV2_07') {
-          return [{
-            selector: `.canvas-node[data-node-id="${netNodes[0].id}"]`,
-            text: 'Bước 3: Double-click hoặc bấm ⚙️ Mở',
-            position: 'top',
-            offsetY: -22
-          }];
+        if (lesson.id === 'LAB_AX3000CV2_07' || lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08' || lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08' || lesson.id === 'LAB_AX3000GZV3_07' || lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_ONT_BE6500C_07') {
+          const step3Txt = (lesson.id === 'LAB_BE12000_07')
+            ? 'Bước 3: Double-click hoặc bấm ⚙️ Mở trên ONT BE12000Z'
+            : (lesson.id === 'LAB_ONT_BE6500C_07'
+              ? 'Bước 3: Double-click hoặc bấm ⚙️ Mở trên ONT BE6500C'
+              : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+                ? 'Bước 3: Double-click hoặc bấm ⚙️ Mở trên ONT AX3000S'
+                : (lesson.id === 'LAB_AX3000GZV3_07'
+                  ? 'Bước 3: Double-click hoặc bấm ⚙️ Mở trên ONT AX3000GZV3'
+                  : (lesson.id === 'LAB_AX3000HV2_08'
+                    ? 'Bước 3: Double-click hoặc bấm ⚙️ Mở trên ONT AX3000HV2'
+                    : (lesson.id === 'LAB_AX3000HV2_07'
+                      ? 'Bước 3: Double-click hoặc bấm ⚙️ Mở trên ONT AX3000HV2'
+                      : 'Bước 3: Double-click hoặc bấm ⚙️ Mở')))));
+          return makeNodeOpenStep(primaryCanvasNode, step3Txt);
         }
-        return [{
-          selector: `.canvas-node[data-node-id="${netNodes[0].id}"]`,
-          text: 'Double-click vào Trạm chính AX3000CV2 để bắt đầu Bước 1: Bật EasyMesh và chọn MeshRole = Controller',
-          position: 'top'
-        }];
+        return makeNodeOpenStep(netNodes[0], 'Double-click vào Trạm chính AX3000CV2 để bắt đầu Bước 1: Bật EasyMesh và chọn MeshRole = Controller', -12);
+      }
+      if (lesson.id === 'LAB_AX3000HV2_08' && !sApMeshSavedCanvas && !wiringDoneCanvas) {
+        return makeNodeOpenStep(secondaryCanvasNode, 'Bước 19: Double-click hoặc bấm ⚙️ Mở trên AP AX3000S để chỉnh tay Role = Agent');
       }
 
       const portPopup = doc.getElementById('cpt-port-popup');
-      if (portPopup && portPopup.style.display !== 'none') {
-        const isZte = reqDevs.includes('be15000');
+      const isPortPopupOpen = Boolean(
+        portPopup &&
+        portPopup.style &&
+        portPopup.style.display !== 'none' &&
+        (
+          portPopup.style.display === 'block' ||
+          portPopup.style.display === 'flex' ||
+          (win && typeof win.getComputedStyle === 'function' && win.getComputedStyle(portPopup).display !== 'none') ||
+          portPopup.offsetParent !== null
+        )
+      );
+      if (isPortPopupOpen) {
         const isNarrowDoc = (doc.documentElement && doc.documentElement.clientWidth > 0 && doc.documentElement.clientWidth <= 768);
-        const targetPortSel = (isZte && st && st.wireStartNodeId)
-          ? '.cpt-port-popup-item[data-port-id*="WAN"], .cpt-port-popup-item'
-          : '.cpt-port-popup-item[data-port-id*="LAN"], .cpt-port-popup-item';
+        const targetPortSel = '.cpt-port-popup-item[data-port-id*="LAN1"], .cpt-port-popup-item[data-port-id*="LAN"], .cpt-port-popup-item';
+        if (lesson.id === 'LAB_BE12000_07') {
+          return [{
+            selector: targetPortSel,
+            text: (!st || !st.wireStartNodeId)
+              ? 'Bước 25: Chọn cổng LAN 1 (10GE) trên ONT BE12000Z'
+              : (st.wireStartNodeId === primaryCanvasNode.id
+                ? 'Bước 25: Chọn cổng LAN (1GE) trên AP BE15000Z (LAN ➔ LAN)'
+                : 'Bước 25: Chọn cổng LAN 1 (10GE) trên ONT BE12000Z'),
+            position: isNarrowDoc ? 'top' : 'right'
+          }];
+        }
+        if (lesson.id === 'LAB_ONT_BE6500C_07') {
+          return [{
+            selector: targetPortSel,
+            text: (!st || !st.wireStartNodeId)
+              ? 'Bước 17: Chọn cổng LAN 1 (hoặc LAN 2 / LAN 3) trên ONT BE6500C'
+              : (st.wireStartNodeId === primaryCanvasNode.id
+                ? 'Bước 18: Chọn cổng LAN 1 (1GE) trên AP BE6500C (LAN ➔ LAN)'
+                : 'Bước 18: Chọn cổng LAN 1 (hoặc LAN 2 / LAN 3) trên ONT BE6500C'),
+            position: isNarrowDoc ? 'top' : 'right'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') {
+          const sSecName = 'AP AX3000S';
+          return [{
+            selector: targetPortSel,
+            text: (!st || !st.wireStartNodeId)
+              ? 'Bước 24: Chọn cổng LAN 1 trên ONT AX3000S'
+              : (st.wireStartNodeId === primaryCanvasNode.id
+                ? `Bước 25: Chọn cổng LAN 1 trên ${sSecName}`
+                : 'Bước 25: Chọn cổng LAN 1 trên ONT AX3000S'),
+            position: isNarrowDoc ? 'top' : 'right'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000GZV3_07') {
+          return [{
+            selector: targetPortSel,
+            text: (!st || !st.wireStartNodeId)
+              ? 'Bước 19: Chọn cổng LAN 1 trên ONT AX3000GZV3'
+              : (st.wireStartNodeId === primaryCanvasNode.id
+                ? 'Bước 20: Chọn cổng LAN 1 trên AP AX3000CV2'
+                : 'Bước 20: Chọn cổng LAN 1 trên ONT AX3000GZV3'),
+            position: isNarrowDoc ? 'top' : 'right'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000HV2_08') {
+          return [{
+            selector: targetPortSel,
+            text: (!st || !st.wireStartNodeId)
+              ? 'Bước 26: Chọn cổng LAN 1 trên ONT AX3000HV2'
+              : (st.wireStartNodeId === primaryCanvasNode.id
+                ? 'Bước 27: Chọn cổng LAN 1 trên AP AX3000S'
+                : 'Bước 27: Chọn cổng LAN 1 trên ONT AX3000HV2'),
+            position: isNarrowDoc ? 'top' : 'right'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000HV2_07') {
+          return [{
+            selector: targetPortSel,
+            text: (!st || !st.wireStartNodeId)
+              ? 'Bước 20: Chọn cổng LAN 1 trên ONT AX3000HV2'
+              : (st.wireStartNodeId === primaryCanvasNode.id
+                ? 'Bước 21: Chọn cổng LAN 1 trên AP AX3000CV2'
+                : 'Bước 21: Chọn cổng LAN 1 trên ONT AX3000HV2'),
+            position: isNarrowDoc ? 'top' : 'right'
+          }];
+        }
         if (lesson.id === 'LAB_AX3000CV2_07') {
           return [{
             selector: targetPortSel,
             text: (!st || !st.wireStartNodeId)
               ? 'Bước 20: Chọn cổng LAN 1 trên Trạm chính'
-              : 'Bước 21: Chọn cổng LAN 1 trên Trạm phụ',
+              : (st.wireStartNodeId === primaryCanvasNode.id
+                ? 'Bước 21: Chọn cổng LAN 1 trên Trạm phụ'
+                : 'Bước 21: Chọn cổng LAN 1 trên Trạm chính'),
             position: isNarrowDoc ? 'top' : 'right'
           }];
         }
         return [{
           selector: targetPortSel,
-          text: isZte && st && st.wireStartNodeId
-            ? 'Bước 3 (Đấu nối cáp Backhaul): Chọn cổng WAN trên thiết bị ZTE Agent (LAN ➔ WAN)'
-            : 'Bước 3 (Đấu nối cáp Backhaul): Chọn cổng LAN 1 (1GE) để đấu nối đường trục LAN ➔ LAN',
+          text: 'Bước 3 (Đấu nối cáp Backhaul): Chọn cổng LAN để đấu nối đường trục LAN ➔ LAN',
           position: isNarrowDoc ? 'top' : 'right'
         }];
       }
 
       if (links.length === 0 || !wiringDoneCanvas) {
+        const getWirePortPrompt = (isSecondEnd) => {
+          if (lesson.id === 'LAB_BE12000_07') {
+            return isSecondEnd
+              ? 'Bước 25: Chọn cổng LAN (1GE) trên AP BE15000Z (LAN ➔ LAN)'
+              : 'Bước 25: Chọn cổng LAN 1 (10GE) trên ONT BE12000Z';
+          }
+          if (lesson.id === 'LAB_ONT_BE6500C_07') {
+            return isSecondEnd
+              ? 'Bước 18: Chọn cổng LAN 1 (1GE) trên AP BE6500C (LAN ➔ LAN)'
+              : 'Bước 17: Chọn cổng LAN 1 (hoặc LAN 2 / LAN 3) trên ONT BE6500C';
+          }
+          if (lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') {
+            return isSecondEnd
+              ? 'Bước 25: Chọn cổng LAN 1 trên AP AX3000S'
+              : 'Bước 24: Chọn cổng LAN 1 trên ONT AX3000S';
+          }
+          if (lesson.id === 'LAB_AX3000GZV3_07') {
+            return isSecondEnd
+              ? 'Bước 20: Chọn cổng LAN 1 trên AP AX3000CV2'
+              : 'Bước 19: Chọn cổng LAN 1 trên ONT AX3000GZV3';
+          }
+          if (lesson.id === 'LAB_AX3000HV2_08') {
+            return isSecondEnd
+              ? 'Bước 27: Chọn cổng LAN 1 trên AP AX3000S'
+              : 'Bước 26: Chọn cổng LAN 1 trên ONT AX3000HV2';
+          }
+          if (lesson.id === 'LAB_AX3000HV2_07') {
+            return isSecondEnd
+              ? 'Bước 21: Chọn cổng LAN 1 trên AP AX3000CV2'
+              : 'Bước 20: Chọn cổng LAN 1 trên ONT AX3000HV2';
+          }
+          if (lesson.id === 'LAB_AX3000CV2_07') {
+            return isSecondEnd
+              ? 'Bước 21: Chọn cổng LAN 1 trên Trạm phụ'
+              : 'Bước 20: Chọn cổng LAN 1 trên Trạm chính';
+          }
+          return isSecondEnd
+            ? 'Bước 3: Chọn cổng LAN 1 (1GE) trên Trạm phụ để nối cáp'
+            : 'Bước 3: Chọn cổng LAN 1 (1GE) trên Trạm chính để nối cáp';
+        };
+        if (is3dBoard) {
+          if (isHandCarrying3d) {
+            const hasSecTarget = Boolean(doc.querySelector(`#m3d-hand-targets .m3d-hand-chip[data-node-id="${secondaryCanvasNode.id}"]`));
+            const destNode = hasSecTarget ? secondaryCanvasNode : primaryCanvasNode;
+            return [{
+              selector: `#m3d-hand-targets .m3d-hand-chip[data-node-id="${destNode.id}"][data-port-id*="LAN1"], #m3d-hand-targets .m3d-hand-chip[data-node-id="${destNode.id}"][data-port-id*="LAN"], .m3d-port-chip[data-node-id="${destNode.id}"][data-port-id*="LAN1"], .m3d-port-chip[data-node-id="${destNode.id}"][data-port-id*="LAN"], .m3d-node-label[data-node-id="${destNode.id}"]`,
+              text: getWirePortPrompt(destNode === secondaryCanvasNode),
+              position: 'top'
+            }];
+          }
+          if (selectedNodeId3d === String(primaryCanvasNode.id) || selectedNodeId3d === String(secondaryCanvasNode.id)) {
+            const selIsSec = selectedNodeId3d === String(secondaryCanvasNode.id);
+            return [{
+              selector: `#m3d-device-ports-row .m3d-dev-port-pill[data-node-id="${selectedNodeId3d}"][data-port-id*="LAN1"], #m3d-device-ports-row .m3d-dev-port-pill[data-node-id="${selectedNodeId3d}"][data-port-id*="LAN"], #m3d-selected-sheet[data-node-id="${selectedNodeId3d}"] [data-m3d-action="wireFrom"]`,
+              text: getWirePortPrompt(selIsSec),
+              position: 'top'
+            }];
+          }
+          return [{
+            selector: `.m3d-port-chip[data-node-id="${primaryCanvasNode.id}"][data-port-id*="LAN1"], .m3d-port-chip[data-node-id="${primaryCanvasNode.id}"][data-port-id*="LAN"], .m3d-node-label[data-node-id="${primaryCanvasNode.id}"]`,
+            text: `${getWirePortPrompt(false)} (Chạm thiết bị ➔ chọn cổng LAN)`,
+            position: 'top'
+          }];
+        }
         if (!st || st.currentTool !== 'wire') {
+          if (lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08' || lesson.id === 'LAB_AX3000CV2_07' || lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08' || lesson.id === 'LAB_AX3000GZV3_07' || lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_ONT_BE6500C_07') {
+            return [{
+              selector: '#cable-btn-ETH_CAT6A, #tool-auto-wire',
+              text: (lesson.id === 'LAB_AX3000HV2_08')
+                ? 'Bước 25: Bấm chọn "🔌 Nối Cáp Mạng"'
+                : ((lesson.id === 'LAB_BE12000_07')
+                  ? 'Bước 24: Bấm chọn "🔌 Nối Cáp Mạng"'
+                  : (lesson.id === 'LAB_ONT_BE6500C_07'
+                    ? 'Bước 16: Bấm chọn "🔌 Nối Cáp Mạng"'
+                    : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+                      ? 'Bước 23: Bấm chọn "🔌 Nối Cáp Mạng"'
+                      : (lesson.id === 'LAB_AX3000GZV3_07'
+                        ? 'Bước 18: Bấm chọn "🔌 Nối Cáp Mạng"'
+                        : 'Bước 19: Bấm chọn "🔌 Nối Cáp Mạng"')))),
+              position: 'bottom'
+            }];
+          }
           return [{
             selector: '#cable-btn-ETH_CAT6A, #tool-auto-wire',
-            text: (lesson.id === 'LAB_AX3000CV2_07')
-              ? 'Bước 19: Bấm chọn "🔌 Nối Cáp Mạng"'
-              : 'Bước 3 (Đấu nối cáp Backhaul): Bấm chọn "🔌 Nối Cáp Mạng (LAN/WAN)" để nối dây LAN ➔ LAN giữa Trạm chính và Trạm phụ',
+            text: 'Bước 3 (Đấu nối cáp Backhaul): Bấm chọn "🔌 Nối Cáp Mạng (LAN/WAN)" để nối dây LAN ➔ LAN giữa Trạm chính và Trạm phụ',
             position: 'bottom'
           }];
         }
         if (!st.wireStartNodeId) {
+          if (lesson.id === 'LAB_AX3000HV2_08') {
+            return [{
+              selector: `.canvas-node[data-node-id="${primaryCanvasNode.id}"]`,
+              text: 'Bước 26: Chọn cổng LAN 1 trên ONT AX3000HV2',
+              position: 'top'
+            }];
+          }
+          if (lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') {
+            return [{
+              selector: `.canvas-node[data-node-id="${primaryCanvasNode.id}"]`,
+              text: 'Bước 24: Chọn cổng LAN 1 trên ONT AX3000S',
+              position: 'top'
+            }];
+          }
+          if (lesson.id === 'LAB_AX3000GZV3_07') {
+            return [{
+              selector: `.canvas-node[data-node-id="${primaryCanvasNode.id}"]`,
+              text: 'Bước 19: Chọn cổng LAN 1 trên ONT AX3000GZV3',
+              position: 'top'
+            }];
+          }
+          if (lesson.id === 'LAB_BE12000_07') {
+            return [{
+              selector: `.canvas-node[data-node-id="${primaryCanvasNode.id}"]`,
+              text: 'Bước 25: Chọn cổng LAN 1 trên ONT BE12000Z',
+              position: 'top'
+            }];
+          }
+          if (lesson.id === 'LAB_ONT_BE6500C_07') {
+            return [{
+              selector: `.canvas-node[data-node-id="${primaryCanvasNode.id}"]`,
+              text: 'Bước 17: Chọn cổng LAN 1 trên ONT BE6500C',
+              position: 'top'
+            }];
+          }
+          if (lesson.id === 'LAB_AX3000HV2_07') {
+            return [{
+              selector: `.canvas-node[data-node-id="${primaryCanvasNode.id}"]`,
+              text: 'Bước 20: Chọn cổng LAN 1 trên ONT AX3000HV2',
+              position: 'top'
+            }];
+          }
+          if (lesson.id === 'LAB_AX3000CV2_07') {
+            return [{
+              selector: `.canvas-node[data-node-id="${primaryCanvasNode.id}"]`,
+              text: 'Bước 20: Chọn cổng LAN 1 trên Trạm chính',
+              position: 'top'
+            }];
+          }
           return [{
-            selector: `.canvas-node[data-node-id="${netNodes[0].id}"]`,
-            text: (lesson.id === 'LAB_AX3000CV2_07')
+            selector: `.canvas-node[data-node-id="${primaryCanvasNode.id}"]`,
+            text: 'Bước 3: Click vào Trạm chính và chọn cổng LAN 1 (1GE)',
+            position: 'top'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') {
+          const targetSecond = (st.wireStartNodeId === primaryCanvasNode.id) ? secondaryCanvasNode : primaryCanvasNode;
+          return [{
+            selector: `.canvas-node[data-node-id="${targetSecond.id}"]`,
+            text: (targetSecond === primaryCanvasNode)
+              ? 'Bước 25: Chọn cổng LAN 1 trên ONT AX3000S'
+              : 'Bước 25: Chọn cổng LAN 1 trên AP AX3000S',
+            position: 'top'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000GZV3_07') {
+          const targetSecond = (st.wireStartNodeId === primaryCanvasNode.id) ? secondaryCanvasNode : primaryCanvasNode;
+          return [{
+            selector: `.canvas-node[data-node-id="${targetSecond.id}"]`,
+            text: (targetSecond === primaryCanvasNode)
+              ? 'Bước 20: Chọn cổng LAN 1 trên ONT AX3000GZV3'
+              : 'Bước 20: Chọn cổng LAN 1 trên AP AX3000CV2',
+            position: 'top'
+          }];
+        }
+        if (lesson.id === 'LAB_BE12000_07') {
+          const targetSecond = (st.wireStartNodeId === primaryCanvasNode.id) ? secondaryCanvasNode : primaryCanvasNode;
+          return [{
+            selector: `.canvas-node[data-node-id="${targetSecond.id}"]`,
+            text: (targetSecond === primaryCanvasNode)
+              ? 'Bước 25: Chọn cổng LAN 1 trên ONT BE12000Z'
+              : 'Bước 25: Chọn cổng LAN trên AP BE15000Z',
+            position: 'top'
+          }];
+        }
+        if (lesson.id === 'LAB_ONT_BE6500C_07') {
+          const targetSecond = (st.wireStartNodeId === primaryCanvasNode.id) ? secondaryCanvasNode : primaryCanvasNode;
+          return [{
+            selector: `.canvas-node[data-node-id="${targetSecond.id}"]`,
+            text: (targetSecond === primaryCanvasNode)
+              ? 'Bước 18: Chọn cổng LAN 1 trên ONT BE6500C'
+              : 'Bước 18: Chọn cổng LAN 1 (1GE) trên AP BE6500C',
+            position: 'top'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000HV2_08') {
+          const targetSecond = (st.wireStartNodeId === primaryCanvasNode.id) ? secondaryCanvasNode : primaryCanvasNode;
+          return [{
+            selector: `.canvas-node[data-node-id="${targetSecond.id}"]`,
+            text: (targetSecond === primaryCanvasNode)
+              ? 'Bước 27: Chọn cổng LAN 1 trên ONT AX3000HV2'
+              : 'Bước 27: Chọn cổng LAN 1 trên AP AX3000S',
+            position: 'top'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000HV2_07') {
+          const targetSecond = (st.wireStartNodeId === primaryCanvasNode.id) ? secondaryCanvasNode : primaryCanvasNode;
+          return [{
+            selector: `.canvas-node[data-node-id="${targetSecond.id}"]`,
+            text: (targetSecond === primaryCanvasNode)
+              ? 'Bước 20: Chọn cổng LAN 1 trên ONT AX3000HV2'
+              : 'Bước 21: Chọn cổng LAN 1 trên AP AX3000CV2',
+            position: 'top'
+          }];
+        }
+        if (lesson.id === 'LAB_AX3000CV2_07') {
+          const targetSecond = (st.wireStartNodeId === primaryCanvasNode.id) ? secondaryCanvasNode : primaryCanvasNode;
+          return [{
+            selector: `.canvas-node[data-node-id="${targetSecond.id}"]`,
+            text: (targetSecond === primaryCanvasNode)
               ? 'Bước 20: Chọn cổng LAN 1 trên Trạm chính'
-              : 'Bước 3: Click vào Trạm chính và chọn cổng LAN 1 (1GE)',
+              : 'Bước 21: Chọn cổng LAN 1 trên Trạm phụ',
             position: 'top'
           }];
         }
         return [{
-          selector: `.canvas-node[data-node-id="${netNodes[1].id}"]`,
-          text: (lesson.id === 'LAB_AX3000CV2_07')
-            ? 'Bước 21: Chọn cổng LAN 1 trên Trạm phụ'
-            : 'Bước 3: Click vào Trạm phụ và chọn cổng LAN 1 (1GE)',
+          selector: `.canvas-node[data-node-id="${secondaryCanvasNode.id}"]`,
+          text: 'Bước 3: Click vào Trạm phụ và chọn cổng LAN 1 (1GE)',
           position: 'top'
         }];
       }
 
-      if (g4Canvas && g4Canvas.passed) {
+      const isThreeMeshLabs = (lesson.id === 'LAB_AX3000CV2_07' || lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08' || lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08' || lesson.id === 'LAB_AX3000GZV3_07' || lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_ONT_BE6500C_07');
+      if (g4Canvas && g4Canvas.passed && !isThreeMeshLabs) {
         return [];
       }
 
-      return [{
-        selector: `.canvas-node[data-node-id="${netNodes[0].id}"]`,
-        text: (lesson.id === 'LAB_AX3000CV2_07')
-          ? 'Bước 22: Double-click hoặc bấm ⚙️ Mở kiểm tra Topology'
-          : 'Bước 4: Double-click vào Trạm chính, kiểm tra mục Status >> Easymesh Topo và bấm "Nộp bài & Chấm điểm"!',
-        position: 'top',
-        offsetY: -22
-      }];
+      const isTopoCheckedCanvas = Boolean(window._ftcTopoChecked || (win && win._ftcTopoChecked));
+      if (isTopoCheckedCanvas) {
+        const hasPortalSubmitBtn = Boolean(document.getElementById && document.getElementById('btn-submit-lab'));
+        if (hasPortalSubmitBtn) {
+          return [];
+        }
+        return [{
+          selector: '#btn-grade-lab, .btn-top-grade, .palette-shelf',
+          text: (lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_AX3000HV2_08')
+            ? 'Bước 29: Bấm nút "✓ Chấm Điểm" (hoặc "Nộp bài & Chấm điểm") để hoàn tất bài thực hành!'
+            : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+              ? 'Bước 28: Bấm nút "✓ Chấm Điểm" (hoặc "Nộp bài & Chấm điểm") để hoàn tất bài thực hành!'
+              : (lesson.id === 'LAB_ONT_BE6500C_07'
+                ? 'Bước 23: Bấm nút "✓ Chấm Điểm" (hoặc "Nộp bài & Chấm điểm") để hoàn tất bài thực hành!'
+                : 'Bước 24: Bấm nút "✓ Chấm Điểm" (hoặc "Nộp bài & Chấm điểm") để hoàn tất bài thực hành!')),
+          position: 'top'
+        }];
+      }
+
+      if (lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08' || lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08' || lesson.id === 'LAB_AX3000GZV3_07' || lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_ONT_BE6500C_07') {
+        const reopenTxt = (lesson.id === 'LAB_BE12000_07')
+          ? 'Bước 26: Double-click mở lại ONT BE12000Z kiểm tra Topology Mesh'
+          : (lesson.id === 'LAB_ONT_BE6500C_07'
+            ? 'Bước 19: Double-click mở lại ONT BE6500C kiểm tra Topology Mesh'
+            : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+              ? 'Bước 26: Double-click mở lại ONT AX3000S kiểm tra Topology'
+              : (lesson.id === 'LAB_AX3000GZV3_07'
+                ? 'Bước 21: Double-click mở lại ONT AX3000GZV3 kiểm tra Topology'
+                : (lesson.id === 'LAB_AX3000HV2_08'
+                  ? 'Bước 28: Double-click mở lại ONT AX3000HV2 kiểm tra Topology'
+                  : 'Bước 22: Double-click mở lại ONT AX3000HV2 kiểm tra Topology'))));
+        return makeNodeOpenStep(primaryCanvasNode, reopenTxt);
+      }
+
+      const defaultTopoTxt = (lesson.id === 'LAB_AX3000CV2_07')
+        ? 'Bước 22: Double-click hoặc bấm ⚙️ Mở kiểm tra Topology'
+        : 'Bước 4: Double-click vào Trạm chính, kiểm tra mục Status >> Easymesh Topo và bấm "Nộp bài & Chấm điểm"!';
+      return makeNodeOpenStep(primaryCanvasNode, defaultTopoTxt);
     }
 
     // TẦNG 2: Document bên trong iframe Web GUI của thiết bị giả lập (#device-sim-iframe)
+    if (lesson.id === 'LAB_BE12000_07') {
+      const be15kHref = (doc.location && doc.location.href) ? String(doc.location.href) : '';
+      if (be15kHref.includes('/sim_be15000/')) {
+        return (store['LAB_BE12000_07_AP'] || [{
+          selector: '.btn-back-canvas-embed, #topmenu, body',
+          text: 'Thiết bị phụ AP BE15000Z mặc định Mesh Agent (tự đồng bộ khi cắm dây LAN ➔ LAN). Bấm "⬅ Quay lại Sơ đồ Canvas" để cấu hình ONT BE12000Z!',
+          position: 'bottom'
+        }]);
+      }
+    }
+    if (lesson.id === 'LAB_ONT_BE6500C_07') {
+      const be65Href = (doc.location && doc.location.href) ? String(doc.location.href) : '';
+      if (be65Href.includes('/sim_be6500c/')) {
+        return (store['LAB_ONT_BE6500C_07_AP'] || [{
+          selector: '.btn-back-canvas-embed, .css-1nmx4e2, body',
+          text: 'Thiết bị phụ AP BE6500C đã mặc định Mesh Agent (tự động đồng bộ khi cắm dây LAN ➔ LAN). Bấm "⬅ Quay lại Sơ đồ Canvas" để cấu hình trên ONT BE6500C!',
+          position: 'bottom'
+        }]);
+      }
+    }
+
     if (isSimulatorLoginDocument(doc)) {
-      if (lesson.id === 'LAB_AX3000CV2_07' || (lesson && lesson.isMeshTopologyLab)) {
-        const uInp = doc.querySelector('.el-form-item[data-ftc-nhan="Username"] input, .login-form input[type="text"], input[name="username"], input[type="text"]');
-        const pInp = doc.querySelector('.el-form-item[data-ftc-nhan="Password"] input, .login-form input[type="password"], input[name="password"], input[type="password"]');
+      if (lesson.id === 'LAB_AX3000CV2_07' || lesson.id === 'LAB_AX3000HV2_07' || (lesson && lesson.isMeshTopologyLab)) {
+        const uInp = doc.querySelector('.el-form-item[data-ftc-nhan="Username"] input, #Frm_Username, input[name="Frm_Username"], #luci_username, .login-form input[type="text"], input[name="username"], input[type="text"], #username');
+        const pInp = doc.querySelector('.el-form-item[data-ftc-nhan="Password"] input, #Frm_Password, input[name="Frm_Password"], #luci_password, .login-form input[type="password"], input[name="password"], input[type="password"], #password');
+        if (!doc._ftcLoginStepListenersBound) {
+          doc._ftcLoginStepListenersBound = true;
+          const notifyLoginInput = () => {
+            try {
+              if (currentMode === 'guide') setTimeout(applyGuidePopups, 20);
+            } catch (_) {}
+          };
+          if (uInp && typeof uInp.addEventListener === 'function') {
+            uInp.addEventListener('input', notifyLoginInput);
+            uInp.addEventListener('change', notifyLoginInput);
+          }
+          if (pInp && typeof pInp.addEventListener === 'function') {
+            pInp.addEventListener('input', notifyLoginInput);
+            pInp.addEventListener('change', notifyLoginInput);
+          }
+        }
         const uVal = uInp ? (uInp.value || '').trim() : '';
         const pVal = pInp ? (pInp.value || '').trim() : '';
 
         if (uVal !== 'admin') {
           return [{
-            selector: '.el-form-item[data-ftc-nhan="Username"] input, .login-form input[type="text"], input[name="username"], input[type="text"]',
+            selector: '.el-form-item[data-ftc-nhan="Username"] input, #Frm_Username, input[name="Frm_Username"], #luci_username, .login-form input[type="text"], input[name="username"], input[type="text"], #username',
             text: 'Nhập Username: admin',
             position: 'right'
           }];
         }
         if (pVal !== 'admin') {
           return [{
-            selector: '.el-form-item[data-ftc-nhan="Password"] input, .login-form input[type="password"], input[name="password"], input[type="password"]',
+            selector: '.el-form-item[data-ftc-nhan="Password"] input, #Frm_Password, input[name="Frm_Password"], #luci_password, .login-form input[type="password"], input[name="password"], input[type="password"], #password',
             text: 'Nhập Password: admin',
             position: 'right'
           }];
         }
         return [{
-          selector: '.login-form .el-button--primary, .el-button--primary, button[type="submit"]',
-          text: 'Bấm Log In',
+          selector: '#loadBtn, #LoginId, #Btn_login, .login-form .el-button--primary, .el-button--primary, #login-button, .btn-login, button[type="submit"], input[name="btnsubmit"], input[value="Login"], .button1[value="Login"]',
+          text: 'Bấm Login để đăng nhập',
           position: 'right'
         }];
       }
@@ -5578,6 +8452,7 @@
     const rules4 = (g4 && Array.isArray(g4.rules)) ? g4.rules : [];
     const details4 = (g4 && Array.isArray(g4.details)) ? g4.details : [];
     const rStep1 = rules4.find(r => r.id === 'step1_mesh_mode');
+    const rWanIpMode = details4.find(d => d.id === 'step2_wan_ip_mode');
     const rPppUser = details4.find(d => d.id === 'step2_pppoe_user');
     const rPppPass = details4.find(d => d.id === 'step2_pppoe_pass');
     const rWanProto = details4.find(d => d.id === 'step2_wan_proto');
@@ -5586,24 +8461,74 @@
     const rWifiPass = details4.find(d => d.id === 'step2_wifi_pass');
     const rWiring = rules4.find(r => r.id === 'step3_wiring');
 
-    const step1Done = Boolean(rStep1 && rStep1.passed);
-    const pppoeDone = Boolean(
-      rPppUser && rPppUser.passed &&
-      rPppPass && rPppPass.passed &&
-      (!rWanProto || rWanProto.passed)
+    const hv2MeshSaved = Boolean(window._hv2MeshStep1Saved || (meshWin && meshWin._hv2MeshStep1Saved) || (g4 && g4.primary_mesh_saved));
+    const sApMeshSaved = Boolean(window._sApMeshStep1Saved || (meshWin && meshWin._sApMeshStep1Saved) || (g4 && g4.secondary_mesh_explicit_agent));
+    const sMeshSaved = Boolean(window._sMeshStep1Saved || (meshWin && meshWin._sMeshStep1Saved) || (g4 && g4.primary_mesh_saved));
+    const gzv3MeshSaved = Boolean(window._gzv3MeshStep1Saved || (meshWin && meshWin._gzv3MeshStep1Saved) || (g4 && g4.primary_mesh_saved));
+    const be12kMeshSaved = Boolean(window._be12kMeshStep1Saved || (meshWin && meshWin._be12kMeshStep1Saved) || (g4 && g4.primary_mesh_saved));
+    const cv2MeshSaved = Boolean(window._cv2MeshStep1Saved || (meshWin && meshWin._cv2MeshStep1Saved));
+    const step1Done = (lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08')
+      ? Boolean(hv2MeshSaved)
+      : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+        ? Boolean(sMeshSaved || (rStep1 && rStep1.passed))
+        : (lesson.id === 'LAB_AX3000GZV3_07'
+          ? Boolean(gzv3MeshSaved)
+          : (lesson.id === 'LAB_BE12000_07'
+            ? Boolean(be12kMeshSaved)
+            : (lesson.id === 'LAB_ONT_BE6500C_07'
+              ? true
+              : Boolean(cv2MeshSaved || (rStep1 && rStep1.passed))))));
+    const pppoeDone = (lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08')
+      ? Boolean(window._hv2WanStep2Saved || (meshWin && meshWin._hv2WanStep2Saved) || (rPppUser && rPppUser.passed && rPppPass && rPppPass.passed))
+      : ((lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08')
+        ? Boolean(window._sWanStep2Saved || (meshWin && meshWin._sWanStep2Saved) || (rPppUser && rPppUser.passed && rPppPass && rPppPass.passed))
+        : (lesson.id === 'LAB_AX3000GZV3_07'
+          ? Boolean(window._gzv3WanStep2Saved || (meshWin && meshWin._gzv3WanStep2Saved) || (rPppUser && rPppUser.passed && rPppPass && rPppPass.passed))
+          : (lesson.id === 'LAB_BE12000_07'
+            ? Boolean(window._be12kWanStep2Saved || (meshWin && meshWin._be12kWanStep2Saved) || (rPppUser && rPppUser.passed && rPppPass && rPppPass.passed))
+            : (lesson.id === 'LAB_ONT_BE6500C_07'
+              ? Boolean(window._be6500cWanStep2Saved || (meshWin && meshWin._be6500cWanStep2Saved) || (rPppUser && rPppUser.passed && rPppPass && rPppPass.passed && (!rWanProto || rWanProto.passed) && (!rWanIpMode || rWanIpMode.passed)))
+              : Boolean(window._cv2WanStep2Saved || (meshWin && meshWin._cv2WanStep2Saved) || (rPppUser && rPppUser.passed && rPppPass && rPppPass.passed && (!rWanProto || rWanProto.passed)))))));
+    const hasSavedWifi = Boolean(
+      window._ftcWifiStep2Saved ||
+      window._gzv3WifiStep2Saved ||
+      window._be12kWifiStep2Saved ||
+      window._be6500cWifiStep2Saved ||
+      (meshWin && (meshWin._ftcWifiStep2Saved || meshWin._gzv3WifiStep2Saved || meshWin._be12kWifiStep2Saved || meshWin._be6500cWifiStep2Saved)) ||
+      (!(lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') && doc && doc._ftcWifiSaved) ||
+      window._sWifi5gSaved || (meshWin && meshWin._sWifi5gSaved) || (!(lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') && rWifiSsid && rWifiSsid.passed && rWifiPass && rWifiPass.passed)
     );
     const wifiDone = Boolean(
-      rWifiSsid && rWifiSsid.passed &&
-      rWifiPass && rWifiPass.passed &&
-      (!rWifiSep || rWifiSep.passed)
+      hasSavedWifi &&
+      (!rWifiSep || rWifiSep.passed || window._ftcWifiStep2Saved || (meshWin && meshWin._ftcWifiStep2Saved) || (doc && doc._ftcWifiSaved))
     );
-    const wiringDone = Boolean(rWiring && rWiring.passed);
+    const st2 = (meshWin && meshWin.studioState) ? meshWin.studioState : null;
+    const netNodes2 = (st2 && Array.isArray(st2.nodes))
+      ? st2.nodes.filter(n => n && n.category !== 'core' && n.category !== 'client' && n.role !== 'core' && n.catalogKey !== 'olt_cloud' && n.catalogKey !== 'switch_2960')
+      : [];
+    const links2 = (st2 && Array.isArray(st2.links)) ? st2.links : [];
+    const hasLiveLanLink2 = (links2.length > 0 && netNodes2.length >= 2) && links2.some(l => {
+      if (!l) return false;
+      const idA = String(netNodes2[0].id || '');
+      const idB = String(netNodes2[1].id || '');
+      const sId = String(l.srcId || l.from || '');
+      const tId = String(l.tgtId || l.to || '');
+      const connectsPair = (sId === idA && tId === idB) || (sId === idB && tId === idA);
+      if (!connectsPair) return false;
+      const sp = String(l.srcPort || l.fromPort || '').toUpperCase();
+      const tp = String(l.tgtPort || l.toPort || '').toUpperCase();
+      return sp.includes('LAN') && tp.includes('LAN');
+    });
+    const wiringDone = Boolean(
+      (rWiring && rWiring.passed) ||
+      ((lesson.id === 'LAB_AX3000HV2_07' || lesson.id === 'LAB_AX3000HV2_08' || lesson.id === 'LAB_AX3000CV2_07' || lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08' || lesson.id === 'LAB_AX3000GZV3_07' || lesson.id === 'LAB_BE12000_07' || lesson.id === 'LAB_ONT_BE6500C_07') && hasLiveLanLink2)
+    );
 
     if (lesson.id === 'LAB_AX3000CV2_07') {
       if (!step1Done) {
         if (window.TOOLTIPS_AX3000C && typeof window.TOOLTIPS_AX3000C.getMeshBai7LiveStep === 'function') {
           const liveStep = window.TOOLTIPS_AX3000C.getMeshBai7LiveStep(doc, 'easymesh');
-          if (liveStep && liveStep.length > 0) return liveStep;
+          if (Array.isArray(liveStep)) return liveStep;
         }
         return store['LAB_AX3000CV2_07_STEP1'] || store['LAB_AX3000CV2_07'] || [];
       }
@@ -5611,7 +8536,7 @@
       if (!pppoeDone) {
         if (window.TOOLTIPS_AX3000C && typeof window.TOOLTIPS_AX3000C.getMeshBai7LiveStep === 'function') {
           const liveStep = window.TOOLTIPS_AX3000C.getMeshBai7LiveStep(doc, 'wan');
-          if (liveStep && liveStep.length > 0) return liveStep;
+          if (Array.isArray(liveStep)) return liveStep;
         }
         return store['LAB_AX3000CV2_07_WAN'] || store['LAB_AX3000CV2_01'] || [];
       }
@@ -5619,7 +8544,7 @@
       if (!wifiDone) {
         if (window.TOOLTIPS_AX3000C && typeof window.TOOLTIPS_AX3000C.getMeshBai7LiveStep === 'function') {
           const liveStep = window.TOOLTIPS_AX3000C.getMeshBai7LiveStep(doc, 'wifi');
-          if (liveStep && liveStep.length > 0) return liveStep;
+          if (Array.isArray(liveStep)) return liveStep;
         }
         return store['LAB_AX3000CV2_07_WIFI'] || store['LAB_AX3000CV2_02'] || [];
       }
@@ -5634,9 +8559,295 @@
 
       if (window.TOOLTIPS_AX3000C && typeof window.TOOLTIPS_AX3000C.getMeshBai7LiveStep === 'function') {
         const liveStep = window.TOOLTIPS_AX3000C.getMeshBai7LiveStep(doc, 'topo');
-        if (liveStep && liveStep.length > 0) return liveStep;
+        if (Array.isArray(liveStep)) return liveStep;
       }
       return store['LAB_AX3000CV2_07_TOPO'] || [];
+    }
+
+    if (lesson.id === 'LAB_AX3000HV2_08') {
+      const docHrefHv2 = (doc.location && doc.location.href) ? String(doc.location.href) : '';
+      const isApSapDoc = Boolean(
+        docHrefHv2.includes('/sim_ax3000s_ap/') ||
+        (doc.querySelector && (doc.querySelector('#Sky_WLAN') || doc.querySelector('#Frm_DeviceRole') || doc.querySelector('#luci_username')))
+      );
+      if (isApSapDoc) {
+        if (!sApMeshSaved) {
+          if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep === 'function') {
+            const liveAp = window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep(doc, 'ap_mesh');
+            if (Array.isArray(liveAp)) return liveAp;
+          }
+          return store['LAB_AX3000HV2_08_AP'] || [];
+        }
+        return [];
+      }
+
+      if (!step1Done) {
+        if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep(doc, 'mesh');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000HV2_08_STEP1'] || store['LAB_AX3000HV2_08'] || [];
+      }
+
+      if (!pppoeDone) {
+        if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep(doc, 'wan');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000HV2_08_WAN'] || store['LAB_AX3000HV2_01'] || [];
+      }
+
+      if (!wifiDone) {
+        if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep(doc, 'wifi');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000HV2_08_WIFI'] || store['LAB_AX3000HV2_02'] || [];
+      }
+
+      if (!sApMeshSaved || !wiringDone) {
+        return [];
+      }
+
+      if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep === 'function') {
+        const liveStep = window.TOOLTIPS_AX3000HV2.getMeshBai8LiveStep(doc, 'topo');
+        if (Array.isArray(liveStep)) return liveStep;
+      }
+      return store['LAB_AX3000HV2_08_TOPO'] || [];
+    }
+
+    if (lesson.id === 'LAB_AX3000HV2_07') {
+      // Nếu học viên đang mở Web GUI của thiết bị phụ AP AX3000CV2
+      const isApCv2Doc = Boolean(doc.querySelector && (doc.querySelector('[data-ftc-menu]') || doc.querySelector('.el-menu') || doc.querySelector('#pane-hostssid')));
+      if (isApCv2Doc) {
+        return [{
+          selector: '.btn-back-canvas-embed, .el-header, .el-main',
+          text: 'Thiết bị phụ AP AX3000CV2 (Mesh Agent). Bấm "⬅ Quay lại Sơ đồ Canvas" để tiếp tục cấu hình ONT chính',
+          position: 'bottom'
+        }];
+      }
+
+      if (!step1Done) {
+        if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000HV2.getMeshBai7LiveStep(doc, 'mesh');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000HV2_07_STEP1'] || store['LAB_AX3000HV2_07'] || [];
+      }
+
+      if (!pppoeDone) {
+        if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000HV2.getMeshBai7LiveStep(doc, 'wan');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000HV2_07_WAN'] || store['LAB_AX3000HV2_01'] || [];
+      }
+
+      if (!wifiDone) {
+        if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000HV2.getMeshBai7LiveStep(doc, 'wifi');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000HV2_07_WIFI'] || store['LAB_AX3000HV2_02'] || [];
+      }
+
+      if (!wiringDone) {
+        return [{
+          selector: '.btn-back-canvas-embed',
+          text: 'Bước 18: Bấm "⬅ Quay lại Sơ đồ Canvas"',
+          position: 'left'
+        }];
+      }
+
+      if (window.TOOLTIPS_AX3000HV2 && typeof window.TOOLTIPS_AX3000HV2.getMeshBai7LiveStep === 'function') {
+        const liveStep = window.TOOLTIPS_AX3000HV2.getMeshBai7LiveStep(doc, 'topo');
+        if (Array.isArray(liveStep)) return liveStep;
+      }
+      return store['LAB_AX3000HV2_07_TOPO'] || [];
+    }
+
+    if (lesson.id === 'LAB_AX3000S_07' || lesson.id === 'LAB_AX3000S_08') {
+      const docHrefStr = (doc.location && doc.location.href) ? String(doc.location.href) : '';
+      const isApCv2Doc = Boolean(doc.querySelector && (doc.querySelector('[data-ftc-menu]') || doc.querySelector('.el-menu') || doc.querySelector('#pane-hostssid')));
+      const _meshTipEl = (!docHrefStr.includes('/sim_ax3000s/') && doc.getElementById) ? doc.getElementById('ID_MeshAgentTip') : null;
+      const isApSApDoc = Boolean(docHrefStr.includes('/sim_ax3000s_ap/') || (_meshTipEl && _meshTipEl.style && _meshTipEl.style.display !== 'none'));
+      if (false && isApCv2Doc) {
+        return [{
+          selector: '.btn-back-canvas-embed, .el-header, .el-main',
+          text: 'Thiết bị phụ AP AX3000CV2 (Mesh Agent). Bấm "⬅ Quay lại Sơ đồ Canvas" để tiếp tục cấu hình ONT chính',
+          position: 'bottom'
+        }];
+      }
+      if (isApSApDoc) {
+        return [{
+          selector: '.layer1-menu, #nav-layer1, .pagetittle, .content-detail',
+          text: 'Thiết bị phụ AP AX3000S (Mesh Agent mặc định Auto). Bấm "⬅ Sơ đồ Canvas" để tiếp tục cấu hình ONT AX3000S chính',
+          position: 'bottom'
+        }];
+      }
+
+      const liveFn = (lesson.id === 'LAB_AX3000S_08' && window.TOOLTIPS_AX3000S && typeof window.TOOLTIPS_AX3000S.getMeshBai8LiveStep === 'function')
+        ? window.TOOLTIPS_AX3000S.getMeshBai8LiveStep
+        : (window.TOOLTIPS_AX3000S && window.TOOLTIPS_AX3000S.getMeshBai7LiveStep);
+
+      if (!step1Done) {
+        if (typeof liveFn === 'function') {
+          const liveStep = liveFn(doc, 'mesh');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store[lesson.id + '_STEP1'] || store[lesson.id] || [];
+      }
+
+      if (!pppoeDone) {
+        if (typeof liveFn === 'function') {
+          const liveStep = liveFn(doc, 'wan');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store[lesson.id + '_WAN'] || store['LAB_AX3000S_01'] || [];
+      }
+
+      if (!wifiDone) {
+        if (typeof liveFn === 'function') {
+          const liveStep = liveFn(doc, 'wifi');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store[lesson.id + '_WIFI'] || store['LAB_AX3000S_02'] || [];
+      }
+
+      if (!wiringDone) {
+        return [{
+          selector: '.btn-back-canvas-embed',
+          text: 'Bước 22: Bấm "⬅ Sơ đồ Canvas" để quay lại đấu nối cáp',
+          position: 'left'
+        }];
+      }
+
+      if (typeof liveFn === 'function') {
+        const liveStep = liveFn(doc, 'topo');
+        if (Array.isArray(liveStep)) return liveStep;
+      }
+      return store[lesson.id + '_TOPO'] || [];
+    }
+
+    if (lesson.id === 'LAB_AX3000GZV3_07') {
+      const isApCv2Doc = Boolean(doc.querySelector && (doc.querySelector('[data-ftc-menu]') || doc.querySelector('.el-menu') || doc.querySelector('#pane-hostssid')));
+      if (isApCv2Doc) {
+        return [{
+          selector: '.btn-back-canvas-embed, .el-header, .el-main',
+          text: 'Thiết bị phụ AP AX3000CV2 (Mesh Agent). Bấm "⬅ Quay lại Sơ đồ Canvas" để tiếp tục cấu hình ONT AX3000GZV3',
+          position: 'bottom'
+        }];
+      }
+
+      if (!step1Done) {
+        if (window.TOOLTIPS_AX3000GZV3 && typeof window.TOOLTIPS_AX3000GZV3.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000GZV3.getMeshBai7LiveStep(doc, 'mesh');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000GZV3_07_STEP1'] || store['LAB_AX3000GZV3_07'] || [];
+      }
+
+      if (!pppoeDone) {
+        if (window.TOOLTIPS_AX3000GZV3 && typeof window.TOOLTIPS_AX3000GZV3.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000GZV3.getMeshBai7LiveStep(doc, 'wan');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000GZV3_07_WAN'] || store['LAB_AX3000GZV3_01'] || [];
+      }
+
+      if (!wifiDone) {
+        if (window.TOOLTIPS_AX3000GZV3 && typeof window.TOOLTIPS_AX3000GZV3.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_AX3000GZV3.getMeshBai7LiveStep(doc, 'wifi');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_AX3000GZV3_07_WIFI'] || store['LAB_AX3000GZV3_02'] || [];
+      }
+
+      if (!wiringDone) {
+        return [{
+          selector: '.btn-back-canvas-embed',
+          text: 'Bước 17: Bấm "⬅ Quay lại Sơ đồ Canvas" để đấu nối cáp',
+          position: 'left'
+        }];
+      }
+
+      if (window.TOOLTIPS_AX3000GZV3 && typeof window.TOOLTIPS_AX3000GZV3.getMeshBai7LiveStep === 'function') {
+        const liveStep = window.TOOLTIPS_AX3000GZV3.getMeshBai7LiveStep(doc, 'topo');
+        if (Array.isArray(liveStep)) return liveStep;
+      }
+      return store['LAB_AX3000GZV3_07_TOPO'] || [];
+    }
+
+    if (lesson.id === 'LAB_BE12000_07') {
+      if (!step1Done) {
+        if (window.TOOLTIPS_BE12000 && typeof window.TOOLTIPS_BE12000.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_BE12000.getMeshBai7LiveStep(doc, 'mesh');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_BE12000_07_STEP1'] || store['LAB_BE12000_07'] || [];
+      }
+
+      if (!pppoeDone) {
+        if (window.TOOLTIPS_BE12000 && typeof window.TOOLTIPS_BE12000.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_BE12000.getMeshBai7LiveStep(doc, 'wan');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_BE12000_07_WAN'] || store['LAB_BE12000_01'] || [];
+      }
+
+      if (!wifiDone) {
+        if (window.TOOLTIPS_BE12000 && typeof window.TOOLTIPS_BE12000.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_BE12000.getMeshBai7LiveStep(doc, 'wifi');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_BE12000_07_WIFI'] || store['LAB_BE12000_02'] || [];
+      }
+
+      if (!wiringDone) {
+        return [{
+          selector: '.btn-back-canvas-embed',
+          text: 'Bước 23: Bấm "⬅ Quay lại Sơ đồ Canvas" để đấu nối cáp LAN ➔ LAN',
+          position: 'left'
+        }];
+      }
+
+      if (window.TOOLTIPS_BE12000 && typeof window.TOOLTIPS_BE12000.getMeshBai7LiveStep === 'function') {
+        const liveStep = window.TOOLTIPS_BE12000.getMeshBai7LiveStep(doc, 'topo');
+        if (Array.isArray(liveStep)) return liveStep;
+      }
+      return store['LAB_BE12000_07_TOPO'] || [];
+    }
+
+    if (lesson.id === 'LAB_ONT_BE6500C_07') {
+      if (!pppoeDone) {
+        if (window.TOOLTIPS_ONT_BE6500C && typeof window.TOOLTIPS_ONT_BE6500C.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_ONT_BE6500C.getMeshBai7LiveStep(doc, 'wan');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_ONT_BE6500C_07_WAN'] || [];
+      }
+
+      if (!wifiDone) {
+        if (window.TOOLTIPS_ONT_BE6500C && typeof window.TOOLTIPS_ONT_BE6500C.getMeshBai7LiveStep === 'function') {
+          const liveStep = window.TOOLTIPS_ONT_BE6500C.getMeshBai7LiveStep(doc, 'wifi');
+          if (Array.isArray(liveStep)) return liveStep;
+        }
+        return store['LAB_ONT_BE6500C_07_WIFI'] || [];
+      }
+
+      if (!wiringDone) {
+        return [{
+          selector: '.btn-back-canvas-embed',
+          text: 'Bước 15: Bấm "⬅ Quay lại Sơ đồ Canvas" để đấu nối cáp LAN ➔ LAN',
+          position: 'left'
+        }];
+      }
+
+      if (window.TOOLTIPS_ONT_BE6500C && typeof window.TOOLTIPS_ONT_BE6500C.getMeshBai7LiveStep === 'function') {
+        const liveStep = window.TOOLTIPS_ONT_BE6500C.getMeshBai7LiveStep(doc, 'topo');
+        if (Array.isArray(liveStep)) return liveStep;
+      }
+      return store['LAB_ONT_BE6500C_07_TOPO'] || [];
     }
 
     // Bước 1: Kích hoạt EasyMesh Mode Controller (Trạm điều khiển trung tâm quản lý cụm Mesh)
@@ -5724,6 +8935,7 @@
 
     // Direct DOM cleanup if accessible
     try {
+      document.querySelectorAll('.ftc-guide-bubble, .guide-tooltip-bubble, .guide-tooltip').forEach(el => el.remove());
       const allDocs = getAllAccessibleDocuments(deviceIframe.contentWindow);
       allDocs.forEach(doc => {
         doc.querySelectorAll('.ftc-guide-bubble, .guide-tooltip-bubble, .guide-tooltip').forEach(el => el.remove());
@@ -5766,18 +8978,46 @@
     // 1. Direct DOM injection cho từng document trong iframe (xử lý linh hoạt login vs bài học)
     try {
       const allDocs = getAllAccessibleDocuments(deviceIframe.contentWindow);
+      if (lesson && lesson.isMeshTopologyLab && !allDocs.includes(document)) {
+        allDocs.unshift(document);
+      }
       allDocs.forEach(doc => {
-        const popups = getLessonPopupsForDoc(currentDeviceId, lesson, doc);
-        if (popups && popups.length > 0) {
-          if (doc.body) doc.body.classList.add('ftc-guide-active');
-          injectGuidePopupsIntoDoc(doc, popups);
-        } else {
-          if (doc.body) doc.body.classList.remove('ftc-guide-active');
-          doc.querySelectorAll('.ftc-guide-bubble').forEach(el => el.remove());
-          doc.querySelectorAll('.ftc-guide-target-highlight, .ftc-guide-target-halo').forEach(el => {
-            el.classList.remove('ftc-guide-target-highlight');
-            el.classList.remove('ftc-guide-target-halo');
-          });
+        try {
+          const popups = getLessonPopupsForDoc(currentDeviceId, lesson, doc);
+          if (popups && popups.length > 0) {
+            if (doc.body) doc.body.classList.add('ftc-guide-active');
+            injectGuidePopupsIntoDoc(doc, popups);
+            if (!doc._ftcGuideScrollBound) {
+              doc._ftcGuideScrollBound = true;
+              const scheduleGuideReposition = () => {
+                if (doc._ftcGuideScrollRaf) return;
+                const rafFn = (typeof requestAnimationFrame === 'function')
+                  ? requestAnimationFrame
+                  : (cb) => setTimeout(cb, 16);
+                doc._ftcGuideScrollRaf = rafFn(() => {
+                  doc._ftcGuideScrollRaf = null;
+                  if (currentMode === 'guide' && typeof applyGuidePopups === 'function') {
+                    applyGuidePopups();
+                  }
+                });
+              };
+              if (typeof doc.addEventListener === 'function') {
+                doc.addEventListener('scroll', scheduleGuideReposition, { passive: true, capture: true });
+              }
+              if (doc.defaultView && typeof doc.defaultView.addEventListener === 'function') {
+                doc.defaultView.addEventListener('scroll', scheduleGuideReposition, { passive: true });
+              }
+            }
+          } else {
+            if (doc.body) doc.body.classList.remove('ftc-guide-active');
+            doc.querySelectorAll('.ftc-guide-bubble').forEach(el => el.remove());
+            doc.querySelectorAll('.ftc-guide-target-highlight, .ftc-guide-target-halo').forEach(el => {
+              el.classList.remove('ftc-guide-target-highlight');
+              el.classList.remove('ftc-guide-target-halo');
+            });
+          }
+        } catch (docErr) {
+          console.warn('[FTC Guide] Error injecting popups into document:', docErr);
         }
       });
     } catch (e) { }
@@ -5789,8 +9029,8 @@
       try {
         if (!win || !win.document) return;
 
-        // Nếu frame này bị ẩn khỏi giao diện (chỉ rộng/cao 0px và parent display none), bỏ qua nó
-        if (win.frameElement) {
+        // Nếu frame này bị ẩn khỏi giao diện (chỉ rộng/cao 0px và parent display none), bỏ qua nó (ngoại trừ thẻ frame trong frameset)
+        if (win.frameElement && win.frameElement.tagName !== 'FRAME') {
           try {
             const rect = win.frameElement.getBoundingClientRect();
             if (rect.width === 0 && rect.height === 0 && win.frameElement.offsetParent === null) {
@@ -5799,7 +9039,10 @@
           } catch (e) { }
         }
 
-        docs.push(win.document);
+        if (!docs.includes(win.document)) {
+          docs.push(win.document);
+        }
+
         if (win.frames && win.frames.length > 0) {
           for (let i = 0; i < win.frames.length; i++) {
             try {
@@ -5809,6 +9052,18 @@
             } catch (e) { }
           }
         }
+
+        try {
+          const frameEls = win.document.querySelectorAll('iframe, frame');
+          for (let j = 0; j < frameEls.length; j++) {
+            try {
+              const cWin = frameEls[j].contentWindow;
+              if (cWin && cWin !== win && !docs.includes(cWin.document)) {
+                traverse(cWin);
+              }
+            } catch (e) { }
+          }
+        } catch (e) { }
       } catch (e) { }
     }
     traverse(rootWin);
@@ -5825,7 +9080,7 @@
       styleTag.textContent = `
         .ftc-guide-bubble {
           position: absolute !important;
-          z-index: 2147483647 !important;
+          z-index: 2147483640 !important;
           background: #ff0000 !important;
           color: #ffffff !important;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
@@ -5897,12 +9152,13 @@
           border-color: #ff0000 transparent transparent transparent !important;
         }
         .ftc-guide-target-halo {
-          border: none !important;
           outline: none !important;
           box-shadow: none !important;
         }
         .ftc-guide-active .cpt-hover-card,
-        body.ftc-guide-active .cpt-hover-card {
+        body.ftc-guide-active .cpt-hover-card,
+        .ftc-guide-active .m3d-hover-tooltip,
+        body.ftc-guide-active .m3d-hover-tooltip {
           display: none !important;
           opacity: 0 !important;
           visibility: hidden !important;
@@ -6115,7 +9371,7 @@
         for (let i = 0; i < elements.length; i++) {
           const el = elements[i];
           const r = el.getBoundingClientRect();
-          if (r.width > 0 || r.height > 0 || el.offsetParent !== null) {
+          if (r.width > 0 || r.height > 0 || (el.offsetParent !== null && el.offsetParent !== undefined)) {
             target = el;
             break;
           }
@@ -6131,6 +9387,9 @@
           if (m.classList.contains('MuiDialog-root') || m.classList.contains('MuiModal-root')) {
             return m.style.display !== 'none' && (m.offsetWidth > 0 || m.offsetHeight > 0 || (m.getClientRects && m.getClientRects().length > 0));
           }
+          if (m.id === 'modal_overlay' && doc.body && doc.body.classList.contains('modal-overlay-active')) {
+            return true;
+          }
           return m.classList.contains('active') || m.classList.contains('show') || m.style.display === 'flex' || m.style.display === 'block';
         });
         if (openModal && !openModal.contains(target)) {
@@ -6145,8 +9404,31 @@
       }
       try { target.classList.add('ftc-guide-target-halo'); } catch (_) {}
 
+      const win = doc.defaultView || window;
+      const winHInit = win.innerHeight || doc.documentElement.clientHeight || 768;
+      if (popups.length === 1 && doc._ftcLastAutoScrolledStepText !== pop.text) {
+        doc._ftcLastAutoScrolledStepText = pop.text;
+        const rInit = target.getBoundingClientRect();
+        const isLargeContainer = rInit.height > winHInit * 0.6;
+        if (isLargeContainer) {
+          if (rInit.top < 12 || rInit.top > winHInit - 60) {
+            try {
+              if (typeof target.scrollIntoView === 'function') {
+                target.scrollIntoView({ block: 'start', inline: 'nearest' });
+              }
+            } catch (_) {}
+          }
+        } else if (rInit.top < 12 || rInit.bottom > winHInit - 12) {
+          try {
+            if (typeof target.scrollIntoView === 'function') {
+              target.scrollIntoView({ block: 'center', inline: 'nearest' });
+            }
+          } catch (_) {}
+        }
+      }
+
       const rect = target.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0 && target.offsetParent === null) {
+      if (rect.width === 0 && rect.height === 0 && (target.offsetParent === null || target.offsetParent === undefined)) {
         const oldBubble = doc.querySelector(`.ftc-guide-bubble[data-guide-index="${idx}"]`);
         if (oldBubble) oldBubble.remove();
         return;
@@ -6164,7 +9446,6 @@
         bubble.innerHTML = pop.text;
       }
 
-      const win = doc.defaultView || window;
       const bodyStyle = win.getComputedStyle(doc.body);
       const isBodyPositioned = bodyStyle && bodyStyle.position !== 'static';
       const offsetParent = isBodyPositioned ? doc.body : doc.documentElement;
@@ -6208,8 +9489,8 @@
         calcTop = targetTop - bHeight - 8;
       }
 
-      // Nếu target đã bị cuộn ra khỏi viewport nhìn thấy (quá đỉnh hoặc quá đáy màn hình), tạm ẩn bubble để không bị kẹt dồn ở top: 5px
-      const isTargetVisibleInViewport = (rect.bottom >= 0 && rect.top <= winH);
+      // Nếu target đã bị cuộn ra khỏi viewport nhìn thấy (quá đỉnh/đáy hoặc ngoài mép trái/phải), tạm ẩn bubble để không bị kẹt dồn
+      const isTargetVisibleInViewport = (rect.bottom >= 0 && rect.top <= winH && rect.right >= 0 && rect.left <= winW);
       if (!isTargetVisibleInViewport) {
         bubble.style.display = 'none';
       } else {
@@ -6220,12 +9501,16 @@
       if (pop.offsetX) calcLeft += pop.offsetX;
       if (pop.offsetY) calcTop += pop.offsetY;
 
-      calcLeft = Math.max(5, calcLeft);
-      if (calcLeft + bWidth > winW - 10) {
-        calcLeft = Math.max(5, winW - bWidth - 10);
+      const viewportLeftEdge = Math.round(-parentRect.left);
+      const viewportMinLeft = viewportLeftEdge + 5;
+      const viewportMaxLeft = Math.max(viewportMinLeft, viewportLeftEdge + winW - bWidth - 10);
+      calcLeft = Math.max(viewportMinLeft, calcLeft);
+      if (calcLeft > viewportMaxLeft) {
+        calcLeft = viewportMaxLeft;
       }
-      const minTop = (pop.minTop !== undefined) ? pop.minTop : ((pop.offsetY && pop.offsetY < 0) ? -100 : 5);
-      calcTop = Math.max(minTop, calcTop);
+      const minTopBase = (pop.minTop !== undefined) ? pop.minTop : ((pop.offsetY && pop.offsetY < 0) ? -100 : 5);
+      const viewportMinTop = (pop.offsetY && pop.offsetY < 0) ? minTopBase : Math.max(minTopBase, Math.round(-parentRect.top + 5));
+      calcTop = Math.max(viewportMinTop, calcTop);
 
       bubble.style.left = Math.round(calcLeft) + 'px';
       bubble.style.top = Math.round(calcTop) + 'px';
@@ -6494,19 +9779,56 @@
         return;
       }
     }
-    try {
-      if (typeof window.triggerSaveFlashEffect === 'function') {
-        window.triggerSaveFlashEffect(simWin ? simWin.document : null, null);
-      } else if (typeof triggerSaveFlashEffect === 'function') {
-        triggerSaveFlashEffect(simWin ? simWin.document : null, null);
+    const activeSimDoc = simWin ? simWin.document : (deviceIframe ? deviceIframe.contentDocument : null);
+    if (currentLessonId === 'LAB_ONT_BE6500C_07' && activeSimDoc) {
+      try {
+        const r10 = activeSimDoc.querySelector('input[name="radio"][value="10"]');
+        const pInp = activeSimDoc.querySelector('input[name="ipv4Settings.protocol"]');
+        const uInp = activeSimDoc.querySelector('input[name="ipv4Settings.pppoe.username"]');
+        const passInp = activeSimDoc.querySelector('input[name="ipv4Settings.pppoe.password"]');
+        if (pInp && uInp && passInp && (!r10 || r10.checked) &&
+            String(pInp.value || '').trim().toLowerCase() === 'pppoe' &&
+            String(uInp.value || '').trim() === 'hnfdl-123456-789' &&
+            String(passInp.value || '').trim() === 'd123456') {
+          window._be6500cWanStep2Saved = true;
+        }
+        const sepInp = activeSimDoc.querySelector('input[name="useSeparateNetwork"]');
+        const sInp = activeSimDoc.querySelector('input[name="networks.1.name"]');
+        const kInp = activeSimDoc.querySelector('input[name="networks.1.passphrase"]');
+        if (sInp && kInp && (!sepInp || !sepInp.checked) &&
+            String(sInp.value || '').trim() === 'FPT Telecom' &&
+            String(kInp.value || '').trim() === 'fpt12345') {
+          window._be6500cWifiStep2Saved = true;
+          window._ftcWifiStep2Saved = true;
+        }
+      } catch (_) {}
+    }
+    const activeWarnMsg = getActiveSimValidationWarning(activeSimDoc);
+    const isSaveRejected = Boolean(activeWarnMsg || (activeSimDoc && activeSimDoc._ftcSaveRejected));
+    if (isSaveRejected && activeSimDoc) {
+      activeSimDoc._ftcIsSaved = false;
+      activeSimDoc._ftc2gSaved = false;
+      activeSimDoc._ftcSaveRejected = true;
+      if (activeWarnMsg) activeSimDoc._ftcLastValidationError = activeWarnMsg;
+      if (currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02') {
+        window._ftc2gSaved = false;
       }
-    } catch (e) { }
+    }
+    if (!isSaveRejected) {
+      try {
+        if (typeof window.triggerSaveFlashEffect === 'function') {
+          window.triggerSaveFlashEffect(simWin ? simWin.document : null, null);
+        } else if (typeof triggerSaveFlashEffect === 'function') {
+          triggerSaveFlashEffect(simWin ? simWin.document : null, null);
+        }
+      } catch (e) { }
+    }
     if (!window._ftcMkApplyOnly) {
       window._hasClickedSaveInGuide = true;
     }
-    if (currentLessonId === 'LAB_AX3000S_02') {
+    if (!isSaveRejected && (currentLessonId === 'LAB_AX3000S_02' || currentLessonId === 'LAB_AX3000S_AP_02')) {
       const simDoc = simWin ? simWin.document : (deviceIframe ? deviceIframe.contentDocument : null);
-      const is2g = (modalTitle === 'wlanBasicSetting2g') || (simDoc && (
+      const is2g = (modalTitle === 'wlanBasicSetting2g' || modalTitle === 'ax3000s_ap_wlanBasicSetting2g') || (simDoc && (
         Boolean(simDoc.querySelector && (simDoc.querySelector('[id="11n_BandWidth"]') || simDoc.getElementById('11n_BandWidth') || (function(){ try { return simDoc.querySelector('#11n_BandWidth'); } catch(e){ return null; } })())) ||
         (simDoc.location && ((simDoc.location.href && simDoc.location.href.toLowerCase().includes('wlanbasicsetting2g')) || (simDoc.location.hash && simDoc.location.hash.toLowerCase().includes('wlanbasicsetting2g')))) ||
         Boolean(simDoc.querySelector && simDoc.querySelector('.skpage-title') && simDoc.querySelector('.skpage-title').textContent.includes('2.4G'))
@@ -6519,7 +9841,9 @@
             const sEl = simDoc.querySelector('#Txt_SSID, input[name="Txt_SSID"]');
             const pEl = simDoc.querySelector('#Pwd_WpaPsk, input[name="Pwd_WpaPsk"]');
             const bEl = simDoc.querySelector('#Sel_BandWidth, select[name="Sel_BandWidth"]');
-            const lessonKey = 'ax3000s:LAB_AX3000S_02';
+            const lessonKey = (currentLessonId === 'LAB_AX3000S_AP_02')
+              ? 'ax3000s_ap:LAB_AX3000S_AP_02'
+              : 'ax3000s:LAB_AX3000S_02';
             if (!window._sessionRuleCache) window._sessionRuleCache = {};
             window._sessionRuleCacheScope = lessonKey;
             if (sEl && sEl.value) {
@@ -6539,7 +9863,7 @@
         window._ftc2gSaved = true;
       }
     }
-    if (currentLessonId === 'LAB_AX3000S_05') {
+    if (!isSaveRejected && (currentLessonId === 'LAB_AX3000S_05' || currentLessonId === 'LAB_AX3000S_AP_05')) {
       const simDoc = simWin ? simWin.document : (deviceIframe ? deviceIframe.contentDocument : null);
       if (simDoc) {
         simDoc._ftcIsSaved = true;
@@ -6550,7 +9874,9 @@
           const startEl = simDoc.querySelector('#dhcpEthStart');
           const endEl = simDoc.querySelector('#dhcpEthEnd');
           const leaseEl = simDoc.querySelector('#dhcpLeasedTime');
-          const lessonKey = 'ax3000s:LAB_AX3000S_05';
+          const lessonKey = (currentLessonId === 'LAB_AX3000S_AP_05')
+            ? 'ax3000s_ap:LAB_AX3000S_AP_05'
+            : 'ax3000s:LAB_AX3000S_05';
           if (!window._sessionRuleCache) window._sessionRuleCache = {};
           window._sessionRuleCacheScope = lessonKey;
           if (ipEl && ipEl.value) {
@@ -6631,7 +9957,7 @@
             ? evalResult.trangHienTaiDat : evalResult.passed)
           : false;
 
-        const isSaveDone = Boolean((!window._ftcMkApplyOnly && window._hasClickedSaveInGuide) || hasSuccHint || window._hasSuccHintStored);
+        const isSaveDone = Boolean((!window._ftcMkApplyOnly && window._hasClickedSaveInGuide) || window._hasSuccHintStored);
         if (noConfigSaved || (isSaveDone && evalResult && evalResult.passed)) {
           // Cấu hình ĐÚNG hoặc thiết bị không cần cấu hình: Nút Nộp bài SÁNG LÊN, Nút Lỗi sai ẨN/TẮT
           if (btnSubmitLab) {
@@ -6690,10 +10016,13 @@
   window.addEventListener('message', function (e) {
     if (e.data && e.data.type === 'FTC_SAVE_SUCCESS') {
       window._hasClickedSaveInGuide = true;
-      if (e.data.source === 'ax3000s_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_02') {
+      if (e.data.source === 'ax3000s_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_02' ||
+          e.data.source === 'ax3000s_ap_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_AP_02') {
         window._ftc2gSaved = true;
         if (e.data.data) {
-          const lessonKey = 'ax3000s:LAB_AX3000S_02';
+          const lessonKey = (e.data.source === 'ax3000s_ap_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_AP_02')
+            ? 'ax3000s_ap:LAB_AX3000S_AP_02'
+            : 'ax3000s:LAB_AX3000S_02';
           if (!window._sessionRuleCache) window._sessionRuleCache = {};
           window._sessionRuleCacheScope = lessonKey;
           if (e.data.data.ssid) {
@@ -6710,9 +10039,12 @@
           }
         }
       }
-      if (e.data.source === 'ax3000s_lancfgv4' || currentLessonId === 'LAB_AX3000S_05') {
+      if (e.data.source === 'ax3000s_lancfgv4' || currentLessonId === 'LAB_AX3000S_05' ||
+          e.data.source === 'ax3000s_ap_lancfgv4' || currentLessonId === 'LAB_AX3000S_AP_05') {
         if (e.data.data) {
-          const lessonKey = 'ax3000s:LAB_AX3000S_05';
+          const lessonKey = (e.data.source === 'ax3000s_ap_lancfgv4' || currentLessonId === 'LAB_AX3000S_AP_05')
+            ? 'ax3000s_ap:LAB_AX3000S_AP_05'
+            : 'ax3000s:LAB_AX3000S_05';
           if (!window._sessionRuleCache) window._sessionRuleCache = {};
           window._sessionRuleCacheScope = lessonKey;
           const d = e.data.data;
@@ -6727,9 +10059,14 @@
       try {
         const allDocs = getAllAccessibleDocuments(deviceIframe.contentWindow);
         allDocs.forEach(d => {
-          d._ftcIsSaved = true;
-          if (e.data.source === 'ax3000s_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_02') {
-            d._ftc2gSaved = true;
+          if (!getActiveSimValidationWarning(d)) {
+            d._ftcSaveRejected = false;
+            d._ftcLastValidationError = '';
+            d._ftcIsSaved = true;
+            if (e.data.source === 'ax3000s_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_02' ||
+                e.data.source === 'ax3000s_ap_wlanBasicSetting2g' || currentLessonId === 'LAB_AX3000S_AP_02') {
+              d._ftc2gSaved = true;
+            }
           }
         });
       } catch (err) { }

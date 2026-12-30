@@ -43,6 +43,8 @@ _session = Session("admin", "admin")
 _disp = Dispatcher(THU_MUC, _store, _session, _CGI_MAP_OBJ)
 GLOBAL_SIM = {"store": _store, "session": _session, "disp": _disp, "chi_tiet": False}
 _USER_SIMS = {}
+_USER_SIM_TTL_SECONDS = 1800
+_MAX_USER_SIMS = max(40, int(os.environ.get("FTC_BE12000_MAX_USER_SIMS", "2500") or 2500))
 
 
 def _cap_nhat_store_topo(store, slave_list, client_list, lan_dhcp_cfg=None):
@@ -123,6 +125,24 @@ def cap_nhat_topology_mesh(slave_list=None, client_list=None, lan_dhcp_cfg=None,
                 _cap_nhat_store_topo(s["store"], slave_list, client_list, lan_dhcp_cfg=lan_dhcp_cfg)
 
 
+_FTC_ZTE_NAV_GUARD_JS = (
+    b'<script>'
+    b'(function(){try{'
+    b'if(window._ftcZteNavGuard)return;window._ftcZteNavGuard=true;'
+    b'function isExt(u){try{'
+    b'if(!u)return false;'
+    b'var s=String(u).trim();'
+    b'if(!s||s.charAt(0)==="#"||/^javascript:/i.test(s)||/^data:/i.test(s)||/^blob:/i.test(s))return false;'
+    b'return (new URL(s,window.location.href)).origin!==window.location.origin;'
+    b'}catch(_e){return /^(?:https?:)?\\/\\//i.test(String(u||""));}}'
+    b'if(typeof window.open==="function"&&!window._ftcZteOrigOpen){'
+    b'window._ftcZteOrigOpen=window.open;'
+    b'window.open=function(u){try{if(u&&isExt(u))return null;}catch(_eo){}return window._ftcZteOrigOpen.apply(window,arguments);};}'
+    b'}catch(_err){}})();'
+    b'</script>'
+)
+
+
 class Handler(BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"
@@ -133,6 +153,13 @@ class Handler(BaseHTTPRequestHandler):
     def _gui(self, du_lieu, kieu, ma=200):
         if isinstance(du_lieu, str):
             du_lieu = du_lieu.encode("utf-8")
+        if "text/html" in kieu:
+            du_lieu = du_lieu.replace(b"top.location.href = top.location.href;", b"window.location.reload();")
+            if b"_ftcZteNavGuard" not in du_lieu and (b"</head>" in du_lieu or b"</body>" in du_lieu):
+                if b"</head>" in du_lieu:
+                    du_lieu = du_lieu.replace(b"</head>", _FTC_ZTE_NAV_GUARD_JS + b"</head>", 1)
+                else:
+                    du_lieu = du_lieu.replace(b"</body>", _FTC_ZTE_NAV_GUARD_JS + b"</body>", 1)
         self.send_response(ma)
         self.send_header("Content-Type", kieu)
         self.send_header("Content-Length", str(len(du_lieu)))
@@ -169,25 +196,43 @@ class Handler(BaseHTTPRequestHandler):
                     return sid
             except Exception:
                 pass
-        cookie = self.headers.get("Cookie", "")
-        if cookie:
-            import re
-            m = re.search(r'(?:ftc_session|be12000_sid|PHPSESSID|ktv_client_id)=([a-zA-Z0-9_-]+)', cookie)
-            if m:
-                self._has_be_cookie = True
-                self._current_be_sid = m.group(1)
-                return m.group(1)
+        import re
         ref = self.headers.get("Referer", "")
         if ref and "_ktv=" in ref:
             try:
-                q = parse_qs(urlparse(ref).query)
-                if "_ktv" in q and q["_ktv"][0]:
-                    sid = q["_ktv"][0].strip()
-                    self._has_be_cookie = True
-                    self._current_be_sid = sid
-                    return sid
+                ref_parsed = urlparse(ref)
+                allowed_hosts = {
+                    h.strip().lower()
+                    for h in (
+                        self.headers.get("Host"),
+                        self.headers.get("X-Forwarded-Host"),
+                        urlparse(self.headers.get("Origin") or "").netloc,
+                    )
+                    if h and str(h).strip()
+                }
+                ref_host = (ref_parsed.netloc or "").strip().lower()
+                if not allowed_hosts or not ref_host or ref_host in allowed_hosts:
+                    q = parse_qs(ref_parsed.query)
+                    if "_ktv" in q and q["_ktv"][0]:
+                        sid = q["_ktv"][0].strip()
+                        if re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', sid):
+                            self._has_be_cookie = True
+                            self._current_be_sid = sid
+                            return sid
             except Exception:
                 pass
+        cookie = self.headers.get("Cookie", "")
+        if cookie:
+            m_ktv = re.search(r'(?:^|;\s*)(?:ktv_client_id|be12000_sid)=([a-zA-Z0-9_-]+)', cookie)
+            if m_ktv:
+                self._has_be_cookie = True
+                self._current_be_sid = m_ktv.group(1)
+                return m_ktv.group(1)
+            m_sess = re.search(r'(?:^|;\s*)(?:ftc_session|PHPSESSID)=([a-zA-Z0-9_-]+)', cookie)
+            if m_sess:
+                self._has_be_cookie = True
+                self._current_be_sid = m_sess.group(1)
+                return m_sess.group(1)
         forwarded = self.headers.get("X-Forwarded-For", "")
         if forwarded:
             ip = forwarded.split(",")[0].strip()
@@ -207,19 +252,28 @@ class Handler(BaseHTTPRequestHandler):
         client_id = self._client_session_info()
         now = time.time()
         with _SIM_LOCK:
-            expired = [cid for cid, s in _USER_SIMS.items() if now - s.get("last_active", now) > 14400]
+            expired = [cid for cid, s in _USER_SIMS.items() if now - s.get("last_active", now) > _USER_SIM_TTL_SECONDS]
             for cid in expired:
                 _USER_SIMS.pop(cid, None)
 
             if client_id not in _USER_SIMS:
-                import hashlib
-                raw_safe = "".join(c for c in client_id if c.isalnum() or c in ("-", "_")) or "default"
-                if len(raw_safe) > 40:
-                    safe_id = raw_safe[:22] + "_" + hashlib.sha1(client_id.encode("utf-8")).hexdigest()[:12]
-                else:
-                    safe_id = raw_safe
-                user_state_file = os.path.join(THU_MUC, "state", f"user-{safe_id}.json")
-                store = ConfigStore(user_state_file, FACTORY)
+                if len(_USER_SIMS) >= _MAX_USER_SIMS:
+                    excess = len(_USER_SIMS) - _MAX_USER_SIMS + 1
+                    oldest = sorted(
+                        _USER_SIMS.items(),
+                        key=lambda kv: kv[1].get("last_active", 0.0),
+                    )[:excess]
+                    import sys as _sys
+                    _sys.stderr.write(json.dumps({
+                        "level": "warning",
+                        "event": "simulator_session_evicted",
+                        "sim_id": "sim_be12000",
+                        "evicted_count": len(oldest),
+                        "limit": _MAX_USER_SIMS,
+                    }) + "\n")
+                    for old_cid, _ in oldest:
+                        _USER_SIMS.pop(old_cid, None)
+                store = ConfigStore(None, FACTORY)
                 session = Session("admin", "admin")
                 disp = Dispatcher(THU_MUC, store, session, _CGI_MAP_OBJ)
                 _USER_SIMS[client_id] = {
@@ -228,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                     "disp": disp,
                     "chi_tiet": False,
                     "last_active": now,
-                    "state_file": user_state_file
+                    "state_file": None
                 }
             sim = _USER_SIMS[client_id]
             sim["last_active"] = now
@@ -345,7 +399,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if loai == "menuData":
             sim["session"].cham()
-            if tag in ("topo_lua.lua", "Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua", "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua"):
+            cid_get = self._client_session_info()
+            if "__mn_" not in str(cid_get or "") and tag in ("topo_lua.lua", "Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua", "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua"):
                 try:
                     import mesh_zte_engine
                     mesh_zte_engine._sync_to_be12000()
@@ -435,7 +490,7 @@ class Handler(BaseHTTPRequestHandler):
             noi_dung, kieu, ma, ghi_chu = sim["disp"].menu_data_ghi(tag, than)
             if than:
                 ssid = than.get("ESSID") or than.get("SSID")
-                key = than.get("HiddenKeyPass") or than.get("KeyPass") or than.get("WPAKey")
+                key = than.get("HiddenKeyPass") or than.get("KeyPass") or than.get("KeyPassphrase") or than.get("WPAKey")
                 cid = self._client_session_info()
                 mesh_sid = cid if "__mn_" in str(cid or "") else None
                 if ssid or key:
@@ -507,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
                     if any(k in than for k in ("IPAddr", "SubMask", "SubnetMask", "MinAddress", "MaxAddress", "DNSServer1", "DNSServer2", "ServerEnable", "DnsServerSource", "LeaseTime")):
                         mesh_zte_engine.update_ont_lan_dhcp(than, session_id=mesh_sid)
                     ssid = than.get("ESSID") or than.get("SSID")
-                    key = than.get("HiddenKeyPass") or than.get("KeyPass") or than.get("WPAKey")
+                    key = than.get("HiddenKeyPass") or than.get("KeyPass") or than.get("KeyPassphrase") or than.get("WPAKey")
                     if ssid or key:
                         mesh_zte_engine.update_ont_wifi(ssid, key, session_id=mesh_sid)
                 except Exception:

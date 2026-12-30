@@ -76,6 +76,47 @@ assert(
     str_contains($systemUsageSource, '/users/me/organizations'),
     'Personal API keys must discover organization projects without a hardcoded organization ID'
 );
+assert(
+    str_contains($systemUsageSource, 'SYSTEM_USAGE_ERROR_CACHE_SECONDS'),
+    'Failed provider checks must be negatively cached so dashboard loads do not stall repeatedly'
+);
+assert(
+    str_contains($systemUsageSource, 'function neon_api_multi_requests('),
+    'Neon provider checks must batch independent HTTP requests concurrently'
+);
+assert(
+    neon_api_multi_requests([], 'dummy-key') === [],
+    'Empty concurrent Neon request list must return immediately'
+);
+
+// Verify negative cache prevents repeated slow lookups for failing Neon API calls.
+$savedNeonKey = $_ENV['NEON_API_KEY'] ?? null;
+$savedNeonProject = $_ENV['NEON_PROJECT_ID'] ?? null;
+$savedDatabaseUrl = $_ENV['DATABASE_URL'] ?? null;
+$testNeonKey = 'test-negative-cache-key-' . bin2hex(random_bytes(4));
+$_ENV['NEON_API_KEY'] = $testNeonKey;
+$_ENV['NEON_PROJECT_ID'] = 'proj-negative-cache-test';
+$_ENV['DATABASE_URL'] = 'postgresql://localhost/testdb';
+$negativeCachePath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
+    . DIRECTORY_SEPARATOR . 'ftc-neon-usage-' . hash('sha256', $testNeonKey . 'proj-negative-cache-test') . '.json';
+file_put_contents($negativeCachePath, json_encode([
+    'configured' => true,
+    'available' => false,
+    'reason' => 'project_request_failed',
+    'httpStatus' => 401,
+    'projectIdSource' => 'environment',
+    'cache' => ['hit' => false, 'ttlSeconds' => 120],
+]));
+try {
+    $cachedUnavailable = neon_usage_metrics();
+    assert($cachedUnavailable['available'] === false, 'Cached unavailable Neon state must preserve available=false');
+    assert(($cachedUnavailable['cache']['hit'] ?? false) === true, 'Unavailable Neon state must be served from short negative cache');
+} finally {
+    @unlink($negativeCachePath);
+    if ($savedNeonKey === null) unset($_ENV['NEON_API_KEY']); else $_ENV['NEON_API_KEY'] = $savedNeonKey;
+    if ($savedNeonProject === null) unset($_ENV['NEON_PROJECT_ID']); else $_ENV['NEON_PROJECT_ID'] = $savedNeonProject;
+    if ($savedDatabaseUrl === null) unset($_ENV['DATABASE_URL']); else $_ENV['DATABASE_URL'] = $savedDatabaseUrl;
+}
 
 // Test 5: Unconfigured Neon metrics
 $neon = neon_usage_metrics();

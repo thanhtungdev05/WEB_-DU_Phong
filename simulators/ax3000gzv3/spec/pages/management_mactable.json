@@ -1,0 +1,10 @@
+{
+  "route": "admin/management/diag/macTable",
+  "title": "Management > Diagnostics > MAC Table",
+  "views": ["management/macTable"],
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"method": "POST", "path": "/cgi-bin/cgi-exec", "command": "/usr/sbin/brctl showmacs br-lan"}
+  ]
+}

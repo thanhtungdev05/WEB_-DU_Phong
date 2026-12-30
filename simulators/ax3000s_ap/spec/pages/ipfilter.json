@@ -1,0 +1,118 @@
+{
+  "view": "ipfilter",
+  "htm": "/luci-static/resources/view/skgwfpt/ipfilter.htm",
+  "js": "/luci-static/resources/view/skgwfpt/ipfilter.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/security/parentalcontrol/ipfilter",
+      "route": "security/parentalcontrol/ipfilter",
+      "title": "IP Filter",
+      "view": "ipfilter",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "vsblevel": "1",
+        "type": "skview",
+        "path": "ipfilter",
+        "apply": false
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 8,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "at-ipfilter-enable0",
+      "name": "at-ipfilter-enable"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "at-ipfilter-enable1",
+      "name": "at-ipfilter-enable"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "at-ipfilter-mode0",
+      "name": "at-ipfilter-mode"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "at-ipfilter-mode1",
+      "name": "at-ipfilter-mode"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "IPFSave_btn",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "at-ip-filter-addbtn",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "at-ip-filter-delbtn",
+      "name": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "at-ipfilter-selectall",
+      "name": "at-ipfilter-selectall"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.schedule",
+      "method": "getSchedule",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.ipfilter",
+      "method": "getIpFilterItem",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.ipfilter",
+      "method": "getIpFilterBasic",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.lancfg",
+      "method": "getLanCfg",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.ipfilter",
+      "method": "setIpFilterBasic",
+      "args_expr": "basic"
+    },
+    {
+      "object": "gwweb.schedule",
+      "method": "setSchedule",
+      "args_expr": "{\"action\":\"add\",\"schedulename\":arr[3],\"timestart\":arr[0],\"timestop\":arr[1],\"weekdays\":arr[2]}"
+    },
+    {
+      "object": "rtweb.ipfilter",
+      "method": "setIpFilterItem",
+      "args_expr": "ipFilterData"
+    },
+    {
+      "object": "gwweb.schedule",
+      "method": "setSchedule",
+      "args_expr": "{\"action\":\"del\",\"schedulename\":schedule_name,\"timestart\":curSchedule[0].timestart,\"timestop\":curSchedule[0].timestop,\"weekdays\":curSchedule[0].weekdays}"
+    }
+  ],
+  "cgi_endpoints": []
+}

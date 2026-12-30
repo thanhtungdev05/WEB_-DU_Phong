@@ -1,0 +1,50 @@
+{
+  "view": "wlanInfo",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanInfo.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanInfo.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/laninfo/wlanInfo",
+      "route": "status/laninfo/wlanInfo",
+      "title": "WLAN Basic Info",
+      "view": "wlanInfo",
+      "hidden": false,
+      "order": 20,
+      "action": {
+        "type": "skview",
+        "path": "wlanInfo"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 0,
+  "controls": [],
+  "ubus_reads": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanRadioGet",
+      "args_expr": "{\"band\":\"all\"}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicGet",
+      "args_expr": "{\"band\":\"all\"}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBasicStat",
+      "args_expr": "{\"band\":\"all\"}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "wlanMeshGet",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [],
+  "cgi_endpoints": [
+    "/cgi-bin/luci/admin/wlan/advance/wlanMapSettingAll",
+    "/cgi-bin/luci/admin/wlan/wlanaband/wlanBasicSetting5g",
+    "/cgi-bin/luci/admin/wlan/wlangband/wlanBasicSetting2g"
+  ]
+}

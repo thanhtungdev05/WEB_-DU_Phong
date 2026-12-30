@@ -1,0 +1,4 @@
+{
+  "code": 0,
+  "stdout": "{\n\t\"remote_addr\": \"\",\n\t\"server_addr\": \"\",\n\t\"inbound_devices\": [ \"src\" ],\n\t\"inbound_interfaces\": [  ]\n}\n"
+}

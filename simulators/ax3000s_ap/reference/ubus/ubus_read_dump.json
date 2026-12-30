@@ -1,0 +1,5640 @@
+[
+  {
+    "id": 1,
+    "object": "rtweb.devinfo",
+    "method": "get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": [
+        0,
+        {
+          "model": "Mesh Router AX3000S",
+          "softver": "V2.0.4",
+          "hardver": "V1.0",
+          "innersoftver": "DMV1.3.13",
+          "innerhardver": "45",
+          "sn": "FPTS251001B9",
+          "cmei": "",
+          "ctei": "",
+          "operator": "",
+          "compile_time": "2026-03-31 15:24:47",
+          "module_compile": "2026-03-31 07:22:34",
+          "git_describe": "V1.3.13-681-g7e7312a021",
+          "region_code": "",
+          "web_user": "",
+          "web_pw": "",
+          "mac": "4485DAB36E3E",
+          "flash": "256M",
+          "ram": "512M",
+          "key": "29oCiy9fqRJYaVyb",
+          "wizard_init": 1,
+          "manufac": "4485DA",
+          "gponsn": "",
+          "lan_num": 4,
+          "lan_array": "eth0.1,eth0.2,eth0.3,eth0.4",
+          "uni_lan_ports": [
+            "eth0.1",
+            "eth0.2",
+            "eth0.3",
+            "eth0.4"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "object": "rtweb.devinfo",
+    "method": "sysinfo",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": [
+        0,
+        {
+          "cpuusg": 56,
+          "memusg": 38,
+          "cputemperature": 66
+        }
+      ]
+    }
+  },
+  {
+    "id": 3,
+    "object": "system",
+    "method": "info",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "result": [
+        0,
+        {
+          "localtime": 1774260306,
+          "uptime": 1706,
+          "load": [
+            201952,
+            212096,
+            177952
+          ],
+          "memory": {
+            "total": 486481920,
+            "free": 218935296,
+            "shared": 3227648,
+            "buffered": 17793024,
+            "available": 257056768,
+            "cached": 65638400
+          },
+          "swap": {
+            "total": 0,
+            "free": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 4,
+    "object": "system",
+    "method": "board",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": [
+        0,
+        {
+          "kernel": "5.4.55",
+          "hostname": "Mesh Router AX3000S",
+          "system": "ARMv7 Processor rev 4 (v7l)",
+          "model": "ECONET (Device Tree)",
+          "board_name": "econet,en7523",
+          "release": {
+            "distribution": "OpenWrt",
+            "version": "21.02-SNAPSHOT",
+            "revision": "r16846-f617bf022b",
+            "target": "airoha/an7552",
+            "description": "OpenWrt 21.02-SNAPSHOT r16846-f617bf022b"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 5,
+    "object": "basicControl.InfoSystem",
+    "method": "get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": [
+        0,
+        {
+          "systemstatus": {
+            "cputemperature": 66.0,
+            "uptime": 1706.0
+          },
+          "eventlog": {
+            "action_reboot": "factory reset",
+            "time_reboot": "2026-03-23 09:36:40",
+            "history_fw": "V2.0.4",
+            "time_fw": "2026-03-31 15:24:47"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 6,
+    "object": "diag.fem",
+    "method": "get_2G_status",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": [
+        0,
+        {
+          "fem1": 1,
+          "fem2": 1,
+          "status": "2/2"
+        }
+      ]
+    }
+  },
+  {
+    "id": 7,
+    "object": "diag.fem",
+    "method": "get_5G_status",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "result": [
+        0,
+        {
+          "fem1": 1,
+          "fem2": 1,
+          "fem3": 1,
+          "status": "3/3"
+        }
+      ]
+    }
+  },
+  {
+    "id": 8,
+    "object": "skapi.feature",
+    "method": "get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "result": [
+        2
+      ]
+    }
+  },
+  {
+    "id": 9,
+    "object": "skapi.feature",
+    "method": "get",
+    "args": {
+      "feature": "ft_pppoe_static_ip_support"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "result": [
+        0,
+        {
+          "ft_pppoe_static_ip_support": "1"
+        }
+      ]
+    }
+  },
+  {
+    "id": 10,
+    "object": "rtweb.system",
+    "method": "get_log_conf",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "result": [
+        0,
+        {
+          "enable": 1,
+          "level": 6,
+          "mode": 1,
+          "protocol": "",
+          "remote_ip": "",
+          "remote_port": 0,
+          "getsyslog_path": "/etc/getsyslog.sh",
+          "tmplog_path": "/var/log/syslog.log"
+        }
+      ]
+    }
+  },
+  {
+    "id": 11,
+    "object": "rtweb.system",
+    "method": "get_led_status",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "result": [
+        0,
+        {
+          "led_off": false
+        }
+      ]
+    }
+  },
+  {
+    "id": 12,
+    "object": "rtweb.system",
+    "method": "get_schrestart",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "result": [
+        0,
+        {
+          "Enable": false,
+          "Hour": 0,
+          "Minute": 0,
+          "Sunday": false,
+          "Monday": false,
+          "Tuesday": false,
+          "Wednesday": false,
+          "Thursday": false,
+          "Friday": false,
+          "Saturday": false
+        }
+      ]
+    }
+  },
+  {
+    "id": 13,
+    "object": "rtweb.system",
+    "method": "get_schwifi_fpt",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "result": [
+        0,
+        {
+          "wifitask": [
+            {
+              "TaskId": 193,
+              "Enable": 0,
+              "Hour": 0,
+              "Minute": 0,
+              "Sunday": false,
+              "Monday": false,
+              "Tuesday": false,
+              "Wednesday": false,
+              "Thursday": false,
+              "Friday": false,
+              "Saturday": false,
+              "WifiOnOff": true
+            },
+            {
+              "TaskId": 194,
+              "Enable": 0,
+              "Hour": 0,
+              "Minute": 0,
+              "Sunday": false,
+              "Monday": false,
+              "Tuesday": false,
+              "Wednesday": false,
+              "Thursday": false,
+              "Friday": false,
+              "Saturday": false,
+              "WifiOnOff": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 14,
+    "object": "rtweb.system",
+    "method": "get_tmpfile",
+    "args": {
+      "filename": "guide_book.pdf"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "result": [
+        0,
+        {
+          "result": "0"
+        }
+      ]
+    }
+  },
+  {
+    "id": 15,
+    "object": "rtweb.hidepage",
+    "method": "getCfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "result": [
+        0,
+        {
+          "ssh": 1,
+          "telnet": 0,
+          "serial": 1,
+          "factory_cfg": "PRODUCTCLASS: Mesh Router AX300SN: FPTS251001B9\nMAC: 4485DAB36E3E\nWEBACCOUNT: \nWEBPASSWORD: \nCMEI: \nSSID0: FPT Telecom-6E3F\nPASSWORD0: 251001B9\nSSID4: FPT Telecom-6E3F\nPASSWORD4: 251001B9\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": 16,
+    "object": "gwweb.account",
+    "method": "get_ssh",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "result": [
+        0,
+        {
+          "name": "",
+          "pwd": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 17,
+    "object": "gwweb.account",
+    "method": "get_telnet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "result": [
+        0,
+        {
+          "name": "",
+          "pwd": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 18,
+    "object": "gwweb.netstatus",
+    "method": "getNetStatus",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "result": [
+        0,
+        {
+          "status": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 19,
+    "object": "gwweb.pon.sfu",
+    "method": "get_onuType",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "error": {
+        "code": -32000,
+        "message": "Object not found"
+      }
+    }
+  },
+  {
+    "id": 20,
+    "object": "gwweb.portinfo",
+    "method": "show_portinfo",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 20,
+      "result": [
+        0,
+        {
+          "portinfo": [
+            {
+              "labelname": "AE_WAN",
+              "ifname": "ae_wan",
+              "enable": 1,
+              "islan": 0,
+              "iswan": 1,
+              "iseth": 1,
+              "iswlan": 0,
+              "ispon": 0,
+              "capability": 3,
+              "bindwan": 0,
+              "porttype": 2
+            },
+            {
+              "labelname": "LAN1",
+              "ifname": "eth0.1",
+              "enable": 1,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 1,
+              "iswlan": 0,
+              "ispon": 0,
+              "capability": 3,
+              "bindwan": 0,
+              "porttype": 2
+            },
+            {
+              "labelname": "LAN2",
+              "ifname": "eth0.2",
+              "enable": 1,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 1,
+              "iswlan": 0,
+              "ispon": 0,
+              "capability": 3,
+              "bindwan": 0,
+              "porttype": 2
+            },
+            {
+              "labelname": "LAN3",
+              "ifname": "eth0.3",
+              "enable": 1,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 1,
+              "iswlan": 0,
+              "ispon": 0,
+              "capability": 3,
+              "bindwan": 0,
+              "porttype": 2
+            },
+            {
+              "labelname": "LAN4",
+              "ifname": "eth0.4",
+              "enable": 1,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 1,
+              "iswlan": 0,
+              "ispon": 0,
+              "capability": 3,
+              "bindwan": 0,
+              "porttype": 2
+            },
+            {
+              "labelname": "WLAN 2.4GHz UPLINK",
+              "ifname": "apcli0",
+              "enable": 1,
+              "islan": 0,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 2,
+              "bindwan": 0,
+              "porttype": 3
+            },
+            {
+              "labelname": "WLAN 2.4GHz",
+              "ifname": "ra0",
+              "enable": 1,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 3
+            },
+            {
+              "labelname": "Guest1_2.4G",
+              "ifname": "ra1",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 3
+            },
+            {
+              "labelname": "Guest2_2.4G",
+              "ifname": "ra2",
+              "enable": 1,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 3
+            },
+            {
+              "labelname": "Guest3_2.4G",
+              "ifname": "ra3",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 3
+            },
+            {
+              "labelname": "Guest4_2.4G",
+              "ifname": "ra4",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 3
+            },
+            {
+              "labelname": "Guest5_2.4G",
+              "ifname": "ra5",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 3
+            },
+            {
+              "labelname": "Guest6_2.4G",
+              "ifname": "ra6",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 3
+            },
+            {
+              "labelname": "Backhual_2G",
+              "ifname": "ra7",
+              "enable": 0,
+              "islan": 0,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 0,
+              "bindwan": 0,
+              "porttype": 4
+            },
+            {
+              "labelname": "WLAN 5GHz UPLINK",
+              "ifname": "apclii0",
+              "enable": 1,
+              "islan": 0,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 2,
+              "bindwan": 0,
+              "porttype": 5
+            },
+            {
+              "labelname": "WLAN 5GHz",
+              "ifname": "rai0",
+              "enable": 1,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 5
+            },
+            {
+              "labelname": "Guest1_5G",
+              "ifname": "rai1",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 5
+            },
+            {
+              "labelname": "Guest2_5G",
+              "ifname": "rai2",
+              "enable": 1,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 5
+            },
+            {
+              "labelname": "Guest3_5G",
+              "ifname": "rai3",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 5
+            },
+            {
+              "labelname": "Guest4_5G",
+              "ifname": "rai4",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 5
+            },
+            {
+              "labelname": "Guest5_5G",
+              "ifname": "rai5",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 5
+            },
+            {
+              "labelname": "Guest6_5G",
+              "ifname": "rai6",
+              "enable": 0,
+              "islan": 1,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 1,
+              "bindwan": 0,
+              "porttype": 5
+            },
+            {
+              "labelname": "Backhual_5G",
+              "ifname": "rai7",
+              "enable": 1,
+              "islan": 0,
+              "iswan": 0,
+              "iseth": 0,
+              "iswlan": 1,
+              "ispon": 0,
+              "capability": 0,
+              "bindwan": 0,
+              "porttype": 6
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 21,
+    "object": "gwweb.portinfo",
+    "method": "get_lanlist",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 21,
+      "result": [
+        0,
+        {
+          "eth": [
+            {
+              "labelname": "LAN1",
+              "ifname": "eth0.1"
+            },
+            {
+              "labelname": "LAN2",
+              "ifname": "eth0.2"
+            },
+            {
+              "labelname": "LAN3",
+              "ifname": "eth0.3"
+            },
+            {
+              "labelname": "LAN4",
+              "ifname": "eth0.4"
+            }
+          ],
+          "wlan2g": [
+            {
+              "labelname": "WLAN 2.4GHz",
+              "ifname": "ra0"
+            },
+            {
+              "labelname": "Guest1_2.4G",
+              "ifname": "ra1"
+            },
+            {
+              "labelname": "Guest2_2.4G",
+              "ifname": "ra2"
+            },
+            {
+              "labelname": "Guest3_2.4G",
+              "ifname": "ra3"
+            }
+          ],
+          "wlan5g": [
+            {
+              "labelname": "WLAN 5GHz",
+              "ifname": "rai0"
+            },
+            {
+              "labelname": "Guest1_5G",
+              "ifname": "rai1"
+            },
+            {
+              "labelname": "Guest2_5G",
+              "ifname": "rai2"
+            },
+            {
+              "labelname": "Guest3_5G",
+              "ifname": "rai3"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 22,
+    "object": "gwweb.wancfg",
+    "method": "status",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 22,
+      "result": [
+        0,
+        {
+          "wan": [
+            {
+              "index": 1,
+              "enable": 1,
+              "v4_secname": "wan_1",
+              "v6_secname": "wan_1_6",
+              "v4_type": "pppoe",
+              "v6_type": "dhcpv6",
+              "v4_status": "down",
+              "v6_status": "down",
+              "v4_uptime": 0,
+              "v6_uptime": 0,
+              "wan_up_cnt": 0,
+              "wan_down_cnt": 0,
+              "GUIname": "1_TR069_INTERNET_R_VID_",
+              "layer2interface": "nas_1",
+              "layer3interface": "pppoe-wan_1",
+              "mac_addr": "44:85:DA:B3:6E:3F",
+              "vlanmode": 1,
+              "vlanid": 0,
+              "multivid": 0,
+              "vlanpri": 0,
+              "mtu": 1492,
+              "pppoename": "fpt",
+              "pppoepwd": "fpt",
+              "dial": 0,
+              "errcode": "",
+              "serveraddr": "",
+              "ipaddr": "",
+              "subnetmask": "",
+              "gateway": "",
+              "dns1": "",
+              "dns2": "",
+              "dns3": "",
+              "hidedns": "",
+              "is_defaultroute": 1,
+              "IPStack": 3,
+              "gua": "",
+              "gatewayv6": "",
+              "dns1v6": "",
+              "dns2v6": "",
+              "dns3v6": "",
+              "prefix": "",
+              "prefixpltime": 0,
+              "prefixvltime": 0,
+              "is_defaultroute_v6": 1,
+              "dslitemode": 0,
+              "dslitename": "",
+              "dsliteaddr": "",
+              "ipv6rd": 0,
+              "rx_Byte": 0,
+              "rx_Packet": 0,
+              "rx_Error": 0,
+              "rx_Discardpacket": 0,
+              "rx_Unicastpacket": 0,
+              "rx_Multicastpacket": 0,
+              "rx_Broadcastpacket": 0,
+              "tx_byte": 0,
+              "tx_packet": 0,
+              "tx_Error": 0,
+              "tx_Discardpacket": 0,
+              "tx_Unicastpacket": 0,
+              "tx_Multicastpacket": 0,
+              "tx_Broadcastpacket": 0
+            },
+            {
+              "index": 2,
+              "enable": 1,
+              "v4_secname": "wan_2",
+              "v6_secname": "",
+              "v4_type": "static",
+              "v6_type": "",
+              "v4_status": "down",
+              "v6_status": "",
+              "v4_uptime": 0,
+              "v6_uptime": 0,
+              "wan_up_cnt": 0,
+              "wan_down_cnt": 0,
+              "GUIname": "2_IPTV_R_VID_",
+              "layer2interface": "nas_2",
+              "layer3interface": "nas_2",
+              "mac_addr": "44:85:DA:B3:6E:40",
+              "vlanmode": 1,
+              "vlanid": 0,
+              "multivid": 0,
+              "vlanpri": 0,
+              "mtu": 1500,
+              "pppoename": "",
+              "pppoepwd": "",
+              "dial": 0,
+              "errcode": "",
+              "serveraddr": "",
+              "ipaddr": "",
+              "subnetmask": "",
+              "gateway": "",
+              "dns1": "",
+              "dns2": "",
+              "dns3": "",
+              "hidedns": "",
+              "is_defaultroute": 0,
+              "IPStack": 1,
+              "gua": "",
+              "gatewayv6": "",
+              "dns1v6": "",
+              "dns2v6": "",
+              "dns3v6": "",
+              "prefix": "",
+              "prefixpltime": 0,
+              "prefixvltime": 0,
+              "is_defaultroute_v6": 0,
+              "dslitemode": 0,
+              "dslitename": "",
+              "dsliteaddr": "",
+              "ipv6rd": 0,
+              "rx_Byte": 0,
+              "rx_Packet": 0,
+              "rx_Error": 0,
+              "rx_Discardpacket": 0,
+              "rx_Unicastpacket": 0,
+              "rx_Multicastpacket": 0,
+              "rx_Broadcastpacket": 0,
+              "tx_byte": 0,
+              "tx_packet": 0,
+              "tx_Error": 0,
+              "tx_Discardpacket": 0,
+              "tx_Unicastpacket": 0,
+              "tx_Multicastpacket": 0,
+              "tx_Broadcastpacket": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 23,
+    "object": "gwweb.wancfg",
+    "method": "getWanCfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 23,
+      "result": [
+        0,
+        {
+          "wan": [
+            {
+              "index": 1,
+              "enable": 1,
+              "networktype": "pppoe",
+              "bridge_type": 0,
+              "servicelist": 5,
+              "vlanmode": 1,
+              "vlanid": 0,
+              "multivid": 0,
+              "vlanpri": 0,
+              "mtu": 1492,
+              "pppoename": "fpt",
+              "pppoepwd": "fpt",
+              "dial": 0,
+              "ipaddr": "",
+              "subnetmask": "",
+              "gateway": "",
+              "dns1": "",
+              "dns2": "",
+              "dns3": "",
+              "natenable": 1,
+              "portbind": "",
+              "staticdns": false,
+              "staticdns1": "",
+              "staticdns2": "",
+              "hidedns": "",
+              "peer_dns": 0,
+              "peer_staticdns1": "",
+              "peer_staticdns2": "",
+              "peer_dnsv6": 0,
+              "peer_staticdns1v6": "2001:4860:4860::8888",
+              "peer_staticdns2v6": "2001:4860:4860::8844",
+              "is_defaultroute": 1,
+              "IPStack": 3,
+              "GUIname": "1_TR069_INTERNET_R_VID_",
+              "guasrc": 3,
+              "gua": "",
+              "dhcpbroadcast": false,
+              "gatewayv6src": 1,
+              "gatewayv6": "",
+              "dnsv6src": 2,
+              "dns1v6": "",
+              "dns2v6": "",
+              "dns3v6": "",
+              "prefixsrc": 1,
+              "prefix": "",
+              "is_defaultroute_v6": 1,
+              "dslite": 0,
+              "dslite_peeraddr": "",
+              "ipv6rd": 0,
+              "ipv6rd_peeraddr": "",
+              "ipv6rd_ipv4mask_len": 0,
+              "ipv6rd_ipv6prefix_len": 0,
+              "ipv6rd_ipv6prefix": "",
+              "PPPoEStaticIPEnable": 0,
+              "PPPoEStaticAddr": "",
+              "PPPoEStaticMask": "",
+              "PPPoEStaticStartAddr": "",
+              "PPPoEStaticEndAddr": "",
+              "PPPoEStaticCustomPortBind": ""
+            },
+            {
+              "index": 2,
+              "enable": 1,
+              "networktype": "static",
+              "bridge_type": 0,
+              "servicelist": 4,
+              "vlanmode": 1,
+              "vlanid": 0,
+              "multivid": 0,
+              "vlanpri": 0,
+              "mtu": 1500,
+              "pppoename": "",
+              "pppoepwd": "",
+              "dial": 0,
+              "ipaddr": "0.0.0.0",
+              "subnetmask": "255.255.255.0",
+              "gateway": "",
+              "dns1": "",
+              "dns2": "",
+              "dns3": "",
+              "natenable": 0,
+              "portbind": "",
+              "staticdns": false,
+              "staticdns1": "",
+              "staticdns2": "",
+              "hidedns": "",
+              "peer_dns": 0,
+              "peer_staticdns1": "",
+              "peer_staticdns2": "",
+              "peer_dnsv6": 1,
+              "peer_staticdns1v6": "",
+              "peer_staticdns2v6": "",
+              "is_defaultroute": 0,
+              "IPStack": 1,
+              "GUIname": "2_IPTV_R_VID_",
+              "guasrc": 0,
+              "gua": "",
+              "dhcpbroadcast": false,
+              "gatewayv6src": 0,
+              "gatewayv6": "",
+              "dnsv6src": 0,
+              "dns1v6": "",
+              "dns2v6": "",
+              "dns3v6": "",
+              "prefixsrc": 0,
+              "prefix": "",
+              "is_defaultroute_v6": 0,
+              "dslite": 0,
+              "dslite_peeraddr": "",
+              "ipv6rd": 0,
+              "ipv6rd_peeraddr": "",
+              "ipv6rd_ipv4mask_len": 0,
+              "ipv6rd_ipv6prefix_len": 0,
+              "ipv6rd_ipv6prefix": "",
+              "PPPoEStaticIPEnable": 0,
+              "PPPoEStaticAddr": "",
+              "PPPoEStaticMask": "",
+              "PPPoEStaticStartAddr": "",
+              "PPPoEStaticEndAddr": "",
+              "PPPoEStaticCustomPortBind": ""
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 24,
+    "object": "gwweb.wancfg",
+    "method": "internet_status",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 24,
+      "result": [
+        0,
+        {
+          "v4status": "down"
+        }
+      ]
+    }
+  },
+  {
+    "id": 25,
+    "object": "gwweb.wancfg",
+    "method": "phystatus",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 25,
+      "result": [
+        0,
+        {
+          "phystatus": false,
+          "status": 0,
+          "duplex": 2,
+          "speed": 0,
+          "autoneg": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": 26,
+    "object": "network.device",
+    "method": "status",
+    "args": {
+      "name": "br-lan"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 26,
+      "result": [
+        0,
+        {
+          "external": false,
+          "present": true,
+          "type": "bridge",
+          "up": true,
+          "carrier": true,
+          "auth_status": false,
+          "bridge-members": [
+            "eth0.1",
+            "eth0.2",
+            "eth0.3",
+            "eth0.4",
+            "ra0",
+            "ra2",
+            "rai0",
+            "rai2",
+            "rai7"
+          ],
+          "mtu": 1500,
+          "mtu6": 1500,
+          "macaddr": "44:85:da:b3:6e:3e",
+          "txqueuelen": 1000,
+          "ipv6": true,
+          "ip6segmentrouting": false,
+          "promisc": false,
+          "rpfilter": 0,
+          "acceptlocal": false,
+          "igmpversion": 0,
+          "mldversion": 0,
+          "neigh4reachabletime": 30000,
+          "neigh6reachabletime": 30000,
+          "neigh4gcstaletime": 60,
+          "neigh6gcstaletime": 60,
+          "neigh4locktime": 100,
+          "dadtransmits": 1,
+          "multicast": true,
+          "sendredirects": true,
+          "drop_v4_unicast_in_l2_multicast": false,
+          "drop_v6_unicast_in_l2_multicast": false,
+          "drop_gratuitous_arp": false,
+          "drop_unsolicited_na": false,
+          "arp_accept": false,
+          "statistics": {
+            "collisions": 0,
+            "rx_frame_errors": 0,
+            "tx_compressed": 0,
+            "multicast": 0,
+            "rx_length_errors": 0,
+            "tx_dropped": 0,
+            "rx_bytes": 811342,
+            "rx_missed_errors": 0,
+            "tx_errors": 0,
+            "rx_compressed": 0,
+            "rx_over_errors": 0,
+            "tx_fifo_errors": 0,
+            "rx_crc_errors": 0,
+            "rx_packets": 3702,
+            "tx_heartbeat_errors": 0,
+            "rx_dropped": 0,
+            "tx_aborted_errors": 0,
+            "tx_packets": 5043,
+            "rx_errors": 0,
+            "tx_bytes": 3889098,
+            "tx_window_errors": 0,
+            "rx_fifo_errors": 0,
+            "tx_carrier_errors": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 27,
+    "object": "network.device",
+    "method": "status",
+    "args": {
+      "name": "ae_wan"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 27,
+      "result": [
+        0,
+        {
+          "external": false,
+          "present": true,
+          "type": "Network device",
+          "up": true,
+          "carrier": false,
+          "auth_status": false,
+          "link-advertising": [
+            "10baseT-F",
+            "100baseT-H",
+            "100baseT-F",
+            "1000baseT-H",
+            "1000baseT-F",
+            "2500baseX-F"
+          ],
+          "link-partner-advertising": [],
+          "link-supported": [
+            "10baseT-F",
+            "100baseT-H",
+            "100baseT-F",
+            "1000baseT-H",
+            "1000baseT-F",
+            "2500baseX-F"
+          ],
+          "speed": "0H",
+          "autoneg": true,
+          "mtu": 1500,
+          "mtu6": 1500,
+          "macaddr": "46:85:da:b3:6e:3f",
+          "txqueuelen": 1000,
+          "ipv6": false,
+          "ip6segmentrouting": false,
+          "promisc": false,
+          "rpfilter": 0,
+          "acceptlocal": false,
+          "igmpversion": 0,
+          "mldversion": 0,
+          "neigh4reachabletime": 30000,
+          "neigh6reachabletime": 30000,
+          "neigh4gcstaletime": 60,
+          "neigh6gcstaletime": 60,
+          "neigh4locktime": 100,
+          "dadtransmits": 1,
+          "multicast": true,
+          "sendredirects": true,
+          "drop_v4_unicast_in_l2_multicast": false,
+          "drop_v6_unicast_in_l2_multicast": false,
+          "drop_gratuitous_arp": false,
+          "drop_unsolicited_na": false,
+          "arp_accept": false,
+          "statistics": {
+            "collisions": 0,
+            "rx_frame_errors": 0,
+            "tx_compressed": 0,
+            "multicast": 0,
+            "rx_length_errors": 0,
+            "tx_dropped": 0,
+            "rx_bytes": 0,
+            "rx_missed_errors": 0,
+            "tx_errors": 0,
+            "rx_compressed": 0,
+            "rx_over_errors": 0,
+            "tx_fifo_errors": 0,
+            "rx_crc_errors": 0,
+            "rx_packets": 0,
+            "tx_heartbeat_errors": 0,
+            "rx_dropped": 0,
+            "tx_aborted_errors": 0,
+            "tx_packets": 0,
+            "rx_errors": 0,
+            "tx_bytes": 0,
+            "tx_window_errors": 0,
+            "rx_fifo_errors": 0,
+            "tx_carrier_errors": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 28,
+    "object": "rtweb.lancfg",
+    "method": "getLanCfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 28,
+      "result": [
+        0,
+        {
+          "ipaddr": "192.168.1.1",
+          "subnetmask": "255.255.255.0",
+          "macaddr": "44:85:DA:B3:6E:3E"
+        }
+      ]
+    }
+  },
+  {
+    "id": 29,
+    "object": "rtweb.lancfg",
+    "method": "getLanStats",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 29,
+      "result": [
+        0,
+        {
+          "rtweb.lancfg": [
+            {
+              "devname": "LAN1",
+              "status": 0,
+              "duplex": 2,
+              "speed": 0,
+              "autoneg": 1,
+              "tx_pkts": 0,
+              "tx_bytes": 0,
+              "tx_err": 0,
+              "tx_drops": 0,
+              "tx_unicast": 0,
+              "tx_multicast": 0,
+              "tx_broadcast": 0,
+              "rx_pkts": 0,
+              "rx_bytes": 0,
+              "rx_err": 0,
+              "rx_drops": 0,
+              "rx_unicast": 0,
+              "rx_multicast": 0,
+              "rx_broadcast": 0
+            },
+            {
+              "devname": "LAN2",
+              "status": 0,
+              "duplex": 2,
+              "speed": 0,
+              "autoneg": 1,
+              "tx_pkts": 0,
+              "tx_bytes": 0,
+              "tx_err": 0,
+              "tx_drops": 0,
+              "tx_unicast": 0,
+              "tx_multicast": 0,
+              "tx_broadcast": 0,
+              "rx_pkts": 0,
+              "rx_bytes": 0,
+              "rx_err": 0,
+              "rx_drops": 0,
+              "rx_unicast": 0,
+              "rx_multicast": 0,
+              "rx_broadcast": 0
+            },
+            {
+              "devname": "LAN3",
+              "status": 0,
+              "duplex": 2,
+              "speed": 0,
+              "autoneg": 1,
+              "tx_pkts": 0,
+              "tx_bytes": 0,
+              "tx_err": 0,
+              "tx_drops": 0,
+              "tx_unicast": 0,
+              "tx_multicast": 0,
+              "tx_broadcast": 0,
+              "rx_pkts": 0,
+              "rx_bytes": 0,
+              "rx_err": 0,
+              "rx_drops": 0,
+              "rx_unicast": 0,
+              "rx_multicast": 0,
+              "rx_broadcast": 0
+            },
+            {
+              "devname": "LAN4",
+              "status": 1,
+              "duplex": 1,
+              "speed": 1000,
+              "autoneg": 1,
+              "tx_pkts": 6378,
+              "tx_bytes": 4013236,
+              "tx_err": 0,
+              "tx_drops": 0,
+              "tx_unicast": 4472,
+              "tx_multicast": 1671,
+              "tx_broadcast": 235,
+              "rx_pkts": 3808,
+              "rx_bytes": 905680,
+              "rx_err": 0,
+              "rx_drops": 0,
+              "rx_unicast": 3468,
+              "rx_multicast": 270,
+              "rx_broadcast": 70
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 30,
+    "object": "rtweb.lanv6cfg",
+    "method": "get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 30,
+      "result": [
+        0,
+        {
+          "lladdr6": "fe80::4685:daff:feb3:6e3e",
+          "dhcp6senable": false,
+          "dnsmode": "WANConnection",
+          "dns1": "",
+          "dns2": "",
+          "dns3": "",
+          "raenable": true,
+          "prelifetime": 3600,
+          "ramaxtime": 600,
+          "ramintime": 200,
+          "ralifetime": 7200,
+          "ramanage": false,
+          "raother": true,
+          "rahome": false,
+          "radns": false
+        }
+      ]
+    }
+  },
+  {
+    "id": 31,
+    "object": "rtweb.dhcpserver",
+    "method": "get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 31,
+      "result": [
+        0,
+        {
+          "dhcpmode": 1,
+          "startip": "192.168.1.2",
+          "endip": "192.168.1.254",
+          "leasetime": 86400,
+          "dnsmode": 0,
+          "pridns": "",
+          "secdns": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 32,
+    "object": "rtweb.dhcpserver",
+    "method": "get",
+    "args": {
+      "mode": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 32,
+      "result": [
+        0,
+        {
+          "dhcpmode": 1,
+          "startip": "192.168.1.2",
+          "endip": "192.168.1.254",
+          "leasetime": 86400,
+          "dnsmode": 0,
+          "pridns": "",
+          "secdns": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 33,
+    "object": "rtweb.dhcpserver",
+    "method": "get",
+    "args": {
+      "mode": 2
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 33,
+      "result": [
+        0,
+        {
+          "dhcpmode": 2,
+          "relay": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 34,
+    "object": "rtweb.staticip",
+    "method": "getStaticIP",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 34,
+      "result": [
+        0,
+        {
+          "staticip": {
+            "entrynum": 0,
+            "entries": []
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 35,
+    "object": "rtweb.sta",
+    "method": "getStaNum",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 35,
+      "result": [
+        0,
+        {
+          "total": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": 36,
+    "object": "rtweb.sta",
+    "method": "getStaInfo",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 36,
+      "result": [
+        0,
+        {
+          "total": 1,
+          "staDevices": [
+            {
+              "hostname": "anonymous",
+              "ipAddr": "192.168.1.10",
+              "macAddr": "08:8F:C3:63:06:1C",
+              "ifname": "eth0.4",
+              "onlineTime": 1300,
+              "vendorID": "",
+              "userClassID": "",
+              "clientID": "00:00:00:00:00:00",
+              "ManufacturerOUI": "",
+              "SerialNumber": "",
+              "ProductClass": "",
+              "expires": -1,
+              "type": 1,
+              "addreason": 4,
+              "meshrole": 0,
+              "us_bytes": 0,
+              "ds_bytes": 98700,
+              "strus": 0,
+              "strds": 0,
+              "rx_bytes": 3882468,
+              "tx_bytes": 848846,
+              "rx_packets": 6070,
+              "tx_packets": 3574,
+              "rx_rate": 1010184,
+              "tx_rate": 34720,
+              "maxstrus": 0,
+              "maxstrds": 0,
+              "negorate": 1000000,
+              "negorate_r": 0,
+              "dhcpOfferTime": "static",
+              "index": 1,
+              "bIsMloSta": 0,
+              "band_bits": 0,
+              "local_ipv6_addr": "",
+              "ipv6_array": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 37,
+    "object": "rtweb.staticroute",
+    "method": "get_static_route",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 37,
+      "result": [
+        0,
+        {
+          "route4": [],
+          "route4_num": 0,
+          "route6": [],
+          "route6_num": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 38,
+    "object": "rtweb.ntp",
+    "method": "getNtp",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 38,
+      "result": [
+        0,
+        {
+          "enable": 1,
+          "zonename": "GMT-7",
+          "timezone": "<+07>-7",
+          "server1": "vn.pool.ntp.org",
+          "server2": "asia.pool.ntp.org",
+          "time": "2026-03-23 10:05:06",
+          "syncsta": 0,
+          "dst": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 39,
+    "object": "gwweb.qos",
+    "method": "qoscom_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 39,
+      "result": [
+        0,
+        {
+          "enable": 0,
+          "maxclassnum": 128,
+          "classnum": 0,
+          "maxappnum": 128,
+          "appnum": 0,
+          "maxflownum": 128,
+          "flownum": 0,
+          "maxpolicernum": 128,
+          "policernum": 0,
+          "maxqueuenum": 4,
+          "queuenum": 0,
+          "queuestaticsnum": 0,
+          "maxshapernum": 128,
+          "shapernum": 0,
+          "deftc": 0,
+          "defpolicer": 0,
+          "defqueue": 0,
+          "defdscp": -1,
+          "defethpri": -1,
+          "applist": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 40,
+    "object": "gwweb.qos",
+    "method": "qosqueue_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 40,
+      "result": [
+        0,
+        {
+          "qos_queue": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 41,
+    "object": "gwweb.qos",
+    "method": "qospolicer_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 41,
+      "result": [
+        0,
+        {
+          "qos_policer": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 42,
+    "object": "gwweb.qos",
+    "method": "qosclass_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 42,
+      "result": [
+        0,
+        {
+          "qos_class": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 43,
+    "object": "gwweb.qos",
+    "method": "qosapp_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 43,
+      "result": [
+        0,
+        {
+          "qos_app": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 44,
+    "object": "gwweb.qos",
+    "method": "qosflow_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 44,
+      "result": [
+        0,
+        {
+          "qos_flow": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 45,
+    "object": "rtweb.poninfo",
+    "method": "get_linkinfo",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 45,
+      "error": {
+        "code": -32000,
+        "message": "Object not found"
+      }
+    }
+  },
+  {
+    "id": 46,
+    "object": "rtweb.poninfo",
+    "method": "get_capsta",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 46,
+      "error": {
+        "code": -32000,
+        "message": "Object not found"
+      }
+    }
+  },
+  {
+    "id": 47,
+    "object": "rtweb.poninfo",
+    "method": "get_optinfo",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 47,
+      "error": {
+        "code": -32000,
+        "message": "Object not found"
+      }
+    }
+  },
+  {
+    "id": 48,
+    "object": "rtweb.poninfo",
+    "method": "get_txrxsta",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 48,
+      "error": {
+        "code": -32000,
+        "message": "Object not found"
+      }
+    }
+  },
+  {
+    "id": 49,
+    "object": "rtweb.wifi",
+    "method": "wlanMLOGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 49,
+      "result": [
+        0,
+        {
+          "enable": 0,
+          "ssid": "AP_MTK_MLO_1",
+          "securityMode": "WPA2-PSK",
+          "encrypt": "AESEncryption",
+          "password": "12345678"
+        }
+      ]
+    }
+  },
+  {
+    "id": 50,
+    "object": "rtweb.wifi",
+    "method": "wlanInfoGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 50,
+      "result": [
+        0,
+        {
+          "wificapability": "AX3000"
+        }
+      ]
+    }
+  },
+  {
+    "id": 51,
+    "object": "rtweb.wifi",
+    "method": "wlanGlobalGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 51,
+      "result": [
+        0,
+        {
+          "wifiswitch": 1,
+          "wpsswitch": 1,
+          "elinksync": 0,
+          "bandsteering": 1,
+          "lowRSSI2G": -60,
+          "lowRSSI5G": -110,
+          "wifi5switch": 0,
+          "muiltwps": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 52,
+    "object": "rtweb.wifi",
+    "method": "wlanApClientGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 52,
+      "result": [
+        0,
+        {
+          "enable": 0,
+          "ifname": "apcli0",
+          "band": "2.4G",
+          "link": 0,
+          "ssid": "",
+          "password": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 53,
+    "object": "rtweb.wifi",
+    "method": "wlanBandSteeringGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 53,
+      "result": [
+        0,
+        {
+          "cfg": [
+            {
+              "index": 1,
+              "bandsteering_enable": 1,
+              "2.4G": {
+                "ifname": "ra0",
+                "band": "2.4G",
+                "enable": 1,
+                "status": "Up",
+                "ssid": "FPT Telecom-6E3F",
+                "bssid": "02:85:da:b3:6e:3e",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "251001B9"
+              },
+              "5G": {
+                "ifname": "rai0",
+                "band": "5G",
+                "enable": 1,
+                "status": "Up",
+                "ssid": "FPT Telecom-6E3F",
+                "bssid": "02:85:da:b3:6e:3f",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "251001B9"
+              }
+            },
+            {
+              "index": 2,
+              "bandsteering_enable": 1,
+              "2.4G": {
+                "ifname": "ra1",
+                "band": "2.4G",
+                "enable": 0,
+                "status": "Down",
+                "ssid": "FPT Telecom-6E3F Guest",
+                "bssid": "",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "251001B9"
+              },
+              "5G": {
+                "ifname": "rai1",
+                "band": "5G",
+                "enable": 0,
+                "status": "Down",
+                "ssid": "FPT Telecom-6E3F Guest",
+                "bssid": "",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "251001B9"
+              }
+            },
+            {
+              "index": 3,
+              "bandsteering_enable": 1,
+              "2.4G": {
+                "ifname": "ra2",
+                "band": "2.4G",
+                "enable": 1,
+                "status": "Up",
+                "ssid": "FPT Telecom-6E3F IOT",
+                "bssid": "06:85:da:b3:6e:3f",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "251001B9"
+              },
+              "5G": {
+                "ifname": "rai2",
+                "band": "5G",
+                "enable": 1,
+                "status": "Up",
+                "ssid": "FPT Telecom-6E3F IOT",
+                "bssid": "06:85:da:b3:6e:43",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "251001B9"
+              }
+            },
+            {
+              "index": 4,
+              "bandsteering_enable": 1,
+              "2.4G": {
+                "ifname": "ra3",
+                "band": "2.4G",
+                "enable": 0,
+                "status": "Down",
+                "ssid": "vap3_ssid",
+                "bssid": "",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "1234567890"
+              },
+              "5G": {
+                "ifname": "rai3",
+                "band": "5G",
+                "enable": 0,
+                "status": "Down",
+                "ssid": "vapi3_ssid",
+                "bssid": "",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "1234567890"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 54,
+    "object": "rtweb.wifi",
+    "method": "wlanBandSteeringGet",
+    "args": {
+      "index": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 54,
+      "result": [
+        0,
+        {
+          "cfg": [
+            {
+              "index": 1,
+              "bandsteering_enable": 1,
+              "2.4G": {
+                "ifname": "ra0",
+                "band": "2.4G",
+                "enable": 1,
+                "status": "Up",
+                "ssid": "FPT Telecom-6E3F",
+                "bssid": "02:85:da:b3:6e:3e",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "251001B9"
+              },
+              "5G": {
+                "ifname": "rai0",
+                "band": "5G",
+                "enable": 1,
+                "status": "Up",
+                "ssid": "FPT Telecom-6E3F",
+                "bssid": "02:85:da:b3:6e:3f",
+                "securityMode": "WPA/WPA2-PSK",
+                "password": "251001B9"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 55,
+    "object": "rtweb.wifi",
+    "method": "wlanRadioGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 55,
+      "result": [
+        0,
+        {
+          "radios": [
+            {
+              "name": "",
+              "band": "2.4G",
+              "enable": 1,
+              "transmitPower": 100,
+              "netType": "bgnax",
+              "channel": "auto",
+              "bandwidth": "20Mhz",
+              "channelInuse": 10,
+              "bndwidthInuse": "20",
+              "guardInterval": 1,
+              "acsTime": 0,
+              "country": "VN",
+              "basicRate": "1,2,5.5,11,6,9,12,18,24,36,48,54",
+              "supportRate": "1,2,5.5,11,6,9,12,18,24,36,48,54",
+              "wmm": 0,
+              "uapsd": 0,
+              "dfs": 0,
+              "dfschannelEnable": 0,
+              "mru": 1,
+              "cwmp_radio_alias": "",
+              "ieee80211hEnable": 0,
+              "maxBitRate": 0,
+              "beaconPeriod": 100,
+              "bgProtection": 0,
+              "possibleChannels": "1,2,3,4,5,6,7,8,9,10,11,12,13",
+              "mcs": 0,
+              "mumimoul": 1,
+              "mumimodl": 1,
+              "muofdmaul": 1,
+              "muofdmadl": 1,
+              "ch_2G_20": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13
+              ]
+            },
+            {
+              "name": "",
+              "band": "5G",
+              "enable": 1,
+              "transmitPower": 100,
+              "netType": "anacax",
+              "channel": "auto",
+              "bandwidth": "160Mhz",
+              "channelInuse": 52,
+              "bndwidthInuse": "160",
+              "guardInterval": 1,
+              "acsTime": 0,
+              "country": "VN",
+              "basicRate": "6,9,12,18,24,36,48,54",
+              "supportRate": "6,9,12,18,24,36,48,54",
+              "wmm": 0,
+              "uapsd": 0,
+              "dfs": 1,
+              "dfschannelEnable": 1,
+              "mru": 1,
+              "cwmp_radio_alias": "",
+              "ieee80211hEnable": 1,
+              "maxBitRate": 0,
+              "beaconPeriod": 100,
+              "bgProtection": 0,
+              "possibleChannels": "36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128",
+              "mcs": 0,
+              "mumimoul": 1,
+              "mumimodl": 1,
+              "muofdmaul": 1,
+              "muofdmadl": 1,
+              "ch_5G_20": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                132,
+                136,
+                140,
+                149,
+                153,
+                157,
+                161,
+                165
+              ],
+              "ch_5G_40": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                132,
+                136,
+                149,
+                153,
+                157,
+                161
+              ],
+              "ch_5G_80": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                149,
+                153,
+                157,
+                161
+              ],
+              "ch_5G_160": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 56,
+    "object": "rtweb.wifi",
+    "method": "wlanRadioGet",
+    "args": {
+      "band": "2.4G"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 56,
+      "result": [
+        0,
+        {
+          "radios": [
+            {
+              "name": "",
+              "band": "2.4G",
+              "enable": 1,
+              "transmitPower": 100,
+              "netType": "bgnax",
+              "channel": "auto",
+              "bandwidth": "20Mhz",
+              "channelInuse": 10,
+              "bndwidthInuse": "20",
+              "guardInterval": 1,
+              "acsTime": 0,
+              "country": "VN",
+              "basicRate": "1,2,5.5,11,6,9,12,18,24,36,48,54",
+              "supportRate": "1,2,5.5,11,6,9,12,18,24,36,48,54",
+              "wmm": 0,
+              "uapsd": 0,
+              "dfs": 0,
+              "dfschannelEnable": 0,
+              "mru": 1,
+              "cwmp_radio_alias": "",
+              "ieee80211hEnable": 0,
+              "maxBitRate": 0,
+              "beaconPeriod": 100,
+              "bgProtection": 0,
+              "possibleChannels": "1,2,3,4,5,6,7,8,9,10,11,12,13",
+              "mcs": 0,
+              "mumimoul": 1,
+              "mumimodl": 1,
+              "muofdmaul": 1,
+              "muofdmadl": 1,
+              "ch_2G_20": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 57,
+    "object": "rtweb.wifi",
+    "method": "wlanRadioGet",
+    "args": {
+      "band": "5G"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 57,
+      "result": [
+        0,
+        {
+          "radios": [
+            {
+              "name": "",
+              "band": "5G",
+              "enable": 1,
+              "transmitPower": 100,
+              "netType": "anacax",
+              "channel": "auto",
+              "bandwidth": "160Mhz",
+              "channelInuse": 52,
+              "bndwidthInuse": "160",
+              "guardInterval": 1,
+              "acsTime": 0,
+              "country": "VN",
+              "basicRate": "6,9,12,18,24,36,48,54",
+              "supportRate": "6,9,12,18,24,36,48,54",
+              "wmm": 0,
+              "uapsd": 0,
+              "dfs": 1,
+              "dfschannelEnable": 1,
+              "mru": 1,
+              "cwmp_radio_alias": "",
+              "ieee80211hEnable": 1,
+              "maxBitRate": 0,
+              "beaconPeriod": 100,
+              "bgProtection": 0,
+              "possibleChannels": "36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128",
+              "mcs": 0,
+              "mumimoul": 1,
+              "mumimodl": 1,
+              "muofdmaul": 1,
+              "muofdmadl": 1,
+              "ch_5G_20": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                132,
+                136,
+                140,
+                149,
+                153,
+                157,
+                161,
+                165
+              ],
+              "ch_5G_40": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                132,
+                136,
+                149,
+                153,
+                157,
+                161
+              ],
+              "ch_5G_80": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                149,
+                153,
+                157,
+                161
+              ],
+              "ch_5G_160": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 58,
+    "object": "rtweb.wifi",
+    "method": "wlanRadioGet",
+    "args": {
+      "band": "all"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 58,
+      "result": [
+        0,
+        {
+          "radios": [
+            {
+              "name": "",
+              "band": "2.4G",
+              "enable": 1,
+              "transmitPower": 100,
+              "netType": "bgnax",
+              "channel": "auto",
+              "bandwidth": "20Mhz",
+              "channelInuse": 10,
+              "bndwidthInuse": "20",
+              "guardInterval": 1,
+              "acsTime": 0,
+              "country": "VN",
+              "basicRate": "1,2,5.5,11,6,9,12,18,24,36,48,54",
+              "supportRate": "1,2,5.5,11,6,9,12,18,24,36,48,54",
+              "wmm": 0,
+              "uapsd": 0,
+              "dfs": 0,
+              "dfschannelEnable": 0,
+              "mru": 1,
+              "cwmp_radio_alias": "",
+              "ieee80211hEnable": 0,
+              "maxBitRate": 0,
+              "beaconPeriod": 100,
+              "bgProtection": 0,
+              "possibleChannels": "1,2,3,4,5,6,7,8,9,10,11,12,13",
+              "mcs": 0,
+              "mumimoul": 1,
+              "mumimodl": 1,
+              "muofdmaul": 1,
+              "muofdmadl": 1,
+              "ch_2G_20": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13
+              ]
+            },
+            {
+              "name": "",
+              "band": "5G",
+              "enable": 1,
+              "transmitPower": 100,
+              "netType": "anacax",
+              "channel": "auto",
+              "bandwidth": "160Mhz",
+              "channelInuse": 52,
+              "bndwidthInuse": "160",
+              "guardInterval": 1,
+              "acsTime": 0,
+              "country": "VN",
+              "basicRate": "6,9,12,18,24,36,48,54",
+              "supportRate": "6,9,12,18,24,36,48,54",
+              "wmm": 0,
+              "uapsd": 0,
+              "dfs": 1,
+              "dfschannelEnable": 1,
+              "mru": 1,
+              "cwmp_radio_alias": "",
+              "ieee80211hEnable": 1,
+              "maxBitRate": 0,
+              "beaconPeriod": 100,
+              "bgProtection": 0,
+              "possibleChannels": "36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128",
+              "mcs": 0,
+              "mumimoul": 1,
+              "mumimodl": 1,
+              "muofdmaul": 1,
+              "muofdmadl": 1,
+              "ch_5G_20": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                132,
+                136,
+                140,
+                149,
+                153,
+                157,
+                161,
+                165
+              ],
+              "ch_5G_40": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                132,
+                136,
+                149,
+                153,
+                157,
+                161
+              ],
+              "ch_5G_80": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128,
+                149,
+                153,
+                157,
+                161
+              ],
+              "ch_5G_160": [
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                100,
+                104,
+                108,
+                112,
+                116,
+                120,
+                124,
+                128
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 59,
+    "object": "rtweb.wifi",
+    "method": "wlanBasicGet",
+    "args": {
+      "band": "2.4G",
+      "index": 15
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 59,
+      "result": [
+        0,
+        {
+          "bss": [
+            {
+              "ifname": "ra0",
+              "band": "2.4G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F",
+              "bssid": "02:85:da:b3:6e:3e",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra1",
+              "band": "2.4G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F Guest",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra2",
+              "band": "2.4G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F IOT",
+              "bssid": "06:85:da:b3:6e:3f",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra3",
+              "band": "2.4G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "vap3_ssid",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "1234567890",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 60,
+    "object": "rtweb.wifi",
+    "method": "wlanBasicGet",
+    "args": {
+      "band": "5G",
+      "index": 15
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 60,
+      "result": [
+        0,
+        {
+          "bss": [
+            {
+              "ifname": "rai0",
+              "band": "5G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F",
+              "bssid": "02:85:da:b3:6e:3f",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai1",
+              "band": "5G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F Guest",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai2",
+              "band": "5G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F IOT",
+              "bssid": "06:85:da:b3:6e:43",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai3",
+              "band": "5G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "vapi3_ssid",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "1234567890",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 61,
+    "object": "rtweb.wifi",
+    "method": "wlanBasicGet",
+    "args": {
+      "band": "all"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 61,
+      "result": [
+        0,
+        {
+          "bss": [
+            {
+              "ifname": "ra0",
+              "band": "2.4G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F",
+              "bssid": "02:85:da:b3:6e:3e",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra1",
+              "band": "2.4G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F Guest",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra2",
+              "band": "2.4G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F IOT",
+              "bssid": "06:85:da:b3:6e:3f",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra3",
+              "band": "2.4G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "vap3_ssid",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "1234567890",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra4",
+              "band": "2.4G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "vap4_ssid",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "1234567890",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra5",
+              "band": "2.4G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "vap5_ssid",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "1234567890",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 0,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra6",
+              "band": "2.4G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "SKYWORTH-MESH-B36E3E",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "!@#$%12345",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 0,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "ra7",
+              "band": "2.4G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "SKYWORTH-MESH-B36E3E",
+              "bssid": "",
+              "securityMode": "WPA2-PSK",
+              "password": "!@#$%12345",
+              "hide": 1,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 0,
+              "backhual": 1,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai0",
+              "band": "5G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F",
+              "bssid": "02:85:da:b3:6e:3f",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai1",
+              "band": "5G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F Guest",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai2",
+              "band": "5G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "FPT Telecom-6E3F IOT",
+              "bssid": "06:85:da:b3:6e:43",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "251001B9",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai3",
+              "band": "5G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "vapi3_ssid",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "1234567890",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai4",
+              "band": "5G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "vapi4_ssid",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "1234567890",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 3600,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai5",
+              "band": "5G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "vapi5_ssid",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "1234567890",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 0,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai6",
+              "band": "5G",
+              "enable": 0,
+              "status": "Down",
+              "alias": "",
+              "ssid": "SKYWORTH-MESH-B36E3E-5G",
+              "bssid": "",
+              "securityMode": "WPA/WPA2-PSK",
+              "password": "!@#$%12345",
+              "hide": 0,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 0,
+              "ftEnable": 0,
+              "pskRekeytime": 0,
+              "backhual": 0,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            },
+            {
+              "ifname": "rai7",
+              "band": "5G",
+              "enable": 1,
+              "status": "Up",
+              "alias": "",
+              "ssid": "SKYWORTH-MESH-B36E3E-5G",
+              "bssid": "06:85:da:b3:6e:45",
+              "securityMode": "WPA2-PSK",
+              "password": "!@#$%12345",
+              "hide": 1,
+              "encrypt": "AESEncryption",
+              "beaconEnable": 0,
+              "wpsEnable": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "wpsStatus": "Disabled",
+              "uuid": "",
+              "wpsVersion": "v1.0",
+              "wmm": 1,
+              "uapsd": 0,
+              "worktime": 0,
+              "lefttime": 0,
+              "maxAssoc": 0,
+              "isolate": 0,
+              "mfpConfig": 1,
+              "ftEnable": 0,
+              "pskRekeytime": 0,
+              "backhual": 1,
+              "mumimodl": 1,
+              "mumimoul": 1,
+              "muofdmadl": 0,
+              "muofdmaul": 0,
+              "acCtrlEN": 1,
+              "maxClient": 64,
+              "accessMode": "0",
+              "accessList": ""
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 62,
+    "object": "rtweb.wifi",
+    "method": "wlanBasicStat",
+    "args": {
+      "band": "all"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 62,
+      "result": [
+        0,
+        {
+          "bss": [
+            {
+              "band": "2.4G",
+              "index": 1,
+              "ifname": "ra0",
+              "enable": 1,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "2.4G",
+              "index": 2,
+              "ifname": "ra1",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "2.4G",
+              "index": 3,
+              "ifname": "ra2",
+              "enable": 1,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "2.4G",
+              "index": 4,
+              "ifname": "ra3",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "2.4G",
+              "index": 5,
+              "ifname": "ra4",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "2.4G",
+              "index": 6,
+              "ifname": "ra5",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "2.4G",
+              "index": 7,
+              "ifname": "ra6",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "2.4G",
+              "index": 8,
+              "ifname": "ra7",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "5G",
+              "index": 1,
+              "ifname": "rai0",
+              "enable": 1,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "5G",
+              "index": 2,
+              "ifname": "rai1",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "5G",
+              "index": 3,
+              "ifname": "rai2",
+              "enable": 1,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "5G",
+              "index": 4,
+              "ifname": "rai3",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "5G",
+              "index": 5,
+              "ifname": "rai4",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "5G",
+              "index": 6,
+              "ifname": "rai5",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "5G",
+              "index": 7,
+              "ifname": "rai6",
+              "enable": 0,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            },
+            {
+              "band": "5G",
+              "index": 8,
+              "ifname": "rai7",
+              "enable": 1,
+              "txBytes": 0,
+              "rxBytes": 0,
+              "txPackets": 0,
+              "rxPackets": 0,
+              "txError": 0,
+              "rxError": 0,
+              "txDrop": 0,
+              "rxDrop": 0,
+              "txMulticast": 0,
+              "rxMulticast": 0,
+              "txBroadcast": 0,
+              "rxBroadcast": 0,
+              "txUnicast": 0,
+              "rxUnicast": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 63,
+    "object": "rtweb.wifi",
+    "method": "wlanStaGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 63,
+      "result": [
+        0,
+        {
+          "bss": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 64,
+    "object": "rtweb.wifi",
+    "method": "wlanWpsGet",
+    "args": {
+      "band": "2.4G",
+      "index": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 64,
+      "result": [
+        0,
+        {
+          "radios": [
+            {
+              "band": "2.4G",
+              "index": 1,
+              "wpsEnable": 0,
+              "wpsStatus": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "version": "v1.0"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 65,
+    "object": "rtweb.wifi",
+    "method": "wlanWpsGet",
+    "args": {
+      "band": "5G",
+      "index": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 65,
+      "result": [
+        0,
+        {
+          "radios": [
+            {
+              "band": "5G",
+              "index": 1,
+              "wpsEnable": 0,
+              "wpsStatus": 0,
+              "wpsMethods": "pbc",
+              "pin": "",
+              "version": "v1.0"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 66,
+    "object": "rtweb.wifi",
+    "method": "wlanScanResultGet",
+    "args": {
+      "band": "2.4G"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 66,
+      "result": [
+        0,
+        {
+          "2.4G": [
+            {
+              "band": "2.4G",
+              "ssid": "HUYVD",
+              "bssid": "cc:71:90:a2:8b:97",
+              "channel": 6,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -64,
+              "mode": "11b/g/n/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "2.4G",
+              "ssid": "123456789",
+              "bssid": "0c:82:47:31:56:81",
+              "channel": 11,
+              "securityMode": "WPA2-PSK/WPA3-SAE",
+              "encrypt": "AESEncryption",
+              "rssi": -66,
+              "mode": "11b/g/n/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "2.4G",
+              "ssid": "9A95-IOT",
+              "bssid": "fc:b2:d6:81:90:26",
+              "channel": 11,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -70,
+              "mode": "11b/g/n",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "2.4G",
+              "ssid": "CSOC_FPL",
+              "bssid": "9c:a2:f4:fa:69:cd",
+              "channel": 9,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -71,
+              "mode": "11b/g/n",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "2.4G",
+              "ssid": "INF-CPELAB",
+              "bssid": "14:2e:43:22:7f:94",
+              "channel": 8,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -73,
+              "mode": "11b/g/n/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "2.4G",
+              "ssid": "FPT-9A95-Guestttt",
+              "bssid": "30:60:0a:1d:9a:9a",
+              "channel": 11,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -79,
+              "mode": "11b/g/n/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "2.4G",
+              "ssid": "Test",
+              "bssid": "06:ec:da:47:1b:c3",
+              "channel": 11,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -79,
+              "mode": "11b/g/n",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            }
+          ],
+          "number2": 7,
+          "status": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 67,
+    "object": "rtweb.wifi",
+    "method": "wlanScanResultGet",
+    "args": {
+      "band": "5G"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 67,
+      "result": [
+        0,
+        {
+          "5G": [
+            {
+              "band": "5G",
+              "ssid": "FPT",
+              "bssid": "TELECOM",
+              "channel": 52,
+              "securityMode": "none",
+              "encrypt": "None",
+              "rssi": 0,
+              "mode": ":19:92:31:56:09",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "WPA2PSK/AES",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "FPT",
+              "bssid": "TELECOM",
+              "channel": 52,
+              "securityMode": "none",
+              "encrypt": "None",
+              "rssi": 0,
+              "mode": ":19:92:43:b4:e9",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "WPA2PSK/AES",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "CSOC_FPL",
+              "bssid": "9c:a2:f4:fa:69:cf",
+              "channel": 48,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -71,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "HUYVD",
+              "bssid": "cc:71:90:a2:8b:98",
+              "channel": 44,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -74,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "WiFi-BGD-5G",
+              "bssid": "50:c7:bf:3d:ef:d6",
+              "channel": 48,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "TKIPandAESEncryption",
+              "rssi": -78,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "Test",
+              "bssid": "02:ec:da:47:1b:c2",
+              "channel": 44,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -79,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "minhnb",
+              "bssid": "ca:5e:a9:c5:50:d5",
+              "channel": 44,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -81,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "123456789",
+              "bssid": "0c:82:47:31:56:89",
+              "channel": 40,
+              "securityMode": "WPA2-PSK/WPA3-SAE",
+              "encrypt": "AESEncryption",
+              "rssi": -82,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "TuanNha-5G",
+              "bssid": "0c:80:63:34:6b:1b",
+              "channel": 48,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -84,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "FPT-9A95-Guestttt",
+              "bssid": "fc:b2:d6:81:90:2a",
+              "channel": 36,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -87,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "9A95-IOT",
+              "bssid": "fc:b2:d6:81:90:2f",
+              "channel": 36,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -87,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "9A95-IOT",
+              "bssid": "30:60:0a:1d:9a:a7",
+              "channel": 48,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -88,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "FPT-9A95-Guestttt",
+              "bssid": "30:60:0a:1d:9a:a2",
+              "channel": 48,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -88,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "ONT-candela",
+              "bssid": "02:10:41:3b:e5:97",
+              "channel": 36,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -89,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "HOAVX",
+              "bssid": "16:2e:43:92:7f:94",
+              "channel": 44,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -93,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "INF-CPELAB",
+              "bssid": "14:2e:43:22:7f:f3",
+              "channel": 44,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -93,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "BE12000Z-Test-6788",
+              "bssid": "38:91:48:09:67:8a",
+              "channel": 100,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -95,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "SonOpenWrt5G",
+              "bssid": "00:c8:96:95:8d:89",
+              "channel": 52,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -95,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "FPT-Telecom-E236",
+              "bssid": "f4:e8:4f:fe:e2:37",
+              "channel": 108,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -96,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "Test",
+              "bssid": "e6:63:da:8f:ad:27",
+              "channel": 36,
+              "securityMode": "WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -98,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "embe",
+              "bssid": "02:f0:7b:30:e9:bc",
+              "channel": 128,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -98,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "GW040-H_5G_1E1328",
+              "bssid": "cc:71:90:1e:13:29",
+              "channel": 128,
+              "securityMode": "Open System",
+              "encrypt": "None",
+              "rssi": -98,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "AX3000HI_5GHz",
+              "bssid": "fc:57:03:e7:a0:d5",
+              "channel": 108,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -98,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "LUX",
+              "bssid": "d4:61:95:a4:8f:2c",
+              "channel": 112,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -99,
+              "mode": "11a/n/ac/ax",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            },
+            {
+              "band": "5G",
+              "ssid": "INF-KTHT_IOT5",
+              "bssid": "fe:57:03:c7:87:5c",
+              "channel": 112,
+              "securityMode": "WPA/WPA2-PSK",
+              "encrypt": "AESEncryption",
+              "rssi": -102,
+              "mode": "11a/n/ac",
+              "signalStrength": 0,
+              "noise": 0,
+              "bandwidth": "NONE",
+              "isReady": 0,
+              "hasNode": 0,
+              "BeaconPeriod": 0,
+              "channelUtilization": 0,
+              "BasicRate": "",
+              "SupRate": ""
+            }
+          ],
+          "number5": 25,
+          "status": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 68,
+    "object": "rtweb.wifi",
+    "method": "wlanPSQLimitGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 68,
+      "result": [
+        0,
+        {
+          "bss": [
+            {
+              "ifname": "ra0",
+              "band": "2.4G",
+              "index": 1,
+              "enable": 0,
+              "status": "Up"
+            },
+            {
+              "ifname": "ra1",
+              "band": "2.4G",
+              "index": 2,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "ra2",
+              "band": "2.4G",
+              "index": 3,
+              "enable": 0,
+              "status": "Up"
+            },
+            {
+              "ifname": "ra3",
+              "band": "2.4G",
+              "index": 4,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "ra4",
+              "band": "2.4G",
+              "index": 5,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "ra5",
+              "band": "2.4G",
+              "index": 6,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "ra6",
+              "band": "2.4G",
+              "index": 7,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "ra7",
+              "band": "2.4G",
+              "index": 8,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "rai0",
+              "band": "5G",
+              "index": 1,
+              "enable": 0,
+              "status": "Up"
+            },
+            {
+              "ifname": "rai1",
+              "band": "5G",
+              "index": 2,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "rai2",
+              "band": "5G",
+              "index": 3,
+              "enable": 0,
+              "status": "Up"
+            },
+            {
+              "ifname": "rai3",
+              "band": "5G",
+              "index": 4,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "rai4",
+              "band": "5G",
+              "index": 5,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "rai5",
+              "band": "5G",
+              "index": 6,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "rai6",
+              "band": "5G",
+              "index": 7,
+              "enable": 0,
+              "status": "Down"
+            },
+            {
+              "ifname": "rai7",
+              "band": "5G",
+              "index": 8,
+              "enable": 0,
+              "status": "Up"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 69,
+    "object": "rtweb.wifi.acl",
+    "method": "getWlanAcl",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 69,
+      "result": [
+        0,
+        {
+          "wlanacl": {
+            "enable": 0,
+            "mode": 0,
+            "entrynum": 0,
+            "entries": []
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 70,
+    "object": "rtweb.mesh",
+    "method": "MeshTopyGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 70,
+      "result": [
+        0,
+        {
+          "TopologyInfo": "{\n  \"topology information\":[\n    {\n      \"role\":1,\n      \"name\":\"Mesh Router AX3000S\",\n      \"mac\":\"44:85:da:b3:6e:3e\",\n      \"ipv4\":\"192.168.1.1\",\n      \"manufacturer\":\"SKYWORTH\",\n      \"modelname\":\"Mesh Router AX3000S\",\n      \"SerialNumber\":\"FPTS251001B9\",\n      \"SoftwareVersion\":\"V2.0.4\",\n      \"rssi\":0,\n      \"ManufacturerOUI\":\"34343a\",\n      \"LastContactTime\":\"2026-03-23T10:05:03Z\",\n      \"BackhaulSignalStrength\":255,\n      \"BackhaulBytesSent\":0,\n      \"BackhaulBytesReceived\":0,\n      \"ethernet_mac\":\"3e:6e:b3:da:85:44\",\n      \"ETH_CLIENT\":[\n        {\n          \"mac\":\"08:8f:c3:63:06:1c\",\n          \"ipv4\":\"0.0.0.0\",\n          \"name\":\"\",\n          \"uplinkmac\":\"44:85:da:b3:6e:3e\",\n          \"medium\":\"ethernet\"\n        }\n      ],\n      \"RADIO\":[\n        {\n          \"ifname\":\"ra0\",\n          \"mac\":\"02:85:da:b3:6e:3e\",\n          \"ch\":10,\n          \"bw\":20,\n          \"freq\":\"2457\",\n          \"OperatingStandards\":\"b,g,n,ax\",\n          \"OperatingFrequencyBand\":\"2.4G\",\n          \"MCS\":0,\n          \"TransmitPower\":100,\n          \"VAP\":[\n            {\n              \"backhaul_vap\":false,\n              \"bssid\":\"02:85:da:b3:6e:3e\",\n              \"ssid\":\"FPT Telecom-6E3F\",\n              \"ifindex\":\"ra0.0\",\n              \"RADIO_CLIENT\":[\n              ]\n            },\n            {\n              \"backhaul_vap\":false,\n              \"bssid\":\"06:85:da:b3:6e:3f\",\n              \"ssid\":\"FPT Telecom-6E3F IOT\",\n              \"ifindex\":\"ra0.2\",\n              \"RADIO_CLIENT\":[\n              ]\n            }\n          ]\n        },\n        {\n          \"ifname\":\"rai0\",\n          \"mac\":\"02:85:da:b3:6e:3f\",\n          \"ch\":52,\n          \"bw\":160,\n          \"freq\":\"5260\",\n          \"OperatingStandards\":\"a,n,ac,ax\",\n          \"OperatingFrequencyBand\":\"5G\",\n          \"MCS\":0,\n          \"TransmitPower\":100,\n          \"VAP\":[\n            {\n              \"backhaul_vap\":false,\n              \"bssid\":\"02:85:da:b3:6e:3f\",\n              \"ssid\":\"FPT Telecom-6E3F\",\n              \"ifindex\":\"rai0.0\",\n              \"RADIO_CLIENT\":[\n              ]\n            },\n            {\n              \"backhaul_vap\":false,\n              \"bssid\":\"06:85:da:b3:6e:43\",\n              \"ssid\":\"FPT Telecom-6E3F IOT\",\n              \"ifindex\":\"rai0.2\",\n              \"RADIO_CLIENT\":[\n              ]\n            },\n            {\n              \"backhaul_vap\":true,\n              \"bssid\":\"06:85:da:b3:6e:45\",\n              \"ssid\":\"SKYWORTH-MESH-B36E3E-5G\",\n              \"ifindex\":\"rai0.7\",\n              \"RADIO_CLIENT\":[\n              ]\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}"
+        }
+      ]
+    }
+  },
+  {
+    "id": 71,
+    "object": "rtweb.mesh",
+    "method": "wlanMeshGet",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 71,
+      "result": [
+        0,
+        {
+          "enable": true,
+          "role": 1,
+          "status": 1,
+          "agent_mesh_status": 0,
+          "net_forward_mode": 0,
+          "meshroleexchange": 0,
+          "mode": 0,
+          "bandsteer": 1,
+          "rssi": -60,
+          "wps_band_controller": 2,
+          "wps_band_agent": 4
+        }
+      ]
+    }
+  },
+  {
+    "id": 72,
+    "object": "rtweb.firewall",
+    "method": "getFwLevel",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 72,
+      "result": [
+        0,
+        {
+          "firewalllevel": {
+            "level": 0,
+            "antiattack": 0,
+            "antidos": 1,
+            "antiportscan": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 73,
+    "object": "rtweb.firewall",
+    "method": "getAclCfg",
+    "args": {
+      "ipVersion": 4,
+      "portType": "lan"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 73,
+      "result": [
+        0,
+        {
+          "ipVersion": 4,
+          "portType": "lan",
+          "httpsEnable": 1,
+          "httpsPort": 443,
+          "httpEnable": 1,
+          "httpPort": 80,
+          "pingEnable": 1,
+          "telnetEnable": 0,
+          "telnetPort": 23,
+          "sshEnable": 1,
+          "sshPort": 22,
+          "ftpEnable": 0,
+          "ftpPort": 21,
+          "smtpEnable": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 74,
+    "object": "rtweb.firewall",
+    "method": "getAclCfg",
+    "args": {
+      "ipVersion": 4,
+      "portType": "wan"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 74,
+      "result": [
+        0,
+        {
+          "ipVersion": 4,
+          "portType": "wan",
+          "httpsEnable": 0,
+          "httpsPort": 443,
+          "httpEnable": 0,
+          "httpPort": 80,
+          "pingEnable": 1,
+          "telnetEnable": 0,
+          "telnetPort": 23,
+          "sshEnable": 1,
+          "sshPort": 22,
+          "ftpEnable": 0,
+          "ftpPort": 21,
+          "smtpEnable": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 75,
+    "object": "rtweb.firewall",
+    "method": "getAclCfg",
+    "args": {
+      "ipVersion": 6,
+      "portType": "lan"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 75,
+      "result": [
+        0,
+        {
+          "ipVersion": 6,
+          "portType": "lan",
+          "httpsEnable": 1,
+          "httpsPort": 443,
+          "httpEnable": 1,
+          "httpPort": 80,
+          "pingEnable": 1,
+          "telnetEnable": 0,
+          "telnetPort": 23,
+          "sshEnable": 1,
+          "sshPort": 22,
+          "ftpEnable": 0,
+          "ftpPort": 21,
+          "smtpEnable": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 76,
+    "object": "rtweb.firewall",
+    "method": "getAclCfg",
+    "args": {
+      "ipVersion": 6,
+      "portType": "wan"
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 76,
+      "result": [
+        0,
+        {
+          "ipVersion": 6,
+          "portType": "wan",
+          "httpsEnable": 0,
+          "httpsPort": 443,
+          "httpEnable": 0,
+          "httpPort": 80,
+          "pingEnable": 1,
+          "telnetEnable": 0,
+          "telnetPort": 23,
+          "sshEnable": 1,
+          "sshPort": 22,
+          "ftpEnable": 0,
+          "ftpPort": 21,
+          "smtpEnable": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 77,
+    "object": "rtweb.firewall",
+    "method": "getAlgCfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 77,
+      "result": [
+        0,
+        {
+          "h323Enable": 1,
+          "sipEnable": 1,
+          "rtspEnable": 1,
+          "l2tpEnable": 1,
+          "ipsecEnable": 1,
+          "ftpEnable": 1,
+          "pptpEnable": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": 78,
+    "object": "rtweb.firewall",
+    "method": "getDMZCfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 78,
+      "result": [
+        0,
+        {
+          "enable": 0,
+          "staip": "",
+          "port_enable": 0,
+          "src_port": 0,
+          "dst_port": 0,
+          "protocol": "all",
+          "src_ip": "",
+          "wan_zone": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 79,
+    "object": "rtweb.firewall",
+    "method": "getFullConeNatCfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 79,
+      "result": [
+        0,
+        {
+          "enable": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 80,
+    "object": "rtweb.firewall",
+    "method": "getUPnPCfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 80,
+      "result": [
+        0,
+        {
+          "enable": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 81,
+    "object": "rtweb.macfilter",
+    "method": "getMacFilter",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 81,
+      "result": [
+        0,
+        {
+          "macfilter": {
+            "enable": 0,
+            "mode": 0,
+            "entries": [],
+            "num": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 82,
+    "object": "rtweb.urlfilter",
+    "method": "getUrlFilter",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 82,
+      "result": [
+        0,
+        {
+          "urlfilter": {
+            "enable": 0,
+            "mode": 0,
+            "num": 0,
+            "entries": []
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 83,
+    "object": "rtweb.ipfilter",
+    "method": "getIpFilterBasic",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 83,
+      "result": [
+        0,
+        {
+          "enable": 0,
+          "mode": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 84,
+    "object": "rtweb.ipfilter",
+    "method": "getIpFilterItem",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 84,
+      "result": [
+        0,
+        {
+          "ipfilter": {
+            "num": 0,
+            "entries": []
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 85,
+    "object": "gwweb.schedule",
+    "method": "getSchedule",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 85,
+      "result": [
+        0,
+        {
+          "schedule": {
+            "num": 0,
+            "entries": []
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": 86,
+    "object": "rtweb.wanaccess",
+    "method": "getWanAccess",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 86,
+      "result": [
+        0,
+        {
+          "wanaccess": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 87,
+    "object": "gwweb.tr069",
+    "method": "get_tr069_status",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 87,
+      "result": [
+        0,
+        {
+          "status": 1,
+          "ACSstatus": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 88,
+    "object": "gwweb.tr069",
+    "method": "get_acs_cfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 88,
+      "result": [
+        0,
+        {
+          "Enable": 1,
+          "Interface": "eth0",
+          "DataModel": "tr181",
+          "PeriodicEnable": true,
+          "PeriodicInterval": 86400,
+          "AcsUrl": "http://acs2.fpt.net/cpe/",
+          "AcsUser": "acstr69",
+          "AcsPwd": "acstr69",
+          "SoapMessageDebugEnable": false,
+          "AuthenticationEnable": true,
+          "ConnReqUser": "cpetr69",
+          "ConnReqPwd": "cpetr69",
+          "ConnReqUrl": "",
+          "AcsPort": 7547
+        }
+      ]
+    }
+  },
+  {
+    "id": 89,
+    "object": "gwweb.tr069",
+    "method": "get_acs_ssl_cfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 89,
+      "result": [
+        0,
+        {
+          "KeyPassword": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 90,
+    "object": "gwweb.tr069",
+    "method": "get_stun_cfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 90,
+      "result": [
+        0,
+        {
+          "enable": 0,
+          "username": "tr069_stun",
+          "password": "tr069_stun",
+          "server_address": "stun.l.google.com",
+          "server_port": 19302,
+          "min_keepalive": 30,
+          "max_keepalive": 3600
+        }
+      ]
+    }
+  },
+  {
+    "id": 91,
+    "object": "diag.dns",
+    "method": "dns_conf_get",
+    "args": {
+      "Taskid": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 91,
+      "result": [
+        0,
+        {
+          "Taskid": 0,
+          "is_working": 0,
+          "protocol": "-4",
+          "host": "",
+          "timeout": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 92,
+    "object": "diag.dns",
+    "method": "dns_result",
+    "args": {
+      "Taskid": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 92,
+      "result": [
+        0,
+        {
+          "Ori_data": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 93,
+    "object": "diag.ping",
+    "method": "ping_conf_get",
+    "args": {
+      "Taskid": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 93,
+      "result": [
+        0,
+        {
+          "Taskid": 0,
+          "is_working": 0,
+          "intf": "",
+          "protocol": "",
+          "host": "",
+          "numofrep": 0,
+          "timeout": 0,
+          "datablocksize": 0,
+          "dscp": 0,
+          "diagstate": "",
+          "ipaddrused": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 94,
+    "object": "diag.ping",
+    "method": "ping_result",
+    "args": {
+      "Taskid": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 94,
+      "result": [
+        0,
+        {
+          "SuccessCount": 0,
+          "FailureCount": 0,
+          "AverageResponseTime": 0.0,
+          "MinimumResponseTime": 0.0,
+          "MaximumResponseTime": 0.0,
+          "AverageResponseTimeDetailed": 0.0,
+          "MinimumResponseTimeDetailed": 0.0,
+          "MaximumResponseTimeDetailed": 0.0,
+          "Ori_data": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 95,
+    "object": "diag.tracert",
+    "method": "tracert_conf_get",
+    "args": {
+      "Taskid": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 95,
+      "result": [
+        0,
+        {
+          "Taskid": 0,
+          "is_working": 0,
+          "intf": "",
+          "protocol": "",
+          "host": "",
+          "numoftries": 0,
+          "timeout": 0,
+          "datablocksize": 0,
+          "dscp": 0,
+          "maxhopcnt": 0,
+          "probetype": 0,
+          "diagstate": "",
+          "ipaddrused": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 96,
+    "object": "diag.tracert",
+    "method": "tracert_result",
+    "args": {
+      "Taskid": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 96,
+      "result": [
+        0,
+        {
+          "RouteHopsNumberOfEntries": 0,
+          "ResponseTime": 0,
+          "Ori_data": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 97,
+    "object": "diag.speedtest",
+    "method": "speedtest_status_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 97,
+      "result": [
+        0,
+        {
+          "status": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": 98,
+    "object": "diag.speedtest",
+    "method": "speedtest_result_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 98,
+      "result": [
+        0,
+        {
+          "wanidx": 0,
+          "time": 30,
+          "direction": 0,
+          "url": "",
+          "download": "ROMTime:1970-01-01 00:00:00.0\nBOMTime:1970-01-01 00:00:00.0\nEOMTime:1970-01-01 00:00:00.0\nTotalByteReceived(Byte):(0)\ndownloadRealLen file size(Byte):(0)\nTotalDownloadRate(KB/s):(0)\n",
+          "upload": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 99,
+    "object": "diag.speedtest",
+    "method": "speedtest_urlcfg_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 99,
+      "error": {
+        "code": -32002,
+        "message": "Access denied"
+      }
+    }
+  },
+  {
+    "id": 100,
+    "object": "diag.pktcap",
+    "method": "pktcapture_res_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 100,
+      "result": [
+        0,
+        {
+          "Enable": 0,
+          "PktFilter": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 101,
+    "object": "diag.pktmirror",
+    "method": "pktmirror_conf_get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 101,
+      "result": [
+        0,
+        {
+          "Enable": 0,
+          "Source": "",
+          "Direction": 0,
+          "Dest": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": 102,
+    "object": "gwweb.virserver",
+    "method": "get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 102,
+      "result": [
+        0,
+        {
+          "vircfg": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 103,
+    "object": "rtweb.iptv",
+    "method": "getIptvInfo",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 103,
+      "result": [
+        0,
+        {
+          "enable": true,
+          "wanname": "2_IPTV_R_VID_",
+          "wanmode": 1,
+          "portbind": "",
+          "vlanmode": 1,
+          "vlanid": 0,
+          "priority": 0,
+          "snooping_enable": true,
+          "proxy_enable": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 104,
+    "object": "luci.upnp",
+    "method": "get_status",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 104,
+      "result": [
+        0,
+        {
+          "rules": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 105,
+    "object": "rtweb.ddns",
+    "method": "getCfg",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 105,
+      "result": [
+        0,
+        {
+          "total": 0,
+          "ddns_list": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 106,
+    "object": "luci.ddns",
+    "method": "get_services_status",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 106,
+      "result": [
+        0
+      ]
+    }
+  },
+  {
+    "id": 107,
+    "object": "gwweb.vpn",
+    "method": "get",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 107,
+      "result": [
+        0,
+        {
+          "vpncfg": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 108,
+    "object": "gwweb.vpn",
+    "method": "info",
+    "args": {},
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 108,
+      "result": [
+        0,
+        {
+          "vpninfo": []
+        }
+      ]
+    }
+  }
+]

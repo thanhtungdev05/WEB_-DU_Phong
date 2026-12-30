@@ -1,0 +1,12 @@
+{
+  "route": "admin/internet/multicast/multicastwifi",
+  "title": "Internet > Multicast > Multicast On Wi-Fi",
+  "views": ["internet/multicast_wifi"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_igmp_get_wlan_en"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_igmp_set_wlan_en", "payload": {"data": [{"Enable": "bool"}]}}
+  ],
+  "sync_notes": "Persists Enable boolean into webagent_igmp_get_wlan_en inside config.json; HAR verified ret_code=0."
+}

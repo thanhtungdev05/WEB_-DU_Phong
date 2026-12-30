@@ -1,0 +1,15 @@
+{
+  "route": "admin/internet/security/service",
+  "title": "Internet > Security > Local Service Control",
+  "views": ["internet/servicecontrol"],
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "firewall"},
+    {"object": "uci", "method": "add", "config": "firewall", "type": "rule"},
+    {"object": "uci", "method": "set", "config": "firewall"},
+    {"object": "uci", "method": "delete", "config": "firewall"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "filter": "firewall.rule.custom_chain === 'srvcntrl'"
+}

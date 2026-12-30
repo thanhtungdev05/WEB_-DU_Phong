@@ -1,0 +1,18 @@
+{
+  "route": "admin/localnetwork/dns/hostname",
+  "title": "Local Network > DNS > Host Name",
+  "views": ["localnetwork/dns_hostname"],
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "dhcp"},
+    {"object": "uci", "method": "add", "config": "dhcp", "type": "domain"},
+    {"object": "uci", "method": "set", "config": "dhcp"},
+    {"object": "uci", "method": "delete", "config": "dhcp"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "fields": [
+    {"section_type": "domain", "option": "name", "label": "Host Name", "datatype": "and(minlength(1),maxlength(255))"},
+    {"section_type": "domain", "option": "ip", "label": "IP Address", "datatype": "or(ipaddr,ip6addr)"}
+  ]
+}

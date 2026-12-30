@@ -1,0 +1,12 @@
+{
+  "route": "admin/internet/rateLimit/limit",
+  "title": "Internet > IP Rate Limit > Rate Limit",
+  "views": ["internet/ratelimit"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_ip_limit_enable_get"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_ip_limit_enable_set", "payload": {"InstID": "DEV", "IpEnable": "bool"}}
+  ],
+  "sync_notes": "Persists IpEnable boolean and InstID into webagent_ip_limit_enable_get inside config.json; HAR verified ret_code=0."
+}

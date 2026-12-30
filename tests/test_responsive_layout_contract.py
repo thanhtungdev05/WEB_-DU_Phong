@@ -59,9 +59,10 @@ class ResponsiveLayoutContractTests(unittest.TestCase):
 
     def test_portal_preserves_ver21_fixed_canvas_layout(self):
         self.assertNotIn("window.matchMedia('(max-width: 600px)')", self.portal_js)
-        self.assertNotIn("--sidebar-width: min(86vw, 320px)", self.portal_css)
-        self.assertIn("@media (max-width: 600px)", self.portal_css)
-        self.assertIn("#lesson-screen { padding: 16px; }", self.portal_css)
+        self.assertIn("function syncPortalViewportForMeshLab(", self.portal_js)
+        self.assertIn("@media (max-width: 900px)", self.portal_css)
+        self.assertIn("html.mobile-device-mode", self.portal_css)
+        self.assertIn("#lesson-screen { padding: 20px; }", self.portal_css)
 
     def test_device_viewport_remains_scrollable_when_legacy_ui_is_taller(self):
         self.assertRegex(

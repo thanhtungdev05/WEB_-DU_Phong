@@ -1,0 +1,17 @@
+{
+  "route": "admin/internet/security/ALG",
+  "title": "Internet > Security > ALG",
+  "views": ["internet/alg"],
+  "mode": "read_write_usecmapi",
+  "level": 4,
+  "har_verified": true,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_alg_get", "data": "{}"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_alg_set", "response": {"data": "{\"ret_code\":0}"}}
+  ],
+  "fields": [
+    "IsSIPAlg", "IsFTPAlg", "IsH323Alg", "IsRTSPAlg",
+    "IsPPTPAlg", "IsTFTPAlg", "IsL2TPAlg", "IsIPSECAlg"
+  ],
+  "sync_notes": "webagent_alg_set updates webagent_alg_get booleans in KHO and persists to config.json."
+}

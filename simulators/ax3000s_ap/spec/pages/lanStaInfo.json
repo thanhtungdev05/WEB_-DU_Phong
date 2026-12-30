@@ -1,0 +1,56 @@
+{
+  "view": "lanStaInfo",
+  "htm": "/luci-static/resources/view/skgwfpt/lanStaInfo.htm",
+  "js": "/luci-static/resources/view/skgwfpt/lanStaInfo.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/status/laninfo/lanStaInfo",
+      "route": "status/laninfo/lanStaInfo",
+      "title": "IPv4 Connected Device",
+      "view": "lanStaInfo",
+      "hidden": false,
+      "order": 25,
+      "action": {
+        "type": "skview",
+        "path": "lanStaInfo"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 1,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "Btn_Save",
+      "name": "Btn_Save"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.sta",
+      "method": "getStaInfo",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanStaGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "MeshTopyGet",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.sta",
+      "method": "setSta",
+      "args_expr": "{\"mac\":mac,\"hostname\":hostname}"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-download"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "route": "admin/internet/wan/interface",
+  "title": "Internet > WAN > WAN",
+  "view": "internet/interface",
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "network"},
+    {"object": "uci", "method": "get", "config": "firewall"},
+    {"object": "uci", "method": "set", "config": "network"},
+    {"object": "uci", "method": "set", "config": "firewall"},
+    {"object": "uci", "method": "add", "config": "network", "type": "device", "name": "vlanwan"},
+    {"object": "uci", "method": "delete", "config": "network", "section": "vlanwan"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "fields": [
+    {"option": "_connectname", "label": "Connection Name", "type": "readonly", "default": "WAN"},
+    {"option": "_type", "label": "Type", "type": "readonly", "default": "Routing"},
+    {"option": "mtu", "label": "MTU", "uci": "network.wan.mtu", "type": "Value", "datatype": "range(128,1500)", "default": 1492},
+    {"option": "_linktype", "label": "Link Type", "type": "readonly", "default": "PPP (if pppoe) / IP (if dhcp)"},
+    {"option": "_ppptarnstype", "label": "PPP Transfer Type", "type": "readonly", "default": "PPPoE", "condition": "proto==='pppoe'"},
+    {"option": "username", "label": "Username", "uci": "network.wan.username", "type": "Value", "length": "1..64", "condition": "proto==='pppoe'"},
+    {"option": "password", "label": "Password", "uci": "network.wan.password", "type": "Value(password)", "length": "1..64", "condition": "proto==='pppoe'"},
+    {"option": "_authentype", "label": "Authentication Type", "type": "readonly", "default": "Auto", "condition": "proto==='pppoe'"},
+    {"option": "_connectmode", "label": "Connection Mode", "type": "readonly", "default": "Always On", "condition": "proto==='pppoe'"},
+    {"option": "_ipversion", "label": "IP Version", "type": "readonly", "default": "IPv4/IPv6 (if ipv6=='1') / IPv4"},
+    {"option": "nat", "label": "NAT", "uci": "firewall.wanzone.masq", "type": "radio", "values": {"1": "On", "0": "Off"}},
+    {"option": "requestPD", "label": "Request PD", "type": "radio(readonly)", "values": {"1": "On", "0": "Off"}, "condition": "ipv6=='1'"},
+    {"option": "slaac", "label": "SLAAC", "type": "Flag(disabled)", "default": "0", "condition": "ipv6=='1'"},
+    {"option": "dhcpv6", "label": "DHCPv6", "type": "Flag(disabled)", "source": "network.wan6.reqaddress==='try'", "condition": "ipv6=='1'"},
+    {"option": "vlanenable", "label": "VLAN", "type": "radio", "values": {"1": "On", "0": "Off"}, "derived_from": "network.wan.device matches /^pon0\\.(\\d+)$/"},
+    {"option": "vlanid", "label": "VLAN ID", "uci": "network.vlanwan.vid + network.wan.device='pon0.<vid>'", "type": "uinteger(1..4094)", "depends": {"vlanenable": "1"}}
+  ],
+  "sync_to": ["admin/internet/status/internetstatus"],
+  "sync_notes": "Saving updates network.wan (mtu, username, password, device), optional network.vlanwan (8021q device), firewall.wanzone.masq (NAT), and syncs network.interface.dump 'wan' entry in config_store."
+}

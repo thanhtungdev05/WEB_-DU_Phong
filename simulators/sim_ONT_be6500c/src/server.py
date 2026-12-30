@@ -11,7 +11,7 @@ import json
 import os
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 try:
     from . import config_store
@@ -22,7 +22,7 @@ except (ImportError, ValueError):
     config_store = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(config_store)
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8092
+PORT = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8092
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
 
 TIEN_TO_API = "/api/v1/data/"
@@ -74,6 +74,9 @@ class H(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _client_id(self):
+        scoped = (getattr(self, "_ktv_id", None) or "").strip()
+        if scoped:
+            return scoped
         hdr = (self.headers.get("X-KTV-Session-ID", "") or "").strip()
         if hdr:
             return hdr
@@ -85,10 +88,13 @@ class H(SimpleHTTPRequestHandler):
             except Exception:
                 pass
         cookie_raw = self.headers.get("Cookie", "")
-        for part in cookie_raw.split(";"):
-            part = part.strip()
-            if part.startswith("ftc_session=") or part.startswith("PHPSESSID=") or part.startswith("ktv_client_id=") or part.startswith("be6500c_sid="):
-                return part.split("=", 1)[1]
+        cookie_pairs = [p.strip() for p in cookie_raw.split(";") if "=" in p]
+        for prefix in ("ktv_client_id=", "be6500c_sid=", "ftc_session=", "PHPSESSID="):
+            for part in cookie_pairs:
+                if part.startswith(prefix):
+                    val = part.split("=", 1)[1].strip()
+                    if val:
+                        return val
         ref = self.headers.get("Referer", "")
         if ref and "_ktv=" in ref:
             try:
@@ -117,8 +123,14 @@ class H(SimpleHTTPRequestHandler):
                 {"loi": f"chua co bang chung that cho {p}",
                  "goi_y": "xem spec/seed_api.json; chua thu duoc thi KHONG bia",
                  "da_co": config_store.danh_sach()}, 501)
-        if self.path in ("/", "/index.html"):
-            self.path = "/home__overview.html"
+        _parsed_req = urlparse(self.path)
+        if _parsed_req.path in ("", "/", "/index.html"):
+            self.path = "/home__overview.html" + (f"?{_parsed_req.query}" if _parsed_req.query else "")
+        else:
+            _fs_target = self.translate_path(self.path)
+            if os.path.isdir(_fs_target) and not os.path.isfile(os.path.join(_fs_target, "index.html")):
+                self.send_error(404, "File not found")
+                return None
         return super().do_GET()
 
     def do_PATCH(self):

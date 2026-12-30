@@ -35,12 +35,51 @@ except ImportError:  # pragma: no cover - standalone ``python server.py`` path
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8097
+PORT = int(sys.argv[1]) if (len(sys.argv) > 1 and str(sys.argv[1]).isdigit()) else 8097
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
 STARTED = time.monotonic()
 SESSIONS: dict[str, dict] = {}
 LOCK = threading.RLock()
+_SESSION_TTL_SECONDS = 1800
+_MAX_SESSIONS = max(200, int(os.environ.get("FTC_AX3000GZ_V2_MAX_SESSIONS", "2000") or 2000))
+
+
+def _prune_sessions_unlocked(now: float | None = None) -> int:
+    ts = now if now is not None else time.monotonic()
+    expired = [
+        k
+        for k, v in SESSIONS.items()
+        if ts - float(v.get("last_seen", ts)) > _SESSION_TTL_SECONDS
+    ]
+    for k in expired:
+        SESSIONS.pop(k, None)
+    evicted = 0
+    while len(SESSIONS) >= _MAX_SESSIONS:
+        oldest_sid = min(
+            SESSIONS,
+            key=lambda k: (
+                1 if SESSIONS[k].get("logged_in") else 0,
+                float(SESSIONS[k].get("last_seen", 0.0)),
+            ),
+        )
+        SESSIONS.pop(oldest_sid, None)
+        evicted += 1
+    if evicted > 0:
+        try:
+            sys.stderr.write(json.dumps({
+                "level": "warning",
+                "event": "simulator_session_evicted",
+                "sim_id": "ax3000gz_v2",
+                "evicted_count": evicted,
+                "active_sessions": len(SESSIONS),
+                "max_sessions": _MAX_SESSIONS,
+                "ts": int(time.time()),
+            }) + "\n")
+            sys.stderr.flush()
+        except Exception:
+            pass
+    return len(expired) + evicted
 ALNUM = string.ascii_letters + string.digits
 
 
@@ -232,14 +271,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def _session(self, create=False):
         sid = self._sid()
+        now = time.monotonic()
         with LOCK:
             if sid in SESSIONS:
-                return sid, SESSIONS[sid], False
+                sess = SESSIONS[sid]
+                if now - float(sess.get("last_seen", now)) <= _SESSION_TTL_SECONDS:
+                    sess["last_seen"] = now
+                    return sid, sess, False
+                SESSIONS.pop(sid, None)
             if not create:
                 return sid, None, False
+            _prune_sessions_unlocked(now)
             sid = secrets.token_hex(32)
             SESSIONS[sid] = {"logged_in": False, "sess_token": token(24),
-                             "login_token": None, "last_seen": time.monotonic()}
+                             "login_token": None, "last_seen": now}
             return sid, SESSIONS[sid], True
 
     def _client_key(self):
@@ -285,6 +330,21 @@ class Handler(BaseHTTPRequestHandler):
         self._send(body, "application/json; charset=utf-8", clear_sid=True)
 
     def _send(self, data: bytes, ctype: str, status=200, sid=None, clear_sid=False):
+        if "text/html" in ctype and b"_ftcGzV2NavGuard" not in data:
+            guard = (
+                b'<script>'
+                b'(function(){try{'
+                b'if(window._ftcGzV2NavGuard)return;window._ftcGzV2NavGuard=true;'
+                b'if(typeof window.open==="function"&&!window._ftcGzV2OrigOpen){'
+                b'window._ftcGzV2OrigOpen=window.open;'
+                b'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcGzV2OrigOpen.apply(window,arguments);};}'
+                b'}catch(_err){}})();'
+                b'</script>'
+            )
+            if b"</head>" in data:
+                data = data.replace(b"</head>", guard + b"</head>", 1)
+            elif b"</body>" in data:
+                data = data.replace(b"</body>", guard + b"</body>", 1)
         self.send_response(status)
         self.send_header("Connection", "close")
         self.send_header("Cache-Control", "no-cache,no-store")

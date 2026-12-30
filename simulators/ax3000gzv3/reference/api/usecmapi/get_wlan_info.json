@@ -1,0 +1,3 @@
+{
+  "data": "{\n\t\"WLANBasicAd\":\t[{\n\t\t\t\"InstID\":\t\"IGD.LD.WLAN1\",\n\t\t\t\"Channel\":\t8,\n\t\t\t\"AutoChannelEnable\":\ttrue,\n\t\t\t\"Standard\":\t\"b,g,n,ax\",\n\t\t\t\"RegulatoryDomain\":\t\"VNI\",\n\t\t\t\"BandWidth\":\t\"20MHz\",\n\t\t\t\"SGI\":\ttrue,\n\t\t\t\"X_ZTE-COM_BeaconPeriod\":\t100,\n\t\t\t\"TransmitPower\":\t100\n\t\t}, {\n\t\t\t\"InstID\":\t\"IGD.LD.WLAN5\",\n\t\t\t\"Channel\":\t112,\n\t\t\t\"AutoChannelEnable\":\ttrue,\n\t\t\t\"Standard\":\t\"a,n,ac,ax\",\n\t\t\t\"RegulatoryDomain\":\t\"VNI\",\n\t\t\t\"BandWidth\":\t\"160MHz\",\n\t\t\t\"SGI\":\ttrue,\n\t\t\t\"X_ZTE-COM_BeaconPeriod\":\t100,\n\t\t\t\"TransmitPower\":\t100\n\t\t}]\n}"
+}

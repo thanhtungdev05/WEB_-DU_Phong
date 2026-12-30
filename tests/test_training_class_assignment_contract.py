@@ -1,4 +1,6 @@
+import os
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -86,13 +88,15 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
         api = (ROOT / "api" / "index.php").read_text(encoding="utf-8")
         report = (ROOT / "api" / "lib" / "dashboard_report.php").read_text(encoding="utf-8")
         timer_scope = re.search(r"\$timerSql = 'SELECT.*?\$timerParams", api, re.S)
-        technician_scope = re.search(r"SELECT directory\.\*,.*?->fetchAll\(\);", api, re.S)
+        technician_scope = re.search(r"SELECT (?:\$directoryColumns|directory\.\*),.*?->fetchAll\(\)", api, re.S)
         self.assertIsNotNone(timer_scope)
         self.assertIsNotNone(technician_scope)
         for scope in (timer_scope.group(0), technician_scope.group(0), report):
             self.assertNotIn("job_title =", scope)
             self.assertNotIn("employee_source LIKE", scope)
-        self.assertIn("JOIN v_ktv_directory roster", report)
+        self.assertIn("FROM v_ktv_directory roster", report)
+        self.assertIn("JOIN users roster ON roster.user_id = enrollment.user_id", report)
+        self.assertIn("WHERE roster.role = 'KTV'", report)
         self.assertIn("FROM lab_assignments assignment", report)
         self.assertIn("JOIN class_enrollments enrollment", report)
         self.assertIn("SELECT (SELECT COUNT(*) FROM cohort_pairs) AS assigned_count", report)
@@ -153,13 +157,18 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
     def test_result_modal_waits_for_tracking_save(self):
         portal = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertIn("if (trackingSaveInFlight) return;", portal)
+        self.assertIn("if (trackingSaveInFlight || (practiceScreen", portal)
         self.assertRegex(
             portal,
             re.compile(
-                r"const savePromise = sendTrackingTimer.*?Promise\.resolve\(savePromise\)\.finally.*?showGradingModal",
+                r"const savePromise = sendTrackingTimer\(evalResult, durationSec\);\s*showGradingModal\(evalResult, device, lesson, currentMode, durationSec\);",
                 re.S,
             ),
         )
+        send_block = portal[portal.index("function sendTrackingTimer"):portal.index("function startPracticeTimer")]
+        self.assertIn("trackingSaveInFlight = true;", send_block)
+        self.assertIn("setTrackingActionsDisabled(true);", send_block)
+        self.assertIn("setTrackingActionsDisabled(false);", send_block)
 
     def test_reports_only_include_submitted_sessions(self):
         api = (ROOT / "api" / "index.php").read_text(encoding="utf-8")
@@ -272,7 +281,13 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
         self.assertIn("rate_eligible_practice_sessions_count", library)
         self.assertIn("legacy_incomplete_practice_sessions_count", library)
         self.assertIn("s.attempt_sequence_complete IS TRUE", library)
-        self.assertGreaterEqual(library.count("JOIN lab_catalog l ON l.lab_id = s.lab_id AND l.is_active = TRUE"), 3)
+        session_queries = library[library.index("$sessionsQuery ="):]
+        self.assertEqual(
+            session_queries.count("JOIN lab_catalog l ON l.lab_id = s.lab_id AND l.is_active = TRUE"),
+            session_queries.count("FROM timer_sessions s"),
+        )
+        self.assertEqual(session_queries.count("FROM timer_sessions s"), 2)
+        self.assertIn("GROUP BY GROUPING SETS", session_queries)
         self.assertIn("official_attempt_count", library)
         self.assertIn("has_completion_pass", library)
         self.assertIn("historical_passed_sessions_count", library)
@@ -293,6 +308,126 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
         self.assertIn("historicalPassedSessions", dashboard_js)
         self.assertRegex(dashboard_html, r'assets/personal-dashboard\.js\?v=[a-f0-9]{16}')
         self.assertRegex(dashboard_html, r'/assets/logoFPT\.png\?v=[a-f0-9]{16}')
+
+    def test_report_denominator_excludes_maintenance_team_leaders(self):
+        report = (ROOT / "api" / "lib" / "dashboard_report.php").read_text(encoding="utf-8")
+        dashboard = (ROOT / "dashboard-authen" / "js" / "app.js").read_text(encoding="utf-8")
+
+        self.assertEqual(
+            report.count("COALESCE(BTRIM(roster.job_title), '') <> 'Đội trưởng Triển khai bảo trì'"),
+            3,
+        )
+        self.assertNotIn("SELECT 1 FROM roster_people roster", report)
+        self.assertIn("function isExcludedFromKtvReportDenominator(item)", dashboard)
+        self.assertIn(
+            "!item.isTerminated && !isExcludedFromKtvReportDenominator(item) && item.email && regions.has(item.dashboardRegion)",
+            dashboard,
+        )
+        self.assertEqual(
+            dashboard.count("!technician.isTerminated && !isExcludedFromKtvReportDenominator(technician) && (technician.email || technician.employeeId)"),
+            3,
+        )
+
+    def test_class_member_employee_id_normalization_and_error_detail(self):
+        php_bin = os.environ.get("PHP_BIN", r"D:\XAMPP\php\php.exe")
+        lib_path = (ROOT / "api" / "lib" / "training_classes.php").as_posix()
+        php_code = f"""
+require_once '{lib_path}';
+echo json_encode([
+    'same_padded' => training_class_same_employee_id('229003', '00229003'),
+    'diff_id' => training_class_same_employee_id('00229003', '00229004'),
+    'variants' => training_class_employee_id_lookup_variants('229003'),
+]);
+"""
+        proc = subprocess.run(
+            [php_bin, "-r", php_code],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"PHP failed: {proc.stderr or proc.stdout}")
+        import json
+        res = json.loads(proc.stdout)
+        self.assertTrue(res["same_padded"])
+        self.assertFalse(res["diff_id"])
+        self.assertIn("00229003", res["variants"])
+        self.assertIn("229003", res["variants"])
+
+        library = (ROOT / "api" / "lib" / "training_classes.php").read_text(encoding="utf-8")
+        self.assertIn(
+            "KTV chưa có trong danh sách Nhân sự (Mã NV: {$employeeId}, Email: {$email})",
+            library,
+        )
+
+    def test_class_member_import_creation_permission_for_ftc_and_branch(self):
+        php_bin = os.environ.get("PHP_BIN", r"D:\XAMPP\php\php.exe")
+        rbac_path = (ROOT / "api" / "lib" / "rbac.php").as_posix()
+        lib_path = (ROOT / "api" / "lib" / "training_classes.php").as_posix()
+        php_code = f"""
+require_once '{rbac_path}';
+require_once '{lib_path}';
+$roles = ['SUPER_ADMIN', 'ADMIN', 'ADMIN_FTC', 'ADMIN_BRANCH', 'KTV'];
+$out = [];
+foreach ($roles as $role) {{
+    $active = [
+        'user_id' => '00000000-0000-0000-0000-000000000010',
+        'email' => strtolower($role) . '@ftc.local',
+        'role' => $role,
+        'is_terminated' => false,
+        'is_access_blocked' => false,
+    ];
+    $terminated = array_merge($active, ['is_terminated' => true]);
+    $out[$role] = [
+        'can_import_create' => training_class_can_create_member_from_import($active),
+        'can_import_create_terminated' => training_class_can_create_member_from_import($terminated),
+        'can_create_roster' => rbac_user_can($active, 'createRoster'),
+    ];
+}}
+$pdo = new PDO('sqlite::memory:');
+$out['empty_branch_unit'] = training_class_resolve_provisional_branch_unit($pdo, [
+    'data_scope' => 'BRANCH',
+    'direct_unit_ids' => [],
+    'unit_ids' => [],
+]);
+$out['tinpnc_branch_unit'] = training_class_resolve_provisional_branch_unit($pdo, [
+    'data_scope' => 'TINPNC',
+    'direct_unit_ids' => [],
+    'unit_ids' => [],
+]);
+echo json_encode($out);
+"""
+        proc = subprocess.run(
+            [php_bin, "-r", php_code],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"PHP failed: {proc.stderr or proc.stdout}")
+        import json
+        res = json.loads(proc.stdout)
+
+        for role in ("SUPER_ADMIN", "ADMIN", "ADMIN_FTC", "ADMIN_BRANCH"):
+            with self.subTest(role=role):
+                self.assertTrue(res[role]["can_import_create"])
+                self.assertFalse(res[role]["can_import_create_terminated"])
+        self.assertFalse(res["KTV"]["can_import_create"])
+        self.assertFalse(res["ADMIN_FTC"]["can_create_roster"])
+        self.assertFalse(res["ADMIN_BRANCH"]["can_create_roster"])
+        self.assertIsNone(res["empty_branch_unit"])
+        self.assertIsNone(res["tinpnc_branch_unit"])
+
+        library = (ROOT / "api" / "lib" / "training_classes.php").read_text(encoding="utf-8")
+        update_fn = library[library.index("function training_class_update("):library.index("function training_class_soft_delete(")]
+        self.assertLess(
+            update_fn.index("rbac_evaluate_class_access("),
+            update_fn.index("training_class_materialize_imported_users("),
+        )
+        self.assertIn("unit_id, unit_code, unit_name, region_code, dashboard_region, region_id", library)
+        self.assertIn("Tài khoản Admin Chi nhánh chưa được gán phạm vi chi nhánh/đơn vị nên không thể tạo mới KTV.", library)
 
 
 if __name__ == "__main__":

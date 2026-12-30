@@ -1,0 +1,17 @@
+{
+  "route": "admin/localnetwork/upnp/upnpportmap",
+  "title": "Local Network > UPnP > UPnP Port Mapping",
+  "views": ["localnetwork/upnpportmap"],
+  "mode": "read_only",
+  "level": 4,
+  "requests": [
+    {"object": "luci.upnp", "method": "get_status"}
+  ],
+  "fields": [
+    {"label": "Protocol", "source": "rules[].proto"},
+    {"label": "Int. Port", "source": "rules[].intport"},
+    {"label": "Ext. Port", "source": "rules[].extport"},
+    {"label": "Client IP", "source": "rules[].intaddr"}
+  ],
+  "sync_from": ["admin/localnetwork/upnp/upnpcpp"]
+}

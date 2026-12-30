@@ -406,7 +406,10 @@
       let pingMs = '1 ms';
 
       try {
-        const res = await fetch('/api/mesh-lab/ping', {
+        const pduFetch = (typeof meshLabFetch === 'function')
+          ? meshLabFetch
+          : ((p, o) => fetch((typeof buildScopedMeshApiUrl === 'function') ? buildScopedMeshApiUrl(p) : p, Object.assign({ credentials: 'include' }, o || {})));
+        const res = await pduFetch('/api/mesh-lab/ping', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ target: tgtNode.ip || '192.168.1.1' })
@@ -535,6 +538,7 @@
       setSimEngineMode('simulation');
       if (btn) { btn.textContent = '⏸ Pause'; btn.classList.add('active'); }
       activeSimPlayback.autoPlayTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         stepSimForward();
       }, 950);
     }
@@ -778,7 +782,8 @@
       }
     }
 
-    function updateLabTimerDisplay() {
+    function updateLabTimerDisplay(force = false) {
+      if (!force && typeof document !== 'undefined' && document.hidden) return;
       const el = document.getElementById('cpt-lab-timer');
       if (!el) return;
       const totalSec = Math.floor((Date.now() - studioState.labStartEpoch) / 1000) + studioState.labElapsedOffset;
@@ -787,4 +792,9 @@
       const secs = String(totalSec % 60).padStart(2, '0');
       el.textContent = `${hrs}:${mins}:${secs}`;
     }
-    setInterval(updateLabTimerDisplay, 1000);
+    setInterval(() => updateLabTimerDisplay(false), 1000);
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) updateLabTimerDisplay(true);
+      });
+    }

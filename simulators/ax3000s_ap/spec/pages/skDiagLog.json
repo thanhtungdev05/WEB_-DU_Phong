@@ -1,0 +1,56 @@
+{
+  "view": "skDiagLog",
+  "htm": "/luci-static/resources/view/skgwfpt/skDiagLog.htm",
+  "js": "/luci-static/resources/view/skgwfpt/skDiagLog.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/system/Diagnostic/skDiagLog",
+      "route": "system/Diagnostic/skDiagLog",
+      "title": "Diagnostic Log",
+      "view": "skDiagLog",
+      "hidden": false,
+      "order": 70,
+      "action": {
+        "type": "skview",
+        "path": "skDiagLog"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 1,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "exportinfo_button",
+      "name": "exportinfo_button"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "file",
+      "method": "remove",
+      "args_expr": "{\"path\":\"/tmp/skdiag.tar.gz\"}"
+    },
+    {
+      "object": "file",
+      "method": "exec",
+      "args_expr": "{\"command\":\"cat\",\"params\":[\"/tmp/one_click_process\"],\"env\":null}"
+    },
+    {
+      "object": "rtweb.system",
+      "method": "diagnostic",
+      "args_expr": "{}"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-download"
+  ]
+}

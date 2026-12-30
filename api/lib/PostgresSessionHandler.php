@@ -73,6 +73,26 @@ final class PostgresSessionHandler implements SessionHandlerInterface, SessionUp
 
     public function updateTimestamp(string $id, string $data): bool
     {
+        $configuredTouch = function_exists('env_int')
+            ? env_int('SESSION_TOUCH_INTERVAL_SECONDS', 300, 0, 3600)
+            : 300;
+        $touchInterval = min($configuredTouch, max(0, intdiv($this->ttlSeconds, 4)));
+        if ($touchInterval > 0) {
+            $stmt = $this->db()->prepare(
+                'UPDATE app_sessions
+                    SET expires_at = NOW() + make_interval(secs => CAST(:ttl_seconds AS INTEGER)),
+                        updated_at = NOW()
+                  WHERE session_id_hash = :session_id_hash
+                    AND expires_at > NOW()
+                    AND updated_at < NOW() - make_interval(secs => CAST(:touch_interval AS INTEGER))'
+            );
+            return $stmt->execute([
+                'session_id_hash' => $this->hashId($id),
+                'ttl_seconds' => $this->ttlSeconds,
+                'touch_interval' => $touchInterval,
+            ]);
+        }
+
         $stmt = $this->db()->prepare(
             'UPDATE app_sessions
                 SET expires_at = NOW() + make_interval(secs => CAST(:ttl_seconds AS INTEGER)),

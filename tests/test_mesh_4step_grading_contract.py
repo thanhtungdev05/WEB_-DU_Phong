@@ -19,6 +19,7 @@ for p in (str(ROOT), str(FW053_SRC)):
 import ax3000c_kho_cau_hinh as kho_mod
 import mesh_sync_adapter
 import mesh_zte_engine
+from tests.mesh_test_helpers import IsolatedMeshWorkspaceMixin
 
 
 def _make_ax3000c_pair_workspace() -> dict:
@@ -149,7 +150,15 @@ def _configure_ax3000c_backend(
         kho.ghi("uci.cay_mtime", {"network": 1, "wireless": 1})
 
 
-class TestMesh4StepGradingContract(unittest.TestCase):
+class TestMesh4StepGradingContract(IsolatedMeshWorkspaceMixin, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.enter_isolated_mesh_workspace()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.exit_isolated_mesh_workspace()
+
     def setUp(self):
         self.ktv_id = "ktv_4step_test"
         mesh_sync_adapter.reset_workspace(self.ktv_id)
@@ -263,8 +272,8 @@ class TestMesh4StepGradingContract(unittest.TestCase):
         self.assertIn("Cấu hình LAN / DHCP", rules_by_id["step2_ont_pppoe_wifi"]["actual"])
         self.assertIn("Cấu hình Port Forwarding", rules_by_id["step2_ont_pppoe_wifi"]["actual"])
 
-    def test_05_step3_wiring_lan_wan_fails_on_ax3000cv2_but_passes_on_zte(self):
-        """Step 3 requires LAN-LAN for AX3000CV2 and LAN-WAN for ZTE (BE12000Z + BE15000Z)."""
+    def test_05_step3_wiring_lan_wan_fails_on_ax3000cv2_and_be12000z_requires_lan_lan(self):
+        """Step 3 requires LAN-LAN for AX3000CV2 and ONT BE12000Z + AP BE15000Z (LAN to LAN)."""
         ws = _make_ax3000c_pair_workspace()
         ws["links"][0]["tgtPort"] = "WAN_1GE"
         ws["links"][0]["toPort"] = "WAN_1GE"
@@ -284,7 +293,7 @@ class TestMesh4StepGradingContract(unittest.TestCase):
         # Because cable is plugged into WAN instead of LAN, Mesh Topology in Step 4 also fails
         self.assertFalse(rules_cv2["step4_mesh_topology"]["passed"])
 
-        # Now test ZTE BE12000Z + BE15000Z where LAN -> WAN is required
+        # Now test ZTE BE12000Z + BE15000Z where LAN -> LAN is required
         zte_ws = {
             "nodes": [
                 {
@@ -298,6 +307,7 @@ class TestMesh4StepGradingContract(unittest.TestCase):
                 {
                     "id": "node-2",
                     "catalogKey": "be15000",
+                    "simId": "sim_be15000",
                     "name": "AP_BE15000Z",
                     "model": "AP BE15000Z",
                     "category": "ap",
@@ -309,7 +319,7 @@ class TestMesh4StepGradingContract(unittest.TestCase):
                     "srcId": "node-1",
                     "srcPort": "LAN1_10GE",
                     "tgtId": "node-2",
-                    "tgtPort": "WAN_25GE",
+                    "tgtPort": "LAN_1GE",
                 }
             ],
         }
@@ -323,8 +333,8 @@ class TestMesh4StepGradingContract(unittest.TestCase):
         rules_zte = {r["id"]: r for r in res_zte["rules"]}
         self.assertTrue(rules_zte["step3_wiring"]["passed"])
 
-        # If ZTE is wired LAN -> LAN, Step 3 must fail
-        zte_ws["links"][0]["tgtPort"] = "LAN1_1GE"
+        # If ZTE BE12000Z + BE15000Z is wired LAN -> WAN, Step 3 must fail
+        zte_ws["links"][0]["tgtPort"] = "WAN_25GE"
         res_zte_bad = mesh_zte_engine.evaluate_grading(
             scenario_key="p3_mesh_zte",
             session_id=self.ktv_id,
@@ -334,7 +344,7 @@ class TestMesh4StepGradingContract(unittest.TestCase):
         )
         rules_zte_bad = {r["id"]: r for r in res_zte_bad["rules"]}
         self.assertFalse(rules_zte_bad["step3_wiring"]["passed"])
-        self.assertIn("LAN ➔ WAN", rules_zte_bad["step3_wiring"]["feedback"])
+        self.assertIn("LAN ➔ LAN", rules_zte_bad["step3_wiring"]["feedback"])
 
     def test_06_ont_ax3000gzv2_with_ax3000cv2_inherits_device_lesson_standards(self):
         """ONT AX3000GZ V2 + AP AX3000CV2 inherits AX3000GZ V2 Bai 1 (sgfdl-123456-789/fpt12345) & Bai 2 (FPT Telecom/Fptwifi123)."""

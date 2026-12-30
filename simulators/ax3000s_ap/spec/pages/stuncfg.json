@@ -1,0 +1,79 @@
+{
+  "view": "stuncfg",
+  "htm": "/luci-static/resources/view/skgwfpt/stuncfg.htm",
+  "js": "/luci-static/resources/view/skgwfpt/stuncfg.js",
+  "routes": [],
+  "is_sub_view": true,
+  "controls_count": 9,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "enable1",
+      "name": "enable"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "enable2",
+      "name": "enable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "stunServerAddress",
+      "name": "stunServerAddress"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "stunServerPort",
+      "name": "stunServerPort"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "stunUser",
+      "name": "stunUser"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "stunPwd",
+      "name": "stunPwd"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "stunMaxKeepAlivePeriod",
+      "name": "stunMaxKeepAlivePeriod"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "stunMinKeepAlivePeriod",
+      "name": "stunMinKeepAlivePeriod"
+    },
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "stun_save",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.tr069",
+      "method": "get_stun_cfg",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "gwweb.tr069",
+      "method": "set_stun_cfg_encrypt",
+      "args_expr": "apply_data"
+    }
+  ],
+  "cgi_endpoints": []
+}

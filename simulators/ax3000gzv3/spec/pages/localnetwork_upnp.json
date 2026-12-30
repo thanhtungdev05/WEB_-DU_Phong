@@ -1,0 +1,22 @@
+{
+  "route": "admin/localnetwork/upnp/upnpcpp",
+  "title": "Local Network > UPnP > UPnP",
+  "views": ["localnetwork/upnpCPP"],
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "upnpd"},
+    {"object": "uci", "method": "set", "config": "upnpd"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "fields": [
+    {
+      "option": "restrict_mode",
+      "label": "Enable UPnP",
+      "type": "Flag",
+      "uci": "upnpd.@perm_rule[0].int_ports ('7547' when '0', '1024-65535' when '1') + upnpd.config.restrict_mode"
+    }
+  ],
+  "sync_to": ["admin/localnetwork/upnp/upnpportmap"],
+  "sync_notes": "When UPnP is disabled (int_ports == '7547'), active UPnP port map list in luci.upnp.get_status stays empty."
+}

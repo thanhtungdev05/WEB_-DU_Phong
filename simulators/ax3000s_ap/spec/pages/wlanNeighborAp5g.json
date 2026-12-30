@@ -1,0 +1,44 @@
+{
+  "view": "wlanNeighborAp5g",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanNeighborAp5g.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanNeighborAp5g.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/wlanaband/wlanNeighborAp5g",
+      "route": "wlan/wlanaband/wlanNeighborAp5g",
+      "title": "Neighboring AP",
+      "view": "wlanNeighborAp5g",
+      "hidden": false,
+      "order": 40,
+      "action": {
+        "type": "skview",
+        "path": "wlanNeighborAp5g"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 1,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "button",
+      "id": "",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanScanResultGet",
+      "args_expr": "{\"band\":\"5G\"}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanScanTrigger",
+      "args_expr": "{\"band\":\"5G\"}"
+    }
+  ],
+  "cgi_endpoints": []
+}

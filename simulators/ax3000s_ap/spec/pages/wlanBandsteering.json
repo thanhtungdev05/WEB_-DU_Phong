@@ -1,0 +1,82 @@
+{
+  "view": "wlanBandsteering",
+  "htm": "/luci-static/resources/view/skgwfpt/wlanBandsteering.htm",
+  "js": "/luci-static/resources/view/skgwfpt/wlanBandsteering.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/wlan/advance/wlanBandsteering",
+      "route": "wlan/advance/wlanBandsteering",
+      "title": "Band Steering",
+      "view": "wlanBandsteering",
+      "hidden": false,
+      "order": 50,
+      "action": {
+        "type": "skview",
+        "path": "wlanBandsteering"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 4,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "Chk_RadioEnable",
+      "name": "Chk_RadioEnable"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "rssi2g",
+      "name": "rssi2g"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "rssi5g",
+      "name": "rssi5g"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "button_apply",
+      "name": "button_apply"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanGlobalGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanBandSteeringGet",
+      "args_expr": "{\"index\":1}"
+    },
+    {
+      "object": "rtweb.mesh",
+      "method": "wlanMeshGet",
+      "args_expr": "{}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanMLOGet",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "rtweb.wifi",
+      "method": "wlanGlobalSet",
+      "args_expr": "{\"lowRSSI2G\":RSSI2G,\"lowRSSI5G\":RSSI5G}"
+    },
+    {
+      "object": "rtweb.wifi",
+      "method": "reload",
+      "args_expr": "{}"
+    }
+  ],
+  "cgi_endpoints": []
+}

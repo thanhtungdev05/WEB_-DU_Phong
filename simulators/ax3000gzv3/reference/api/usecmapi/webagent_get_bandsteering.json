@@ -1,0 +1,3 @@
+{
+  "data": "{\n\t\"BandSteering\":\t{\n\t\t\"BandSteeringEnable\":\t1,\n\t\t\"BandSteeringEnableSSID2\":\t1,\n\t\t\"BandSteeringEnableSSID3\":\t0,\n\t\t\"BandSteeringEnableSSID4\":\t1,\n\t\t\"RssiThreshold2g\":\t-60,\n\t\t\"RssiThreshold5g\":\t-110\n\t}\n}"
+}

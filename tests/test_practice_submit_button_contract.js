@@ -26,7 +26,7 @@ assert.match(
 );
 assert.match(
   portalApp,
-  /Nút "Nộp bài & Chấm điểm" LUÔN KHẢ DỤNG để học viên nộp bài bất kỳ lúc nào/,
+  /Bỏ qua evaluateLesson\(\) mỗi 400ms vì không hiển thị lỗi trước khi nộp bài\./,
 );
 
 // 4. Hook onSimulatorSave phải tách riêng chế độ practice (nộp bài luôn sáng).

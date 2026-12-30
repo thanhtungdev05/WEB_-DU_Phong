@@ -1,0 +1,22 @@
+{
+  "route": "admin/internet/security/firewall",
+  "title": "Internet > Security > Firewall",
+  "views": ["internet/firewall", "internet/antidos"],
+  "mode": "read_write_uci",
+  "level": 4,
+  "requests": [
+    {"object": "uci", "method": "get", "config": "firewall"},
+    {"object": "uci", "method": "set", "config": "firewall"},
+    {"object": "uci", "method": "apply"}
+  ],
+  "fields": {
+    "firewall": [
+      {"option": "name", "label": "Firewall Level", "uci": "firewall.WanPing.name", "values": ["fwlevel_High", "fwlevel_Middle", "fwlevel_Low"]},
+      {"option": "enabled", "uci": "firewall.WanPing.enabled"},
+      {"option": "drop_invalid", "uci": "firewall.@defaults[0].drop_invalid"}
+    ],
+    "antidos": [
+      {"option": "syn_flood", "label": "Enabled", "uci": "firewall.@defaults[0].syn_flood"}
+    ]
+  }
+}

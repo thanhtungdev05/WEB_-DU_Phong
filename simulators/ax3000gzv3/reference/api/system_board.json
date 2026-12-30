@@ -1,0 +1,16 @@
+{
+  "kernel": "6.1.33",
+  "hostname": "OpenWrt",
+  "system": "ARMv7 Processor rev 1 (v7l)",
+  "model": "ZTE ZX279128S",
+  "board_name": "zte,zx279128s",
+  "rootfs_type": "jffs2",
+  "release": {
+    "distribution": "OpenWrt",
+    "version": "SNAPSHOT",
+    "revision": "r0-7a306fe225",
+    "target": "zte/zx279128s",
+    "description": "OpenWrt SNAPSHOT r0-7a306fe225",
+    "builddate": "1770709806"
+  }
+}

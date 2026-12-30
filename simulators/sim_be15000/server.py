@@ -343,6 +343,10 @@ class H(SimpleHTTPRequestHandler):
         except Exception:
             pass
 
+        if path in ('', '/', '/index.html'):
+            q_part = ('?' + self.path.split('?', 1)[1]) if '?' in self.path else ''
+            path = '/login.html'
+            self.path = '/login.html' + q_part
         full_path = os.path.join(self.directory, path.lstrip('/'))
         if not os.path.exists(full_path) and os.path.exists(full_path + '.html'):
             self.path = self.path.replace(path, path + '.html', 1)
@@ -384,6 +388,10 @@ class H(SimpleHTTPRequestHandler):
             except Exception:
                 pass
 
+        target_path = self.translate_path(self.path)
+        if os.path.isdir(target_path) and not os.path.isfile(os.path.join(target_path, 'index.html')):
+            self.send_error(404, 'File not found')
+            return None
         return super().do_GET()
 
     def do_POST(self):

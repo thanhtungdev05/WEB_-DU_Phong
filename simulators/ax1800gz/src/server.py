@@ -12,8 +12,10 @@ import sys
 import json
 import hashlib
 import secrets
+import threading
 import mimetypes
 import urllib.parse
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 try:
@@ -43,9 +45,94 @@ _REF_FONTS = os.path.join(_DEV, "reference", "fonts")
 CONG = int(sys.argv[1]) if (len(sys.argv) > 1 and sys.argv[1].isdigit()) else 8086
 
 # Quan ly phien dang nhap theo SID cookie va phien KTV doc lap
-_phien_xac_thuc = set()
-_current_nonce = "78389087"
-_nonce_theo_ktv = {}
+_AUTH_LOCK = threading.RLock()
+_DEFAULT_NONCE = "78389087"
+_nonce_theo_ktv = OrderedDict()
+_MAX_NONCE_ENTRIES = 5000
+_MAX_AUTH_SESSIONS = 10000
+
+
+class _BoundedAuthSet:
+    """Thread-safe LRU-bounded set semantics for auth tokens without global clear()."""
+
+    def __init__(self, max_entries: int = _MAX_AUTH_SESSIONS):
+        self._max_entries = max(200, int(max_entries))
+        self._items = OrderedDict()
+
+    def add(self, key):
+        if not key:
+            return
+        with _AUTH_LOCK:
+            if key in self._items:
+                self._items.move_to_end(key)
+                return
+            while len(self._items) >= self._max_entries:
+                self._items.popitem(last=False)
+            self._items[key] = True
+
+    def discard(self, key):
+        if not key:
+            return
+        with _AUTH_LOCK:
+            self._items.pop(key, None)
+
+    def __contains__(self, key):
+        with _AUTH_LOCK:
+            return key in self._items
+
+    def __len__(self):
+        with _AUTH_LOCK:
+            return len(self._items)
+
+    def __iter__(self):
+        with _AUTH_LOCK:
+            return iter(list(self._items.keys()))
+
+
+_phien_xac_thuc = _BoundedAuthSet(_MAX_AUTH_SESSIONS)
+
+
+_AX1800_TARGET_TOP_RE = re.compile(r'(\btarget\s*=\s*)(["\']?)_top\2', re.IGNORECASE)
+_AX1800_TOP_LOC_RE = re.compile(r'\b(?:window\.)?top\.(?:window\.)?location\b')
+_AX1800_PARENT_LOC_RE = re.compile(r'\b(?:window\.)?parent\.(?:window\.)?location\b')
+_AX1800_ROOT_EXPR = "(window.__ax1800Root?window.__ax1800Root():window)"
+_AX1800_OPEN_GUARD = (
+    '<script data-ax1800-guard="1">(function(){try{'
+    'if(!window.__ax1800Root){'
+    'window.__ax1800Root=function(){try{var c=window;for(var i=0;i<6;i++){'
+    'if(!c.parent||c.parent===c)break;'
+    'var pp="";try{var cd=c.parent.document;pp=cd&&cd.location&&cd.location.pathname||"";}catch(e){}'
+    'if(pp.indexOf("/sim_ax1800gz")===-1&&pp.indexOf("/ax1800gz")===-1)break;'
+    'c=c.parent;}return c;}catch(e){return window;}};}'
+    'if(!window._ftcAx1800NavGuard){window._ftcAx1800NavGuard=true;'
+    'if(typeof window.open==="function"&&!window._ftcAx1800OrigOpen){'
+    'window._ftcAx1800OrigOpen=window.open;'
+    'window.open=function(u){try{if(u){var p=new URL(String(u),window.location.href);if(p.origin!==window.location.origin)return null;}}catch(_e){if(/^(?:https?:)?\\/\\//i.test(String(u||"")))return null;}return window._ftcAx1800OrigOpen.apply(window,arguments);};}'
+    'document.addEventListener("click",function(e){try{var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href")||"";if(!h||h[0]==="#"||/^(?:javascript:|mailto:)/i.test(h))return;var p=new URL(h,window.location.href);if(p.origin!==window.location.origin){e.preventDefault();e.stopPropagation();}}catch(_err){}},true);}'
+    '}catch(_g){}})();</script>'
+)
+
+
+def _guard_ax1800gz_html(content):
+    was_bytes = isinstance(content, (bytes, bytearray))
+    text = content.decode("utf-8", errors="replace") if was_bytes else content
+    if not text:
+        return content
+    guarded = _AX1800_TARGET_TOP_RE.sub(r"\1\2_self\2", text)
+    guarded = _AX1800_TOP_LOC_RE.sub(f"{_AX1800_ROOT_EXPR}.location", guarded)
+    guarded = _AX1800_PARENT_LOC_RE.sub(f"{_AX1800_ROOT_EXPR}.location", guarded)
+    lower = guarded.lower()
+    if "_ftcAx1800NavGuard" not in guarded and ("</head>" in lower or "</body>" in lower or "window.open" in lower):
+        m_head = re.search(r"</head>", guarded, re.IGNORECASE)
+        if m_head:
+            guarded = guarded[:m_head.start()] + _AX1800_OPEN_GUARD + guarded[m_head.start():]
+        else:
+            m_body = re.search(r"</body>", guarded, re.IGNORECASE)
+            if m_body:
+                guarded = guarded[:m_body.start()] + _AX1800_OPEN_GUARD + guarded[m_body.start():]
+            else:
+                guarded = _AX1800_OPEN_GUARD + guarded
+    return guarded.encode("utf-8") if was_bytes else guarded
 
 
 class ZteF6600Handler(BaseHTTPRequestHandler):
@@ -100,17 +187,20 @@ class ZteF6600Handler(BaseHTTPRequestHandler):
 
     def _is_authenticated(self):
         sid = self._get_cookie_sid()
-        if sid and sid in _phien_xac_thuc:
-            return True
         client_key = self._client_key()
-        return client_key in _phien_xac_thuc
+        with _AUTH_LOCK:
+            if sid and sid in _phien_xac_thuc:
+                return True
+            return client_key in _phien_xac_thuc
 
     def _ensure_lab_authenticated(self):
         sid = self._get_cookie_sid()
         if not sid:
             sid = secrets.token_hex(32)
-        _phien_xac_thuc.add(sid)
-        _phien_xac_thuc.add(self._client_key())
+        client_key = self._client_key()
+        with _AUTH_LOCK:
+            _phien_xac_thuc.add(sid)
+            _phien_xac_thuc.add(client_key)
         return sid
 
     def _send_xml(self, content, status=200):
@@ -137,6 +227,7 @@ class ZteF6600Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _send_html(self, content, status=200, set_sid=None, clear_sid=False):
+        content = _guard_ax1800gz_html(content)
         data = content.encode("utf-8") if isinstance(content, str) else content
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -268,10 +359,13 @@ class ZteF6600Handler(BaseHTTPRequestHandler):
 
         # 2. Login token endpoint
         if _type == "loginData" and _tag == "login_token":
-            global _current_nonce
-            _current_nonce = str(secrets.randbelow(89999999) + 10000000)
-            _nonce_theo_ktv[client_key] = _current_nonce
-            xml_token = f"<ajax_response_xml_root>{_current_nonce}</ajax_response_xml_root>"
+            nonce = str(secrets.randbelow(89999999) + 10000000)
+            with _AUTH_LOCK:
+                if len(_nonce_theo_ktv) >= _MAX_NONCE_ENTRIES and client_key not in _nonce_theo_ktv:
+                    _nonce_theo_ktv.popitem(last=False)
+                _nonce_theo_ktv[client_key] = nonce
+                _nonce_theo_ktv.move_to_end(client_key)
+            xml_token = f"<ajax_response_xml_root>{nonce}</ajax_response_xml_root>"
             self._send_xml(xml_token)
             return
 
@@ -409,18 +503,19 @@ class ZteF6600Handler(BaseHTTPRequestHandler):
             password_hash = pval("Password", "")
 
             expected_pwd = KHO.doc("auth.admin", "admin")
-            nonce_ktv = _nonce_theo_ktv.get(client_key, _current_nonce)
+            with _AUTH_LOCK:
+                nonce_ktv = _nonce_theo_ktv.get(client_key, _DEFAULT_NONCE)
             expected_hash_ktv = hashlib.sha256((expected_pwd + nonce_ktv).encode("utf-8")).hexdigest()
-            expected_hash_global = hashlib.sha256((expected_pwd + _current_nonce).encode("utf-8")).hexdigest()
 
             if (
                 username in ("admin", "")
-                and (password_hash in (expected_hash_ktv, expected_hash_global, expected_pwd))
+                and (password_hash in (expected_hash_ktv, expected_pwd))
             ):
                 new_sid = secrets.token_hex(32)
-                _phien_xac_thuc.add(new_sid)
-                _phien_xac_thuc.add(f"sid:{new_sid}")
-                _phien_xac_thuc.add(client_key)
+                with _AUTH_LOCK:
+                    _phien_xac_thuc.add(new_sid)
+                    _phien_xac_thuc.add(f"sid:{new_sid}")
+                    _phien_xac_thuc.add(client_key)
                 new_sess_token = secrets.token_urlsafe(18)[:24]
                 res_data = {"sess_token": new_sess_token, "login_need_refresh": True}
                 self._send_json(res_data, status=200, set_sid=new_sid)

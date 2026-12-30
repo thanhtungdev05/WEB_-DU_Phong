@@ -25,6 +25,16 @@ KHUNG GOI SAU KHI CO KHOA (ham encryptUint8Array):
 """
 import hashlib
 import struct
+import time
+
+try:
+    from cryptography.hazmat.primitives.asymmetric.x25519 import (
+        X25519PrivateKey as _X25519PrivateKey,
+        X25519PublicKey as _X25519PublicKey,
+    )
+except Exception:  # pragma: no cover - fallback to pure-Python RFC 7748 ladder
+    _X25519PrivateKey = None
+    _X25519PublicKey = None
 
 # --------------------------------------------------------------------------
 # RC4 — ban sao 1-1 cua class RC4 trong master-min.js (~offset 4264)
@@ -51,7 +61,20 @@ class RC4:
 
     def xor(self, du_lieu):
         """Tuong duong cryptUint8Array — XOR thuan, khong co xu ly gi them."""
-        return bytes(b ^ self.gen() for b in du_lieu)
+        S = self.S
+        i = self.i
+        j = self.j
+        out = bytearray(len(du_lieu))
+        for idx, b in enumerate(du_lieu):
+            i = (i + 1) & 255
+            si = S[i]
+            j = (j + si) & 255
+            sj = S[j]
+            S[i], S[j] = sj, si
+            out[idx] = b ^ S[(si + sj) & 255]
+        self.i = i
+        self.j = j
+        return bytes(out)
 
 
 # --------------------------------------------------------------------------
@@ -123,11 +146,26 @@ _NEN = (9).to_bytes(32, "little")
 
 def khoa_cong(khoa_rieng):
     """Khoa cong tu khoa rieng, THU TU BYTE KIEU MIKROTIK."""
+    if _X25519PrivateKey is not None:
+        try:
+            priv = _X25519PrivateKey.from_private_bytes(bytes(khoa_rieng)[::-1])
+            return priv.public_key().public_bytes_raw()[::-1]
+        except ValueError:
+            pass
     return _nhan_thang(bytes(khoa_rieng)[::-1], _NEN)[::-1]
 
 
 def bi_mat_chung(khoa_rieng, khoa_cong_doi_phuong):
     """Bi mat chung, ca vao lan ra deu THU TU BYTE KIEU MIKROTIK."""
+    if _X25519PrivateKey is not None and _X25519PublicKey is not None:
+        try:
+            priv = _X25519PrivateKey.from_private_bytes(bytes(khoa_rieng)[::-1])
+            pub_le = bytearray(bytes(khoa_cong_doi_phuong)[::-1])
+            pub_le[31] &= 127
+            pub = _X25519PublicKey.from_public_bytes(bytes(pub_le))
+            return priv.exchange(pub)[::-1]
+        except ValueError:
+            pass
     return _nhan_thang(bytes(khoa_rieng)[::-1],
                        bytes(khoa_cong_doi_phuong)[::-1])[::-1]
 
@@ -174,7 +212,7 @@ DEM = b" " * 8          # this.padding trong ma goc: dung 8 dau cach
 
 
 class PhienMayChu:
-    def __init__(self, ma_phien, khoa_rieng, khoa_cong_khach):
+    def __init__(self, ma_phien, khoa_rieng, khoa_cong_khach, client_key=None):
         import threading
         # RC4 la mat ma DONG — phai giai ma theo DUNG THU TU trinh duyet da
         # ma hoa, KHONG phai thu tu goi den. Trinh duyet gui nhieu yeu cau
@@ -185,6 +223,7 @@ class PhienMayChu:
         self.dieu_kien = threading.Condition()
         self.khoa_gui = threading.Lock()
         self.ma_phien = ma_phien
+        self.client_key = client_key
         master = bi_mat_chung(khoa_rieng, khoa_cong_khach)
         self.rx = RC4(dan_xuat_khoa(master, False, True))   # nhan tu trinh duyet
         self.tx = RC4(dan_xuat_khoa(master, True, True))    # gui ve trinh duyet
@@ -202,8 +241,10 @@ class PhienMayChu:
         self.truy_van = {}      # id phien truy van -> {duong_dan, i}
         self.tv_id_ke_tiep = 0
         self.dieu_kien_day = threading.Condition()
+        self.last_seen = time.time()
 
     def them_goi_day(self, the):
+        self.last_seen = time.time()
         with self.dieu_kien_day:
             self.hang_day.append(the)
             self.dieu_kien_day.notify_all()
@@ -213,14 +254,16 @@ class PhienMayChu:
         Cho toi `cho_toi_da` giay. Co goi thi tra ngay (kem so hieu cua yeu
         cau kenh cho dai dang treo), khong co thi tra None.
         """
+        self.last_seen = time.time()
         with self.dieu_kien_day:
             if not self.dieu_kien_day.wait_for(lambda: bool(self.hang_day),
                                                cho_toi_da):
                 return None
             the = self.hang_day.pop(0)
+        self.last_seen = time.time()
         return the + [(0xFF0003, 0x09, 2), (0xFF0006, 0x08, so_hieu)]
 
-    def giai_goi(self, goi, cho_toi_da=30):
+    def giai_goi(self, goi, cho_toi_da=5):
         """
         Giai 1 goi tu trinh duyet -> tra ve noi dung M2 tho (da bo dem).
 
@@ -231,6 +274,7 @@ class PhienMayChu:
         """
         if len(goi) < 16:
             raise ValueError(f"goi qua ngan: {len(goi)}")
+        self.last_seen = time.time()
         ma, seq = struct.unpack(">II", goi[:8])
 
         with self.dieu_kien:
@@ -243,10 +287,12 @@ class PhienMayChu:
                 raise ValueError("8 byte dem cuoi khong phai dau cach — sai khoa")
             self.rxseq += len(goi) - 8
             self.dieu_kien.notify_all()
+        self.last_seen = time.time()
         return ma, seq, ro[:-8]
 
     def dung_goi(self, noi_dung):
         """Dong goi noi dung M2 de gui ve trinh duyet."""
+        self.last_seen = time.time()
         dau = struct.pack(">II", self.ma_phien, self.txseq)
         than = self.tx.xor(bytes(noi_dung) + DEM)
         self.txseq += len(noi_dung) + 8

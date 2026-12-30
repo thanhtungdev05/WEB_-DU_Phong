@@ -1,0 +1,12 @@
+{
+  "route": "admin/internet/poninformation/pon_loid",
+  "title": "Internet > PON Information > LOID",
+  "views": ["internet/pon_loid"],
+  "mode": "read_write",
+  "level": 4,
+  "requests": [
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_pon_get_loid_and_pwd"},
+    {"object": "luci", "method": "usecmapi", "usecmapi_method": "webagent_pon_set_loid_flash", "payload": {"data": [{"loid": "str", "loidPwd": "str"}]}}
+  ],
+  "sync_notes": "Updates loid and loidPwd in webagent_pon_get_loid_and_pwd inside config.json; HAR verified ret_code=0."
+}

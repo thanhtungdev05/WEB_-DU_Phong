@@ -1,0 +1,156 @@
+{
+  "view": "acscfg",
+  "htm": "/luci-static/resources/view/skgwfpt/acscfg.htm",
+  "js": "/luci-static/resources/view/skgwfpt/acscfg.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/acscfg",
+      "route": "acscfg",
+      "title": "ACS",
+      "view": "acscfg",
+      "hidden": true,
+      "order": 150,
+      "action": {
+        "type": "skview",
+        "hidden": 1,
+        "path": "acscfg"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 15,
+  "controls": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "tr069Enable1",
+      "name": "tr069Enable"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "tr069Enable2",
+      "name": "tr069Enable"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "modelswitch",
+      "name": "modelswitch"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "inform1",
+      "name": "inform"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "inform2",
+      "name": "inform"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "informInterval",
+      "name": "informInterval"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "acsURL",
+      "name": "acsURL"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "acsUser",
+      "name": "acsUser"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "acsPwd",
+      "name": "acsPwd"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "debug1",
+      "name": "debug"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "debug2",
+      "name": "debug"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "connReqAuth",
+      "name": "connReqAuth"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "connReqUser",
+      "name": "connReqUser"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "connReqPwd",
+      "name": "connReqPwd"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "connReqUrl",
+      "name": "connReqUrl"
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.tr069",
+      "method": "get_acs_cfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.tr069",
+      "method": "get_acs_ssl_cfg",
+      "args_expr": "{}"
+    },
+    {
+      "object": "gwweb.wancfg",
+      "method": "status",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "gwweb.tr069",
+      "method": "set_acs_ssl_cfg",
+      "args_expr": "{\"KeyPassword\":getValue(\"privKeyPaswd\""
+    },
+    {
+      "object": "gwweb.tr069",
+      "method": "set_acs_ssl_cfg",
+      "args_expr": "{\"ssl_key\":\"/etc/ssl/private/client_key.pem\"}"
+    },
+    {
+      "object": "gwweb.tr069",
+      "method": "set_acs_ssl_cfg",
+      "args_expr": "{\"ssl_cert\":\"/etc/ssl/certs/client.pem\"}"
+    },
+    {
+      "object": "gwweb.tr069",
+      "method": "set_acs_ssl_cfg",
+      "args_expr": "{\"ssl_cacert\":\"/etc/ssl/certs/ca_info.pem\"}"
+    }
+  ],
+  "cgi_endpoints": [
+    "/cgi-bin/cgi-upload"
+  ]
+}

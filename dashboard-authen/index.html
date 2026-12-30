@@ -7,7 +7,8 @@
     <meta name="theme-color" content="#f3f6fb">
     <meta name="color-scheme" content="light dark">
     <title>Tổng quan thực hành KTV | FTC</title>
-    <link rel="icon" type="image/png" href="/assets/logoFPT.png?v=58a119fe563bd62a">
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=4e6f944506590e28">
+    <link rel="apple-touch-icon" href="/assets/logoFPT.png?v=c4742bfa94dcca41">
     <script>
         (function () {
             const THEME_KEY = 'ftc_dashboard_theme';
@@ -26,8 +27,8 @@
             document.documentElement.style.colorScheme = resolved;
         })();
     </script>
-<link rel="stylesheet" href="css/styles.css?v=e70990a4c9f554f5">
-    <link rel="stylesheet" href="css/dashboard-professional.css?v=42e2d05a6a8cdbe2">
+<link rel="stylesheet" href="css/styles.css?v=642088c3cbbbfd03">
+    <link rel="stylesheet" href="css/dashboard-professional.css?v=ef97643a48299b78">
 </head>
 
 <body>
@@ -94,12 +95,18 @@
                     </svg>
                     <span>Quản lý lớp</span>
                 </a>
-                <a class="sidebar-link" href="?view=roster" data-dashboard-view="roster" aria-label="Quản lý KTV">
+                <a class="sidebar-link" href="?view=roster" data-dashboard-view="roster" aria-label="Quản lý nhân sự">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path
                             d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
                     </svg>
-                    <span>Quản lý KTV</span>
+                    <span>Quản lý nhân sự</span>
+                </a>
+                <a class="sidebar-link" href="?view=directory" data-dashboard-view="directory" id="sidebarDirectoryLink" aria-label="Danh bạ Admin CN" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20M9 10h6M9 14h4"/>
+                    </svg>
+                    <span>Danh bạ Admin CN</span>
                 </a>
             </nav>
 
@@ -149,6 +156,10 @@
                             </svg>
                             <span class="theme-btn-label">Tự động</span>
                         </button>
+                    </div>
+                    <div class="rbac-scope-pill" id="rbacScopeBadge" hidden aria-live="polite">
+                        <strong id="rbacRoleLabel"></strong>
+                        <span id="rbacScopeLabel"></span>
                     </div>
                     <div class="system-usage-widget" id="systemUsageWidget" role="region" aria-label="Giám sát tài nguyên hệ thống">
                         <button type="button" class="system-usage-trigger" id="systemUsageTrigger" aria-expanded="false" title="Nhấn để xem chi tiết tài nguyên Neon & Render">
@@ -272,7 +283,7 @@
                                     <span>Kỳ báo cáo</span>
                                     <input type="hidden" id="overviewMonthSelect">
                                     <button type="button" class="overview-month-trigger" id="overviewMonthTrigger"
-                                        aria-label="Chọn kỳ báo cáo theo tháng hoặc tuần" aria-haspopup="dialog" aria-expanded="false"
+                                        aria-label="Chọn kỳ báo cáo theo tháng, tuần hoặc ngày" aria-haspopup="dialog" aria-expanded="false"
                                         aria-controls="overviewMonthPanel">
                                         <span>Kỳ <strong id="overviewMonthLabel">—</strong></span>
                                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -289,6 +300,9 @@
                                             <button type="button" class="overview-period-tab" id="overviewPeriodTabWeek"
                                                 data-period-mode="week" role="tab" aria-selected="false"
                                                 aria-controls="overviewWeekModePane">Theo tuần</button>
+                                            <button type="button" class="overview-period-tab" id="overviewPeriodTabDay"
+                                                data-period-mode="day" role="tab" aria-selected="false"
+                                                aria-controls="overviewDayModePane">Theo ngày</button>
                                         </div>
                                         <div class="overview-period-pane" id="overviewMonthModePane" role="tabpanel"
                                             aria-labelledby="overviewPeriodTabMonth">
@@ -328,6 +342,32 @@
                                                 <button type="button" class="overview-current-month" id="overviewWeekThisWeek">Tuần này</button>
                                                 <button type="button" class="button secondary" id="overviewWeekCancel">Hủy</button>
                                                 <button type="button" class="button" id="overviewWeekApply">Áp dụng</button>
+                                            </div>
+                                        </div>
+                                        <div class="overview-period-pane overview-day-pane" id="overviewDayModePane"
+                                            role="tabpanel" aria-labelledby="overviewPeriodTabDay" hidden>
+                                            <div class="overview-day-presets" id="overviewDayPresets" role="group"
+                                                aria-label="Chọn nhanh khoảng ngày">
+                                                <button type="button" class="overview-day-preset" data-day-preset="today">Hôm nay</button>
+                                                <button type="button" class="overview-day-preset" data-day-preset="7">7 ngày qua</button>
+                                                <button type="button" class="overview-day-preset" data-day-preset="30">30 ngày qua</button>
+                                            </div>
+                                            <div class="overview-day-fields">
+                                                <label class="overview-day-field" for="overviewDayFrom">
+                                                    <span>Từ ngày</span>
+                                                    <input type="date" id="overviewDayFrom" class="overview-day-input">
+                                                </label>
+                                                <label class="overview-day-field" for="overviewDayTo">
+                                                    <span>Đến ngày</span>
+                                                    <input type="date" id="overviewDayTo" class="overview-day-input">
+                                                </label>
+                                            </div>
+                                            <p class="overview-month-summary overview-day-summary" id="overviewDaySummary"
+                                                aria-live="polite"></p>
+                                            <div class="overview-month-actions overview-day-actions">
+                                                <span></span>
+                                                <button type="button" class="button secondary" id="overviewDayCancel">Hủy</button>
+                                                <button type="button" class="button" id="overviewDayApply">Áp dụng</button>
                                             </div>
                                         </div>
                                     </div>
@@ -399,7 +439,7 @@
                                 <span class="kpi-value blue" id="kpiSessions">0</span>
                                 <span class="kpi-comparison" id="kpiSessionsComparison"></span>
                                 <span class="kpi-note" id="kpiSessionsContext">Đang tính dữ liệu so sánh</span>
-                                <span class="kpi-action-hint">Xem theo tháng <span aria-hidden="true">→</span></span>
+                                <span class="kpi-action-hint"><span id="overviewSessionsDrilldownHint">Xem theo tháng</span> <span aria-hidden="true">→</span></span>
                             </button>
                             <div class="kpi-card" title="Tổng số phiên KTV mở chế độ hướng dẫn từng bước để làm quen thao tác cấu hình">
                                 <div class="kpi-label" id="kpiGuideSessionsLabel">Lượt hướng dẫn trong tháng</div>
@@ -407,8 +447,8 @@
                                 <div class="kpi-comparison" id="kpiGuideSessionsComparison"></div>
                                 <div class="kpi-note" id="kpiGuideSessionsContext">Đang tính dữ liệu so sánh</div>
                             </div>
-                            <div class="kpi-card" title="Số lượng KTV có phát sinh ít nhất 1 phiên học tập hoặc thực hành trong tháng">
-                                <div class="kpi-label" id="kpiLearnersLabel">KTV tham gia trong tháng</div>
+                            <div class="kpi-card" id="kpiLearnersCard" title="Số lượng KTV có ít nhất 1 lượt thực hành ghi nhận trong tháng">
+                                <div class="kpi-label" id="kpiLearnersLabel">KTV thực hành trong tháng</div>
                                 <div class="kpi-value green" id="kpiLearners">0</div>
                                 <div class="kpi-comparison" id="kpiLearnersComparison"></div>
                                 <div class="kpi-note" id="kpiLearnersContext">Đang tính dữ liệu so sánh</div>
@@ -434,7 +474,7 @@
                                     <p id="regionUsageFormula">Số KTV có ít nhất 1 lượt thực hành đạt / tổng số KTV của khu vực đó có trong database.</p>
                                 </div>
                                 <label class="region-usage-year-field" for="regionUsageYear">
-                                    <span>Năm báo cáo</span>
+                                    <span id="regionUsageYearLabel">Năm báo cáo</span>
                                     <select id="regionUsageYear" aria-label="Chọn năm cho biểu đồ tỷ lệ theo khu vực"></select>
                                     <small id="regionUsagePeriodNote" class="region-usage-period-note" aria-live="polite"></small>
                                 </label>
@@ -445,7 +485,7 @@
                                 <div class="region-usage-tooltip" id="regionUsageTooltip" role="tooltip" hidden></div>
                             </div>
                             <div class="region-usage-legend" id="regionUsageLegend" aria-label="Chú thích khu vực"></div>
-                            <p class="region-usage-note">Chọn tên khu vực để mở xu hướng lượt thực hành theo tháng tương ứng.</p>
+                            <p class="region-usage-note" id="regionUsageNote">Chọn tên khu vực để mở xu hướng lượt thực hành theo tháng tương ứng.</p>
                         </div>
 
                         <aside class="region-race-card" aria-labelledby="regionRaceTitle">
@@ -470,7 +510,7 @@
                                 </div>
                             </div>
                             <div class="region-race-chart" id="regionRaceChart" aria-live="polite"></div>
-                            <p class="region-race-note">Bấm một khu vực để xem chi tiết theo tháng.</p>
+                            <p class="region-race-note" id="regionRaceNote">Bấm một khu vực để xem chi tiết theo tháng.</p>
                         </aside>
                         </div>
 
@@ -478,7 +518,7 @@
                             <div class="detail-section-header ktv-monthly-header">
                                 <div>
                                     <span class="detail-report-eyebrow">Xu hướng hoạt động</span>
-                                    <h4>Lượt thực hành ghi nhận theo tháng — <span id="overviewMonthlyScope">Tất cả khu vực</span></h4>
+                                    <h4><span id="overviewMonthlyHeading">Lượt thực hành ghi nhận theo tháng</span> — <span id="overviewMonthlyScope">Tất cả khu vực</span></h4>
                                     <span>Gồm lượt hợp lệ và lượt đạt lịch sử. 100%* là kỳ chỉ có dữ liệu đạt lịch sử.</span>
                                 </div>
                                 <div class="overview-monthly-actions">
@@ -1174,14 +1214,18 @@
                                 </div>
                                 <div class="class-summary-chips">
                                     <div class="class-summary-chip" id="classSummaryMemberChip">
-                                        <span class="chip-icon">👥</span>
+                                        <span class="chip-icon chip-icon-blue" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                        </span>
                                         <div class="chip-content">
                                             <strong id="classSummaryMemberCount">0 KTV</strong>
                                             <small id="classSummaryMemberSub">Chưa chọn KTV nào</small>
                                         </div>
                                     </div>
                                     <div class="class-summary-chip" id="classSummaryDeviceChip">
-                                        <span class="chip-icon">💻</span>
+                                        <span class="chip-icon chip-icon-purple" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+                                        </span>
                                         <div class="chip-content">
                                             <strong id="classSummaryDeviceCount">0 thiết bị</strong>
                                             <small id="classSummaryDeviceSub">Chưa chọn thiết bị nào</small>
@@ -1217,6 +1261,14 @@
                     <!-- Sub-tab: Danh sách KTV -->
                     <div class="roster-panel" id="rosterListPanel" role="tabpanel" aria-labelledby="rosterListTab"
                         tabindex="0">
+                        <div class="roster-scope-toolbar">
+                            <label class="roster-scope-label" for="rosterKtvScopeFilter">Nhóm nhân sự hiển thị:</label>
+                            <select id="rosterKtvScopeFilter" aria-label="Lọc nhóm nhân sự">
+                                <option value="reportable" selected>KTV kỹ thuật (tính mẫu số báo cáo)</option>
+                                <option value="non_reportable">Nhân sự FTEL khối ngoài / Hạ tầng</option>
+                                <option value="all">Tất cả nhân sự FTEL</option>
+                            </select>
+                        </div>
                         <div class="roster-table-wrapper" tabindex="0" aria-label="Danh sách hồ sơ KTV, có thể cuộn ngang">
                             <table class="roster-table" id="rosterManagementTable" data-resizable-columns="colgroup">
                                 <caption class="sr-only">Danh sách hồ sơ kỹ thuật viên</caption>
@@ -1240,7 +1292,7 @@
                                         <th scope="col" style="width:104px">
                                             <div class="admin-filter-label"><span>Trạng thái</span><span class="admin-header-filter has-value" id="rosterStatusFilterWrapper"><select id="rosterStatusFilter" aria-label="Lọc KTV theo trạng thái"><option value="">Tất cả trạng thái</option><option value="active">Đang công tác</option><option value="terminated">Đã nghỉ</option></select></span></div>
                                         </th>
-                                        <th scope="col" style="width:68px"><span class="sr-only">Thao tác</span></th>
+                                        <th scope="col" style="width:124px"><span class="sr-only">Thao tác</span></th>
                                     </tr>
                                 </thead>
                                 <tbody id="rosterTableBody"></tbody>
@@ -1260,20 +1312,24 @@
                                         stroke-linejoin="round" />
                                 </svg>
                                 <p>Kéo thả file Excel (.xlsx) vào đây</p>
-                                <p class="upload-hint">File phải chứa đầy đủ KTV đang công tác. KTV có trong hệ thống nhưng không có trong file sẽ được đánh dấu đã nghỉ việc.</p>
+                                <p class="upload-hint">Tải lên file tổng nhân sự FTEL (HRM_RP_010) hoặc file mẫu chuẩn 8 cột. Hệ thống tự phân quyền Admin CN, tách KTV báo cáo và giữ nguyên quyền quản trị hiện có.</p>
                                 <div class="roster-template-actions">
                                     <button type="button" class="button" id="rosterFileBtn">Chọn file Excel</button>
                                     <a class="button secondary roster-template-download"
                                         href="/templates/Mau_Import_KTV.xlsx" download="Mau_Import_KTV.xlsx">
-                                        Tải file mẫu
+                                        Tải mẫu Excel (8 cột HRM)
                                     </a>
                                 </div>
+                                <p class="roster-dir-import-shortcut" id="rosterDirImportShortcut">
+                                    Chỉ muốn cập nhật Admin Chi nhánh (không đụng tới KTV)?
+                                    <button type="button" class="button-link" id="rosterOpenDirImportBtn">Mở hộp nhập Danh bạ Admin CN</button>
+                                </p>
                                 <input type="file" id="rosterFileInput" accept=".xlsx" hidden>
                                 <div class="upload-file-info" id="rosterFileInfo" hidden></div>
                             </div>
                             <div class="roster-import-actions" id="rosterImportActions" hidden>
                                 <button type="button" class="button" id="rosterConfirmImportBtn" disabled>
-                                    Nhập danh sách KTV
+                                    Nhập danh sách nhân sự
                                 </button>
                                 <button type="button" class="button secondary" id="rosterCancelImportBtn">Hủy</button>
                             </div>
@@ -1318,70 +1374,77 @@
                         <div id="rosterHistoryEmpty" class="roster-empty" hidden>Chưa có lịch sử nhập nào.</div>
                     </div>
 
-                    <!-- Edit KTV Modal -->
-                    <div class="sub-modal-backdrop" id="rosterEditBackdrop" aria-hidden="true">
-                        <div class="sub-modal-card roster-edit-card" id="rosterEditDialog" role="dialog" aria-modal="true"
-                            aria-labelledby="rosterEditTitle" aria-describedby="rosterEditSubtitle" tabindex="-1">
-                            <div class="sub-modal-header">
-                                <div>
-                                    <h3 id="rosterEditTitle">Sửa thông tin KTV</h3>
-                                    <div class="sub-modal-subtitle" id="rosterEditSubtitle"></div>
-                                </div>
-                                <button type="button" class="detail-close" id="rosterEditClose"
-                                    aria-label="Đóng">×</button>
+                </section>
+
+                <!-- Danh bạ Admin Chi nhánh -->
+                <section class="section dashboard-page-view" id="directory" data-page-view="directory" hidden>
+                    <div class="directory-storage-notice" id="directoryStorageNotice" role="status" hidden></div>
+
+                    <div class="roster-panel" id="directoryListPanel" tabindex="0">
+                        <div class="directory-summary-strip" id="directorySummaryStrip">
+                            <div class="directory-stat-card">
+                                <span>Tổng nhân sự</span>
+                                <strong id="directoryStatTotal">0</strong>
                             </div>
-                            <div class="sub-modal-body">
-                                <form id="rosterEditForm" class="roster-edit-form">
-                                    <input type="hidden" id="rosterEditEmployeeId">
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditDisplayName">Họ tên</label>
-                                        <input type="text" id="rosterEditDisplayName" required>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditEmail">Email</label>
-                                        <input type="email" id="rosterEditEmail" required>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditJobTitle">Vị trí</label>
-                                        <input type="text" id="rosterEditJobTitle">
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditRegionId">Khu vực / Chi nhánh</label>
-                                        <select id="rosterEditRegionId">
-                                            <option value="">FTC</option>
-                                        </select>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditBranchName">Chi nhánh</label>
-                                        <input type="text" id="rosterEditBranchName" readonly>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditUnitCode">Mã đơn vị</label>
-                                        <input type="text" id="rosterEditUnitCode" maxlength="100" readonly>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditUnitName">Tên đơn vị</label>
-                                        <input type="text" id="rosterEditUnitName" maxlength="200" readonly>
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditClassCode">Lớp</label>
-                                        <input type="text" id="rosterEditClassCode" maxlength="50">
-                                    </div>
-                                    <div class="roster-form-row">
-                                        <label for="rosterEditTerminated">Nghỉ việc</label>
-                                        <select id="rosterEditTerminated">
-                                            <option value="0">Đang công tác</option>
-                                            <option value="1">Đã nghỉ việc</option>
-                                        </select>
-                                    </div>
-                                    <div class="roster-form-actions">
-                                        <button type="submit" class="button">Lưu</button>
-                                        <button type="button" class="button secondary"
-                                            id="rosterEditCancelBtn">Hủy</button>
-                                    </div>
-                                </form>
+                            <div class="directory-stat-card">
+                                <span>Đang hoạt động</span>
+                                <strong id="directoryStatActive" class="roster-value-success">0</strong>
+                            </div>
+                            <div class="directory-stat-card">
+                                <span>Ngừng hoạt động</span>
+                                <strong id="directoryStatInactive" class="roster-value-danger">0</strong>
+                            </div>
+                            <div class="directory-stat-card">
+                                <span>Chi nhánh có nhân sự</span>
+                                <strong id="directoryStatBranches">0</strong>
                             </div>
                         </div>
+
+                        <div class="directory-toolbar">
+                            <div class="directory-toolbar-filters">
+                                <input type="search" id="directorySearchInput" class="directory-search-input"
+                                    placeholder="Tìm theo tên, email, chức vụ, mã..." aria-label="Tìm nhân sự danh bạ">
+                                <select id="directoryBranchFilter" aria-label="Lọc theo chi nhánh">
+                                    <option value="">Tất cả chi nhánh</option>
+                                </select>
+                                <select id="directoryStatusFilter" aria-label="Lọc theo trạng thái">
+                                    <option value="">Tất cả trạng thái</option>
+                                    <option value="active">Đang hoạt động</option>
+                                    <option value="inactive">Ngừng hoạt động</option>
+                                </select>
+                                <select id="directorySourceFilter" aria-label="Lọc theo nguồn đồng bộ">
+                                    <option value="">Tất cả nguồn</option>
+                                    <option value="directory_import">Nhập từ Danh bạ</option>
+                                    <option value="roster_import">Đồng bộ HR</option>
+                                    <option value="manual">Thêm/Sửa tay</option>
+                                </select>
+                            </div>
+                            <div class="directory-toolbar-actions">
+                                <button type="button" class="button secondary" id="directoryGoImportBtn" hidden>Nhập Danh bạ từ Excel</button>
+                                <button type="button" class="button" id="directoryAddBtn" hidden>+ Thêm nhân sự</button>
+                            </div>
+                        </div>
+
+                        <div class="roster-table-wrapper" tabindex="0" aria-label="Danh bạ Admin Chi nhánh, có thể cuộn ngang">
+                            <table class="roster-table" id="directoryTable">
+                                <caption class="sr-only">Danh bạ Admin Chi nhánh / SOC</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Mã</th>
+                                        <th scope="col">Chi nhánh</th>
+                                        <th scope="col">Họ tên</th>
+                                        <th scope="col">Chức vụ</th>
+                                        <th scope="col">Email</th>
+                                        <th scope="col">Nguồn</th>
+                                        <th scope="col">Trạng thái</th>
+                                        <th scope="col" id="directoryActionsHeader">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="directoryTableBody"></tbody>
+                            </table>
+                        </div>
+                        <div id="directoryEmpty" class="roster-empty" hidden>Chưa có dữ liệu danh bạ.</div>
+                        <div class="roster-pagination" id="directoryPagination"></div>
                     </div>
                 </section>
             </main>
@@ -1626,6 +1689,188 @@
         </div>
     </div>
 
+    <!-- Edit KTV Modal -->
+    <div class="sub-modal-backdrop" id="rosterEditBackdrop" aria-hidden="true" hidden>
+        <div class="sub-modal-card roster-edit-card" id="rosterEditDialog" role="dialog" aria-modal="true"
+            aria-labelledby="rosterEditTitle" aria-describedby="rosterEditSubtitle" tabindex="-1">
+            <div class="sub-modal-header">
+                <div>
+                    <h3 id="rosterEditTitle">Sửa thông tin KTV</h3>
+                    <div class="sub-modal-subtitle" id="rosterEditSubtitle"></div>
+                </div>
+                <button type="button" class="detail-close" id="rosterEditClose"
+                    aria-label="Đóng">×</button>
+            </div>
+            <div class="sub-modal-body">
+                <form id="rosterEditForm" class="roster-edit-form">
+                    <input type="hidden" id="rosterEditEmployeeId">
+                    <div class="roster-form-row">
+                        <label for="rosterEditDisplayName">Họ tên</label>
+                        <input type="text" id="rosterEditDisplayName" required>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditEmail">Email</label>
+                        <input type="email" id="rosterEditEmail" required>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditJobTitle">Vị trí</label>
+                        <input type="text" id="rosterEditJobTitle">
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditRegionId">Khu vực / Chi nhánh</label>
+                        <select id="rosterEditRegionId">
+                            <option value="">FTC</option>
+                        </select>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditBranchName">Chi nhánh</label>
+                        <input type="text" id="rosterEditBranchName" readonly>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditUnitCode">Mã đơn vị</label>
+                        <input type="text" id="rosterEditUnitCode" maxlength="100" readonly>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditUnitName">Tên đơn vị</label>
+                        <input type="text" id="rosterEditUnitName" maxlength="200" readonly>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditClassCode">Lớp</label>
+                        <input type="text" id="rosterEditClassCode" maxlength="50">
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="rosterEditTerminated">Nghỉ việc</label>
+                        <select id="rosterEditTerminated">
+                            <option value="0">Đang công tác</option>
+                            <option value="1">Đã nghỉ việc</option>
+                        </select>
+                    </div>
+                    <div class="roster-form-actions">
+                        <button type="submit" class="button">Lưu</button>
+                        <button type="button" class="button secondary"
+                            id="rosterEditCancelBtn">Hủy</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Thêm / Sửa nhân sự Danh bạ -->
+    <div class="sub-modal-backdrop" id="directoryEditBackdrop" aria-hidden="true" hidden>
+        <div class="sub-modal-card roster-edit-card" id="directoryEditDialog" role="dialog" aria-modal="true"
+            aria-labelledby="directoryEditTitle" aria-describedby="directoryEditSubtitle" tabindex="-1">
+            <div class="sub-modal-header">
+                <div>
+                    <h3 id="directoryEditTitle">Thêm nhân sự Admin Chi nhánh</h3>
+                    <div class="sub-modal-subtitle" id="directoryEditSubtitle"></div>
+                </div>
+                <button type="button" class="detail-close" id="directoryEditClose" aria-label="Đóng">×</button>
+            </div>
+            <div class="sub-modal-body">
+                <form id="directoryEditForm" class="roster-edit-form">
+                    <input type="hidden" id="directoryEditId">
+                    <div class="roster-form-row">
+                        <label for="directoryEditBranchCode">Chi nhánh / Đơn vị SOC</label>
+                        <select id="directoryEditBranchCode" required>
+                            <option value="">-- Chọn chi nhánh --</option>
+                        </select>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditFullName">Họ tên</label>
+                        <input type="text" id="directoryEditFullName" maxlength="255" required>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditEmail">Email</label>
+                        <input type="email" id="directoryEditEmail" maxlength="255" required>
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditJobTitle">Chức vụ</label>
+                        <input type="text" id="directoryEditJobTitle" maxlength="255" placeholder="VD: Giám đốc, Trưởng phòng KT, Đội trưởng TKBT">
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditExternalId">Mã nhân sự (tùy chọn)</label>
+                        <input type="text" id="directoryEditExternalId" maxlength="64">
+                    </div>
+                    <div class="roster-form-row">
+                        <label for="directoryEditIsActive">Trạng thái</label>
+                        <select id="directoryEditIsActive">
+                            <option value="1">Đang hoạt động (cấp quyền Admin CN)</option>
+                            <option value="0">Ngừng hoạt động (thu hồi quyền Admin CN)</option>
+                        </select>
+                    </div>
+                    <div class="roster-form-actions">
+                        <button type="submit" class="button" id="directoryEditSaveBtn">Lưu</button>
+                        <button type="button" class="button secondary" id="directoryEditCancelBtn">Hủy</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal nhập Danh bạ Admin Chi nhánh từ Excel -->
+    <div class="sub-modal-backdrop" id="directoryImportBackdrop" aria-hidden="true" hidden>
+        <div class="sub-modal-card directory-import-card" id="directoryImportDialog" role="dialog" aria-modal="true"
+            aria-labelledby="directoryImportTitle" aria-describedby="directoryImportSubtitle" tabindex="-1">
+            <div class="sub-modal-header">
+                <div>
+                    <h3 id="directoryImportTitle">Nhập Danh bạ Admin Chi nhánh từ Excel</h3>
+                    <div class="sub-modal-subtitle" id="directoryImportSubtitle">Chỉ cập nhật danh sách &amp; quyền Admin Chi nhánh / SOC — giữ nguyên toàn bộ KTV hiện có.</div>
+                </div>
+                <button type="button" class="detail-close" id="directoryImportClose" aria-label="Đóng">×</button>
+            </div>
+            <div class="sub-modal-body directory-import-body">
+                <div class="upload-zone directory-upload-zone" id="directoryUploadZone">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" class="upload-icon">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round" />
+                    </svg>
+                    <p>Kéo thả file Danh bạ Admin CN (.xlsx) vào đây</p>
+                    <p class="upload-hint">Định dạng 6 cột: <strong>ID / Mã NV, Khu vực, Họ tên, Chức vụ, Email, isActive</strong>. Tự động bỏ qua HO, TINPNC và tài khoản test.</p>
+                    <div class="roster-template-actions">
+                        <button type="button" class="button" id="directoryFileBtn">Chọn file Excel</button>
+                        <a class="button secondary roster-template-download"
+                            href="/templates/Mau_Import_DanhBa_AdminCN.xlsx" download="Mau_Import_DanhBa_AdminCN.xlsx">
+                            Tải mẫu Danh bạ Admin CN
+                        </a>
+                    </div>
+                    <input type="file" id="directoryFileInput" accept=".xlsx" hidden>
+                    <div class="upload-file-info" id="directoryFileInfo" hidden></div>
+                </div>
+                <div class="roster-import-result" id="directoryImportResult" role="status" aria-live="polite" hidden></div>
+                <div class="roster-preview" id="directoryPreview" hidden>
+                    <h4 class="roster-preview-title">Kết quả kiểm tra file Danh bạ</h4>
+                    <div class="roster-preview-stats" id="directoryPreviewStats"></div>
+                    <div class="roster-preview-errors" id="directoryPreviewErrors" hidden></div>
+                    <div class="roster-preview-changes" id="directoryPreviewChanges"></div>
+                </div>
+            </div>
+            <div class="sub-modal-footer directory-import-footer">
+                <button type="button" class="button secondary" id="directoryImportCancelBtn">Đóng</button>
+                <button type="button" class="button" id="directoryConfirmImportBtn" disabled>Xác nhận nhập Danh bạ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal xác nhận thao tác dùng chung -->
+    <div class="sub-modal-backdrop confirm-modal-backdrop" id="confirmActionBackdrop" aria-hidden="true" hidden>
+        <div class="sub-modal-card confirm-modal-card" id="confirmActionDialog" role="alertdialog" aria-modal="true"
+            aria-labelledby="confirmActionTitle" aria-describedby="confirmActionMessage" tabindex="-1">
+            <div class="confirm-modal-body">
+                <div class="confirm-modal-icon" id="confirmActionIcon" aria-hidden="true"></div>
+                <div class="confirm-modal-copy">
+                    <h3 id="confirmActionTitle">Xác nhận thao tác</h3>
+                    <p id="confirmActionMessage"></p>
+                    <p class="confirm-modal-detail" id="confirmActionDetail" hidden></p>
+                </div>
+            </div>
+            <div class="confirm-modal-actions">
+                <button type="button" class="button secondary" id="confirmActionCancelBtn">Hủy</button>
+                <button type="button" class="button confirm-modal-confirm" id="confirmActionConfirmBtn">Xác nhận</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal cấu hình thành viên lớp học & Thiết bị được giao -->
     <div class="sub-modal-backdrop" id="classConfigModal" aria-hidden="true" hidden>
         <div class="sub-modal-card class-config-modal-card" role="dialog" aria-modal="true" aria-labelledby="classConfigModalTitle" tabindex="-1">
@@ -1765,8 +2010,9 @@
 
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-<script src="js/app.js?v=c6994fd31293687f"></script>
-    <script src="js/system_monitor.js?v=33a329e800f1874c"></script>
+    <script src="js/app.js?v=eff030afd4950d95"></script>
+    <script src="js/system_monitor.js?v=5dbb150309298ee0"></script>
+    <script src="/assets/dev-role-preview.js?v=f8c89d96417dc263"></script>
 </body>
 
 </html>

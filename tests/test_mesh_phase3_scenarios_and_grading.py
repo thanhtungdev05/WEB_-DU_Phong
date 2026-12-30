@@ -31,7 +31,7 @@ class TestMeshPhase3ScenariosAndGrading(unittest.TestCase):
         self.assertIn("AX3000AZ", matrix)
         self.assertEqual(matrix["AX3000AZ"]["port_type"], "LAN-WAN")
         self.assertIn("BE15000Z", matrix)
-        self.assertEqual(matrix["BE15000Z"]["port_type"], "LAN-WAN")
+        self.assertEqual(matrix["BE15000Z"]["port_type"], "LAN-LAN")
 
         scenarios = mesh_zte_engine.PHASE3_SCENARIOS
         self.assertIn("p3_mesh", scenarios)

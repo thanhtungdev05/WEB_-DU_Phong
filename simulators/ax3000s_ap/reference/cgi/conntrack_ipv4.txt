@@ -1,0 +1,17 @@
+udp      17 171 src=127.0.0.1 dst=127.0.0.1 sport=57420 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=57420 packets=4 bytes=236 [ASSURED] mark=0 use=1
+udp      17 94 src=127.0.0.1 dst=127.0.0.1 sport=50030 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=50030 packets=4 bytes=236 [ASSURED] mark=0 use=1
+udp      17 75 src=127.0.0.1 dst=127.0.0.1 sport=35161 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=35161 packets=4 bytes=236 [ASSURED] mark=0 use=1
+udp      17 143 src=127.0.0.1 dst=127.0.0.1 sport=51712 dport=53 packets=4 bytes=244 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=51712 packets=4 bytes=244 [ASSURED] mark=0 use=1
+udp      17 56 src=127.0.0.1 dst=127.0.0.1 sport=52957 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=52957 packets=4 bytes=236 [ASSURED] mark=0 use=1
+unknown  2 496 src=192.168.1.1 dst=224.0.0.1 packets=13 bytes=416 [UNREPLIED] src=224.0.0.1 dst=192.168.1.1 packets=0 bytes=0 mark=0 use=1
+udp      17 21 src=127.0.0.1 dst=127.0.0.1 sport=52791 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=52791 packets=4 bytes=236 [ASSURED] mark=0 use=1
+udp      17 139 src=127.0.0.1 dst=127.0.0.1 sport=60723 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=60723 packets=4 bytes=236 [ASSURED] mark=0 use=1
+udp      17 123 src=127.0.0.1 dst=127.0.0.1 sport=58896 dport=53 packets=4 bytes=248 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=58896 packets=4 bytes=248 [ASSURED] mark=0 use=1
+udp      17 41 src=127.0.0.1 dst=127.0.0.1 sport=50540 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=50540 packets=4 bytes=236 [ASSURED] mark=0 use=1
+udp      17 57 src=127.0.0.1 dst=127.0.0.1 sport=40929 dport=53 packets=4 bytes=248 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=40929 packets=4 bytes=248 [ASSURED] mark=0 use=1
+udp      17 155 src=127.0.0.1 dst=127.0.0.1 sport=37321 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=37321 packets=4 bytes=236 [ASSURED] mark=0 use=1
+udp      17 59 src=127.0.0.1 dst=127.0.0.1 sport=48038 dport=53 packets=2 bytes=141 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=48038 packets=2 bytes=163 [ASSURED] mark=0 use=1
+udp      17 116 src=127.0.0.1 dst=127.0.0.1 sport=52995 dport=53 packets=4 bytes=236 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=52995 packets=4 bytes=236 [ASSURED] mark=0 use=1
+udp      17 138 src=127.0.0.1 dst=127.0.0.1 sport=52329 dport=53 packets=4 bytes=252 src=127.0.0.1 dst=127.0.0.1 sport=53 dport=52329 packets=4 bytes=252 [ASSURED] mark=0 use=1
+tcp      6 650 ESTABLISHED src=192.168.1.10 dst=192.168.1.1 sport=60858 dport=443 packets=132 bytes=24085 src=192.168.1.1 dst=192.168.1.10 sport=443 dport=60858 packets=194 bytes=241923 [ASSURED] mark=0 use=1
+udp      17 53 src=192.168.1.1 dst=239.255.255.250 sport=48226 dport=1900 packets=1430 bytes=679360 [UNREPLIED] src=239.255.255.250 dst=192.168.1.1 sport=1900 dport=48226 packets=0 bytes=0 mark=0 use=1

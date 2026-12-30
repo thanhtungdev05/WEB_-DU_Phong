@@ -1,0 +1,150 @@
+{
+  "view": "vpn",
+  "htm": "/luci-static/resources/view/skgwfpt/vpn.htm",
+  "js": "/luci-static/resources/view/skgwfpt/vpn.js",
+  "routes": [
+    {
+      "menu_path": "/cgi-bin/luci/admin/advanced/vpn",
+      "route": "advanced/vpn",
+      "title": "VPN",
+      "view": "vpn",
+      "hidden": false,
+      "order": 70,
+      "action": {
+        "path": "vpn",
+        "vsblevel": "1",
+        "type": "skview"
+      }
+    }
+  ],
+  "is_sub_view": false,
+  "controls_count": 16,
+  "controls": [
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_add",
+      "name": "btn_add"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_edit",
+      "name": "btn_edit"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "btn_del",
+      "name": "btn_del"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "seletall",
+      "name": "seletall"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enableVPN",
+      "name": "enableVPN"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "vpnMode",
+      "name": "vpnMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "serverName",
+      "name": "serverName"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "serverIpaddr",
+      "name": "serverIpaddr"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "userName",
+      "name": "userName"
+    },
+    {
+      "tag": "input",
+      "type": "password",
+      "id": "uPsd",
+      "name": "uPsd"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enableMPPE",
+      "name": "enableMPPE"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "enableencrypt",
+      "name": "enableencrypt"
+    },
+    {
+      "tag": "select",
+      "type": "",
+      "id": "encryptMode",
+      "name": "encryptMode"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "PreShareKey",
+      "name": "PreShareKey"
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Cancel",
+      "name": ""
+    },
+    {
+      "tag": "button",
+      "type": "button",
+      "id": "Sky_Apply",
+      "name": ""
+    }
+  ],
+  "ubus_reads": [
+    {
+      "object": "gwweb.vpn",
+      "method": "get",
+      "args_expr": "{}"
+    }
+  ],
+  "ubus_writes": [
+    {
+      "object": "gwweb.vpn",
+      "method": "action",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.vpn",
+      "method": "add",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.vpn",
+      "method": "edit",
+      "args_expr": "apply_data"
+    },
+    {
+      "object": "gwweb.vpn",
+      "method": "delete",
+      "args_expr": "apply_data"
+    }
+  ],
+  "cgi_endpoints": []
+}

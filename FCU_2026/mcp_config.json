@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "excel": {
+      "command": "uvx",
+      "args": [
+        "excel-mcp-server",
+        "stdio",
+        "--allow-dir",
+        "D:/FPT INTERN/VirtualDevices/FTC-VirtualDevices"
+      ]
+    }
+  }
+}

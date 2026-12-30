@@ -136,6 +136,31 @@ assert.equal(resAll.score, 100, 'Đầy đủ 3 phần thì điểm phải là 1
 assert.equal(resAll.passedCount, 16, 'Có đủ 16/16 tiêu chí đạt');
 console.log('✔ Xong cả 3 Phần: passed=true, score=100%, 16/16 tiêu chí đạt hoàn hảo!');
 
+// Kiểm tra chế độ Thực hành chấm theo KHO thật (làm ngược Networks trước Addresses + không mất khi reload)
+sandbox.window.ftcLayCheDo = () => 'practice';
+sandbox.window.mkBai4Reset();
+sandbox.window._ftcCurrentAttemptId = 'attempt-bai4-001';
+sandbox.window._FTC_MK4_ATTEMPT_ID = 'attempt-bai4-001';
+sandbox.window._FTC_MK_BAI4_NETWORKS_SAVED = true;
+let resetBai4Calls = 0;
+lesson.onSimLoad({
+  document: { querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {} },
+  setInterval: () => 1,
+  fetch: () => { resetBai4Calls += 1; return Promise.resolve({ ok: true }); }
+});
+assert.equal(resetBai4Calls, 0, 'Làm Networks trước trong cùng phiên không được reset Bài 4');
+sandbox.window._ftcMkKhoState = {
+  bai4: {
+    addresses: [{ id: 2, address: '192.168.10.1/24', network: '192.168.10.0', interface: 'bridge-LAN', disabled: false }],
+    pools: [{ id: 1, name: 'dhcp-pool-lan', addresses: '192.168.10.10-192.168.10.254', disabled: false }],
+    dhcp_networks: [{ id: 1, address: '192.168.10.0/24', gateway: '192.168.10.1', disabled: false }]
+  }
+};
+let resBai4Kho = customGrading([]);
+assert.equal(resBai4Kho.passed, true, 'Thực hành Bài 4 chấm KHO phải PASSED');
+assert.equal(resBai4Kho.score, 100);
+console.log('✔ Chế độ Thực hành Bài 4 chấm KHO chuẩn và không tự reset khi làm ngược thứ tự.');
+
 console.log('\n================================================================');
 console.log('TẤT CẢ KIỂM THỬ BÀI 4 (DHCP) ĐỀU THÀNH CÔNG 100%!');
 console.log('================================================================');

@@ -32,7 +32,8 @@ class TestMeshMobileXResponsive(unittest.TestCase):
         self.assertIn("document.body.classList.add('practice-screen-active')", self.app_js)
         self.assertIn("if (window.innerWidth <= 900)", self.app_js)
         self.assertIn("_isMeshTouchDragging", self.app_js)
-        self.assertIn("(currentMode === 'practice' || isMeshTopologyLesson) ? null : evaluateLesson(device, lesson)", self.app_js)
+        self.assertIn("if (currentMode === 'practice')", self.app_js)
+        self.assertIn("const evalResult = isMeshTopologyLesson ? null : evaluateLesson(device, lesson);", self.app_js)
         self.assertNotIn("setInterval(syncZteBackend", self.main_js)
 
     def test_2_mesh_canvas_touch_drag_and_non_overlapping_spawn(self):

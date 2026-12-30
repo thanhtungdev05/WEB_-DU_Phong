@@ -1,0 +1,100 @@
+{
+  "result": [
+    {
+      "name": "amanda",
+      "description": "Amanda backup and archiving proto",
+      "module": "nf_conntrack_amanda",
+      "family": "any",
+      "proto": "udp",
+      "port": "10080"
+    },
+    {
+      "name": "ftp",
+      "description": "FTP passive connection tracking",
+      "module": "nf_conntrack_ftp",
+      "family": "any",
+      "proto": "tcp",
+      "port": "21"
+    },
+    {
+      "name": "RAS",
+      "description": "RAS proto tracking",
+      "module": "nf_conntrack_h323",
+      "family": "any",
+      "proto": "udp",
+      "port": "1719"
+    },
+    {
+      "name": "Q.931",
+      "description": "Q.931 proto tracking",
+      "module": "nf_conntrack_h323",
+      "family": "any",
+      "proto": "tcp",
+      "port": "1720"
+    },
+    {
+      "name": "irc",
+      "description": "IRC DCC connection tracking",
+      "module": "nf_conntrack_irc",
+      "family": "ipv4",
+      "proto": "tcp",
+      "port": "6667"
+    },
+    {
+      "name": "netbios-ns",
+      "description": "NetBIOS name service broadcast tracking",
+      "module": "nf_conntrack_netbios_ns",
+      "family": "ipv4",
+      "proto": "udp",
+      "port": "137"
+    },
+    {
+      "name": "pptp",
+      "description": "PPTP VPN connection tracking",
+      "module": "nf_conntrack_pptp",
+      "family": "ipv4",
+      "proto": "tcp",
+      "port": "1723"
+    },
+    {
+      "name": "sane",
+      "description": "SANE scanner connection tracking",
+      "module": "nf_conntrack_sane",
+      "family": "any",
+      "proto": "tcp",
+      "port": "6566"
+    },
+    {
+      "name": "sip",
+      "description": "SIP VoIP connection tracking",
+      "module": "nf_conntrack_sip",
+      "family": "any",
+      "proto": "udp",
+      "port": "5060"
+    },
+    {
+      "name": "snmp",
+      "description": "SNMP monitoring connection tracking",
+      "module": "nf_conntrack_snmp",
+      "family": "ipv4",
+      "proto": "udp",
+      "port": "161"
+    },
+    {
+      "name": "tftp",
+      "description": "TFTP connection tracking",
+      "module": "nf_conntrack_tftp",
+      "family": "any",
+      "proto": "udp",
+      "port": "69"
+    },
+    {
+      "name": "rtsp",
+      "description": "RTSP connection tracking",
+      "module": "nf_conntrack_rtsp",
+      "family": "ipv4",
+      "proto": "tcp",
+      "port": "554"
+    }
+  ]
+}

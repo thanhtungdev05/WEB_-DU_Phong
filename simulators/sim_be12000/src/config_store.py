@@ -69,16 +69,19 @@ class ConfigStore:
 
     def _nap(self):
         import copy
-        if os.path.exists(self.duong_dan_state):
+        loaded_from_disk = False
+        if self.duong_dan_state and os.path.exists(self.duong_dan_state):
             try:
                 with open(self.duong_dan_state, "r", encoding="utf-8") as f:
                     self._state = json.load(f)
+                loaded_from_disk = True
             except Exception:
                 self._state = copy.deepcopy(_get_factory_data(self.duong_dan_factory))
         else:
             self._state = copy.deepcopy(_get_factory_data(self.duong_dan_factory))
         self._state.setdefault("jsonDataTags", {})
-        self._hop_nhat_factory()
+        if loaded_from_disk:
+            self._hop_nhat_factory()
 
     def _hop_nhat_factory(self):
         """Bo sung dataTag / doi tuong MOI tu factory vao state cu.
@@ -89,15 +92,15 @@ class ConfigStore:
 
         Chi BO SUNG cai con thieu. Tuyet doi khong ghi de gia tri nguoi dung da doi.
         """
-        with open(self.duong_dan_factory, "r", encoding="utf-8") as f:
-            factory = json.load(f)
+        import copy
+        factory = _get_factory_data(self.duong_dan_factory)
 
         them_tag, them_obj, them_para = [], [], []
         them_khoa_meta = []
 
         for tag, muc in factory.get("dataTags", {}).items():
             if tag not in self._state.setdefault("dataTags", {}):
-                self._state["dataTags"][tag] = muc
+                self._state["dataTags"][tag] = copy.deepcopy(muc)
                 them_tag.append(tag)
                 continue
             # dataTag da co san — bo sung cac KHOA META con thieu (renderOrder,
@@ -109,13 +112,13 @@ class ConfigStore:
                 if khoa in ("objects", "paraOrder"):
                     continue  # da co co che rieng, khong dung cho o day
                 if khoa not in cu_tag:
-                    cu_tag[khoa] = gia_tri
+                    cu_tag[khoa] = copy.deepcopy(gia_tri)
                     them_khoa_meta.append("%s.%s" % (tag, khoa))
 
         for ten_obj, muc in factory.get("objects", {}).items():
             cu = self._state.setdefault("objects", {}).get(ten_obj)
             if cu is None:
-                self._state["objects"][ten_obj] = muc
+                self._state["objects"][ten_obj] = copy.deepcopy(muc)
                 them_obj.append(ten_obj)
                 continue
             for ten_para in muc.get("paraOrder", []):
@@ -123,11 +126,11 @@ class ConfigStore:
                     cu["paraOrder"].append(ten_para)
             for i, inst_f in enumerate(muc.get("instances", [])):
                 if i >= len(cu.setdefault("instances", [])):
-                    cu["instances"].append(dict(inst_f))
+                    cu["instances"].append(copy.deepcopy(inst_f))
                     continue
                 for ten_para, gia_tri in inst_f.items():
                     if ten_para not in cu["instances"][i]:
-                        cu["instances"][i][ten_para] = gia_tri
+                        cu["instances"][i][ten_para] = copy.deepcopy(gia_tri)
                         them_para.append("%s.%s" % (ten_obj, ten_para))
             # bo sung cac KHOA META khac cua object (vd "danhSach", "paraOrderGhiChu")
             # con thieu o state cu — cung ly do voi them_khoa_meta cua dataTags o
@@ -138,13 +141,13 @@ class ConfigStore:
                 if khoa in ("objects", "paraOrder", "instances"):
                     continue
                 if khoa not in cu:
-                    cu[khoa] = gia_tri
+                    cu[khoa] = copy.deepcopy(gia_tri)
                     them_khoa_meta.append("objects.%s.%s" % (ten_obj, khoa))
 
         them_json = []
         for tag, muc in factory.get("jsonDataTags", {}).items():
             if tag not in self._state.setdefault("jsonDataTags", {}):
-                self._state["jsonDataTags"][tag] = muc
+                self._state["jsonDataTags"][tag] = copy.deepcopy(muc)
                 them_json.append(tag)
 
         # jsonThoDataTags (2026-08-06, topo_lua.lua/mmTopology): cung nhanh
@@ -153,7 +156,7 @@ class ConfigStore:
         them_json_tho = []
         for tag, muc in factory.get("jsonThoDataTags", {}).items():
             if tag not in self._state.setdefault("jsonThoDataTags", {}):
-                self._state["jsonThoDataTags"][tag] = muc
+                self._state["jsonThoDataTags"][tag] = copy.deepcopy(muc)
                 them_json_tho.append(tag)
 
         if them_tag or them_obj or them_para or them_json or them_json_tho or them_khoa_meta:

@@ -83,6 +83,26 @@ class DashboardThemeContractTests(unittest.TestCase):
             2,
         )
 
+    def test_mobile_layout_and_dark_month_trigger_regression_guards(self):
+        mobile_block = re.search(
+            r"@media \(max-width: 960px\)\s*\{(.*?)\n\}\s*\n@media \(max-width: 640px\)",
+            self.theme_css,
+            re.S,
+        )
+        self.assertIsNotNone(mobile_block)
+        mobile_css = mobile_block.group(1)
+        self.assertIn("flex-direction: row;", mobile_css)
+        self.assertIn("justify-content: flex-start;", mobile_css)
+        self.assertIn("width: auto;", mobile_css)
+        self.assertRegex(mobile_css, r"\.app-main \.brand\s*\{[^}]*flex:\s*0 0 auto;")
+
+        self.assertIn(':root[data-theme="dark"] .overview-month-trigger strong', self.theme_css)
+        self.assertIn(':root[data-theme="dark"] .overview-month-option', self.theme_css)
+        self.assertRegex(
+            self.theme_css,
+            r':root\[data-theme="dark"\] \.dashboard-master-container\s*\{[^}]*border-color:\s*#1e2c45',
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
