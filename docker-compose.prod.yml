@@ -42,10 +42,27 @@ services:
       API_BIND_HOST: "0.0.0.0"
       DJANGO_BIND_HOST: "0.0.0.0"
       INSIDE_DOCKER_CONTAINER: "1"
-      # Tối ưu hóa số worker cho tải cao
+      # Tối ưu hóa số worker & giới hạn phiên cho tải cao (3.000 CCU)
+      DISPATCHER_MAX_THREADS: "192"
       PHP_API_WORKERS: "16"
+      PHP_OPCACHE_ENABLE_CLI: "1"
       DJANGO_WORKERS: "4"
       DJANGO_THREADS: "8"
+      FTC_SIM_LIGHT_MAX_SESSIONS: "8000"
+      FTC_SIM_MAX_SESSIONS: "8000"
+      FTC_BE6500C_MAX_USER_CACHES: "8000"
+      FTC_BE12000_MAX_USER_SIMS: "8000"
+      FTC_AX3000GZ_V2_MAX_SESSIONS: "8000"
+      FTC_AX3000S_AP_MAX_SESSIONS: "8000"
+      FTC_AX1800GZ_MAX_KTV_SESSIONS: "8000"
+      FTC_MESH_MAX_SESSIONS: "5000"
+      FTC_MESH_WS_RAM_MAX: "3600"
+      FTC_MESH_AUTH_CACHE_MAX: "8192"
+      FTC_MESH_AUTH_CACHE_TTL: "45"
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     networks:
       - ftc-network
     healthcheck:

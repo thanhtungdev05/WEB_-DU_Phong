@@ -189,8 +189,9 @@ class Phase1MeshScaleAndIsolationTests(IsolatedMeshWorkspaceMixin, unittest.Test
             self.assertEqual(st_bad2, 403)
             self.assertEqual(_MockPhpAuthHandler.call_count, 2)
 
-            # 3. KTV with bare ?embed=1 / Referer / X-Mesh-Portal-Lab (NO signed grant) MUST be denied (403)
-            st_bypass1, _ = self._req(
+            # 3. Authenticated KTV can access standalone & embed Mesh Lab directly (role restriction removed),
+            #    while anonymous/invalid cookies remain strictly 403 above.
+            st_ktv_direct, _ = self._req(
                 "GET",
                 "/api/mesh-lab/status?embed=1",
                 headers={
@@ -199,14 +200,14 @@ class Phase1MeshScaleAndIsolationTests(IsolatedMeshWorkspaceMixin, unittest.Test
                     "Referer": "http://127.0.0.1/mesh-lab.html?embed=1",
                 },
             )
-            self.assertEqual(st_bypass1, 403, "Client ?embed=1/X-Mesh-Portal-Lab without server grant must fail 403")
+            self.assertEqual(st_ktv_direct, 200, "Authenticated KTV should access Mesh Lab")
 
-            st_html_bypass, _ = self._req(
+            st_html_direct, _ = self._req(
                 "GET",
                 "/mesh-lab.html?embed=1",
                 headers={"Cookie": "ftc_session=tok_ktv_1"},
             )
-            self.assertEqual(st_html_bypass, 403, "Direct /mesh-lab.html?embed=1 for KTV without grant must fail 403")
+            self.assertEqual(st_html_direct, 200, "Authenticated KTV should load /mesh-lab.html")
 
             # 4. KTV with valid HMAC grant succeeds, sets hashed HttpOnly ktv_client_id (never raw token), and caches cleanly
             ktv1_sid_hash = run_all._hash_session_ktv_id("tok_ktv_1")
@@ -298,14 +299,13 @@ class Phase1MeshScaleAndIsolationTests(IsolatedMeshWorkspaceMixin, unittest.Test
             )
             self.assertEqual(st_stolen, 403)
 
-            # 7. Cached KTV still MUST be denied (403) on standalone access without grant
-            st_ktv_standalone, data_ktv_standalone = self._req(
+            # 7. Cached authenticated KTV can access standalone Mesh Lab directly (200)
+            st_ktv_standalone, _ = self._req(
                 "GET",
                 "/api/mesh-lab/status",
                 headers={"Cookie": "ftc_session=tok_ktv_1"},
             )
-            self.assertEqual(st_ktv_standalone, 403)
-            self.assertEqual(data_ktv_standalone.get("code"), "mesh_lab_beta_restricted")
+            self.assertEqual(st_ktv_standalone, 200)
 
             # 8. Logout revokes cached token immediately
             st_logout, _ = self._req(
@@ -590,8 +590,8 @@ class Phase1MeshScaleAndIsolationTests(IsolatedMeshWorkspaceMixin, unittest.Test
         self.assertIn("location = /api/index.php/auth/logout", nginx_conf)
         self.assertIn("location ^~ /admin/", nginx_conf)
         self.assertIn("location ^~ /static/admin/", nginx_conf)
-        self.assertIn('FTC_SIM_LIGHT_MAX_SESSIONS:-3000', entrypoint_sh)
-        self.assertIn('FTC_SIM_MAX_SESSIONS:-3000', entrypoint_sh)
+        self.assertIn('FTC_SIM_LIGHT_MAX_SESSIONS:-8000', entrypoint_sh)
+        self.assertIn('FTC_SIM_MAX_SESSIONS:-8000', entrypoint_sh)
         self.assertLess(
             nginx_conf.index("location = /mesh-lab.html"),
             nginx_conf.index("location ~* ^/(assets|devices|login|templates)/"),
@@ -614,6 +614,50 @@ class Phase1MeshScaleAndIsolationTests(IsolatedMeshWorkspaceMixin, unittest.Test
         self.assertIn("meshLabFetch", cli_js)
         self.assertIn("meshLabFetch", pdu_js)
         self.assertIn("embed=1", main_js)
+
+    def test_simulator_session_caps_scale_for_3000_ccu_via_dispatcher(self):
+        env_keys = (
+            "FTC_SIM_LIGHT_MAX_SESSIONS",
+            "FTC_SIM_MAX_SESSIONS",
+            "FTC_BE6500C_MAX_USER_CACHES",
+            "FTC_BE12000_MAX_USER_SIMS",
+            "FTC_AX3000GZ_V2_MAX_SESSIONS",
+            "FTC_AX3000S_AP_MAX_SESSIONS",
+            "FTC_AX1800GZ_MAX_KTV_SESSIONS",
+            "FTC_AX1800GZ_MAX_NONCE_ENTRIES",
+        )
+        saved_env = {k: os.environ.get(k) for k in env_keys}
+        try:
+            for k in env_keys:
+                os.environ.pop(k, None)
+            os.environ["FTC_SIM_LIGHT_MAX_SESSIONS"] = "8000"
+            os.environ["FTC_SIM_MAX_SESSIONS"] = "8000"
+
+            checks = (
+                ("sim_ax1800gz", "simulators.ax1800gz.src.config_store", "_MAX_KTV_SESSIONS"),
+                ("sim_ax1800gz", None, "_MAX_NONCE_ENTRIES"),
+                ("sim_ax3000gz_v2", None, "_MAX_SESSIONS"),
+                ("sim_ax3000s_ap", None, "_MAX_SESSIONS"),
+                ("sim_ONT_be6500c", "simulators.ont_be6500c.src.config_store", "_MAX_USER_CACHES"),
+                ("sim_be6500c", "simulators.sim_ONT_be6500c.src.config_store", "_MAX_USER_CACHES"),
+                ("sim_be12000", None, "_MAX_USER_SIMS"),
+            )
+            for sim_id, sub_mod_name, attr_name in checks:
+                mod = run_all._load_sim_module(sim_id)
+                run_all._apply_simulator_session_caps(sim_id, mod)
+                target = sys.modules.get(sub_mod_name) if sub_mod_name else mod
+                self.assertIsNotNone(target, f"Missing module for {sim_id} / {sub_mod_name}")
+                self.assertGreaterEqual(
+                    int(getattr(target, attr_name)),
+                    8000,
+                    f"{sim_id}.{attr_name} must scale to >= 8000 under 3000 CCU env",
+                )
+        finally:
+            for k, val in saved_env.items():
+                if val is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = val
 
 
 if __name__ == "__main__":

@@ -111,8 +111,8 @@ class Mesh16DevicesCrossSyncAndIsolationTests(IsolatedMeshWorkspaceMixin, unitte
     def test_01_authorization_and_path_traversal_guards(self):
         ktv = self.register_ktv("ktv_sec_01")
 
-        # Non-DEV roles must be forbidden on all mesh-lab state/sync endpoints
-        for role in ("KTV", "ADMIN", "GUEST", ""):
+        # Unauthenticated / GUEST mock roles must stay forbidden (403) on all mesh-lab state/sync endpoints
+        for role in ("GUEST", ""):
             st_ws_get, _, _, _ = self.json_req("/api/mesh-lab/workspace", "GET", ktv_id=ktv, role=role)
             self.assertEqual(st_ws_get, 403, f"Expected 403 for role={role!r} on GET /workspace")
 
@@ -135,6 +135,11 @@ class Mesh16DevicesCrossSyncAndIsolationTests(IsolatedMeshWorkspaceMixin, unitte
                 "/api/mesh-lab/reset", "POST", body={}, ktv_id=ktv, role=role
             )
             self.assertEqual(st_rst, 403, f"Expected 403 for role={role!r} on POST /reset")
+
+        # Valid authenticated roles (KTV, ADMIN) are allowed to access Mesh Lab
+        for role in ("KTV", "ADMIN"):
+            st_ok, _, _, _ = self.json_req("/api/mesh-lab/workspace", "GET", ktv_id=ktv, role=role)
+            self.assertEqual(st_ok, 200, f"Expected 200 for authenticated role={role!r} on GET /workspace")
 
         # Traversal or invalid node_id / sim_id must be rejected (404 from sensitive-path guard or 400 from node regex)
         st_trav, _, _, _ = self.http_req("/mesh-node/../etc/sim_be12000/", headers={"X-KTV-Session-ID": ktv})

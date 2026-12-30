@@ -18,6 +18,7 @@
         }
         window._embeddedPortalLabId = (sp.get('lab') || '').trim();
         window._embeddedPortalDeviceId = (sp.get('device') || '').trim();
+        window._embeddedPortalMode = (sp.get('mode') || '').trim().toLowerCase();
         let grantParam = (sp.get('grant') || '').trim();
         if (grantParam && window._embeddedPortalLabId) {
           try { sessionStorage.setItem('ftc_mesh_grant:' + window._embeddedPortalLabId, grantParam); } catch (_) {}
@@ -38,18 +39,21 @@
         window._embeddedPortalScenario = (sp.get('scenario') || labScenarioFallbackMap[window._embeddedPortalLabId] || '').trim();
         if (window._isEmbeddedPortalLesson) {
           document.body.classList.add('portal-lesson-embed');
+          if (window._embeddedPortalMode === 'practice') {
+            document.body.classList.add('portal-lesson-practice');
+          }
           const topbar = document.querySelector('.lab-topbar');
           if (topbar) topbar.style.display = 'none';
           const sel = document.getElementById('preset-select');
           if (sel && window._embeddedPortalScenario) {
             sel.value = window._embeddedPortalScenario;
           }
-          const cat6BtnSpan = document.querySelector('#cable-btn-ETH_CAT6A span');
-          if (cat6BtnSpan) cat6BtnSpan.innerHTML = '<span class="rib-lbl-full">🔌 Nối Cáp Mạng</span><span class="rib-lbl-mob">🔌 Nối cáp</span>';
-          const autoBtnSpan = document.querySelector('#tool-auto-wire span');
-          if (autoBtnSpan) autoBtnSpan.innerHTML = '<span class="rib-lbl-full">⚡ Nối Dây Nhanh</span><span class="rib-lbl-mob">⚡ Auto</span>';
-          const delBtnSpan = document.querySelector('#tool-delete span');
-          if (delBtnSpan) delBtnSpan.innerHTML = '<span class="rib-lbl-full">✂️ Xóa Cáp</span><span class="rib-lbl-mob">✂️ Xóa</span>';
+        } else {
+          const sel = document.getElementById('preset-select');
+          if (sel && (!sel.value || sel.value === 'blank')) {
+            sel.value = 'blank';
+            document.body.classList.add('mesh-sandbox-mode');
+          }
         }
         window.__canvasZoom = 1.0;
         document.body.style.zoom = 1.0;
@@ -198,8 +202,10 @@
         return window._embeddedPortalScenario;
       }
       const sel = document.getElementById('preset-select');
-      const val = (sel && sel.value) || (typeof studioState !== 'undefined' && studioState.currentScenario) || 'p3_mesh';
+      const fallbackDefault = window._isEmbeddedPortalLesson ? 'p3_mesh' : 'blank';
+      const val = (sel && sel.value) || (typeof studioState !== 'undefined' && studioState.currentScenario) || fallbackDefault;
       const valid = {
+        blank: 1,
         p3_mesh: 1,
         p3_mesh_ax3000cv2: 1,
         p3_mesh_ax3000gzv2: 1,
@@ -215,8 +221,27 @@
         p3_bridge: 1,
         p3_static: 1
       };
-      return valid[val] ? val : 'p3_mesh';
+      return valid[val] ? val : fallbackDefault;
     }
+
+    function syncSandboxUiMode(scenarioKey) {
+      const sk = String(scenarioKey || getCurrentScenarioKey() || '').trim();
+      const isSandbox = !window._isEmbeddedPortalLesson && sk === 'blank';
+      if (document.body && document.body.classList) {
+        document.body.classList.toggle('mesh-sandbox-mode', isSandbox);
+      }
+      if (isSandbox) {
+        const card = document.getElementById('mesh-config-spec-card');
+        const pill = document.getElementById('mesh-config-spec-pill');
+        if (card) {
+          card.style.display = 'none';
+          if (card.classList) card.classList.add('minimized');
+        }
+        if (pill) pill.style.display = 'none';
+      }
+      return isSandbox;
+    }
+    window.syncSandboxUiMode = syncSandboxUiMode;
 
     function is4StepBinaryGradingScenario(scenarioKey) {
       const sk = String(scenarioKey || getCurrentScenarioKey() || '');
@@ -226,6 +251,9 @@
     async function fetchMissions() {
       try {
         const scenario = getCurrentScenarioKey();
+        if (!window._isEmbeddedPortalLesson && scenario === 'blank') {
+          return;
+        }
         const labId = window._embeddedPortalLabId || '';
         const gMode = is4StepBinaryGradingScenario(scenario) ? '4step' : '';
         const q = `/api/mesh-lab/missions?scenario=${encodeURIComponent(scenario)}&lab_id=${encodeURIComponent(labId)}&grading_mode=${encodeURIComponent(gMode)}`;
@@ -619,6 +647,15 @@
     let _workspaceReady = false;
     let _isRestoringWorkspace = false;
     let _saveWorkspaceTimer = null;
+    window._meshLabSuppressAutosave = false;
+    window.cancelMeshWorkspaceAutosave = function () {
+      window._meshLabSuppressAutosave = true;
+      _workspaceReady = false;
+      if (_saveWorkspaceTimer) {
+        clearTimeout(_saveWorkspaceTimer);
+        _saveWorkspaceTimer = null;
+      }
+    };
 
     function getWorkspaceScopeId() {
       if (typeof getMeshLabKtvParam === 'function') {
@@ -642,12 +679,19 @@
         links: studioState.links.map(l => (typeof serializeLinkForBackend === 'function') ? serializeLinkForBackend(l) : Object.assign({}, l)),
         pduList: Array.isArray(studioState.pduList) ? studioState.pduList.slice(0, 50) : [],
         activeDeviceWindowNodeId: studioState.activeDeviceWindowNodeId || null,
+        isEmbeddedLesson: Boolean(window._isEmbeddedPortalLesson),
+        labId: String(window._embeddedPortalLabId || ''),
+        scenario: (typeof getCurrentScenarioKey === 'function') ? getCurrentScenarioKey() : 'blank',
         ts: Date.now()
       };
     }
 
     async function saveWorkspaceNow(useBeacon = false) {
-      if (!_workspaceReady || _isRestoringWorkspace) return;
+      if (window._meshLabSuppressAutosave || !_workspaceReady || _isRestoringWorkspace) return;
+      if (_saveWorkspaceTimer) {
+        clearTimeout(_saveWorkspaceTimer);
+        _saveWorkspaceTimer = null;
+      }
       const payload = buildWorkspacePayload();
       const bodyStr = JSON.stringify(payload);
       try {
@@ -685,10 +729,11 @@
       } catch (_) {}
     }
 
-    function scheduleSaveWorkspace(delayMs = 350) {
-      if (!_workspaceReady || _isRestoringWorkspace) return;
+    function scheduleSaveWorkspace(delayMs = 1200) {
+      if (window._meshLabSuppressAutosave || !_workspaceReady || _isRestoringWorkspace) return;
       clearTimeout(_saveWorkspaceTimer);
       _saveWorkspaceTimer = setTimeout(() => {
+        _saveWorkspaceTimer = null;
         saveWorkspaceNow(false);
       }, delayMs);
     }
@@ -841,7 +886,7 @@
         renderCanvas = function() {
           const r = origRenderCanvas.apply(this, arguments);
           if (_workspaceReady && !_isRestoringWorkspace) {
-            scheduleSaveWorkspace(400);
+            scheduleSaveWorkspace(1200);
           }
           return r;
         };
@@ -852,7 +897,7 @@
         loadPresetTopology = function(presetKey) {
           const r = origLoadPreset.apply(this, arguments);
           if (_workspaceReady && !_isRestoringWorkspace) {
-            scheduleSaveWorkspace(150);
+            scheduleSaveWorkspace(600);
             if (typeof syncTopologyNodesToBackend === 'function') {
               syncTopologyNodesToBackend(null, false);
             }
@@ -862,8 +907,9 @@
         loadPresetTopology.__fptAutosaveWrapped = true;
       }
       window.addEventListener('beforeunload', () => {
-        if (_saveWorkspaceTimer && _workspaceReady && !_isRestoringWorkspace) {
+        if (!window._meshLabSuppressAutosave && _saveWorkspaceTimer && _workspaceReady && !_isRestoringWorkspace) {
           clearTimeout(_saveWorkspaceTimer);
+          _saveWorkspaceTimer = null;
           saveWorkspaceNow(true);
         }
       });
@@ -914,32 +960,47 @@
       installWorkspaceAutosaveHooks();
       const targetInitialScenario = (window._isEmbeddedPortalLesson && window._embeddedPortalScenario)
         ? window._embeddedPortalScenario
-        : 'p3_mesh';
+        : 'blank';
+      syncSandboxUiMode(targetInitialScenario);
+      const clearAllMeshWorkspaceCaches = () => {
+        try { localStorage.removeItem(getWorkspaceCacheKey()); } catch (_) {}
+        try {
+          const toRm = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('fpt_mesh_ws_v1_')) toRm.push(k);
+          }
+          toRm.forEach(k => localStorage.removeItem(k));
+        } catch (_) {}
+      };
+      const resetBackendMeshLabState = async () => {
+        try {
+          if (typeof meshLabFetch === 'function') {
+            await meshLabFetch('/api/mesh-lab/reset', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({})
+            });
+          } else {
+            const resetUrl = (typeof buildScopedMeshApiUrl === 'function')
+              ? buildScopedMeshApiUrl('/api/mesh-lab/reset')
+              : '/api/mesh-lab/reset';
+            const hdrs = (typeof getMeshLabRequestHeaders === 'function')
+              ? getMeshLabRequestHeaders({ 'Content-Type': 'application/json' })
+              : { 'Content-Type': 'application/json' };
+            await fetch(resetUrl, {
+              method: 'POST',
+              credentials: 'include',
+              headers: hdrs,
+              body: JSON.stringify({})
+            });
+          }
+        } catch (_) {}
+      };
       if (window._isEmbeddedPortalLesson) {
         try {
-          try { localStorage.removeItem(getWorkspaceCacheKey()); } catch (_) {}
-          try {
-            if (typeof meshLabFetch === 'function') {
-              await meshLabFetch('/api/mesh-lab/reset', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({})
-              });
-            } else {
-              const resetUrl = (typeof buildScopedMeshApiUrl === 'function')
-                ? buildScopedMeshApiUrl('/api/mesh-lab/reset')
-                : '/api/mesh-lab/reset';
-              const hdrs = (typeof getMeshLabRequestHeaders === 'function')
-                ? getMeshLabRequestHeaders({ 'Content-Type': 'application/json' })
-                : { 'Content-Type': 'application/json' };
-              await fetch(resetUrl, {
-                method: 'POST',
-                credentials: 'include',
-                headers: hdrs,
-                body: JSON.stringify({})
-              });
-            }
-          } catch (_) {}
+          clearAllMeshWorkspaceCaches();
+          await resetBackendMeshLabState();
           window.__lastGrading4Step = null;
           window.__grading4StepDirty = true;
           loadPresetTopology(targetInitialScenario);
@@ -958,8 +1019,31 @@
         return;
       }
       try {
-        const savedWs = await tryLoadSavedWorkspace();
-        if (savedWs && await restoreWorkspaceFromBackend(savedWs)) {
+        const sp = new URLSearchParams(window.location.search || '');
+        const forceFreshSandbox = sp.get('fresh') === '1' || sp.get('fresh') === 'true';
+        if (forceFreshSandbox && window.history && typeof window.history.replaceState === 'function') {
+          try {
+            sp.delete('fresh');
+            const cleanQs = sp.toString();
+            window.history.replaceState(null, '', window.location.pathname + (cleanQs ? '?' + cleanQs : '') + (window.location.hash || ''));
+          } catch (_) {}
+        }
+        const savedWs = forceFreshSandbox ? null : await tryLoadSavedWorkspace();
+        const isStaleLessonWorkspace = Boolean(
+          savedWs && (savedWs.isEmbeddedLesson || savedWs.labId || (savedWs.scenario && savedWs.scenario !== 'blank'))
+        );
+        if (forceFreshSandbox || isStaleLessonWorkspace) {
+          clearAllMeshWorkspaceCaches();
+          await resetBackendMeshLabState();
+          window.__lastGrading4Step = null;
+          window.__grading4StepDirty = true;
+          loadPresetTopology(targetInitialScenario);
+          _workspaceReady = true; window._meshLabReady = true;
+          if (typeof syncTopologyNodesToBackend === 'function') {
+            await syncTopologyNodesToBackend(null, false);
+          }
+          await saveWorkspaceNow(false);
+        } else if (savedWs && await restoreWorkspaceFromBackend(savedWs)) {
           _workspaceReady = true; window._meshLabReady = true;
           if (typeof syncTopologyNodesToBackend === 'function') {
             await syncTopologyNodesToBackend(null, false);
@@ -1021,22 +1105,7 @@
         }
         const role = String(user.role || '').toUpperCase();
         const isSuperAdmin = Boolean(user.permissions?.manageDatabase || role === 'SUPER_ADMIN' || role === 'DEV');
-        if (!isSuperAdmin && window._isEmbeddedPortalLesson && !window._meshLabGrant && window._embeddedPortalLabId) {
-          try {
-            const grantRes = await fetch('/api/index.php/learning/mesh-grant?lab_id=' + encodeURIComponent(window._embeddedPortalLabId), {
-              credentials: 'include',
-              cache: 'no-store'
-            });
-            if (grantRes.ok) {
-              const grantData = await grantRes.json().catch(() => ({}));
-              if (grantData && grantData.grant) {
-                window._meshLabGrant = String(grantData.grant);
-                try { sessionStorage.setItem('ftc_mesh_grant:' + window._embeddedPortalLabId, window._meshLabGrant); } catch (_) {}
-              }
-            }
-          } catch (_) {}
-        }
-        const isAuthorized = isSuperAdmin || Boolean(window._isEmbeddedPortalLesson && window._meshLabGrant);
+        const isAuthorized = isSuperAdmin || Boolean(role && role !== 'GUEST') || Boolean(window._isEmbeddedPortalLesson && window._meshLabGrant);
         if (!isAuthorized) {
           window._meshLabInitInProgress = false;
           if (document.body && document.body.classList) document.body.classList.remove('mesh-dock-loading');
@@ -1069,7 +1138,11 @@
     function showAuthorizedBadge(user) {
       const badge = document.getElementById('user-role-badge');
       if (badge) {
-        badge.textContent = `🔑 ${String(user.role || '').toUpperCase()}`;
+        const displayName = String((user && (user.displayName || user.display_name || user.name || user.email)) || '').trim();
+        const roleUpper = String((user && user.role) || '').toUpperCase();
+        badge.textContent = (roleUpper === 'LOCAL GUEST')
+          ? '💻 Local Demo'
+          : (displayName ? `👤 ${displayName}` : '👤 Đã đăng nhập');
         badge.style.display = 'inline-flex';
       }
     }
@@ -1084,6 +1157,7 @@
       const labId = (window._embeddedPortalLabId || sp.get('lab') || '').trim();
       const devId = (window._embeddedPortalDeviceId || sp.get('device') || '').trim();
       const scKey = (typeof getCurrentScenarioKey === 'function') ? String(getCurrentScenarioKey() || '').trim() : '';
+      const isPracticeMode = Boolean(window._isEmbeddedPortalLesson && window._embeddedPortalMode === 'practice');
       const isOntBe6500c = (labId === 'LAB_ONT_BE6500C_07' || devId.toLowerCase() === 'ont_be6500c' || scKey === 'p3_mesh_ont_be6500c');
       const isBe12k = (!isOntBe6500c && (labId === 'LAB_BE12000_07' || devId === 'be12000' || scKey === 'p3_mesh_zte'));
       const isHv2Sap = (!isOntBe6500c && !isBe12k && (labId === 'LAB_AX3000HV2_08' || scKey === 'p3_mesh_ax3000hv2_ap'));
@@ -1169,6 +1243,29 @@
           ? 'LAN 1 (BE12000Z) ➔ LAN (BE15000Z)'
           : (isHv2Sap ? 'LAN 1 (ONT AX3000HV2) ➔ LAN 1 (AP AX3000S)' : 'LAN 1 (Chính) ➔ LAN 1 (Phụ)'));
 
+      const guideStepsHtml = isPracticeMode
+        ? ''
+        : `
+        <div class="mesh-spec-sec highlight" style="border-color:#10b981;background:rgba(16,185,129,0.08);">
+          <div class="mesh-spec-sec-head" style="color:#34d399;">🔌 3. Đấu Nối Cáp Mạng (Backhaul LAN-LAN)</div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Công cụ nối cáp:</span>
+            <span class="mesh-spec-val">Nối Cáp Mạng (CAT.6A)</span>
+          </div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Đấu nối cổng:</span>
+            <span class="mesh-spec-val active-tag" style="color:#34d399;">${wiringPortsText}</span>
+          </div>
+        </div>
+
+        <div class="mesh-spec-sec">
+          <div class="mesh-spec-sec-head" style="color:#cbd5e1;">🗺️ 4. Kiểm Tra Topology & Nộp Bài</div>
+          <div class="mesh-spec-row">
+            <span class="mesh-spec-key">Xác nhận:</span>
+            <span class="mesh-spec-val">Trang Topology hiển thị Agent kết nối</span>
+          </div>
+        </div>`;
+
       body.innerHTML = `
         <div style="text-align:center;margin-bottom:4px;background:#0b1120;border-radius:6px;padding:4px;border:1px solid #334155;">
           <img src="${diagramSrc}" alt="Sơ đồ Bài 7" style="max-width:100%;height:auto;border-radius:4px;cursor:pointer;display:block;margin:0 auto;box-shadow:0 2px 8px rgba(0,0,0,0.4);" onclick="if(window.parent&&typeof window.parent._ftcMoXemAnh==='function'){window.parent._ftcMoXemAnh(this.src);}else if(typeof window._ftcMoXemAnh==='function'){window._ftcMoXemAnh(this.src);}" title="Nhấp vào để phóng to toàn màn hình">
@@ -1180,7 +1277,7 @@
           <div class="mesh-spec-sec-head">🖥️ 1. Thiết Bị 1: ${dev1Name}</div>
           <div class="mesh-spec-row">
             <span class="mesh-spec-key">Chế độ Mesh:</span>
-            <span class="mesh-spec-val active-tag">${dev1RoleText}</span>
+            <span class="mesh-spec-val active-tag">${isPracticeMode ? 'Controller' : dev1RoleText}</span>
           </div>
           ${wanConnRow}
           <div class="mesh-spec-row">
@@ -1206,33 +1303,16 @@
           <div class="mesh-spec-sec-head">📡 2. Thiết Bị 2: ${dev2Name}</div>
           <div class="mesh-spec-row">
             <span class="mesh-spec-key">Chế độ Mesh:</span>
-            <span class="mesh-spec-val">${dev2RoleText}</span>
+            <span class="mesh-spec-val">${isPracticeMode ? 'Agent' : dev2RoleText}</span>
           </div>
         </div>
-
-        <div class="mesh-spec-sec highlight" style="border-color:#10b981;background:rgba(16,185,129,0.08);">
-          <div class="mesh-spec-sec-head" style="color:#34d399;">🔌 3. Đấu Nối Cáp Mạng (Backhaul LAN-LAN)</div>
-          <div class="mesh-spec-row">
-            <span class="mesh-spec-key">Công cụ nối cáp:</span>
-            <span class="mesh-spec-val">Nối Cáp Mạng (CAT.6A)</span>
-          </div>
-          <div class="mesh-spec-row">
-            <span class="mesh-spec-key">Đấu nối cổng:</span>
-            <span class="mesh-spec-val active-tag" style="color:#34d399;">${wiringPortsText}</span>
-          </div>
-        </div>
-
-        <div class="mesh-spec-sec">
-          <div class="mesh-spec-sec-head" style="color:#cbd5e1;">🗺️ 4. Kiểm Tra Topology & Nộp Bài</div>
-          <div class="mesh-spec-row">
-            <span class="mesh-spec-key">Xác nhận:</span>
-            <span class="mesh-spec-val">Trang Topology hiển thị Agent kết nối</span>
-          </div>
-        </div>
+        ${guideStepsHtml}
       `;
 
-      if (window._isEmbeddedPortalLesson) {
-        if (window.innerWidth >= 768 && window.innerHeight > 500) {
+      if (!window._isEmbeddedPortalLesson && scKey === 'blank') {
+        closeMeshConfigSpecCard();
+      } else if (window._isEmbeddedPortalLesson) {
+        if (!isPracticeMode && window.innerWidth >= 768 && window.innerHeight > 500) {
           openMeshConfigSpecCard();
         } else {
           closeMeshConfigSpecCard();
@@ -1419,7 +1499,11 @@
         if (!root) return;
         const selfInnerW = window.innerWidth || 0;
         const selfInnerH = window.innerHeight || 0;
-        const isCompact = (selfInnerW <= 900 || selfInnerH <= 500 || (root.classList && root.classList.contains('mobile-device-mode')));
+        const isTouchTablet = Boolean(
+          (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && selfInnerW <= 1366) ||
+          (root.classList && root.classList.contains('tablet-device-mode'))
+        );
+        const isCompact = (selfInnerW <= 900 || selfInnerH <= 500 || isTouchTablet || (root.classList && root.classList.contains('mobile-device-mode')));
         if (!isCompact) {
           root.style.removeProperty('--mesh-vv-height');
           resetViewportBaselines();

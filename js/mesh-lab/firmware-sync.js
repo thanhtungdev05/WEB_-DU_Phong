@@ -2115,6 +2115,24 @@
       if (zoomPills) {
         zoomPills.style.display = (tabKey === 'webgui') ? 'inline-flex' : 'none';
       }
+      if (tabKey === 'physical') {
+        const nodeId = (studioState.activeWindowSlots && studioState.activeWindowSlots[slot]) || studioState.activeDeviceWindowNodeId;
+        const activeNode = (studioState.nodes || []).find(n => n.id === nodeId);
+        const dev = activeNode && typeof FPT_CATALOG !== 'undefined' ? FPT_CATALOG[activeNode.catalogKey] : null;
+        const wrapEl = getSlotEl('phys-chassis-svg-wrap', slot);
+        if (activeNode && dev && (!wrapEl || wrapEl.dataset.renderedNodeId !== String(activeNode.id))) {
+          if (wrapEl) wrapEl.dataset.renderedNodeId = String(activeNode.id);
+          if (typeof renderRearChassisSvg === 'function') {
+            renderRearChassisSvg(activeNode, dev, slot);
+          }
+        }
+        if (window.FtcMesh3D) {
+          if (typeof window.FtcMesh3D.pause === 'function') window.FtcMesh3D.pause(slot, false);
+          requestAnimationFrame(() => window.FtcMesh3D.resize(slot));
+        }
+      } else if (window.FtcMesh3D && typeof window.FtcMesh3D.pause === 'function') {
+        window.FtcMesh3D.pause(slot, true);
+      }
       if (tabKey === 'webgui') {
         const nodeId = (studioState.activeWindowSlots && studioState.activeWindowSlots[slot]) || studioState.activeDeviceWindowNodeId;
         const activeNode = studioState.nodes.find(n => n.id === nodeId);
@@ -2214,6 +2232,7 @@
       win.classList.toggle('maximized');
     }
     function closeDeviceWindow(slot = 1) {
+      if (window.FtcMesh3D) window.FtcMesh3D.unmount(slot);
       if (slot === 'all') {
         const w1 = document.getElementById('cisco-device-window');
         const w2 = document.getElementById('cisco-device-window-2');

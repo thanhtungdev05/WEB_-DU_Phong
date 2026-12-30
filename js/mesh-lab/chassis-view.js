@@ -31,7 +31,50 @@
     }
     window.bringWindowToFront = bringWindowToFront;
 
+    function isChassis3dActive(dev, slot = 1) {
+      if (!dev || !window.FtcMesh3D || !window.FtcMesh3D.supportsDevice(dev.key)) return false;
+      const modeMap = (window.studioState && window.studioState.chassisViewModes) || {};
+      return modeMap[slot] !== '2d';
+    }
+
+    function toggleChassis3dMode(slot = 1) {
+      if (!window.studioState) return;
+      if (!studioState.chassisViewModes) studioState.chassisViewModes = {};
+      const nodeId = (studioState.activeWindowSlots && studioState.activeWindowSlots[slot]) || studioState.activeDeviceWindowNodeId;
+      const node = (studioState.nodes || []).find(n => n.id === nodeId);
+      const dev = node && typeof FPT_CATALOG !== 'undefined' ? FPT_CATALOG[node.catalogKey] : null;
+      if (!node || !dev) return;
+      studioState.chassisViewModes[slot] = studioState.chassisViewModes[slot] === '2d' ? '3d' : '2d';
+      renderRearChassisSvg(node, dev, slot);
+    }
+    window.toggleChassis3dMode = toggleChassis3dMode;
+
+    function refreshOpenPhysicalViews() {
+      if (!window.studioState || typeof FPT_CATALOG === 'undefined') return;
+      [1, 2].forEach(slot => {
+        const win = getSlotEl('cisco-device-window', slot);
+        if (!win || win.style.display === 'none') return;
+        const nid = studioState.activeWindowSlots && studioState.activeWindowSlots[slot];
+        if (!nid) return;
+        const node = (studioState.nodes || []).find(n => n.id === nid);
+        const dev = node && FPT_CATALOG[node.catalogKey];
+        if (!node || !dev) return;
+        const physView = getSlotEl('view-tab-physical', slot);
+        if (physView && physView.classList.contains('active')) {
+          renderRearChassisSvg(node, dev, slot);
+        }
+        if (typeof renderPhysicalPortsRack === 'function') renderPhysicalPortsRack(node, dev, slot);
+      });
+    }
+    window.refreshOpenPhysicalViews = refreshOpenPhysicalViews;
+
     function zoomChassis(delta, slot = 1) {
+      const nodeId = (window.studioState && studioState.activeWindowSlots && studioState.activeWindowSlots[slot]) || (window.studioState && studioState.activeDeviceWindowNodeId);
+      const node = window.studioState && (studioState.nodes || []).find(n => n.id === nodeId);
+      const dev = node && typeof FPT_CATALOG !== 'undefined' ? FPT_CATALOG[node.catalogKey] : null;
+      if (isChassis3dActive(dev, slot) && window.FtcMesh3D && window.FtcMesh3D.zoom(delta, slot)) {
+        return;
+      }
       studioState.chassisZoom = Math.max(0.75, Math.min(1.4, (studioState.chassisZoom || 1) + delta));
       const wrap = getSlotEl('phys-chassis-svg-wrap', slot);
       if (wrap) wrap.style.transform = `scale(${studioState.chassisZoom})`;
@@ -40,6 +83,32 @@
     function renderRearChassisSvg(node, dev, slot = 1) {
       const wrap = getSlotEl('phys-chassis-svg-wrap', slot);
       if (!wrap) return;
+      const toggleBtn = getSlotEl('phys-btn-3d-toggle', slot);
+      const descEl = getSlotEl('phys-model-desc', slot);
+      const supports3d = Boolean(window.FtcMesh3D && window.FtcMesh3D.supportsDevice(dev.key));
+      const use3d = isChassis3dActive(dev, slot);
+      const zoomInBtn = getSlotEl('phys-btn-zoom-in', slot);
+      const zoomOutBtn = getSlotEl('phys-btn-zoom-out', slot);
+      if (toggleBtn) {
+        toggleBtn.style.display = supports3d ? 'inline-flex' : 'none';
+        toggleBtn.textContent = use3d ? '📐 Xem 2D' : '🧊 Xem 3D';
+      }
+      if (zoomInBtn) zoomInBtn.style.display = use3d ? 'none' : 'inline-flex';
+      if (zoomOutBtn) zoomOutBtn.style.display = use3d ? 'none' : 'inline-flex';
+      if (use3d) {
+        wrap.style.transform = '';
+        if (window.FtcMesh3D.render(wrap, node, dev, slot)) {
+          if (descEl) descEl.style.display = 'none';
+          return;
+        }
+      }
+      if (window.FtcMesh3D) window.FtcMesh3D.unmount(slot);
+      if (zoomInBtn) zoomInBtn.style.display = 'inline-flex';
+      if (zoomOutBtn) zoomOutBtn.style.display = 'inline-flex';
+      if (descEl) {
+        descEl.style.display = '';
+        descEl.textContent = 'Click trực tiếp vào công tắc nguồn hoặc cổng cắm trên bản vẽ mặt sau bên dưới';
+      }
       const isPwr = node.power;
       let portsSvg = '';
       let px = 190;
@@ -229,7 +298,13 @@
         const switcher = getSlotEl('mobile-dev-switcher', slot);
         if (!switcher) return;
         const activeNodeId = studioState.activeWindowSlots ? studioState.activeWindowSlots[slot] : null;
-        const nodes = (studioState.nodes || []).filter(n => n.category !== 'core');
+        const nodes = (studioState.nodes || []).filter(n =>
+          n &&
+          n.category !== 'core' &&
+          n.role !== 'core' &&
+          n.catalogKey !== 'olt_cloud' &&
+          n.catalogKey !== 'switch_2960'
+        );
         if (nodes.length === 0) {
           switcher.innerHTML = '';
           return;
@@ -295,7 +370,7 @@
       const devIpEl = getSlotEl('win-dev-ip', slot);
       if (devIpEl) devIpEl.textContent = `[${node.ip}]`;
       const physModelEl = getSlotEl('phys-model-name', slot);
-      if (physModelEl) physModelEl.textContent = `${dev.name} [${node.roleLabel}] — MAC: ${node.mac}`;
+      if (physModelEl) physModelEl.textContent = `${dev.name} • MAC: ${node.mac}`;
 
       const pwrBtn = getSlotEl('phys-btn-power', slot);
       if (pwrBtn) {
@@ -304,7 +379,21 @@
         pwrBtn.style.borderColor = node.power ? '#10b981' : '#ef4444';
       }
 
-      renderRearChassisSvg(node, dev, slot);
+      const defaultTab = (node.category === 'client')
+        ? 'desktop'
+        : ((window._isEmbeddedPortalLesson && dev.subPages && dev.subPages.length > 0) ? 'webgui' : 'physical');
+      const targetTab = forceTab || defaultTab;
+
+      const wrapEl = getSlotEl('phys-chassis-svg-wrap', slot);
+      if (targetTab === 'physical') {
+        if (wrapEl) wrapEl.dataset.renderedNodeId = String(node.id);
+        renderRearChassisSvg(node, dev, slot);
+      } else {
+        if (wrapEl) wrapEl.dataset.renderedNodeId = '';
+        if (window.FtcMesh3D && typeof window.FtcMesh3D.unmount === 'function') {
+          window.FtcMesh3D.unmount(slot);
+        }
+      }
       renderPhysicalPortsRack(node, dev, slot);
 
       const cfgNameEl = getSlotEl('cfg-node-name', slot);
@@ -407,10 +496,7 @@
       }
 
       initCliForNode(node, false, slot);
-      const defaultTab = (node.category === 'client')
-        ? 'desktop'
-        : ((window._isEmbeddedPortalLesson && dev.subPages && dev.subPages.length > 0) ? 'webgui' : 'physical');
-      switchDeviceWindowTab(forceTab || defaultTab, slot);
+      switchDeviceWindowTab(targetTab, slot);
       const win = getSlotEl('cisco-device-window', slot);
       if (win) {
         win.classList.remove('minimized');

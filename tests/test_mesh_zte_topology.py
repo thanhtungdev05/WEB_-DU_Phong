@@ -244,29 +244,21 @@ class TestMeshZteDispatcherApi(unittest.TestCase):
     def test_mesh_lab_api_forbidden_for_unauthorized_cookie(self):
         conn = self.http.HTTPConnection('127.0.0.1', self.port, timeout=5)
 
-        # 1. Tài khoản KTV bị chặn với 403 Forbidden
-        conn.request('GET', '/api/mesh-lab/status', headers={'X-Mock-User-Role': 'KTV'})
-        res = conn.getresponse()
-        data = self.json.loads(res.read().decode('utf-8'))
-        self.assertEqual(res.status, 403)
-        self.assertEqual(data.get("code"), "mesh_lab_beta_restricted")
-        self.assertIn("thử nghiệm", data.get("message", ""))
-
-        # 2. Các role quản trị khác (ADMIN, ADMIN_FTC, ADMIN_BRANCH, và alias cũ ADMIN_SOC) cũng bị chặn với 403 Forbidden (chỉ mở cho SUPER_ADMIN)
-        for blocked_role in ('ADMIN', 'ADMIN_FTC', 'ADMIN_BRANCH', 'ADMIN_SOC'):
+        # 1. Vai trò ẩn danh / GUEST / rỗng vẫn bị chặn với 403 Forbidden
+        for blocked_role in ('GUEST', ''):
             conn.request('GET', '/api/mesh-lab/status', headers={'X-Mock-User-Role': blocked_role})
-            res_admin = conn.getresponse()
-            data_admin = self.json.loads(res_admin.read().decode('utf-8'))
-            self.assertEqual(res_admin.status, 403, f"{blocked_role} must not access Mesh Lab")
-            self.assertEqual(data_admin.get("code"), "mesh_lab_beta_restricted")
+            res = conn.getresponse()
+            data = self.json.loads(res.read().decode('utf-8'))
+            self.assertEqual(res.status, 403, f"{blocked_role!r} must not access Mesh Lab")
+            self.assertEqual(data.get("code"), "mesh_lab_beta_restricted")
 
-        # 3. Chỉ tài khoản SUPER_ADMIN (hoặc DEV legacy) được phép truy cập
-        for allowed_role in ('SUPER_ADMIN', 'DEV'):
+        # 2. Mọi tài khoản đã đăng nhập hợp lệ (KTV, ADMIN*, SUPER_ADMIN, DEV) đều được phép truy cập
+        for allowed_role in ('KTV', 'ADMIN', 'ADMIN_FTC', 'ADMIN_BRANCH', 'ADMIN_SOC', 'SUPER_ADMIN', 'DEV'):
             conn.request('GET', '/api/mesh-lab/status', headers={'X-Mock-User-Role': allowed_role})
-            res_dev = conn.getresponse()
-            data_dev = self.json.loads(res_dev.read().decode('utf-8'))
-            self.assertEqual(res_dev.status, 200)
-            self.assertIn("mesh_status", data_dev)
+            res_ok = conn.getresponse()
+            data_ok = self.json.loads(res_ok.read().decode('utf-8'))
+            self.assertEqual(res_ok.status, 200, f"{allowed_role} should access Mesh Lab")
+            self.assertIn("mesh_status", data_ok)
 
         conn.close()
 
@@ -625,15 +617,16 @@ class TestMeshZteDispatcherApi(unittest.TestCase):
                 cached_entry = next(iter(run_all._MESH_AUTH_CACHE.values()))
                 self.assertTrue(cached_entry[2])  # manage_database stored in cache tuple
 
-                # 2. ADMIN with manageDatabase=False is forbidden (403)
+                # 2. Authenticated ADMIN with manageDatabase=False is now allowed (200) and cached with manage_database=False
                 conn = self.http.HTTPConnection("127.0.0.1", self.port, timeout=5)
                 conn.request("GET", "/api/mesh-lab/status", headers={"Cookie": "ftc_session=sess_plain_admin"})
                 res = conn.getresponse()
                 res.read()
                 conn.close()
-                self.assertEqual(res.status, 403)
+                self.assertEqual(res.status, 200)
 
-                # 3. Switching dev_preview_role on the SAME session cookie must immediately reflect new role/perms
+                # 3. Switching dev_preview_role on the SAME session cookie must NOT cache stale role/perms
+                calls_before_preview = sum(1 for c in session_calls if "sess_preview" in c)
                 conn = self.http.HTTPConnection("127.0.0.1", self.port, timeout=5)
                 conn.request("GET", "/api/mesh-lab/status", headers={"Cookie": "ftc_session=sess_preview"})
                 res_sa = conn.getresponse()
@@ -648,12 +641,84 @@ class TestMeshZteDispatcherApi(unittest.TestCase):
                 res_ktv = conn.getresponse()
                 res_ktv.read()
                 conn.close()
-                self.assertEqual(res_ktv.status, 403)
+                self.assertEqual(res_ktv.status, 200)
+                calls_after_preview = sum(1 for c in session_calls if "sess_preview" in c)
+                self.assertEqual(calls_after_preview - calls_before_preview, 2)
 
-                # 4. API keeps IAM-only login contract (no direct email login endpoint in api/index.php)
+                # 4. API enables direct email login (@gmail.com, @fpt.net, @fpt.com) while keeping password register/reset disabled
                 api_php = (pathlib.Path(__file__).resolve().parents[1] / "api" / "index.php").read_text(encoding="utf-8")
+                self.assertIn("login_or_register_fpt_user", api_php)
+                self.assertIn("fpt_direct_login", api_php)
                 self.assertIn("auth/iam-only", api_php)
-                self.assertNotIn("login_or_register_fpt_user", api_php)
+        finally:
+            run_all._MESH_AUTH_CACHE.clear()
+            mock_api.shutdown()
+            mock_api.server_close()
+            mock_thread.join(timeout=3)
+
+    def test_mesh_node_allows_all_authenticated_roles_with_slow_php_auth(self):
+        import json as json_mod
+        import os
+        import threading
+        import time
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from unittest.mock import patch
+        import run_all
+
+        sessions = {
+            "sess_slow_ktv": {"user_id": "u_slow_ktv", "role": "KTV", "permissions": {"manageDatabase": False}},
+            "sess_slow_admin": {"user_id": "u_slow_admin", "role": "ADMIN", "permissions": {"manageDatabase": False}},
+            "sess_slow_sa": {"user_id": "u_slow_sa", "role": "SUPER_ADMIN", "permissions": {"manageDatabase": True}},
+        }
+
+        class SlowPhpAuthHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                cookie_hdr = self.headers.get("Cookie", "")
+                matched = None
+                for key, profile in sessions.items():
+                    if f"ftc_session={key}" in cookie_hdr:
+                        matched = profile
+                        break
+                if matched is not None:
+                    # Simulate Windows single-threaded php -S + DB round-trip (>2.0s legacy timeout)
+                    time.sleep(2.25)
+                payload = json_mod.dumps({"user": matched} if matched else {}).encode("utf-8")
+                self.send_response(200 if matched else 401)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args):
+                return
+
+        mock_api = ThreadingHTTPServer(("127.0.0.1", 0), SlowPhpAuthHandler)
+        mock_thread = threading.Thread(target=mock_api.serve_forever, daemon=True)
+        mock_thread.start()
+        try:
+            with patch.object(run_all, "API_PORT", mock_api.server_address[1]), patch.dict(os.environ, {"APP_ENV": "production"}):
+                run_all._MESH_AUTH_CACHE.clear()
+                for cookie_key in ("sess_slow_ktv", "sess_slow_admin", "sess_slow_sa"):
+                    conn = self.http.HTTPConnection("127.0.0.1", self.port, timeout=12)
+                    conn.request(
+                        "GET",
+                        "/mesh-node/node-1/sim_be12000/login",
+                        headers={"Cookie": f"ftc_session={cookie_key}"},
+                    )
+                    res = conn.getresponse()
+                    body = res.read().decode("utf-8", errors="ignore")
+                    conn.close()
+                    self.assertEqual(res.status, 200, f"Slow PHP auth must not 403 for {cookie_key}: {body[:200]}")
+                    self.assertNotIn("mesh_lab_beta_restricted", body)
+
+                conn = self.http.HTTPConnection("127.0.0.1", self.port, timeout=5)
+                conn.request("GET", "/mesh-node/node-1/sim_be12000/login")
+                res_anon = conn.getresponse()
+                anon_data = json_mod.loads(res_anon.read().decode("utf-8"))
+                conn.close()
+                self.assertEqual(res_anon.status, 403)
+                self.assertEqual(anon_data.get("code"), "mesh_lab_beta_restricted")
+                self.assertNotIn("SuperAdmin", anon_data.get("message", ""))
         finally:
             run_all._MESH_AUTH_CACHE.clear()
             mock_api.shutdown()

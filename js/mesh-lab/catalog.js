@@ -844,4 +844,7 @@
         ]
       }
     };
+    if (typeof window !== 'undefined') {
+      window.FPT_CATALOG = FPT_CATALOG;
+    }
 

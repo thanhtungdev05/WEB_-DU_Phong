@@ -384,14 +384,31 @@ class MeshPhase41000CcuLoadTests(unittest.TestCase):
             "Evicted KTV #0 workspace must restore accurately on F5 refresh",
         )
 
-        # Verify standalone KTV & bare ?embed=1 without grant stay 403 even after cached login
-        st_deny, _, _ = self._http_call(
+        # Verify authenticated standalone KTV succeeds (200) while unauthenticated & cross-KTV IDOR stay 403
+        st_standalone_ok, _, _ = self._http_call(
             self.disp_port,
             "GET",
             f"/api/mesh-lab/status?_ktv={probe_ktv}",
-            headers={"Cookie": f"ftc_session={probe_tok}", "X-Mesh-Portal-Lab": "LAB_AX3000CV2_07"},
+            headers={"Cookie": f"ftc_session={probe_tok}"},
         )
-        self.assertEqual(st_deny, 403, "Standalone KTV without signed grant must stay 403")
+        self.assertEqual(st_standalone_ok, 200, "Authenticated standalone KTV should succeed (role restriction removed)")
+
+        st_anon_deny, _, _ = self._http_call(
+            self.disp_port,
+            "GET",
+            f"/api/mesh-lab/status?_ktv={probe_ktv}",
+            headers={},
+        )
+        self.assertEqual(st_anon_deny, 403, "Anonymous request in production must stay 403")
+
+        other_ktv = run_all._hash_session_ktv_id("tok_p4_0001")
+        st_idor_deny, _, _ = self._http_call(
+            self.disp_port,
+            "GET",
+            f"/api/mesh-lab/workspace?_ktv={other_ktv}",
+            headers={"Cookie": f"ftc_session={probe_tok}"},
+        )
+        self.assertEqual(st_idor_deny, 403, "Cross-KTV IDOR attempt must stay 403")
 
         # Auth cache effectiveness: <= ~1 PHP session call per unique KTV (+ small slack for thread races)
         self.assertLessEqual(

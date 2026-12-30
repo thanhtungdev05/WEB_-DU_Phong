@@ -72,7 +72,7 @@ _BASE_DIR = Path(__file__).resolve().parent
 _WORKSPACE_DIR = _BASE_DIR / "data" / "mesh_lab_workspaces"
 _WORKSPACE_TTL_SEC = 14 * 86400
 _WORKSPACE_RAM_TTL_SEC = max(120, int(os.environ.get("FTC_MESH_WS_RAM_TTL", "3600") or 3600))
-_WORKSPACE_RAM_MAX_ENTRIES = max(200, int(os.environ.get("FTC_MESH_WS_RAM_MAX", "600") or 600))
+_WORKSPACE_RAM_MAX_ENTRIES = max(200, int(os.environ.get("FTC_MESH_WS_RAM_MAX", "3600") or 3600))
 
 _ADAPTER_LOCK = threading.RLock()
 _META_LOCK = threading.Lock()
@@ -93,11 +93,11 @@ def _workspace_file_lock_for(safe_ktv: str) -> threading.Lock:
 
 _WORKSPACES: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _WORKSPACE_SIGNATURES: dict[str, str] = {}
-_NODE_META_MAX_ENTRIES = max(3000, int(os.environ.get("FTC_MESH_META_MAX_ENTRIES", "6000") or 6000))
+_NODE_META_MAX_ENTRIES = max(3000, int(os.environ.get("FTC_MESH_META_MAX_ENTRIES", "10000") or 10000))
 _NODE_META_TTL_SEC = max(300, int(os.environ.get("FTC_MESH_META_TTL_SEC", "7200") or 7200))
 _NODE_META: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
 _NODE_META_TS: dict[tuple[str, str], float] = {}
-_LAST_SYNC_SEQ_MAX_ENTRIES = max(3000, int(os.environ.get("FTC_MESH_SYNC_SEQ_MAX", "4096") or 4096))
+_LAST_SYNC_SEQ_MAX_ENTRIES = max(3000, int(os.environ.get("FTC_MESH_SYNC_SEQ_MAX", "6000") or 6000))
 _LAST_SYNC_SEQ_TTL_SEC = max(300, int(os.environ.get("FTC_MESH_SYNC_SEQ_TTL_SEC", "7200") or 7200))
 _LAST_SYNC_SEQ: OrderedDict[str, int] = OrderedDict()
 _LAST_SYNC_SEQ_TS: dict[str, float] = {}
@@ -2322,8 +2322,17 @@ def _read_ax3000c(mod, session_key: str) -> dict[str, Any]:
 
 def _prplos_cs_module(sim_id: str, mod):
     if sim_id == "sim_be6500c":
-        return sys.modules.get("simulators.sim_ONT_be6500c.src.config_store") or importlib.import_module("simulators.sim_ONT_be6500c.src.config_store")
-    return sys.modules.get("simulators.ont_be6500c.src.config_store") or importlib.import_module("simulators.ont_be6500c.src.config_store")
+        cs = sys.modules.get("simulators.sim_ONT_be6500c.src.config_store") or importlib.import_module("simulators.sim_ONT_be6500c.src.config_store")
+    else:
+        cs = sys.modules.get("simulators.ont_be6500c.src.config_store") or importlib.import_module("simulators.ont_be6500c.src.config_store")
+    for env_key in ("FTC_BE6500C_MAX_USER_CACHES", "FTC_SIM_LIGHT_MAX_SESSIONS", "FTC_SIM_MAX_SESSIONS"):
+        raw = os.environ.get(env_key)
+        if raw and str(raw).strip().isdigit():
+            desired = max(2500, int(str(raw).strip()))
+            if hasattr(cs, "_MAX_USER_CACHES") and desired > int(getattr(cs, "_MAX_USER_CACHES") or 0):
+                setattr(cs, "_MAX_USER_CACHES", desired)
+            break
+    return cs
 
 
 def _prplos_dev_ip(dev: dict[str, Any]) -> str:
@@ -4453,6 +4462,9 @@ def _compute_workspace_signature(doc: dict[str, Any]) -> str:
         "activeDeviceWindowNodeId": doc.get("activeDeviceWindowNodeId"),
         "topologyPendingSync": doc.get("topologyPendingSync", False),
         "topologyRevision": doc.get("topologyRevision", 0),
+        "isEmbeddedLesson": bool(doc.get("isEmbeddedLesson", False)),
+        "labId": str(doc.get("labId") or ""),
+        "scenario": str(doc.get("scenario") or ""),
     }
     raw = json.dumps(stable, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8", "ignore")).hexdigest()
@@ -4468,19 +4480,33 @@ def get_workspace(base_ktv_id: str) -> dict[str, Any] | None:
             _WORKSPACES.move_to_end(safe_ktv)
             return copy.deepcopy(_WORKSPACES[safe_ktv])
         fpath = _workspace_file(safe_ktv)
+
+    # Read workspace JSON from disk OUTSIDE _WORKSPACE_LOCK under per-KTV file lock
+    disk_data: dict[str, Any] | None = None
+    with _workspace_file_lock_for(safe_ktv):
         if fpath.exists():
             try:
-                data = json.loads(fpath.read_text(encoding="utf-8"))
-                if isinstance(data, dict) and isinstance(data.get("nodes"), list):
-                    if now - float(data.get("updatedAt", now)) <= _WORKSPACE_TTL_SEC:
-                        _prune_workspaces_unlocked(now, incoming_key=safe_ktv)
-                        _WORKSPACES[safe_ktv] = data
-                        _WORKSPACES.move_to_end(safe_ktv)
-                        _WORKSPACE_SIGNATURES[safe_ktv] = _compute_workspace_signature(data)
-                        return copy.deepcopy(data)
+                parsed = json.loads(fpath.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict) and isinstance(parsed.get("nodes"), list):
+                    if now - float(parsed.get("updatedAt", now)) <= _WORKSPACE_TTL_SEC:
+                        disk_data = parsed
             except Exception:
-                pass
-    return None
+                disk_data = None
+
+    if disk_data is None:
+        return None
+
+    sig = _compute_workspace_signature(disk_data)
+    with _WORKSPACE_LOCK:
+        # Double-check in case a newer save_workspace() already populated RAM while we read disk
+        if safe_ktv in _WORKSPACES:
+            _WORKSPACES.move_to_end(safe_ktv)
+            return copy.deepcopy(_WORKSPACES[safe_ktv])
+        _prune_workspaces_unlocked(time.time(), incoming_key=safe_ktv)
+        _WORKSPACES[safe_ktv] = disk_data
+        _WORKSPACES.move_to_end(safe_ktv)
+        _WORKSPACE_SIGNATURES[safe_ktv] = sig
+        return copy.deepcopy(disk_data)
 
 
 def save_workspace(base_ktv_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -4495,6 +4521,9 @@ def save_workspace(base_ktv_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         "activeDeviceWindowNodeId": payload.get("activeDeviceWindowNodeId") or None,
         "topologyPendingSync": bool(payload.get("topologyPendingSync", False)),
         "topologyRevision": int(payload.get("topologyRevision", 0) or 0),
+        "isEmbeddedLesson": bool(payload.get("isEmbeddedLesson", False)),
+        "labId": str(payload.get("labId") or "")[:96],
+        "scenario": str(payload.get("scenario") or "")[:96],
         "updatedAt": now,
     }
     sig = _compute_workspace_signature(doc)

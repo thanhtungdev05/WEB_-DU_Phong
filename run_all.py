@@ -315,6 +315,75 @@ _SIM_ALIAS_TO_ID = {spec[0]: sim_id for sim_id, spec in _SIM_SPECS.items()}
 _SIM_IMPORT_LOCK = threading.RLock()
 _LOADED_SIM_MODULES = {}
 
+# Runtime session-cap elevation for 3,000+ CCU without mutating immutable simulators/ sources.
+# Each entry maps sim_id -> list of (target_module_path_or_None_for_server_mod, attr_name, env_keys, floor).
+_SIM_SESSION_CAP_SPECS = {
+    'sim_ax1800gz': (
+        ('simulators.ax1800gz.src.config_store', '_MAX_KTV_SESSIONS', ('FTC_AX1800GZ_MAX_KTV_SESSIONS', 'FTC_SIM_MAX_SESSIONS', 'FTC_SIM_LIGHT_MAX_SESSIONS'), 3500),
+        (None, '_MAX_NONCE_ENTRIES', ('FTC_AX1800GZ_MAX_NONCE_ENTRIES', 'FTC_SIM_LIGHT_MAX_SESSIONS', 'FTC_SIM_MAX_SESSIONS'), 5000),
+    ),
+    'sim_ax3000gz_v2': (
+        (None, '_MAX_SESSIONS', ('FTC_AX3000GZ_V2_MAX_SESSIONS', 'FTC_SIM_LIGHT_MAX_SESSIONS', 'FTC_SIM_MAX_SESSIONS'), 2000),
+    ),
+    'sim_ax3000s_ap': (
+        (None, '_MAX_SESSIONS', ('FTC_AX3000S_AP_MAX_SESSIONS', 'FTC_SIM_LIGHT_MAX_SESSIONS', 'FTC_SIM_MAX_SESSIONS'), 2000),
+    ),
+    'sim_ONT_be6500c': (
+        ('simulators.ont_be6500c.src.config_store', '_MAX_USER_CACHES', ('FTC_BE6500C_MAX_USER_CACHES', 'FTC_SIM_LIGHT_MAX_SESSIONS', 'FTC_SIM_MAX_SESSIONS'), 2500),
+    ),
+    'sim_be6500c': (
+        ('simulators.sim_ONT_be6500c.src.config_store', '_MAX_USER_CACHES', ('FTC_BE6500C_MAX_USER_CACHES', 'FTC_SIM_LIGHT_MAX_SESSIONS', 'FTC_SIM_MAX_SESSIONS'), 2500),
+    ),
+    'sim_be12000': (
+        (None, '_MAX_USER_SIMS', ('FTC_BE12000_MAX_USER_SIMS', 'FTC_SIM_MAX_SESSIONS', 'FTC_SIM_LIGHT_MAX_SESSIONS'), 2500),
+    ),
+}
+
+
+def _resolve_sim_cap_env(env_keys: tuple[str, ...], floor: int) -> int:
+    for key in env_keys:
+        raw = os.environ.get(key)
+        if raw is None or not str(raw).strip():
+            continue
+        try:
+            val = int(str(raw).strip())
+            if val > 0:
+                return max(floor, val)
+        except ValueError:
+            continue
+    return floor
+
+
+def _apply_simulator_session_caps(sim_id: str, mod) -> None:
+    specs = _SIM_SESSION_CAP_SPECS.get(sim_id)
+    if not specs:
+        return
+    for target_mod_name, attr_name, env_keys, floor in specs:
+        desired = _resolve_sim_cap_env(env_keys, floor)
+        targets = []
+        if target_mod_name is None:
+            targets.append(mod)
+        else:
+            loaded = sys.modules.get(target_mod_name)
+            if loaded is not None:
+                targets.append(loaded)
+            mod_cs = getattr(mod, 'config_store', None)
+            if mod_cs is not None and mod_cs not in targets:
+                targets.append(mod_cs)
+            if not targets:
+                try:
+                    targets.append(importlib.import_module(target_mod_name))
+                except Exception:
+                    pass
+        for t in targets:
+            if hasattr(t, attr_name):
+                try:
+                    current = int(getattr(t, attr_name) or 0)
+                except (TypeError, ValueError):
+                    current = 0
+                if desired > current:
+                    setattr(t, attr_name, desired)
+
 
 def _load_sim_module(sim_id: str):
     cached = _LOADED_SIM_MODULES.get(sim_id)
@@ -335,6 +404,7 @@ def _load_sim_module(sim_id: str):
             mod = importlib.import_module(module_path)
         finally:
             sys.argv = orig_argv
+        _apply_simulator_session_caps(sim_id, mod)
         _LOADED_SIM_MODULES[sim_id] = mod
         globals()[alias] = mod
         return mod
@@ -625,9 +695,11 @@ def _extract_auth_cookies(cookie_header: str):
 _MESH_AUTH_CACHE_LOCK = threading.RLock()
 _MESH_AUTH_CACHE = OrderedDict()  # (auth_cookie_sha256, client_ip) -> (role, user_id, manage_database, expires_at)
 _MESH_AUTH_CACHE_TTL_SECONDS = max(
-    2.0, min(60.0, float(os.environ.get('FTC_MESH_AUTH_CACHE_TTL', '15') or 15))
+    2.0, min(60.0, float(os.environ.get('FTC_MESH_AUTH_CACHE_TTL', '45') or 45))
 )
-_MESH_AUTH_CACHE_MAX_ENTRIES = 4096
+_MESH_AUTH_CACHE_MAX_ENTRIES = max(
+    256, int(os.environ.get('FTC_MESH_AUTH_CACHE_MAX', '8192') or 8192)
+)
 
 
 def _is_mesh_super_admin_ctx(role: str = '', manage_database: bool = False) -> bool:
@@ -1618,7 +1690,8 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         headers['Connection'] = 'close'
         req_path_only = self.path.split('?')[0]
         _auth_invalidate_suffixes = ('/auth/logout', '/auth/login', '/dev/preview-role', '/dev/bypass', '/iam/callback')
-        if req_path_only.endswith(_auth_invalidate_suffixes):
+        _should_invalidate_auth = req_path_only.endswith(_auth_invalidate_suffixes) or ('/dev/' in req_path_only)
+        if _should_invalidate_auth:
             _invalidate_mesh_auth_cache(self.headers.get('Cookie', ''), client_ip)
 
         body = b''
@@ -1652,7 +1725,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
             conn.request(method, self.path, body=body, headers=headers)
             resp = conn.getresponse()
             response_status = resp.status
-            if req_path_only.endswith(_auth_invalidate_suffixes) and response_status < 400:
+            if _should_invalidate_auth and response_status < 400:
                 _invalidate_mesh_auth_cache(self.headers.get('Cookie', ''), client_ip)
             response_headers = resp.getheaders()
             response_header_map = {key.lower(): value for key, value in response_headers}
@@ -1791,35 +1864,42 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                 role, user_id, manage_database = cached
             else:
                 role, user_id, manage_database = '', '', False
-                conn = None
-                try:
-                    conn = http.client.HTTPConnection('127.0.0.1', API_PORT, timeout=2)
-                    req_headers = {
-                        'Host': self.headers.get('Host', f'127.0.0.1:{PORT}'),
-                        'Cookie': cookie,
-                    }
-                    if client_ip:
-                        req_headers['X-FTC-Client-IP'] = client_ip
-                        req_headers['X-Forwarded-For'] = client_ip
-                    conn.request('GET', '/api/index.php/auth/session', headers=req_headers)
-                    resp = conn.getresponse()
-                    if resp.status == 200:
-                        body = resp.read()
-                        data = _json_mod.loads(body.decode('utf-8'))
-                        user = data.get('user')
-                        if isinstance(user, dict):
-                            role = str(user.get('role') or '').upper()
-                            perms = user.get('permissions') if isinstance(user.get('permissions'), dict) else {}
-                            manage_database = _is_mesh_super_admin_ctx(role, bool(perms.get('manageDatabase')))
-                            user_id = str(user.get('user_id') or user.get('id') or '').strip()
-                            # Never cache local dev_preview sessions across preview-role switches on the same cookie.
-                            if cache_key and role and not bool(user.get('is_dev_preview')):
-                                _set_cached_mesh_auth_role(cache_key, role, user_id, manage_database=manage_database)
-                except Exception:
-                    role, user_id, manage_database = '', '', False
-                finally:
-                    if conn is not None:
-                        conn.close()
+                for attempt in range(2):
+                    conn = None
+                    try:
+                        conn = http.client.HTTPConnection('127.0.0.1', API_PORT, timeout=4)
+                        req_headers = {
+                            'Host': self.headers.get('Host', f'127.0.0.1:{PORT}'),
+                            'Cookie': cookie,
+                        }
+                        if client_ip:
+                            req_headers['X-FTC-Client-IP'] = client_ip
+                            req_headers['X-Forwarded-For'] = client_ip
+                        conn.request('GET', '/api/index.php/auth/session', headers=req_headers)
+                        resp = conn.getresponse()
+                        if resp.status == 200:
+                            body = resp.read()
+                            data = _json_mod.loads(body.decode('utf-8'))
+                            user = data.get('user')
+                            if isinstance(user, dict):
+                                role = str(user.get('role') or '').upper()
+                                perms = user.get('permissions') if isinstance(user.get('permissions'), dict) else {}
+                                manage_database = _is_mesh_super_admin_ctx(role, bool(perms.get('manageDatabase')))
+                                user_id = str(user.get('user_id') or user.get('id') or '').strip()
+                                # Never cache local dev_preview sessions across preview-role switches on the same cookie.
+                                if cache_key and role and not bool(user.get('is_dev_preview')):
+                                    _set_cached_mesh_auth_role(cache_key, role, user_id, manage_database=manage_database)
+                        break
+                    except (TimeoutError, socket.timeout, ConnectionError, http.client.HTTPException):
+                        role, user_id, manage_database = '', '', False
+                        if attempt == 0:
+                            continue
+                    except Exception:
+                        role, user_id, manage_database = '', '', False
+                        break
+                    finally:
+                        if conn is not None:
+                            conn.close()
 
             if not role:
                 return {
@@ -1914,10 +1994,11 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         return False
 
     def _evaluate_mesh_lab_auth(self, target_lab: str = '', target_scenario: str = ''):
-        """Evaluate RBAC, HMAC Portal grant, and anti-IDOR binding for Mesh Lab."""
+        """Evaluate authentication, optional HMAC Portal grant integrity, and anti-IDOR binding for Mesh Lab."""
         auth_ctx = self._resolve_mesh_auth_context()
         if auth_ctx.get('is_mock'):
-            allowed = auth_ctx.get('mock_role') in ('SUPER_ADMIN', 'DEV')
+            mock_role = str(auth_ctx.get('mock_role') or '').strip().upper()
+            allowed = bool(mock_role) and mock_role not in ('GUEST', 'ANONYMOUS', 'NONE')
             return allowed, auth_ctx, ('mesh_lab_beta_restricted' if not allowed else '')
 
         if not auth_ctx.get('authenticated'):
@@ -1940,8 +2021,13 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         if is_super_admin:
             return True, auth_ctx, ''
 
-        # Non-DEV user (KTV, etc.): require valid server-signed HMAC grant bound to user/session & whitelisted lab.
+        # Authenticated non-SuperAdmin user (KTV, ADMIN, USER, etc.):
+        # Standalone & Portal Mesh Lab are open to all signed-in accounts with strict per-session KTV isolation.
+        # If an explicit HMAC grant token is supplied, validate it to reject tampered, stolen, or mismatched grants.
         grant_token = self._extract_mesh_grant_from_request()
+        if not grant_token:
+            return True, auth_ctx, ''
+
         from urllib.parse import parse_qs
         req_lab = str(target_lab or '').strip()
         req_sc = str(target_scenario or '').strip()
@@ -1979,7 +2065,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
         msg = message or (
             'Phiên thực hành không hợp lệ hoặc không có quyền truy cập workspace của KTV khác.'
             if code == 'ktv_session_mismatch'
-            else 'Tính năng Lab Đấu Nối (Mesh) hiện đang thử nghiệm, chỉ dành riêng cho tài khoản SuperAdmin hoặc bài học Mesh hợp lệ từ Portal.'
+            else 'Phiên đăng nhập chưa được xác thực hoặc đã hết hạn. Vui lòng đăng nhập tài khoản hợp lệ để sử dụng Lab Đấu Nối (Mesh).'
         )
         payload = _json_mod.dumps({
             'error': 'forbidden',
@@ -2359,7 +2445,7 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
                     elif self._detect_ktv_idor_mismatch(auth_ctx):
                         self._send_mesh_forbidden_json('ktv_session_mismatch')
                         return
-                    elif auth_ctx.get('role') != 'DEV' and auth_ctx.get('session_ktv_id'):
+                    elif not _is_mesh_super_admin_ctx(auth_ctx.get('role', ''), auth_ctx.get('manage_database', False)) and auth_ctx.get('session_ktv_id'):
                         self._base_ktv_id = auth_ctx['session_ktv_id']
                         self._ktv_id = auth_ctx['session_ktv_id']
                         self._ktv_from_auth_session = True
@@ -2737,9 +2823,9 @@ class MasterDispatcher(SimpleHTTPRequestHandler):
 
 
 try:
-    DISPATCHER_MAX_THREADS = max(16, min(int(os.environ.get('DISPATCHER_MAX_THREADS', '96') or '96'), 256))
+    DISPATCHER_MAX_THREADS = max(16, min(int(os.environ.get('DISPATCHER_MAX_THREADS', '192') or '192'), 512))
 except ValueError:
-    DISPATCHER_MAX_THREADS = 96
+    DISPATCHER_MAX_THREADS = 192
 
 
 class _BoundedPoolHTTPServerMixin:

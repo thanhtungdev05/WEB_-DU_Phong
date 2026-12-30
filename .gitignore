@@ -23,9 +23,10 @@ ENV/
 coverage.xml
 temp/
 # ── Dependencies & Runtime Scratch ────────────────────────────
-vendor/
+/vendor/
 node_modules/
 scratch/
+se-metadata.json
 sim_state.json
 **/sim_state.json
 # trang thai cau hinh luu ben cua gia lap AX3000CV2 firmware 0.5.3

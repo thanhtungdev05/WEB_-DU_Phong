@@ -6,12 +6,24 @@ Mô phỏng logic đấu nối topology, trạng thái cáp, nguồn điện, gh
 đồng bộ SSID và kiểm tra kết nối đầu cuối.
 """
 
+import contextlib
 import json
 import os
 import threading
 import time
+import zlib
 
 _LOCK = threading.RLock()
+_SESSION_MAP_LOCK = threading.RLock()
+_SESSION_LOCK_COUNT = 128
+_SESSION_LOCKS = [threading.RLock() for _ in range(_SESSION_LOCK_COUNT)]
+
+
+def _session_lock_for(session_id=None):
+    key = (session_id or "").strip() if isinstance(session_id, str) else ""
+    if not key or key == "default":
+        return _LOCK
+    return _SESSION_LOCKS[zlib.crc32(key.encode("utf-8", "ignore")) % _SESSION_LOCK_COUNT]
 
 # Cấu hình danh mục cổng vật lý thực tế trích xuất từ Slide đào tạo FPT Telecom (Slide 11, 12, 31-34)
 ONT_PORTS = {
@@ -137,7 +149,7 @@ _DEFAULT_STATE = {
 
 _state = dict(_DEFAULT_STATE)
 _SESSION_STATES = {}
-_MAX_SESSION_STATES = max(200, int(os.environ.get("FTC_MESH_MAX_SESSIONS", "2500") or 2500))
+_MAX_SESSION_STATES = max(200, int(os.environ.get("FTC_MESH_MAX_SESSIONS", "5000") or 5000))
 _SESSION_STATE_TTL_SEC = max(120, int(os.environ.get("FTC_MESH_SESSION_TTL", "1800") or 1800))
 
 
@@ -163,22 +175,23 @@ def _st_for(session_id=None):
     if not key or key == "default":
         return _state
     now = time.time()
-    st = _SESSION_STATES.get(key)
-    if st is None:
-        if len(_SESSION_STATES) >= _MAX_SESSION_STATES:
-            _prune_session_states_unlocked(now)
-        st = dict(_DEFAULT_STATE)
-        st["started_at"] = now
-        st["last_seen"] = now
-        _SESSION_STATES[key] = st
-    else:
-        st["last_seen"] = now
-    return st
+    with _SESSION_MAP_LOCK:
+        st = _SESSION_STATES.get(key)
+        if st is None:
+            if len(_SESSION_STATES) >= _MAX_SESSION_STATES:
+                _prune_session_states_unlocked(now)
+            st = dict(_DEFAULT_STATE)
+            st["started_at"] = now
+            st["last_seen"] = now
+            _SESSION_STATES[key] = st
+        else:
+            st["last_seen"] = now
+        return st
 
 
 def get_state(session_id=None):
     """Lấy snapshot trạng thái mạng topology hiện tại."""
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         now = time.time()
         # Tính toán trạng thái suy luận logic (Derived States)
@@ -266,7 +279,7 @@ def connect_ports(ont_port, ap_port, cable_type="CAT6A", session_id=None):
     - ap_port: "WAN_25GE", "LAN_1GE", "NONE"
     - cable_type: "CAT6A", "CAT5E", "NONE"
     """
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         if ont_port not in ONT_PORTS:
             ont_port = "LAN1_10GE"
@@ -295,7 +308,7 @@ def set_link_type(link_type, session_id=None):
     - "WIFI": Rút cáp, chuyển sang kết nối không dây EasyMesh (Slide 34)
     - "NONE" / "DISCONNECTED": Ngắt toàn bộ liên kết (mất kết nối vật lý)
     """
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         if link_type in ("DISCONNECTED", "CUT", "NONE"):
             link_type = "NONE"
@@ -323,7 +336,7 @@ def set_link_type(link_type, session_id=None):
 
 def set_ap_power(power_state, session_id=None):
     """Bật / Tắt nguồn AP BE15000Z."""
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         st["ap_power"] = bool(power_state)
         _sync_to_be12000(st=st, session_id=session_id)
@@ -332,7 +345,7 @@ def set_ap_power(power_state, session_id=None):
 
 def set_ont_power(power_state, session_id=None):
     """Bật / Tắt nguồn ONT BE12000Z."""
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         st["ont_power"] = bool(power_state)
         _sync_to_be12000(st=st, session_id=session_id)
@@ -341,7 +354,7 @@ def set_ont_power(power_state, session_id=None):
 
 def trigger_wps(session_id=None):
     """Mô phỏng bấm nút cứng WPS/Mesh trên thân máy để ghép cặp."""
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         now = time.time()
         st["wps_active_until"] = now + 120  # 2 phút pairing window
@@ -352,7 +365,7 @@ def trigger_wps(session_id=None):
 
 def update_ont_wifi(ssid, key=None, security=None, channel=None, bandwidth=None, session_id=None, **kwargs):
     """Sync SSID, key, security, channel, and bandwidth to BE15000Z state."""
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         if ssid:
             st["ont_wifi_ssid"] = str(ssid).strip()
@@ -408,7 +421,7 @@ def update_ont_lan_dhcp(params=None, session_id=None, **kwargs):
     Hỗ trợ cả tham số gộp (IPAddr, SubMask, MinAddress, MaxAddress, DNSServer1...)
     lẫn tham số tách 4 ô octet (sub_IPAddr0..3, sub_SubMask0..3...).
     """
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         merged = {}
         if isinstance(params, dict):
@@ -506,7 +519,7 @@ def run_ping(target="192.168.1.1", session_id=None):
     Công cụ Chẩn đoán KTV: Mô phỏng lệnh ping ICMP chi tiết.
     - target: "192.168.1.1" (ONT), "192.168.1.100" (AP), "8.8.8.8" (Internet)
     """
-    with _LOCK:
+    with _session_lock_for(session_id):
         st_mut = _st_for(session_id)
         st_mut["ping_tested"] = True
         st = get_state(session_id=session_id)
@@ -561,7 +574,7 @@ def run_speedtest(session_id=None):
     """
     Công cụ Chẩn đoán KTV: Đo tốc độ Download / Upload thực tế.
     """
-    with _LOCK:
+    with _session_lock_for(session_id):
         st_mut = _st_for(session_id)
         st_mut["speedtest_tested"] = True
         st = get_state(session_id=session_id)
@@ -607,7 +620,7 @@ def run_speedtest(session_id=None):
 
 def run_arp(session_id=None):
     """Công cụ Chẩn đoán KTV: Xem bảng phân giải địa chỉ ARP."""
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = get_state(session_id=session_id)
         lines = [
             "Interface: 192.168.1.150 --- 0x2",
@@ -624,7 +637,7 @@ def run_arp(session_id=None):
 
 def run_traceroute(target="8.8.8.8", session_id=None):
     """Công cụ Chẩn đoán KTV: Truy vết các chặng nhảy mạng (Traceroute)."""
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = get_state(session_id=session_id)
         lines = [f"Tracing route to {target} over a maximum of 30 hops:"]
         if not st["client_internet"]:
@@ -644,15 +657,16 @@ def run_traceroute(target="8.8.8.8", session_id=None):
 def reset_lab(session_id=None):
     """Reset session lab state or global lab state to factory defaults."""
     global _state
-    with _LOCK:
+    with _session_lock_for(session_id):
         key = (session_id or "").strip() if isinstance(session_id, str) else ""
         if not key or key == "default":
             _state = dict(_DEFAULT_STATE)
             _state["started_at"] = time.time()
             _sync_to_be12000(st=_state, session_id=None)
             return get_state()
-        _SESSION_STATES[key] = dict(_DEFAULT_STATE)
-        _SESSION_STATES[key]["started_at"] = time.time()
+        with _SESSION_MAP_LOCK:
+            _SESSION_STATES[key] = dict(_DEFAULT_STATE)
+            _SESSION_STATES[key]["started_at"] = time.time()
         return get_state(session_id=key)
 
 
@@ -677,7 +691,7 @@ def get_missions(scenario_key=None, session_id=None, workspace=None, lab_id=None
         )
     if scenario_key and scenario_key in PHASE3_SCENARIOS:
         return get_phase3_missions(scenario_key, session_id=session_id, workspace=workspace)
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = get_state(session_id=session_id)
         m1 = st["ont_power"] and st["ap_power"]
         m2 = (st["link_type"] == "ETH" and st["ont_port"] == "LAN1_10GE" and st["ap_port"] == "WAN_25GE") or (st["link_type"] == "WIFI")
@@ -840,7 +854,7 @@ def _sync_to_be12000(st=None, session_id=None):
 
 def sync_topology_nodes(slaves=None, clients=None, ssid=None, key=None, gateway_ip=None, lan_config=None, security=None, channel=None, bandwidth=None, session_id=None):
     """Sync topology slaves, clients, Wi-Fi and LAN/DHCP config into session state."""
-    with _LOCK:
+    with _session_lock_for(session_id):
         st = _st_for(session_id)
         if ssid:
             st["ont_wifi_ssid"] = str(ssid).strip()
@@ -1185,8 +1199,15 @@ def evaluate_phase3_grading(scenario_key: str, session_id: str | None = None, wo
     4. Dịch vụ DHCP Server (20đ)
     5. Cấu hình Wi-Fi & Xác thực (20đ)
     """
-    with _LOCK:
-        ctx = _extract_scenario_context(scenario_key, session_id, workspace)
+    resolved_ws = workspace
+    if resolved_ws is None and session_id:
+        try:
+            import mesh_sync_adapter
+            resolved_ws = mesh_sync_adapter.get_workspace(session_id)
+        except Exception:
+            resolved_ws = None
+    with _session_lock_for(session_id):
+        ctx = _extract_scenario_context(scenario_key, session_id, resolved_ws)
         info = PHASE3_SCENARIOS.get(scenario_key, PHASE3_SCENARIOS["p3_mesh"])
 
         # Nếu Canvas hoàn toàn trống hoặc thiếu thiết bị
@@ -2102,7 +2123,8 @@ def evaluate_mesh_4step_grading(
     """
     import mesh_sync_adapter
 
-    with _LOCK:
+    # Run mesh_sync_adapter reads/syncs outside any mesh_zte_engine lock to avoid cross-module lock inversion
+    with contextlib.nullcontext():
         base_ktv_id = mesh_sync_adapter.sanitize_base_ktv_id(session_id or "default")
         nodes = None
         links = None
@@ -2119,12 +2141,13 @@ def evaluate_mesh_4step_grading(
         if links is None:
             links = []
 
-        # Lọc các thiết bị mạng chính trên Canvas (bỏ qua OLT Core và thiết bị đầu cuối PC/Phone/PlayBox)
+        # Lọc các thiết bị mạng chính trên Canvas (bỏ qua OLT/Switch Core và thiết bị đầu cuối PC/Phone/PlayBox)
         net_nodes = [
             n for n in nodes
             if isinstance(n, dict)
             and str(n.get("category") or "") not in ("core", "client")
-            and str(n.get("catalogKey") or "") not in ("olt_cloud", "laptop_pc", "phone_ktv", "fpt_playbox")
+            and str(n.get("role") or "") != "core"
+            and str(n.get("catalogKey") or "") not in ("olt_cloud", "switch_2960", "laptop_pc", "phone_ktv", "fpt_playbox")
         ]
 
         spec = _resolve_mesh_4step_spec(scenario_key=scenario_key, lab_id=lab_id, net_nodes=net_nodes)
