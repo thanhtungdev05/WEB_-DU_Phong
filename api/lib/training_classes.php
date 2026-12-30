@@ -1260,10 +1260,13 @@ function training_class_catalog(PDO $pdo, ?array $scope = null): array
     ];
 }
 
-function training_class_learning_catalog(PDO $pdo, array $_user): array
+function training_class_learning_catalog(PDO $pdo, array $user): array
 {
-    static $memoryCache = null;
-    static $memoryCacheVersion = null;
+    static $memoryCache = [];
+    static $memoryCacheVersion = [];
+
+    $canAccessMeshPreview = function_exists('rbac_user_can_access_mesh_lab') && rbac_user_can_access_mesh_lab($user);
+    $cacheBucket = $canAccessMeshPreview ? 'mesh_preview' : 'standard';
 
     $dataVersion = '';
     try {
@@ -1279,13 +1282,15 @@ function training_class_learning_catalog(PDO $pdo, array $_user): array
         $dataVersion = '';
     }
 
-    if ($memoryCache !== null && ($dataVersion === '' || $memoryCacheVersion === $dataVersion)) {
-        return $memoryCache;
+    if (array_key_exists($cacheBucket, $memoryCache)
+        && ($dataVersion === '' || ($memoryCacheVersion[$cacheBucket] ?? null) === $dataVersion)) {
+        return $memoryCache[$cacheBucket];
     }
 
     $cacheTtl = env_int('LEARNING_CATALOG_CACHE_SECONDS', 21600, 300, 86400);
     $cacheDir = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'ftc-catalog-cache';
-    $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . 'learning_catalog.json';
+    $cacheFileName = $canAccessMeshPreview ? 'learning_catalog_mesh_preview.json' : 'learning_catalog.json';
+    $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . $cacheFileName;
     $now = time();
 
     if (is_file($cacheFile) && ($now - (int)filemtime($cacheFile)) < $cacheTtl) {
@@ -1296,23 +1301,60 @@ function training_class_learning_catalog(PDO $pdo, array $_user): array
                 && isset($decoded['devices'])
                 && is_array($decoded['devices'])
                 && ($dataVersion === '' || (string)($decoded['version'] ?? '') === $dataVersion)) {
-                $memoryCache = $decoded['devices'];
-                $memoryCacheVersion = $dataVersion;
-                return $memoryCache;
+                $memoryCache[$cacheBucket] = $decoded['devices'];
+                $memoryCacheVersion[$cacheBucket] = $dataVersion;
+                return $memoryCache[$cacheBucket];
             }
         }
     }
 
     // Authentication is enforced by handle_learning(). Assignments define the
-    // reporting scope, not access to the practice catalog.
-    $stmt = $pdo->query(
-        "SELECT device.device_id, device.device_name, device.model,
-                lab.lab_id, lab.lab_name, lab.sort_order
-           FROM device_catalog device
-           JOIN lab_catalog lab ON lab.device_id = device.device_id
-          WHERE device.is_active = TRUE AND lab.is_active = TRUE
-          ORDER BY device.sort_order, device.device_name, lab.sort_order, lab.lab_name"
-    );
+    // reporting scope, not access to the practice catalog. Inactive Mesh labs
+    // are previewable only by ADMIN_FTC and above.
+    $meshPreviewIds = defined('RBAC_MESH_LAB_PREVIEW_IDS')
+        ? RBAC_MESH_LAB_PREVIEW_IDS
+        : [
+            'LAB_AX3000CV2_07',
+            'LAB_AX3000HV2_07',
+            'LAB_AX3000HV2_08',
+            'LAB_AX3000S_07',
+            'LAB_BE12000_07',
+            'LAB_ONT_BE6500C_07',
+            'LAB_AX3000GZV3_07',
+        ];
+    $meshAllIds = defined('RBAC_MESH_LAB_ALL_IDS')
+        ? RBAC_MESH_LAB_ALL_IDS
+        : [
+            'LAB_AX3000CV2_07',
+            'LAB_AX3000HV2_07',
+            'LAB_AX3000HV2_08',
+            'LAB_AX3000S_07',
+            'LAB_AX3000S_08',
+            'LAB_BE12000_07',
+            'LAB_ONT_BE6500C_07',
+            'LAB_AX3000GZV3_07',
+        ];
+    if ($canAccessMeshPreview) {
+        $inList = implode(', ', array_map(static fn (string $id): string => $pdo->quote($id), $meshPreviewIds));
+        $sql = "SELECT device.device_id, device.device_name, device.model,
+                       lab.lab_id, lab.lab_name, lab.sort_order
+                  FROM device_catalog device
+                  JOIN lab_catalog lab ON lab.device_id = device.device_id
+                 WHERE device.is_active = TRUE
+                   AND (lab.is_active = TRUE OR lab.lab_id IN ($inList))
+                 ORDER BY device.sort_order, device.device_name, lab.sort_order, lab.lab_name";
+    } else {
+        $notInList = implode(', ', array_map(static fn (string $id): string => $pdo->quote($id), $meshAllIds));
+        $sql = "SELECT device.device_id, device.device_name, device.model,
+                       lab.lab_id, lab.lab_name, lab.sort_order
+                  FROM device_catalog device
+                  JOIN lab_catalog lab ON lab.device_id = device.device_id
+                 WHERE device.is_active = TRUE
+                   AND lab.is_active = TRUE
+                   AND lab.lab_id NOT IN ($notInList)
+                 ORDER BY device.sort_order, device.device_name, lab.sort_order, lab.lab_name";
+    }
+    $stmt = $pdo->query($sql);
     $devices = [];
     foreach ($stmt->fetchAll() as $row) {
         $deviceId = (string)$row['device_id'];
@@ -1330,8 +1372,8 @@ function training_class_learning_catalog(PDO $pdo, array $_user): array
         ];
     }
     $result = array_values($devices);
-    $memoryCache = $result;
-    $memoryCacheVersion = $dataVersion;
+    $memoryCache[$cacheBucket] = $result;
+    $memoryCacheVersion[$cacheBucket] = $dataVersion;
     if (!is_dir($cacheDir)) {
         @mkdir($cacheDir, 0700, true);
     }

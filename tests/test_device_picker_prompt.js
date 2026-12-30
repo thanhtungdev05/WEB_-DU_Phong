@@ -36,16 +36,16 @@ assert.match(portalCss, /@keyframes\s+ftcDevicePickerGlow/);
 assert.match(portalCss, /\.device-select\.needs-selection\b/);
 assert.match(portalCss, /\.sidebar-pick-hint\b/);
 assert.match(portalApp, /👉 HÃY CHỌN THIẾT BỊ GIẢ LẬP:/);
-assert.doesNotMatch(portalApp, /switchMenuSection\(/, 'main portal must not include 2-section Mesh menu helpers');
+assert.match(portalApp, /function canUserAccessMeshLab\(/, 'portal must gate Mesh menu helpers by role');
 
-const helperStart = portalApp.indexOf('  function populateDeviceDropdown(devices) {');
-const helperEnd = portalApp.indexOf('  function synchronizePortalCatalog(');
-assert.ok(helperStart >= 0 && helperEnd > helperStart, 'Must locate device picker helpers in app.js');
-const pickerSlice = portalApp.slice(helperStart, helperEnd);
+const syncStart = portalApp.indexOf('  function syncDeviceSelectPromptState(isNeedsSelection) {');
+const syncEnd = portalApp.indexOf('  function populateAppliedTopicDropdown() {');
+assert.ok(syncStart >= 0 && syncEnd > syncStart, 'Must locate device picker helpers in app.js');
+const pickerSlice = portalApp.slice(syncStart, syncEnd);
 
 const pickerClasses = new Set();
 const selectOptions = [];
-const navStub = { innerHTML: '' };
+const navStub = { innerHTML: '', querySelector: () => null };
 const selectStub = {
   value: 'init',
   disabled: false,
@@ -56,11 +56,24 @@ const selectStub = {
   replaceChildren: (...items) => { selectOptions.length = 0; selectOptions.push(...items); },
   appendChild: (item) => { selectOptions.push(item); },
 };
+let visibleAppliedEntries = [];
 const pickerSandbox = {
   deviceSelect: selectStub,
   navList: navStub,
+  DEVICE_DROPDOWN_GROUPS: [],
+  normalizeDeviceId: (id) => String(id || '').toLowerCase(),
+  getVisibleAppliedEntries: () => visibleAppliedEntries,
+  switchMenuSection: () => {},
   document: {
-    createElement: (tag) => ({ tagName: tag.toUpperCase(), value: '', textContent: '', hidden: false }),
+    createElement: (tag) => ({
+      tagName: tag.toUpperCase(),
+      value: '',
+      textContent: '',
+      label: '',
+      hidden: false,
+      children: [],
+      appendChild(child) { this.children.push(child); },
+    }),
   },
 };
 vm.createContext(pickerSandbox);
@@ -77,9 +90,13 @@ assert.equal(selectOptions[1].value, 'ac1000f');
 
 pickerSandbox.__exports.syncDeviceSelectPromptState(true);
 assert.equal(pickerClasses.has('needs-selection'), true);
+visibleAppliedEntries = [];
 pickerSandbox.__exports.renderSidebarPickDeviceHint();
 assert.match(navStub.innerHTML, /class="sidebar-pick-hint"/);
-assert.doesNotMatch(navStub.innerHTML, /btn-pick-hint-mesh/, 'main sidebar hint must not include Mesh button');
+assert.doesNotMatch(navStub.innerHTML, /btn-pick-hint-mesh/, 'sidebar hint must hide Mesh button for KTV / no applied labs');
+visibleAppliedEntries = [{ lesson: { id: 'LAB_BE12000_07' } }];
+pickerSandbox.__exports.renderSidebarPickDeviceHint();
+assert.match(navStub.innerHTML, /btn-pick-hint-mesh/, 'sidebar hint must show Mesh button when applied labs are visible (Admin - FTC+)');
 pickerSandbox.__exports.syncDeviceSelectPromptState(false);
 assert.equal(pickerClasses.has('needs-selection'), false);
 

@@ -157,13 +157,18 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
     def test_result_modal_waits_for_tracking_save(self):
         portal = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertIn("if (trackingSaveInFlight) return;", portal)
+        self.assertIn("if (trackingSaveInFlight || (practiceScreen", portal)
         self.assertRegex(
             portal,
             re.compile(
-                r"const savePromise = sendTrackingTimer.*?Promise\.resolve\(savePromise\)\.finally.*?showGradingModal",
+                r"const savePromise = sendTrackingTimer\(evalResult, durationSec\);\s*showGradingModal\(evalResult, device, lesson, currentMode, durationSec\);",
                 re.S,
             ),
         )
+        send_block = portal[portal.index("function sendTrackingTimer"):portal.index("function startPracticeTimer")]
+        self.assertIn("trackingSaveInFlight = true;", send_block)
+        self.assertIn("setTrackingActionsDisabled(true);", send_block)
+        self.assertIn("setTrackingActionsDisabled(false);", send_block)
 
     def test_reports_only_include_submitted_sessions(self):
         api = (ROOT / "api" / "index.php").read_text(encoding="utf-8")
@@ -190,11 +195,15 @@ class TrainingClassAssignmentContractTests(unittest.TestCase):
             re.S,
         )
         self.assertIsNotNone(catalog)
-        self.assertIn("FROM device_catalog device", catalog.group(0))
-        self.assertIn("JOIN lab_catalog lab", catalog.group(0))
-        self.assertIn("device.is_active = TRUE AND lab.is_active = TRUE", catalog.group(0))
-        self.assertNotIn("class_enrollments", catalog.group(0))
-        self.assertNotIn("lab_assignments", catalog.group(0))
+        body = catalog.group(0)
+        normalized = re.sub(r"\s+", " ", body)
+        self.assertIn("FROM device_catalog device", normalized)
+        self.assertIn("JOIN lab_catalog lab", normalized)
+        self.assertIn("device.is_active = TRUE AND lab.is_active = TRUE AND lab.lab_id NOT IN ($notInList)", normalized)
+        self.assertIn("rbac_user_can_access_mesh_lab", body)
+        self.assertIn("learning_catalog_mesh_preview.json", body)
+        self.assertNotIn("class_enrollments", body)
+        self.assertNotIn("lab_assignments", body)
 
     def test_portal_uses_server_active_catalog(self):
         portal = (ROOT / "app.js").read_text(encoding="utf-8")

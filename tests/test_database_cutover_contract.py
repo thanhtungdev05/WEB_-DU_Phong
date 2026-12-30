@@ -47,7 +47,9 @@ class DatabaseCutoverContractTests(unittest.TestCase):
         self.assertNotIn("15.98 MB", html)
         self.assertNotIn("Auto-failover", html)
         self.assertNotIn("PHP: 5", html)
-        self.assertIn("Chuyển đổi có kiểm soát", html)
+        self.assertIn('id="systemUsageWidget"', html)
+        self.assertIn("Neon PostgreSQL", html)
+        self.assertIn("Render Web Service", html)
 
     def test_example_and_runbook_document_controlled_cutover(self):
         example = (ROOT / ".env.example").read_text(encoding="utf-8")

@@ -58,7 +58,8 @@ assert.strictEqual(tip1.length, 7, 'Bài 1 must have 7 steps');
 
 // 4. Test Bài 2 (Wi-Fi)
 const bai2 = context.window.DEVICE_AX3000S_LESSONS.find(l => l.id === 'LAB_AX3000S_02');
-assert.ok(bai2.instructions.some(i => i.includes('20Mhz')), 'Bài 2 instructions must include 20Mhz');
+assert.ok(bai2.instructions.some(i => i.includes('FPT Telecom')), 'Bài 2 instructions must include FPT Telecom');
+assert.ok(bai2.instructions.some(i => i.includes('19006600')), 'Bài 2 instructions must include 19006600');
 const tip2 = context.window.TOOLTIPS_AX3000S['LAB_AX3000S_02'];
 assert.strictEqual(tip2.length, 5, 'Bài 2 must have 5 steps');
 assert.ok(tip2.some(t => t.selector === '#Sel_BandWidth' && t.expected === '20Mhz'), 'Bài 2 tooltips must include #Sel_BandWidth 20Mhz');

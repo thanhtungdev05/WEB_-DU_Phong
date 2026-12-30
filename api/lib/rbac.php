@@ -19,6 +19,54 @@ const RBAC_CANONICAL_ROLE_CODES = [
 
 const RBAC_SOC_REGION_CODES = ['SOC', 'TSOC', 'PSOC'];
 
+const RBAC_MESH_LAB_ALLOWED_ROLES = [
+    'SUPER_ADMIN',
+    'ADMIN',
+    'ADMIN_FTC',
+];
+
+const RBAC_MESH_LAB_PREVIEW_IDS = [
+    'LAB_AX3000CV2_07',
+    'LAB_AX3000HV2_07',
+    'LAB_AX3000HV2_08',
+    'LAB_AX3000S_07',
+    'LAB_BE12000_07',
+    'LAB_ONT_BE6500C_07',
+    'LAB_AX3000GZV3_07',
+];
+
+const RBAC_MESH_LAB_ALL_IDS = [
+    'LAB_AX3000CV2_07',
+    'LAB_AX3000HV2_07',
+    'LAB_AX3000HV2_08',
+    'LAB_AX3000S_07',
+    'LAB_AX3000S_08',
+    'LAB_BE12000_07',
+    'LAB_ONT_BE6500C_07',
+    'LAB_AX3000GZV3_07',
+];
+
+function rbac_user_can_access_mesh_lab(?array $user): bool
+{
+    if (!$user) {
+        return false;
+    }
+    $isTerminated = function_exists('database_boolean')
+        ? database_boolean($user['is_terminated'] ?? false)
+        : (bool) filter_var($user['is_terminated'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    $isAccessBlocked = function_exists('database_boolean')
+        ? database_boolean($user['is_access_blocked'] ?? false)
+        : (bool) filter_var($user['is_access_blocked'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    if ($isTerminated || $isAccessBlocked) {
+        return false;
+    }
+    $roleCode = rbac_normalize_role_code($user['role'] ?? null);
+    if ($roleCode !== null && in_array($roleCode, RBAC_MESH_LAB_ALLOWED_ROLES, true)) {
+        return true;
+    }
+    return function_exists('rbac_user_can') && rbac_user_can($user, 'manageDatabase');
+}
+
 function rbac_normalize_role_code(mixed $role): ?string
 {
     if (!is_scalar($role)) {

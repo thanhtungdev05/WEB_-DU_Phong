@@ -6,7 +6,7 @@
 firebase-credentials/
 __pycache__
 *.py[cod]
-vendor
+/vendor
 scratch
 sim_state.json
 simulators/sim_be12000/src/state/user-*.json

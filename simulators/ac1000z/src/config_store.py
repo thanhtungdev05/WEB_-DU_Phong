@@ -8,11 +8,13 @@ Hỗ trợ cô lập trạng thái theo phiên KTV (_USER_STORES) cho môi trư�
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import copy
 import json
 import os
 import re
 import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(HERE, "state.json")
@@ -155,9 +157,22 @@ class ConfigStore:
         return updated
 
 
-_USER_STORES: dict[str, ConfigStore] = {}
+_USER_STORES: OrderedDict[str, ConfigStore] = OrderedDict()
+_USER_LAST_SEEN: dict[str, float] = {}
+_STORE_TTL_SEC = max(300, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
+_MAX_USER_STORES = max(2500, int(os.environ.get("FTC_SIM_MAX_SESSIONS", "3000") or 3000))
 _STORE_LOCK = threading.RLock()
 _STORE_CTX = threading.local()
+
+
+def _prune_user_stores_unlocked(now: float) -> None:
+    expired = [k for k, ts in _USER_LAST_SEEN.items() if (now - ts) > _STORE_TTL_SEC]
+    for k in expired:
+        _USER_LAST_SEEN.pop(k, None)
+        _USER_STORES.pop(k, None)
+    while len(_USER_STORES) >= _MAX_USER_STORES:
+        evicted_k, _ = _USER_STORES.popitem(last=False)
+        _USER_LAST_SEEN.pop(evicted_k, None)
 
 
 def bind_user(user_key: str):
@@ -170,17 +185,27 @@ def current_user_key() -> str:
 
 def get_user_store(user_key: str | None = None) -> ConfigStore:
     key = user_key or current_user_key()
+    now = time.monotonic()
     with _STORE_LOCK:
         if key not in _USER_STORES:
+            _prune_user_stores_unlocked(now)
             _USER_STORES[key] = ConfigStore()
+        else:
+            _USER_STORES.move_to_end(key)
+        _USER_LAST_SEEN[key] = now
         return _USER_STORES[key]
 
 
 def reset_user_store(user_key: str | None = None) -> None:
     key = user_key or current_user_key()
+    now = time.monotonic()
     with _STORE_LOCK:
         if key not in _USER_STORES:
+            _prune_user_stores_unlocked(now)
             _USER_STORES[key] = ConfigStore()
+        else:
+            _USER_STORES.move_to_end(key)
+        _USER_LAST_SEEN[key] = now
         store = _USER_STORES[key]
     store.reset()
 

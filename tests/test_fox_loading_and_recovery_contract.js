@@ -42,13 +42,11 @@ for (const id of [
 const stylesCss = read('styles.css');
 assert.match(stylesCss, /@keyframes foxSpriteRun/, 'styles.css must define @keyframes foxSpriteRun');
 assert.match(stylesCss, /\.iframe-loading\.is-slow/, 'styles.css must style .iframe-loading.is-slow');
-if (stylesCss.includes('body.practice-screen-active.mesh-lab-active #topbar')) {
-  assert.match(
-    stylesCss,
-    /body\.practice-screen-active\.mesh-lab-active #topbar\s*\{\s*display:\s*none\s*!important;/,
-    'styles.css must hide #topbar only in Mesh Lab mode, keeping non-mesh config practice topbar accessible'
-  );
-}
+assert.match(
+  stylesCss,
+  /body\.practice-screen-active\.mesh-lab-active #topbar\s*\{\s*display:\s*none\s*!important;/,
+  'styles.css must hide #topbar only in Mesh Lab mode, keeping non-mesh config practice topbar accessible'
+);
 assert.doesNotMatch(
   stylesCss,
   /^\s*body\.practice-screen-active #topbar\s*\{\s*display:\s*none\s*!important;/m,

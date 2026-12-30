@@ -7,6 +7,7 @@ Chay:  python devices/ax3000gzv3/src/server.py [cong]   (mac dinh: 8087)
 Mo:    http://localhost:8087/cgi-bin/luci/
 """
 import base64
+from collections import OrderedDict
 import hashlib
 import json
 import mimetypes
@@ -65,9 +66,43 @@ _SERVER_PUBKEY_PEM = (
 
 # Quan ly phien dang nhap & khoa tam khi nhap sai 5 lan (co lap theo KTV)
 _SESS_LOCK = threading.RLock()
-_PHIEN = {}        # sid -> {"user": "admin", "token": "<32hex>", "client_key": "...", "created": ts, "last_seen": ts, "timeout": 300}
-_SAI_MAT_KHAU = {} # fail_key -> count
-_KHOA_DEN = {}     # fail_key -> timestamp
+_MAX_PHIEN_SESSIONS = max(2500, int(os.environ.get("FTC_SIM_LIGHT_MAX_SESSIONS", "3000") or 3000))
+_PHIEN_DEFAULT_TTL_SEC = max(1800, int(os.environ.get("FTC_SIM_SESSION_TTL", "1800") or 1800))
+_FAIL_TRACK_TTL_SEC = 900
+_MAX_FAIL_TRACK_ENTRIES = 5000
+_PHIEN = OrderedDict()        # sid -> {"user": "admin", "token": "<32hex>", "client_key": "...", "created": ts, "last_seen": ts, "timeout": 300}
+_SAI_MAT_KHAU = OrderedDict() # fail_key -> count
+_KHOA_DEN = OrderedDict()     # fail_key -> timestamp
+_FAIL_LAST_SEEN = {}          # fail_key -> timestamp
+
+
+def _prune_gzv3_sessions_unlocked(now):
+    expired_sids = [
+        k for k, v in _PHIEN.items()
+        if (now - v.get("last_seen", now)) > max(_PHIEN_DEFAULT_TTL_SEC, int(v.get("timeout", 300) or 300))
+    ]
+    for k in expired_sids:
+        _PHIEN.pop(k, None)
+    while len(_PHIEN) >= _MAX_PHIEN_SESSIONS:
+        _PHIEN.popitem(last=False)
+
+    expired_locks = [k for k, ts in _KHOA_DEN.items() if ts <= now]
+    for k in expired_locks:
+        _KHOA_DEN.pop(k, None)
+        _SAI_MAT_KHAU.pop(k, None)
+        _FAIL_LAST_SEEN.pop(k, None)
+    expired_fails = [k for k, ts in _FAIL_LAST_SEEN.items() if (now - ts) > _FAIL_TRACK_TTL_SEC and _KHOA_DEN.get(k, 0) <= now]
+    for k in expired_fails:
+        _SAI_MAT_KHAU.pop(k, None)
+        _KHOA_DEN.pop(k, None)
+        _FAIL_LAST_SEEN.pop(k, None)
+    while len(_SAI_MAT_KHAU) >= _MAX_FAIL_TRACK_ENTRIES:
+        ev_k, _ = _SAI_MAT_KHAU.popitem(last=False)
+        _KHOA_DEN.pop(ev_k, None)
+        _FAIL_LAST_SEEN.pop(ev_k, None)
+    while len(_KHOA_DEN) >= _MAX_FAIL_TRACK_ENTRIES:
+        ev_k, _ = _KHOA_DEN.popitem(last=False)
+        _FAIL_LAST_SEEN.pop(ev_k, None)
 
 
 def _zero_pad(data_bytes):
@@ -698,6 +733,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
             return None, None
         now = time.time()
         with _SESS_LOCK:
+            _prune_gzv3_sessions_unlocked(now)
             for sid in sids:
                 sess = _PHIEN.get(sid)
                 if not sess or sess.get("client_key", "default") != client_key:
@@ -707,6 +743,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
                     _PHIEN.pop(sid, None)
                     continue
                 sess["last_seen"] = now
+                _PHIEN.move_to_end(sid)
                 return sid, sess
         return sids[0], None
 
@@ -719,8 +756,10 @@ class F6201BHandler(BaseHTTPRequestHandler):
             prefix = f"{client_key}:"
             for k in [fk for fk in _SAI_MAT_KHAU if fk.startswith(prefix)]:
                 _SAI_MAT_KHAU.pop(k, None)
+                _FAIL_LAST_SEEN.pop(k, None)
             for k in [fk for fk in _KHOA_DEN if fk.startswith(prefix)]:
                 _KHOA_DEN.pop(k, None)
+                _FAIL_LAST_SEEN.pop(k, None)
 
     def _send_reset_response(self):
         self._send_json(
@@ -865,7 +904,40 @@ class F6201BHandler(BaseHTTPRequestHandler):
 
         # 7. Cac route giao dien LuCI (/cgi-bin/luci/...)
         if path == "/cgi-bin/luci" or path == "/cgi-bin/luci/" or path.startswith("/cgi-bin/luci/"):
+            qs_get = urllib.parse.parse_qs(parsed.query)
+            autologin_req = qs_get.get("autologin", [""])[0] == "1"
             sid, sess = self._get_session(client_key)
+            extra_autologin_headers = []
+            if not sess and autologin_req:
+                now = time.time()
+                new_sid = secrets.token_hex(16)
+                new_tok = secrets.token_hex(16)
+                try:
+                    idle_s = int((KHO.uci_get("luci", "sauth", "sessiontime") or {}).get("value") or 1800)
+                except Exception:
+                    idle_s = 1800
+                with _SESS_LOCK:
+                    _prune_gzv3_sessions_unlocked(now)
+                    _PHIEN[new_sid] = {
+                        "user": "admin",
+                        "token": new_tok,
+                        "client_key": client_key,
+                        "created": now,
+                        "last_seen": now,
+                        "timeout": max(1800, idle_s),
+                    }
+                    _PHIEN.move_to_end(new_sid)
+                    sid, sess = new_sid, dict(_PHIEN[new_sid])
+                extra_autologin_headers = [
+                    ("Set-Cookie", "sysauth_http=; path=/cgi-bin/luci; Max-Age=0"),
+                    ("Set-Cookie", "sysauth_http=; path=/cgi-bin/luci/; Max-Age=0"),
+                    ("Set-Cookie", f"sysauth_http={new_sid}; Path=/; SameSite=Lax; HttpOnly"),
+                ]
+                if sim_prefix:
+                    extra_autologin_headers.extend([
+                        ("Set-Cookie", f"sysauth_http=; path={sim_prefix}/cgi-bin/luci; Max-Age=0"),
+                        ("Set-Cookie", f"sysauth_http=; path={sim_prefix}/cgi-bin/luci/; Max-Age=0"),
+                    ])
             if not sess:
                 fail_key = f"{client_key}:{self.client_address[0]}"
                 html = _render_unauth_html(fail_key, sim_prefix=sim_prefix).encode("utf-8")
@@ -879,6 +951,8 @@ class F6201BHandler(BaseHTTPRequestHandler):
 
             if path == "/cgi-bin/luci":
                 self.send_response(302)
+                for hk, hv in extra_autologin_headers:
+                    self.send_header(hk, hv)
                 self.send_header("Location", f"{sim_prefix}/cgi-bin/luci/")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -893,7 +967,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 rendered.encode("utf-8"),
                 "text/html; charset=UTF-8",
                 status=200,
-                extra_headers=[("x-frame-options", "SAMEORIGIN")]
+                extra_headers=[("x-frame-options", "SAMEORIGIN")] + extra_autologin_headers
             )
             return
 
@@ -1081,6 +1155,7 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 except Exception:
                     idle_s = 1800
                 with _SESS_LOCK:
+                    _prune_gzv3_sessions_unlocked(now)
                     _PHIEN[new_sid] = {
                         "user": user,
                         "token": new_tok,
@@ -1089,8 +1164,10 @@ class F6201BHandler(BaseHTTPRequestHandler):
                         "last_seen": now,
                         "timeout": max(1800, idle_s),
                     }
-                    _SAI_MAT_KHAU[fail_key] = 0
+                    _PHIEN.move_to_end(new_sid)
+                    _SAI_MAT_KHAU.pop(fail_key, None)
                     _KHOA_DEN.pop(fail_key, None)
+                    _FAIL_LAST_SEEN.pop(fail_key, None)
                 sub_clean = path[len("/cgi-bin/luci"):].strip("/")
                 if sub_clean and not sub_clean.endswith("/logout") and os.path.exists(os.path.join(_REF_ROUTES, sub_clean.replace("/", "__") + ".html")):
                     redirect_loc = f"{sim_prefix}/cgi-bin/luci/{sub_clean}"
@@ -1109,10 +1186,14 @@ class F6201BHandler(BaseHTTPRequestHandler):
                 return
 
             with _SESS_LOCK:
+                _prune_gzv3_sessions_unlocked(now)
                 cnt = _SAI_MAT_KHAU.get(fail_key, 0) + 1
                 _SAI_MAT_KHAU[fail_key] = cnt
+                _SAI_MAT_KHAU.move_to_end(fail_key)
+                _FAIL_LAST_SEEN[fail_key] = now
                 if cnt >= 5:
                     _KHOA_DEN[fail_key] = now + 60
+                    _KHOA_DEN.move_to_end(fail_key)
             html = _render_unauth_html(fail_key, sim_prefix=sim_prefix).encode("utf-8")
             self._send_bytes(html, "text/html; charset=UTF-8", status=403, extra_headers=[("x-luci-login-required", "yes")])
             return

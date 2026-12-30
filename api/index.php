@@ -341,7 +341,13 @@ function initialize_session(string $root, bool $readOnly = false): void
     ini_set('session.gc_maxlifetime', (string)$ttlSeconds);
     // Expired rows are cleaned by deploy/maintenance jobs, not random GETs.
     ini_set('session.gc_probability', '0');
-    session_name(env_value('SESSION_COOKIE_NAME', 'ftc_session'));
+    $sessionCookieName = env_value('SESSION_COOKIE_NAME', 'ftc_session');
+    session_name($sessionCookieName);
+
+    if ($readOnly && empty($_COOKIE[$sessionCookieName])) {
+        $_SESSION = [];
+        return;
+    }
 
     $driver = strtolower(is_local_request()
         ? env_value('SESSION_DRIVER_LOCAL', 'files')
@@ -1216,6 +1222,94 @@ function record_login_log(array $user, string $eventType = 'iam_callback_success
     ]);
 }
 
+function mesh_lab_ktv_whitelist(): array
+{
+    return [
+        'LAB_AX3000CV2_07' => 'p3_mesh_ax3000cv2',
+        'LAB_AX3000HV2_07' => 'p3_mesh_ax3000hv2',
+        'LAB_AX3000HV2_08' => 'p3_mesh_ax3000hv2_ap',
+        'LAB_AX3000S_07' => 'p3_mesh_ax3000s_ap',
+        'LAB_AX3000S_08' => 'p3_mesh_ax3000s_ap',
+        'LAB_AX3000GZV3_07' => 'p3_mesh_ax3000gzv3',
+        'LAB_BE12000_07' => 'p3_mesh_zte',
+        'LAB_ONT_BE6500C_07' => 'p3_mesh_ont_be6500c',
+    ];
+}
+
+function mesh_lab_signing_secret(): string
+{
+    $explicit = env_value('MESH_GRANT_SECRET');
+    if ($explicit !== null && $explicit !== '') {
+        return $explicit;
+    }
+    foreach (['DJANGO_SECRET_KEY', 'IAM_CLIENT_SECRET', 'TRACKING_API_KEY'] as $envKey) {
+        $candidate = env_value($envKey);
+        if ($candidate !== null && $candidate !== '' && !str_starts_with($candidate, 'change-me-') && $candidate !== 'your_client_secret') {
+            return hash_hmac('sha256', 'ftc_mesh_grant_v1', $candidate);
+        }
+    }
+    return '';
+}
+
+function mesh_lab_session_hash(): string
+{
+    $sid = session_id();
+    if ($sid === '') {
+        return '';
+    }
+    return substr(hash('sha256', 'sid:' . $sid), 0, 16);
+}
+
+function mesh_lab_session_ktv_id(): string
+{
+    $sid = session_id();
+    if ($sid === '') {
+        return '';
+    }
+    return 'ktv_' . substr(hash('sha256', 'ktv:' . $sid), 0, 16);
+}
+
+function mesh_lab_sync_ktv_cookie(string $ktvId): void
+{
+    if ($ktvId === '' || headers_sent()) {
+        return;
+    }
+    if ((string)($_COOKIE['ktv_client_id'] ?? '') === $ktvId) {
+        return;
+    }
+    setcookie('ktv_client_id', $ktvId, [
+        'expires' => 0,
+        'path' => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure' => should_use_secure_session_cookie(),
+    ]);
+}
+
+function mesh_lab_issue_grant(array $user, string $labId): ?string
+{
+    $whitelist = mesh_lab_ktv_whitelist();
+    if (!isset($whitelist[$labId])) {
+        return null;
+    }
+    $secret = mesh_lab_signing_secret();
+    if ($secret === '') {
+        return null;
+    }
+    $ttl = env_int('MESH_GRANT_TTL_SECONDS', 3600, 300, 86400);
+    $payload = [
+        'uid' => (string)($user['user_id'] ?? ''),
+        'sh' => mesh_lab_session_hash(),
+        'lab' => $labId,
+        'sc' => $whitelist[$labId],
+        'role' => strtoupper((string)($user['role'] ?? 'KTV')),
+        'exp' => time() + $ttl,
+    ];
+    $encoded = base64url_encode((string)json_encode($payload, JSON_UNESCAPED_SLASHES));
+    $sig = base64url_encode(hash_hmac('sha256', $encoded, $secret, true));
+    return $encoded . '.' . $sig;
+}
+
 function handle_auth(array $segments, string $method): void
 {
     $action = $segments[1] ?? '';
@@ -1252,27 +1346,55 @@ function handle_auth(array $segments, string $method): void
                 'unit_codes' => $resolvedScope['unit_codes'],
             ];
         }
-        respond(['user' => user_response($user, $scopeSummary)]);
+        $ktvId = $user ? mesh_lab_session_ktv_id() : '';
+        if ($ktvId !== '') {
+            mesh_lab_sync_ktv_cookie($ktvId);
+        }
+        respond([
+            'user' => user_response($user, $scopeSummary),
+            'ktv_id' => $ktvId !== '' ? $ktvId : null,
+        ]);
     }
 
     if ($action === 'logout' && $method === 'POST') {
         $user = null;
-        if (is_dev_bypass_session()) {
-            $user = null;
-        } elseif (current_user_id()) {
-            $user = find_user_by_id((string)current_user_id());
-        } elseif (current_email()) {
-            $user = find_user((string)current_email());
-        }
-        if ($user) {
-            record_login_log($user, 'logout');
+        try {
+            if (is_dev_bypass_session()) {
+                $user = null;
+            } elseif (current_user_id()) {
+                $user = find_user_by_id((string)current_user_id());
+            } elseif (current_email()) {
+                $user = find_user((string)current_email());
+            }
+            if ($user) {
+                record_login_log($user, 'logout');
+            }
+        } catch (Throwable $_) {
+            // Ensure logout still clears stale auth cookies when database is unavailable.
         }
         $_SESSION = [];
+        $secureCookie = should_use_secure_session_cookie();
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();
             setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
         }
-        session_destroy();
+        if (!headers_sent()) {
+            foreach ([session_name(), 'PHPSESSID', 'ktv_client_id'] as $clearCookieName) {
+                if (!$clearCookieName) {
+                    continue;
+                }
+                setcookie($clearCookieName, '', [
+                    'expires' => time() - 42000,
+                    'path' => '/',
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                    'secure' => $secureCookie,
+                ]);
+            }
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
         respond(['ok' => true]);
     }
 
@@ -1349,6 +1471,10 @@ function process_iam_callback(): void
     session_regenerate_id(true);
     $_SESSION['user_id'] = $user['user_id'];
     $_SESSION['user_email'] = $user['email'];
+    $ktvId = mesh_lab_session_ktv_id();
+    if ($ktvId !== '') {
+        mesh_lab_sync_ktv_cookie($ktvId);
+    }
     record_login_log($user);
     redirect_to(iam_post_login_url($user));
 }
@@ -1877,11 +2003,16 @@ function handle_dev(array $segments, string $method): void
             'region_codes' => $resolvedScope['region_codes'],
             'unit_codes' => $resolvedScope['unit_codes'],
         ];
+        $ktvId = mesh_lab_session_ktv_id();
+        if ($ktvId !== '') {
+            mesh_lab_sync_ktv_cookie($ktvId);
+        }
         respond([
             'ok' => true,
             'bypass' => true,
             'user' => user_response($user, $scopeSummary),
             'scope_summary' => $scopeSummary,
+            'ktv_id' => $ktvId !== '' ? $ktvId : null,
         ]);
     }
 
@@ -1891,12 +2022,17 @@ function handle_dev(array $segments, string $method): void
         $_SESSION['user_id'] = $user['user_id'];
         $_SESSION['user_email'] = $user['email'];
         $_SESSION['iam_subject'] = $user['iam_subject'] ?? null;
+        $ktvId = mesh_lab_session_ktv_id();
+        if ($ktvId !== '') {
+            mesh_lab_sync_ktv_cookie($ktvId);
+        }
 
         if ((string)($_GET['format'] ?? '') === 'json') {
             respond([
                 'ok' => true,
                 'bypass' => true,
                 'user' => user_response($user),
+                'ktv_id' => $ktvId !== '' ? $ktvId : null,
             ]);
         }
 
@@ -1913,11 +2049,16 @@ function handle_dev(array $segments, string $method): void
         $_SESSION['user_id'] = $user['user_id'];
         $_SESSION['user_email'] = $user['email'];
         $_SESSION['iam_subject'] = $user['iam_subject'] ?? null;
+        $ktvId = mesh_lab_session_ktv_id();
+        if ($ktvId !== '') {
+            mesh_lab_sync_ktv_cookie($ktvId);
+        }
 
         respond([
             'ok' => true,
             'bypass' => true,
             'user' => user_response($user),
+            'ktv_id' => $ktvId !== '' ? $ktvId : null,
         ]);
     }
     fail(404, 'not-found', 'Dev endpoint not found.');
@@ -3775,10 +3916,59 @@ function handle_learning(array $segments, string $method): void
     $user = require_user();
     $action = $segments[1] ?? '';
     if ($action === 'catalog' && $method === 'GET') {
+        $catalogPayload = ['devices' => training_class_learning_catalog(db(), $user)];
+        if (is_dev_bypass_session()) {
+            header('Cache-Control: no-store');
+            respond($catalogPayload);
+        }
         respond_private_cache(
-            ['devices' => training_class_learning_catalog(db(), $user)],
+            $catalogPayload,
             env_int('LEARNING_CATALOG_CACHE_SECONDS', 21600, 300, 86400)
         );
+    }
+    if ($action === 'mesh-grant' && $method === 'GET') {
+        header('Cache-Control: no-store');
+        if (!rbac_user_can_access_mesh_lab($user)) {
+            fail(403, 'mesh-lab-grant-forbidden', 'Chức năng Lab Đấu Nối (Mesh) chỉ dành cho tài khoản từ Admin - FTC trở lên.');
+        }
+        $whitelist = mesh_lab_ktv_whitelist();
+        $unlockedLabIds = [];
+        foreach ($whitelist as $lid => $_sc) {
+            $unlockedLabIds[$lid] = true;
+        }
+
+        $requestedLab = trim((string)($_GET['lab_id'] ?? ''));
+        $ktvId = mesh_lab_session_ktv_id();
+        if ($ktvId !== '') {
+            mesh_lab_sync_ktv_cookie($ktvId);
+        }
+        if ($requestedLab !== '') {
+            if (!isset($whitelist[$requestedLab]) || !isset($unlockedLabIds[$requestedLab])) {
+                fail(403, 'mesh-lab-grant-forbidden', 'Bạn không có quyền truy cập bài Lab Mesh này.');
+            }
+            $grant = mesh_lab_issue_grant($user, $requestedLab);
+            if ($grant === null) {
+                fail(500, 'mesh-grant-unavailable', 'Mesh signing secret is not configured.');
+            }
+            respond([
+                'lab_id' => $requestedLab,
+                'scenario' => $whitelist[$requestedLab],
+                'grant' => $grant,
+                'ktv_id' => $ktvId !== '' ? $ktvId : null,
+            ]);
+        }
+
+        $grants = [];
+        foreach (array_keys($unlockedLabIds) as $lid) {
+            $token = mesh_lab_issue_grant($user, $lid);
+            if ($token !== null) {
+                $grants[$lid] = $token;
+            }
+        }
+        respond([
+            'grants' => $grants,
+            'ktv_id' => $ktvId !== '' ? $ktvId : null,
+        ]);
     }
     if (($action === 'personal-dashboard' || $action === 'me' || $action === 'progress') && $method === 'GET') {
         respond(['data' => training_class_personal_dashboard_payload(db(), $user)]);
